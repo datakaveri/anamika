@@ -7,7 +7,7 @@ export const counterSlice = createSlice({
 	},
 	reducers: {
 		increment: (state) => {
-			if (state.value < 6) {
+			if (state.value < 5) {
 				state.value += 1;
 			}
 		},

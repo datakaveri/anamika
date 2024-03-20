@@ -4,7 +4,6 @@ import { Suppression } from "./pages/Suppression";
 import Pseudonymization from "./pages/Pseudonymization";
 import Generalization from "./pages/Generalization";
 import Aggregation from "./pages/Aggregation";
-import QueryBuilding from "./pages/QueryBuilding";
 import DPNoiseAddition from "./pages/DPNoiseAddition";
 
 const SwitchComponent = () => {
@@ -16,13 +15,16 @@ const SwitchComponent = () => {
 		case 2:
 			return <Pseudonymization />;
 		case 3:
-			return <Generalization />;
+			return <></>;
 		case 4:
-			return <Aggregation />;
+			return <Generalization />;
 		case 5:
-			return <QueryBuilding />;
-		case 6:
-			return <DPNoiseAddition />;
+			return (
+				<>
+					<Aggregation />
+					<DPNoiseAddition />
+				</>
+			);
 		default:
 			break;
 	}

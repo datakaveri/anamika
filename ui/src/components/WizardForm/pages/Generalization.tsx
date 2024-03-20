@@ -1,5 +1,7 @@
 import { Field } from "react-final-form";
 import { dropdownOptions } from "../../../constants/dropdownOptions";
+import { Select } from "mui-rff";
+import { MenuItem } from "@mui/material";
 
 const Generalization = () => {
 	return (
@@ -9,18 +11,17 @@ const Generalization = () => {
 			</div>
 			<label>spatio-generalization</label>
 			<div>
-				<label>locationCol</label>
-				<Field
+				<Select
+					label="locationCol"
 					name="spatioGeneralization.locationCol"
-					component="select"
+					formControlProps={{ margin: "normal" }}
 				>
-					<option />
 					{dropdownOptions.map((el, index) => (
-						<option value={el} key={index}>
+						<MenuItem value={el} key={index}>
 							{el}
-						</option>
+						</MenuItem>
 					))}
-				</Field>
+				</Select>
 			</div>
 			<div>
 				<label>h3Resolution</label>
@@ -32,10 +33,10 @@ const Generalization = () => {
 			</div>
 			<label>temporal-generalization</label>
 			<div>
-				<label>dateTimeCol</label>
-				<Field
+				<Select
+					label="dateTimeCol"
 					name="temporalGeneralization.dateTimeCol"
-					component="select"
+					formControlProps={{ margin: "normal" }}
 				>
 					<option />
 					{dropdownOptions.map((el, index) => (
@@ -43,7 +44,7 @@ const Generalization = () => {
 							{el}
 						</option>
 					))}
-				</Field>
+				</Select>
 			</div>
 
 			<div>

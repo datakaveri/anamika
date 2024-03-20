@@ -1,27 +1,28 @@
-import { Fragment } from "react";
-import { Field } from "react-final-form";
+// import { Field } from "react-final-form";
 import { dropdownOptions } from "../../../constants/dropdownOptions";
+import { CheckboxData, Checkboxes } from "mui-rff";
 
 export const Suppression = () => {
+	const checkboxData: CheckboxData[] = [];
+	dropdownOptions.map((el) => {
+		checkboxData.push({
+			label: el,
+			value: el,
+		});
+		return null;
+	});
+
 	return (
 		<>
 			<div>
 				<label>Suppression</label>
 			</div>
-			{dropdownOptions.map((el, index) => (
-				<Fragment key={index}>
-					<label>
-						<Field
-							name="suppression"
-							component="input"
-							type="checkbox"
-							value={el}
-						/>{" "}
-						{el}
-					</label>
-					<br />
-				</Fragment>
-			))}
+
+			<Checkboxes
+				name="suppression"
+				required={true}
+				data={checkboxData}
+			/>
 		</>
 	);
 };
