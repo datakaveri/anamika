@@ -1,5 +1,7 @@
 import { Grid } from "@mui/material";
 import { Field } from "react-final-form";
+import { TextField } from 'mui-rff';
+
 
 const Aggregation = () => {
 	return (
@@ -9,21 +11,19 @@ const Aggregation = () => {
 				<label>aggregationPerUser</label>
 			</Grid>
 			<Grid item xs={5}>
-				<label>trueValue</label>
-				<Field
+				<TextField
+					label="trueValue"
 					className="finalFormInput"
 					name="aggregationPerUser.trueValue"
-					component="input"
 					type="number"
 				/>
 			</Grid>
 			<Grid item xs={1} />
 			<Grid item xs={5}>
-				<label>groupByCol</label>
-				<Field
+				<TextField
+					label="groupbyCol"
 					className="finalFormInput"
-					name="aggregationPerUser.groupByCol"
-					component="input"
+					name="aggregationPerUser.groupbyCol"
 					type="number"
 				/>
 			</Grid>
@@ -31,21 +31,19 @@ const Aggregation = () => {
 				<label>aggregationAcrossUsers</label>
 			</Grid>
 			<Grid item xs={5}>
-				<label>minEventOccurences</label>
-				<Field
+				<TextField
+					label="minEventOccurences"
 					className="finalFormInput"
 					name="aggregationAcrossUsers.minEventOccurences"
-					component="input"
 					type="number"
 				/>
 			</Grid>
 			<Grid item xs={1} />
 			<Grid item xs={5}>
-				<label>trueValueThreshold</label>
-				<Field
+				<TextField
+					label="trueValueThreshold"
 					className="finalFormInput"
 					name="aggregationAcrossUsers.trueValueThreshold"
-					component="input"
 					type="number"
 				/>
 			</Grid>

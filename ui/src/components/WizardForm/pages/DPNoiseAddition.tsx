@@ -1,5 +1,6 @@
 import { Grid } from "@mui/material";
 import { Field } from "react-final-form";
+import { TextField } from "mui-rff";
 
 const DPNoiseAddition = () => {
 	return (
@@ -9,21 +10,19 @@ const DPNoiseAddition = () => {
 				<label>differentialPrivacy</label>
 			</Grid>
 			<Grid item xs={5}>
-				<label>globalMaxValue</label>
-				<Field
+				<TextField
+					label="globalMaxValue"
 					className="finalFormInput"
 					name="differentialPrivacy.globalMaxValue"
-					component="input"
 					type="number"
 				/>
 			</Grid>
 			<Grid item xs={1} />
 			<Grid item xs={5}>
-				<label>globalMinValue</label>
-				<Field
+				<TextField
+					label="globalMinValue"
 					className="finalFormInput"
 					name="differentialPrivacy.globalMinValue"
-					component="input"
 					type="number"
 				/>
 			</Grid>
@@ -31,21 +30,19 @@ const DPNoiseAddition = () => {
 				<label>epsilon</label>
 			</Grid>
 			<Grid item xs={5}>
-				<label>query1</label>
-				<Field
+				<TextField
+					label="Epsilon for Query 1"
 					className="finalFormInput"
 					name="differentialPrivacy.epsilon.query1"
-					component="input"
 					type="number"
 				/>
 			</Grid>
 			<Grid item xs={1} />
 			<Grid item xs={5}>
-				<label>query2</label>
-				<Field
+				<TextField
+					label="Epsilon for Query 2"
 					className="finalFormInput"
 					name="differentialPrivacy.epsilon.query2"
-					component="input"
 					type="number"
 				/>
 			</Grid>
