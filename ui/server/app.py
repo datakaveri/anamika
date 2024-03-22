@@ -1,10 +1,16 @@
-from flask import Flask
-
+from flask import Flask, request, jsonify
 app = Flask(__name__)
 
-@app.route('/')
-def hello_world():
-    return 'Hello World'
+@app.route('/testing', methods = ['POST'])
 
-if __name__ == '__main__':
-    app.run()
+def testing():
+
+    if request.is_json:
+        json_data = request.get_json()
+
+        return jsonify(json_data), 200
+    
+    else:
+        return jsonify({"error": "Request must be in JSON format"}), 400
+
+app.run(debug=True)
