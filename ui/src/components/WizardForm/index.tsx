@@ -22,6 +22,10 @@ export const FormComponent = () => {
 	return (
 		<Styles>
 			<Form
+				initialValues={{
+					data_file: "../data/sampleHealthData.json",
+					output_option: 1,
+				}}
 				onSubmit={onSubmit}
 				render={({
 					handleSubmit,

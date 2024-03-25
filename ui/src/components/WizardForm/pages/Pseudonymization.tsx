@@ -14,7 +14,7 @@ const Pseudonymization = () => {
 			</div>
 
 			<Select
-				name="pseudonymization"
+				name="pseudonymize"
 				label="Select a column"
 				formControlProps={{ margin: "normal" }}
 			>

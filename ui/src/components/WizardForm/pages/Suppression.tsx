@@ -18,11 +18,7 @@ export const Suppression = () => {
 				<label>Suppression</label>
 			</div>
 
-			<Checkboxes
-				name="suppression"
-				required={true}
-				data={checkboxData}
-			/>
+			<Checkboxes name="suppress" required={true} data={checkboxData} />
 		</>
 	);
 };
