@@ -1,8 +1,13 @@
 from flask import Flask, request, jsonify
+from flask_cors import CORS
 
 from anonymizationPipelineHealth import run_pipeline
 
 app = Flask(__name__)
+CORS(app, 
+    origins="*",
+    allow_headers="*"
+)
 
 @app.route('/run_pipeline', methods=['POST'])
 def get():

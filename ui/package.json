@@ -15,6 +15,7 @@
     "@mui/material": "^5.15.13",
     "@reduxjs/toolkit": "^2.2.1",
     "@types/node-sass": "^4.11.7",
+    "axios": "^1.6.8",
     "final-form": "^4.20.10",
     "mui-rff": "^7.3.0",
     "node-sass": "^9.0.0",
@@ -35,6 +36,7 @@
     "eslint": "^8.57.0",
     "eslint-plugin-react-hooks": "^4.6.0",
     "eslint-plugin-react-refresh": "^0.4.5",
+    "sass": "^1.72.0",
     "typescript": "^5.2.2",
     "vite": "^5.1.6"
   }

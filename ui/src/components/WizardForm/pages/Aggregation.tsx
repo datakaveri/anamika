@@ -1,10 +1,10 @@
-import { Grid } from "@mui/material";
+import { CardHeader, Grid } from "@mui/material";
 import { TextField } from "mui-rff";
 
 const Aggregation = () => {
 	return (
 		<>
-			<label>Aggregation</label>
+			<CardHeader title={"Aggregation"} />
 			<Grid item xs={9}>
 				<label>aggregationPerUser</label>
 			</Grid>

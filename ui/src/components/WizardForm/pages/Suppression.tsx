@@ -1,4 +1,5 @@
 // import { Field } from "react-final-form";
+import { CardHeader } from "@mui/material";
 import { dropdownOptions } from "../../../constants/dropdownOptions";
 import { CheckboxData, Checkboxes } from "mui-rff";
 
@@ -14,11 +15,14 @@ export const Suppression = () => {
 
 	return (
 		<>
-			<div>
-				<label>Suppression</label>
+			<CardHeader title={"Suppression"} />
+			<div className="formComponent">
+				<Checkboxes
+					name="suppress"
+					required={true}
+					data={checkboxData}
+				/>
 			</div>
-
-			<Checkboxes name="suppress" required={true} data={checkboxData} />
 		</>
 	);
 };
