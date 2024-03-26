@@ -1,3 +1,4 @@
+import React from "react";
 import { Form } from "react-final-form";
 import SwitchComponent from "./SwitchComponent";
 import { useDispatch, useSelector } from "react-redux";
@@ -5,7 +6,8 @@ import { RootState } from "../../store/store";
 import { decrement, increment } from "../../store/counter/counterSlice";
 import { createContext } from "react";
 import axios from "axios";
-import { Button, Card, Container } from "@mui/material";
+import { Button, Card, Container, Dialog, DialogTitle, DialogContent } from "@mui/material";
+import BarChart from "./BarChart";
 
 import "./styles.scss";
 
@@ -45,7 +47,11 @@ const onSubmit = async (values: any) => {
 
 	axios
 		.post("http://127.0.0.1:5000/run_pipeline", final2)
-		.then((res) => console.log(res.data));
+		.then((res) => {
+			console.log(res.data);
+			// Open Dialog with BarChart
+			setOpen(true);
+		});
 };
 
 export const FormValuesContext = createContext(null);
@@ -53,6 +59,11 @@ export const FormValuesContext = createContext(null);
 export const FormComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
 	const dispatch = useDispatch();
+	const [open, setOpen] = React.useState(false);
+
+	const handleClose = () => {
+		setOpen(false);
+	};
 
 	return (
 		<Container
@@ -111,6 +122,13 @@ export const FormComponent = () => {
 									{/* )} */}
 								</div>
 								<pre>{JSON.stringify(values, 0, 2)}</pre>
+
+								<Dialog open={open} onClose={handleClose}>
+									<DialogTitle>Bar Chart</DialogTitle>
+									<DialogContent>
+										
+									</DialogContent>
+								</Dialog>
 							</form>
 						);
 					}}
@@ -118,4 +136,4 @@ export const FormComponent = () => {
 			</Card>
 		</Container>
 	);
-};
+}
