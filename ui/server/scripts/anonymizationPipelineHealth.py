@@ -18,8 +18,18 @@ def run_pipeline(config):
     if "k_anonymize" in operations:
         print("K-Anonymizing Data")
         data = mods.k_anonymize(data, config)
+        data["Age Bin"] = data["Age Bin"].astype(str)
     if "dp" in operations:
         print("Enacting Differential Privacy")
         data = mods.differential_privacy(data, config)
 
-    return data
+    if "dp" in operations:
+        response = {}
+        response['type'] = "dp"
+        response['data'] = data.to_dict()
+        return response
+    else:
+        response = {}
+        response['type'] = "other"
+        response['data'] = data.to_dict(orient='records')
+        return response

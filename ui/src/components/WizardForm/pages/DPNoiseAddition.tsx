@@ -1,51 +1,42 @@
-import { Grid } from "@mui/material";
-import { TextField } from "mui-rff";
+import { CardHeader, MenuItem } from "@mui/material";
+import { Select, TextField } from "mui-rff";
+import { dropdownOptions } from "../../../constants/dropdownOptions";
 
 const DPNoiseAddition = () => {
 	return (
 		<>
-			<label>DP - Noise Addition</label>
-			<Grid item xs={9}>
-				<label>differentialPrivacy</label>
-			</Grid>
-			<Grid item xs={5}>
+			<CardHeader title={"DP - Noise Addition"} />
+
+			<div className="formComponent">
+				<Select
+					label="DP Aggregation"
+					name="dp_aggregation"
+					formControlProps={{ margin: "normal" }}
+				>
+					{dropdownOptions.map((el, index) => (
+						<MenuItem value={el} key={index}>
+							{el}
+						</MenuItem>
+					))}
+				</Select>
+				<Select
+					label="DP Query"
+					name="dp_query"
+					formControlProps={{ margin: "normal" }}
+				>
+					{dropdownOptions.map((el, index) => (
+						<MenuItem value={el} key={index}>
+							{el}
+						</MenuItem>
+					))}
+				</Select>
 				<TextField
-					label="globalMaxValue"
+					label="Epsilon"
 					className="finalFormInput"
-					name="differentialPrivacy.globalMaxValue"
+					name="dp_epsilon"
 					type="number"
 				/>
-			</Grid>
-			<Grid item xs={1} />
-			<Grid item xs={5}>
-				<TextField
-					label="globalMinValue"
-					className="finalFormInput"
-					name="differentialPrivacy.globalMinValue"
-					type="number"
-				/>
-			</Grid>
-			<Grid item xs={10}>
-				<label>epsilon</label>
-			</Grid>
-			<Grid item xs={5}>
-				<TextField
-					label="Epsilon for Query 1"
-					className="finalFormInput"
-					name="differentialPrivacy.epsilon.query1"
-					type="number"
-				/>
-			</Grid>
-			<Grid item xs={1} />
-			<Grid item xs={5}>
-				<TextField
-					label="Epsilon for Query 2"
-					className="finalFormInput"
-					name="differentialPrivacy.epsilon.query2"
-					type="number"
-				/>
-			</Grid>
-			<Grid item xs={4} />
+			</div>
 		</>
 	);
 };

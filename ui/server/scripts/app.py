@@ -14,7 +14,8 @@ def get():
 
     if request.is_json:
         json_data = request.get_json()
-        return run_pipeline(json_data).to_json(), 200
+        return run_pipeline(json_data), 200
+
     else:
         return jsonify({"error": "Request must be in JSON format"}), 400
 

@@ -11,6 +11,14 @@ export const theme = createTheme({
 				},
 			},
 		},
+		MuiAppBar: {
+			styleOverrides: {
+				root: {
+					marginBottom: "20px",
+					backgroundColor: "#093664",
+				},
+			},
+		},
 		MuiCard: {
 			styleOverrides: {
 				root: {
