@@ -1,4 +1,3 @@
-import { dropdownOptions } from "../../../constants/dropdownOptions";
 import { Select } from "mui-rff";
 import { TextField } from "mui-rff";
 import { CardHeader, MenuItem } from "@mui/material";
@@ -6,27 +5,33 @@ import { CardHeader, MenuItem } from "@mui/material";
 const Generalization = () => {
 	return (
 		<>
-			<CardHeader title={"K-Anonymity"} />
+			<CardHeader title={"K-Anonymised Release"} />
 
 			<div className="formComponent">
 				<Select
+					required={true}
 					label="Generalize"
 					name="generalize"
 					formControlProps={{ margin: "normal" }}
 				>
-					{dropdownOptions.map((el, index) => (
-						<MenuItem value={el} key={index}>
-							{el}
-						</MenuItem>
-					))}
+					<MenuItem value={"Age"} key={1}>
+						Age
+					</MenuItem>
 				</Select>
-				<TextField label="K value" name="k" type="number" />
 				<TextField
+					required={true}
+					label="K value"
+					name="k"
+					type="number"
+				/>
+				<TextField
+					required={true}
 					label="Min bin value"
 					name="min_bin_value"
 					type="number"
 				/>
 				<TextField
+					required={true}
 					label="Max bin value"
 					name="max_bin_value"
 					type="number"

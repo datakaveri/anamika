@@ -8,7 +8,6 @@ import { Button, Card, Container } from "@mui/material";
 
 import "./styles.scss";
 import { DialogComponent } from "./components/DialogComponent";
-import Navbar from "../Navbar/Navbar";
 import { runPipeline } from "../../store/pipeline/pipelineSlice";
 
 export const FormValuesContext = createContext(null);
@@ -24,14 +23,13 @@ export const FormComponent = () => {
 		setOpen(true);
 	};
 
-	const onSubmit = () => {
-		dispatch(runPipeline());
+	const onSubmit = async (values: object) => {
+		dispatch(runPipeline(values));
 		handleClickOpen();
 	};
 
 	return (
 		<>
-			<Navbar />
 			<Container
 				fixed
 				sx={{
@@ -108,6 +106,7 @@ export const FormComponent = () => {
 						}}
 					/>
 				</Card>
+
 				<DialogComponentContext.Provider value={open}>
 					<DialogComponent setOpen={setOpen} />
 				</DialogComponentContext.Provider>

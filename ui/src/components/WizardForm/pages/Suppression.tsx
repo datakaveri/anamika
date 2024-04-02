@@ -1,11 +1,11 @@
 // import { Field } from "react-final-form";
 import { CardHeader } from "@mui/material";
-import { dropdownOptions } from "../../../constants/dropdownOptions";
+import { suppressionDropdownOptions } from "../../../constants/dropdownOptions";
 import { CheckboxData, Checkboxes } from "mui-rff";
 
 export const Suppression = () => {
 	const checkboxData: CheckboxData[] = [];
-	dropdownOptions.map((el) => {
+	suppressionDropdownOptions.map((el) => {
 		checkboxData.push({
 			label: el,
 			value: el,
@@ -17,11 +17,7 @@ export const Suppression = () => {
 		<>
 			<CardHeader title={"Suppression"} />
 			<div className="formComponent">
-				<Checkboxes
-					name="suppress"
-					required={true}
-					data={checkboxData}
-				/>
+				<Checkboxes name="suppress" data={checkboxData} />
 			</div>
 		</>
 	);

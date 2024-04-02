@@ -9,6 +9,8 @@ CORS(app,
     allow_headers="*"
 )
 
+# TODO: Write a GET API to retrieve the dataset
+
 @app.route('/run_pipeline', methods=['POST'])
 def get():
 

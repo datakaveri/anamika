@@ -15,10 +15,13 @@ const initialState: PipelineResponseState = {
 	error: undefined,
 };
 
-export const runPipeline: any = createAsyncThunk("runPipeline", async () => {
-	const response = await runPipelineApi();
-	return response;
-});
+export const runPipeline: any = createAsyncThunk(
+	"runPipeline",
+	async (requestBody: object) => {
+		const response = await runPipelineApi(requestBody);
+		return response;
+	}
+);
 
 export const pipelineSlice = createSlice({
 	name: "pipeline",

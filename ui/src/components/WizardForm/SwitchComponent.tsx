@@ -10,6 +10,7 @@ const SwitchComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
 
 	switch (count) {
+		// TODO: Page 1 will be the options page
 		case 1:
 			return <Suppression />;
 		case 2:

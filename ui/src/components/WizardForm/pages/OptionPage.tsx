@@ -5,6 +5,7 @@ import { incrementByAmount } from "../../../store/counter/counterSlice";
 const OptionPage = () => {
 	const dispatch = useDispatch();
 
+	// TODO: Change k-anon to other options
 	return (
 		<>
 			<CardHeader title={"Choose an Option"} />
@@ -15,7 +16,7 @@ const OptionPage = () => {
 					variant="contained"
 					disableElevation
 				>
-					Generalize
+					K-Anonymised Release
 				</Button>
 				<Button
 					className="optionButtons"
@@ -23,7 +24,7 @@ const OptionPage = () => {
 					variant="contained"
 					disableElevation
 				>
-					DP - Noise Addition
+					Differentially Private Release
 				</Button>
 			</div>
 		</>

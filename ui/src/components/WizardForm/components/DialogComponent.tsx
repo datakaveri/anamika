@@ -8,11 +8,12 @@ import { DialogComponentContext } from "..";
 import { DataTable } from "../../DataTable/DataTable";
 import EChart from "../../EChart/EChart";
 import {
-	getPipelineError,
 	getPipelineResponse,
 	getPipelineStatus,
 } from "../../../store/pipeline/pipelineSlice";
 import { useSelector } from "react-redux";
+import useMediaQuery from "@mui/material/useMediaQuery";
+import { useTheme } from "@mui/material/styles";
 
 interface Props {
 	setOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -25,12 +26,18 @@ export const DialogComponent = ({ setOpen }: Props) => {
 	const pipelineResponseStatus = useSelector(getPipelineStatus);
 	// const pipelineResponseError = useSelector(getPipelineError);
 
+	const theme = useTheme();
+	const fullScreen = useMediaQuery(theme.breakpoints.down("md"));
+
 	const handleClose = () => {
 		setOpen(false);
 	};
 
 	return (
 		<Dialog
+			fullScreen={fullScreen}
+			fullWidth
+			maxWidth="md"
 			open={open}
 			onClose={handleClose}
 			aria-labelledby="alert-dialog-title"

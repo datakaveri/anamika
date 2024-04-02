@@ -1,11 +1,13 @@
-import { dropdownOptions } from "../../../constants/dropdownOptions";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
 import { Select } from "mui-rff";
 import { CardHeader, MenuItem } from "@mui/material";
 
 const Pseudonymization = () => {
-	const values: any = useContext(FormValuesContext);
+	const values = useContext(FormValuesContext);
+
+	console.log(values);
+
 	return (
 		<>
 			<CardHeader title={"Pseudonymization"} />
@@ -16,21 +18,22 @@ const Pseudonymization = () => {
 					label="Select a column"
 					formControlProps={{ margin: "normal" }}
 				>
-					{values.suppression
-						? dropdownOptions
-								.filter(
-									(el) => !values.suppression.includes(el)
-								)
+					{/* {values.suppress
+						? suppressionDropdownOptions
+								.filter((el) => !values.suppress.includes(el))
 								.map((el, index) => (
 									<MenuItem value={el} key={index}>
 										{el}
 									</MenuItem>
 								))
-						: dropdownOptions.map((el, index) => (
+						: suppressionDropdownOptions.map((el, index) => (
 								<MenuItem value={el} key={index}>
 									{el}
 								</MenuItem>
-						  ))}
+						  ))} */}
+					<MenuItem value={"Name"} key={1}>
+						Name
+					</MenuItem>
 				</Select>
 			</div>
 		</>
