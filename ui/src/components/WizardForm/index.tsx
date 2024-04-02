@@ -1,64 +1,116 @@
-import Styles from "./Styles";
 import { Form } from "react-final-form";
 import SwitchComponent from "./SwitchComponent";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState } from "../../store/store";
 import { decrement, increment } from "../../store/counter/counterSlice";
+import { createContext, useState } from "react";
+import { Button, Card, Container } from "@mui/material";
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+import "./styles.scss";
+import { DialogComponent } from "./components/DialogComponent";
+import { runPipeline } from "../../store/pipeline/pipelineSlice";
 
-const onSubmit = async (values) => {
-	await sleep(300);
-	window.alert(JSON.stringify(values, 0, 2));
-};
+export const FormValuesContext = createContext(null);
+export const DialogComponentContext = createContext(false);
 
 export const FormComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
 	const dispatch = useDispatch();
 
-	return (
-		<Styles>
-			<Form
-				onSubmit={onSubmit}
-				render={({
-					handleSubmit,
-					form,
-					submitting,
-					pristine,
-					values,
-				}) => (
-					<form onSubmit={handleSubmit}>
-						<SwitchComponent />
-						<div className="buttons">
-							{count > 1 ? (
-								<button
-									type="button"
-									onClick={() => dispatch(decrement())}
-								>
-									Previous
-								</button>
-							) : null}
+	const [open, setOpen] = useState(false);
 
-							{count === 6 ? (
-								<button
-									type="submit"
-									disabled={submitting || pristine}
-								>
-									Submit
-								</button>
-							) : (
-								<button
-									type="button"
-									onClick={() => dispatch(increment())}
-								>
-									Next
-								</button>
-							)}
-						</div>
-						<pre>{JSON.stringify(values, 0, 2)}</pre>
-					</form>
-				)}
-			/>
-		</Styles>
+	const handleClickOpen = () => {
+		setOpen(true);
+	};
+
+	const onSubmit = async (values: object) => {
+		dispatch(runPipeline(values));
+		handleClickOpen();
+	};
+
+	return (
+		<>
+			<Container
+				fixed
+				sx={{
+					maxWidth: "80%",
+				}}
+			>
+				<Card>
+					<Form
+						onSubmit={onSubmit}
+						render={({
+							handleSubmit,
+							form,
+							submitting,
+							pristine,
+							values,
+						}) => {
+							return (
+								<form onSubmit={handleSubmit}>
+									<FormValuesContext.Provider value={values}>
+										<SwitchComponent />
+									</FormValuesContext.Provider>
+
+									<div className="buttons">
+										{count > 1 ? (
+											<Button
+												variant="contained"
+												disableElevation
+												onClick={() =>
+													dispatch(decrement())
+												}
+											>
+												Previous
+											</Button>
+										) : null}
+
+										{count === 3 ? null : (
+											<>
+												<Button
+													variant="contained"
+													color="success"
+													type="submit"
+													disableElevation
+													disabled={
+														submitting || pristine
+													}
+												>
+													Submit
+												</Button>
+												<Button
+													variant="contained"
+													color="secondary"
+													disableElevation
+													onClick={form.reset}
+												>
+													Reset
+												</Button>
+											</>
+										)}
+										{count === 4 || count === 5 ? null : (
+											<Button
+												onClick={() =>
+													dispatch(increment())
+												}
+												variant="contained"
+												disableElevation
+											>
+												Skip / Next
+											</Button>
+										)}
+									</div>
+									<pre>{JSON.stringify(values, 0, 2)}</pre>
+								</form>
+							);
+						}}
+					/>
+				</Card>
+
+				<DialogComponentContext.Provider value={open}>
+					<DialogComponent setOpen={setOpen} />
+				</DialogComponentContext.Provider>
+			</Container>
+		</>
 	);
 };

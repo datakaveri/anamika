@@ -1,66 +1,39 @@
-import { Field } from "react-final-form";
-import { dropdownOptions } from "../../../constants/dropdownOptions";
+import { Select } from "mui-rff";
+import { TextField } from "mui-rff";
+import { CardHeader, MenuItem } from "@mui/material";
 
 const Generalization = () => {
 	return (
 		<>
-			<div>
-				<label>Generalization</label>
-			</div>
-			<label>spatio-generalization</label>
-			<div>
-				<label>locationCol</label>
-				<Field
-					name="spatioGeneralization.locationCol"
-					component="select"
-				>
-					<option />
-					{dropdownOptions.map((el, index) => (
-						<option value={el} key={index}>
-							{el}
-						</option>
-					))}
-				</Field>
-			</div>
-			<div>
-				<label>h3Resolution</label>
-				<Field
-					name="spatioGeneralization.h3Resolution"
-					component="input"
-					type="number"
-				/>
-			</div>
-			<label>temporal-generalization</label>
-			<div>
-				<label>dateTimeCol</label>
-				<Field
-					name="temporalGeneralization.dateTimeCol"
-					component="select"
-				>
-					<option />
-					{dropdownOptions.map((el, index) => (
-						<option value={el} key={index}>
-							{el}
-						</option>
-					))}
-				</Field>
-			</div>
+			<CardHeader title={"K-Anonymised Release"} />
 
-			<div>
-				<label>startTime</label>
-				<Field
-					className="finalFormInput"
-					name="temporalGeneralization.startTime"
-					component="input"
+			<div className="formComponent">
+				<Select
+					required={true}
+					label="Generalize"
+					name="generalize"
+					formControlProps={{ margin: "normal" }}
+				>
+					<MenuItem value={"Age"} key={1}>
+						Age
+					</MenuItem>
+				</Select>
+				<TextField
+					required={true}
+					label="K value"
+					name="k"
 					type="number"
 				/>
-			</div>
-			<div>
-				<label>endTime</label>
-				<Field
-					className="finalFormInput"
-					name="temporalGeneralization.endTime"
-					component="input"
+				<TextField
+					required={true}
+					label="Min bin value"
+					name="min_bin_value"
+					type="number"
+				/>
+				<TextField
+					required={true}
+					label="Max bin value"
+					name="max_bin_value"
 					type="number"
 				/>
 			</div>

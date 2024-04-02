@@ -1,11 +1,22 @@
 export const dropdownOptions: string[] = [
-	"trip_direction",
-	"last_stop_arrival_time",
-	"route_id",
-	"actual_trip_start_time",
-	"trip_delay",
-	"vehicle_label",
-	"id",
-	"location.type",
-	"trip_id",
+	"Patient ID",
+	"Name",
+	"Date of Birth",
+	"Age",
+	"Gender",
+	"Address",
+	"ZIP Code",
+	"Diagnosis",
+	"Medication",
+	"Lab Results",
+];
+
+export const suppressionDropdownOptions: string[] = [
+	"Patient ID",
+	"Date of Birth",
+	"Gender",
+	"Address",
+	"ZIP Code",
+	"Medication",
+	"Lab Results",
 ];

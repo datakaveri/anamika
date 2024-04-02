@@ -21,3 +21,14 @@ Open <code>http://localhost:5173</code> to access the application.
 ```zsh
 bun run build
 ```
+
+# Starting the Flask server
+
+Run the following commands to start the server
+
+```zsh
+cd server
+source venv/bin/activate
+cd scripts
+python app.py
+```

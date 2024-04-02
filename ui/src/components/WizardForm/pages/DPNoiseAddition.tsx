@@ -1,55 +1,46 @@
-import { Grid } from "@mui/material";
-import { Field } from "react-final-form";
+import { CardHeader, MenuItem } from "@mui/material";
+import { Select, TextField } from "mui-rff";
 
 const DPNoiseAddition = () => {
 	return (
 		<>
-			<label>DP - Noise Addition</label>
-			<Grid item xs={9}>
-				<label>differentialPrivacy</label>
-			</Grid>
-			<Grid item xs={5}>
-				<label>globalMaxValue</label>
-				<Field
+			<CardHeader title={"Differentially Private Release"} />
+
+			<div className="formComponent">
+				<Select
+					required={true}
+					label="DP Query"
+					name="dp_query"
+					formControlProps={{ margin: "normal" }}
+				>
+					{/* {dropdownOptions.map((el, index) => (
+						<MenuItem value={el} key={index}>
+							{el}
+						</MenuItem>
+					))} */}
+					<MenuItem value="Diagnosis" key={1}>
+						Diagnosis
+					</MenuItem>
+				</Select>
+				<Select
+					required={true}
+					label="DP Aggregation"
+					name="dp_aggregation"
+					formControlProps={{ margin: "normal" }}
+				>
+					<MenuItem value={"Hashed Value"} key={1}>
+						Hashed Value
+					</MenuItem>
+				</Select>
+
+				<TextField
+					required={true}
+					label="Epsilon"
 					className="finalFormInput"
-					name="differentialPrivacy.globalMaxValue"
-					component="input"
+					name="dp_epsilon"
 					type="number"
 				/>
-			</Grid>
-			<Grid item xs={1} />
-			<Grid item xs={5}>
-				<label>globalMinValue</label>
-				<Field
-					className="finalFormInput"
-					name="differentialPrivacy.globalMinValue"
-					component="input"
-					type="number"
-				/>
-			</Grid>
-			<Grid item xs={10}>
-				<label>epsilon</label>
-			</Grid>
-			<Grid item xs={5}>
-				<label>query1</label>
-				<Field
-					className="finalFormInput"
-					name="differentialPrivacy.epsilon.query1"
-					component="input"
-					type="number"
-				/>
-			</Grid>
-			<Grid item xs={1} />
-			<Grid item xs={5}>
-				<label>query2</label>
-				<Field
-					className="finalFormInput"
-					name="differentialPrivacy.epsilon.query2"
-					component="input"
-					type="number"
-				/>
-			</Grid>
-			<Grid item xs={4} />
+			</div>
 		</>
 	);
 };

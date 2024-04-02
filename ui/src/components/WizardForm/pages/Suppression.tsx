@@ -1,27 +1,24 @@
-import { Fragment } from "react";
-import { Field } from "react-final-form";
-import { dropdownOptions } from "../../../constants/dropdownOptions";
+// import { Field } from "react-final-form";
+import { CardHeader } from "@mui/material";
+import { suppressionDropdownOptions } from "../../../constants/dropdownOptions";
+import { CheckboxData, Checkboxes } from "mui-rff";
 
 export const Suppression = () => {
+	const checkboxData: CheckboxData[] = [];
+	suppressionDropdownOptions.map((el) => {
+		checkboxData.push({
+			label: el,
+			value: el,
+		});
+		return null;
+	});
+
 	return (
 		<>
-			<div>
-				<label>Suppression</label>
+			<CardHeader title={"Suppression"} />
+			<div className="formComponent">
+				<Checkboxes name="suppress" data={checkboxData} />
 			</div>
-			{dropdownOptions.map((el, index) => (
-				<Fragment key={index}>
-					<label>
-						<Field
-							name="suppression"
-							component="input"
-							type="checkbox"
-							value={el}
-						/>{" "}
-						{el}
-					</label>
-					<br />
-				</Fragment>
-			))}
 		</>
 	);
 };
