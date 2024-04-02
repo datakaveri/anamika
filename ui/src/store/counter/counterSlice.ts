@@ -8,23 +8,27 @@ export const counterSlice = createSlice({
 	},
 	reducers: {
 		increment: (state) => {
-			if (state.value < 5) {
+			if (state.value < 4) {
 				state.value += 1;
 			}
 		},
 		decrement: (state) => {
 			if (state.value > 1) {
 				if (state.optionPage === "dp") {
-					state.value = 3;
+					state.value = 1;
 				} else {
 					state.value -= 1;
 				}
 			}
 		},
+		resets: (state)=>{
+			state.value = 1;
+		},
+		
 		incrementByAmount: (state, action) => {
 			state.value = action.payload;
-			if (action.payload === 4) {
-				state.optionPage = "generalize";
+			if (action.payload === 2) {
+				state.optionPage = "suppress";
 			} else if (action.payload === 5) {
 				state.optionPage = "dp";
 			}

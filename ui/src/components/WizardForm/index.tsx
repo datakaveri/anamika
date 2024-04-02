@@ -2,7 +2,7 @@ import { Form } from "react-final-form";
 import SwitchComponent from "./SwitchComponent";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState } from "../../store/store";
-import { decrement, increment } from "../../store/counter/counterSlice";
+import { decrement, increment, resets } from "../../store/counter/counterSlice";
 import { createContext, useState } from "react";
 import { Button, Card, Container } from "@mui/material";
 
@@ -65,7 +65,7 @@ export const FormComponent = () => {
 											</Button>
 										) : null}
 
-										{count === 3 ? null : (
+										{count === 1 ? null : (
 											<>
 												<Button
 													variant="contained"
@@ -88,7 +88,7 @@ export const FormComponent = () => {
 												</Button>
 											</>
 										)}
-										{count === 4 || count === 5 ? null : (
+										{count === 1 || count === 5 ? null : (
 											<Button
 												onClick={() =>
 													dispatch(increment())
