@@ -24,7 +24,7 @@ const OptionPage = () => {
 					variant="contained"
 					disableElevation
 				>
-					Other Steps
+					Other Releases
 				</Button>
 			</div>
 		</>
