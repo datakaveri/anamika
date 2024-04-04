@@ -1,13 +1,13 @@
 export const dropdownOptions: string[] = [
+	"id",
 	"Patient ID",
 	"Name",
 	"Date of Birth",
 	"Age",
 	"Gender",
 	"Address",
-	"ZIP Code",
-	"Diagnosis",
-	"Medication",
+	"PIN Code",
+	"Test Result",
 	"Lab Results",
 ];
 
@@ -16,7 +16,6 @@ export const suppressionDropdownOptions: string[] = [
 	"Date of Birth",
 	"Gender",
 	"Address",
-	"ZIP Code",
-	"Medication",
+	"PIN Code",
 	"Lab Results",
 ];
