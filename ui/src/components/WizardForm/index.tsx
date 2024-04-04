@@ -82,7 +82,11 @@ export const FormComponent = () => {
 													variant="contained"
 													color="secondary"
 													disableElevation
-													onClick={form.reset}
+													onClick={() => {
+														form.reset();
+														dispatch(resets())
+														}
+													}
 												>
 													Reset
 												</Button>
