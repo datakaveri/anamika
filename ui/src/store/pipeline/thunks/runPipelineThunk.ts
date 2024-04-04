@@ -21,7 +21,7 @@ export const runPipelineApi = async (requestBody: object) => {
 	};
 
 	const res = await axios({
-		url: env.url,
+		url: `${env.url}/run_pipeline`,
 		method: "post",
 		headers: headers,
 		data,
