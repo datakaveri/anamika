@@ -1,0 +1,19 @@
+version: "2.20.3"
+
+services:
+    app:
+        container_name: iudx-dp-pipeline-ui-c
+        image: iudx-dp-pipeline-ui-i
+        build:
+            context: ../
+            dockerfile: Dockerfile
+        ports:
+            - 5173:5173
+    server:
+        container_name: iudx-dp-pipeline-backend-c
+        image: iudx-dp-pipeline-backend-i
+        build:
+            context: ../server/
+            dockerfile: Dockerfile
+        ports:
+            - 5000:5000

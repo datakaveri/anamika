@@ -6,7 +6,10 @@ import {
 } from "../../store/getDataset/getDatasetSlice";
 import { useEffect } from "react";
 import { DataGrid, GridToolbar } from "@mui/x-data-grid";
-import { Card, CardHeader, Container } from "@mui/material";
+import { Button, Card, CardHeader, Container } from "@mui/material";
+import { NavLink } from "react-router-dom";
+
+import "./styles.scss";
 
 const DatasetPreview = () => {
 	const dispatch = useDispatch();
@@ -52,6 +55,13 @@ const DatasetPreview = () => {
 						) : null}
 					</div>
 				</Card>
+				<div className="anonymizeButton">
+					<NavLink to="/form">
+						<Button variant="contained" disableElevation>
+							Anonymize
+						</Button>
+					</NavLink>
+				</div>
 			</Container>
 		</>
 	);

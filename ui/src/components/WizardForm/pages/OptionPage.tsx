@@ -16,7 +16,7 @@ const OptionPage = () => {
 					variant="contained"
 					disableElevation
 				>
-					DP Release
+					Differentially Private Release
 				</Button>
 				<Button
 					className="optionButtons"
@@ -24,7 +24,7 @@ const OptionPage = () => {
 					variant="contained"
 					disableElevation
 				>
-					Other Releases
+					Other Anonymization Options
 				</Button>
 			</div>
 		</>

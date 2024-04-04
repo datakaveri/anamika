@@ -9,8 +9,8 @@ const Router = () => {
 			<Navbar />
 			<Routes>
 				{/* TODO: Create a new route and display the dataset on that page */}
-				<Route path="/" element={<FormComponent />} />
-				<Route path="/dataset_preview" element={<DatasetPreview />} />
+				<Route path="/" element={<DatasetPreview />} />
+				<Route path="/form" element={<FormComponent />} />
 			</Routes>
 		</>
 	);

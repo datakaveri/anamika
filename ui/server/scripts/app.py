@@ -13,7 +13,7 @@ CORS(app,
 # TODO: Write a GET API to retrieve the dataset
 @app.route("/get_dataset", methods=['GET'])
 def get_dataset():
-    with open('../data/sampleHealthData.json') as f:
+    with open('../data/sampleHealthData_positivity.json') as f:
         json_data = json.load(f)
     return json_data, 200
 
