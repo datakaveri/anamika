@@ -23,6 +23,11 @@ export const FormComponent = () => {
 		setOpen(true);
 	};
 
+	const resetPage = (form) => {
+		form.reset();
+		dispatch(resets())
+	};
+
 	const onSubmit = async (values: object) => {
 		dispatch(runPipeline(values));
 		handleClickOpen();
@@ -82,10 +87,7 @@ export const FormComponent = () => {
 													variant="contained"
 													color="secondary"
 													disableElevation
-													onClick={() => {
-														form.reset();
-														dispatch(resets())
-														}
+													onClick={() => resetPage(form)
 													}
 												>
 													Reset
