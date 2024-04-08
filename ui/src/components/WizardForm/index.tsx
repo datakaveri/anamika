@@ -94,7 +94,7 @@ export const FormComponent = () => {
 												</Button>
 											</>
 										)}
-										{count === 1 || count === 5 ? null : (
+										{count === 1 || count === 5 || count === 4 ? null : (
 											<Button
 												onClick={() =>
 													dispatch(increment())
