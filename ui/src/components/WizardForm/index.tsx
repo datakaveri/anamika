@@ -74,6 +74,16 @@ export const FormComponent = () => {
 											<>
 												<Button
 													variant="contained"
+													color="secondary"
+													disableElevation
+													onClick={() => resetPage(form)
+													}
+												>
+													Reset
+												</Button>
+												
+												<Button
+													variant="contained"
 													color="success"
 													type="submit"
 													disableElevation
@@ -83,15 +93,7 @@ export const FormComponent = () => {
 												>
 													Submit
 												</Button>
-												<Button
-													variant="contained"
-													color="secondary"
-													disableElevation
-													onClick={() => resetPage(form)
-													}
-												>
-													Reset
-												</Button>
+												
 											</>
 										)}
 										{count === 1 || count === 5 || count === 4 ? null : (
