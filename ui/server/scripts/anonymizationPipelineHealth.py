@@ -17,7 +17,7 @@ def run_pipeline(config):
         data = mods.pseudonymize(data, config)
     if "k_anonymize" in operations:
         print("K-Anonymizing Data")
-        data = mods.k_anonymize(data, config)
+        data, users_per_bin = mods.k_anonymize(data, config)
         data["Age Bin"] = data["Age Bin"].astype(str)
     if "dp" in operations:
         print("Enacting Differential Privacy")
