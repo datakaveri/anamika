@@ -9,7 +9,7 @@ def run_pipeline(config):
     operations = mods.oop_handler(config)
     print(operations)
 
-    if "suppress" in operations:
+    if "suppress" in operations: 
         print("Performing Attribute Suppression")
         data = mods.suppress(data, config)
     if "pseudonymize" in operations:
@@ -22,6 +22,7 @@ def run_pipeline(config):
     if "dp" in operations:
         print("Enacting Differential Privacy")
         data = mods.differential_privacy(data, config)
+        mods.output_handler(data)
 
     if "dp" in operations:
         response = {}
