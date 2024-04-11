@@ -1,13 +1,7 @@
 {
   "data_file": "../data/sampleHealthData_positivity.json",
-  "suppress": [
-    "Patient ID",
-    "Date of Birth",
-    "Gender",
-    "Address",
-    "Lab Results"
-  ],
-  "pseudonymize": "Name",
+  "suppress": ["Date of Birth", "Gender", "Address", "Lab Results"],
+  "pseudonymize": ["Name", "Patient ID"],
   "generalize": "Age",
   "k": 1000,
   "min_bin_value": 0,

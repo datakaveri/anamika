@@ -22,12 +22,12 @@ def run_pipeline(config):
     if "dp" in operations:
         print("Enacting Differential Privacy")
         data = mods.differential_privacy(data, config)
-        mods.output_handler(data)
 
     if "dp" in operations:
         response = {}
         response['type'] = "dp"
         response['data'] = data.to_dict()
+        # use mods.output_handler(data) for correct format handling
         return response
     else:
         response = {}
