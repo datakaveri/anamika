@@ -14,6 +14,8 @@ import {
 import { useSelector } from "react-redux";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
+import TimeSliderComponent from "../../TimeSliderComponent/TimeSliderComponent";
+import EChartComponentUpdated from "../../EChart/EChartComponentUpdated";
 
 interface Props {
 	setOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -49,7 +51,10 @@ export const DialogComponent = ({ setOpen }: Props) => {
 					pipelineResponse.type === "other" ? (
 						<DataTable />
 					) : (
-						<EChart />
+						<>
+							<EChartComponentUpdated />
+							<TimeSliderComponent />
+						</>
 					)
 				) : null}
 			</DialogContent>
