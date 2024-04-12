@@ -21,15 +21,17 @@ def run_pipeline(config):
         data["Age Bin"] = data["Age Bin"].astype(str)
     if "dp" in operations:
         print("Enacting Differential Privacy")
-        data = mods.differential_privacy(data, config)
+        data = mods.differential_privacy_histogram(data, config)
 
     if "dp" in operations:
+        print(data)
         response = {}
         response['type'] = "dp"
         response['data'] = data.to_dict()
         # use mods.output_handler(data) for correct format handling
         return response
     else:
+        print(data)
         response = {}
         response['type'] = "other"
         response['data'] = data.to_dict(orient='records')

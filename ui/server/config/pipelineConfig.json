@@ -8,5 +8,5 @@
   "max_bin_value": 101,
   "dp_aggregation": "PIN Code",
   "dp_query": "Test Result",
-  "dp_epsilon": 0.1
+  "dp_epsilon_step": 0.1
 }

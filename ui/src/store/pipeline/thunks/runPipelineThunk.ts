@@ -15,8 +15,8 @@ export const runPipelineApi = async (requestBody: object) => {
 		max_bin_value: requestBody.max_bin_value
 			? Number(requestBody.max_bin_value)
 			: undefined,
-		dp_epsilon: requestBody.dp_epsilon
-			? Number(requestBody.dp_epsilon)
+		dp_epsilon_step: requestBody.dp_epsilon_step
+			? Number(requestBody.dp_epsilon_step)
 			: undefined,
 	};
 
