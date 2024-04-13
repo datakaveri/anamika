@@ -121,10 +121,28 @@ def output_handler(dataframe_list):
     combined_df = pd.concat(dataframe_list, axis = 0)
     combined_df =  combined_df.groupby(["epsilon","PIN Code"]).agg({"Noisy Positivity Ratio": list, "Positivity Ratio": list}).reset_index()
     data_dict = combined_df.to_dict(orient="records")
-    json_data = json.dumps(data_dict, indent = 3)
-    with open('testOutput.json', 'w') as f:
-        f.write(json_data)
-    print("Output File Generated")
+    # Group the data by 'epsilon' and create dictionaries with the desired structure
+    grouped_data = {}
+    for entry in data_dict:
+        epsilon_value = entry['epsilon']
+        if epsilon_value not in grouped_data:
+            grouped_data[epsilon_value] = []
+        grouped_data[epsilon_value].append({
+            'PIN Code': entry['PIN Code'],
+            'Noisy Positivity Ratio': entry['Noisy Positivity Ratio'],
+            'Positivity Ratio': entry['Positivity Ratio']
+        })
+
+    # Convert grouped data to a list of dictionaries
+    result_list = [{'epsilon': key, 'data': value} for key, value in grouped_data.items()]
+
+    # Convert list of dictionaries to JSON format
+    json_data = json.dumps(result_list, indent=4)
+
+    # Writing JSON data to a file
+    with open('nestedEpsTestOutput.json', 'w') as json_file:
+        json_file.write(json_data)
+        print("Output File Generated")
     return
 
 ###########################
