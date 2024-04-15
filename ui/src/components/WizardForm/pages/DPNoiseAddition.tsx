@@ -32,7 +32,7 @@ const DPNoiseAddition = () => {
 					required={true}
 					label="Epsilon"
 					className="finalFormInput"
-					name="dp_epsilon"
+					name="dp_epsilon_step"
 					type="number"
 				/>
 			</div>
