@@ -6,7 +6,6 @@ import DialogTitle from "@mui/material/DialogTitle";
 import { useContext } from "react";
 import { DialogComponentContext } from "..";
 import { DataTable } from "../../DataTable/DataTable";
-import EChart from "../../EChart/EChart";
 import {
 	getPipelineResponse,
 	getPipelineStatus,
@@ -16,6 +15,7 @@ import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
 import TimeSliderComponent from "../../TimeSliderComponent/TimeSliderComponent";
 import EChartComponentUpdated from "../../EChart/EChartComponentUpdated";
+import KAnonmymisedEChart from "../../EChart/KAnonmymisedEChart";
 
 interface Props {
 	setOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -26,7 +26,6 @@ export const DialogComponent = ({ setOpen }: Props) => {
 
 	const pipelineResponse = useSelector(getPipelineResponse);
 	const pipelineResponseStatus = useSelector(getPipelineStatus);
-	// const pipelineResponseError = useSelector(getPipelineError);
 
 	const theme = useTheme();
 	const fullScreen = useMediaQuery(theme.breakpoints.down("md"));
@@ -49,7 +48,12 @@ export const DialogComponent = ({ setOpen }: Props) => {
 			<DialogContent>
 				{pipelineResponseStatus === "succeeded" ? (
 					pipelineResponse.type === "other" ? (
-						<DataTable />
+						<>
+							<DataTable />
+							{pipelineResponse.users_per_bin ? (
+								<KAnonmymisedEChart />
+							) : null}
+						</>
 					) : (
 						<>
 							<EChartComponentUpdated />

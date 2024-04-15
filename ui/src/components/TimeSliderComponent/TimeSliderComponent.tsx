@@ -3,13 +3,16 @@ import { Grid, Slider } from "@mui/material";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState } from "../../store/store";
 import { setTimeValue } from "../../store/timeSlider/timeSliderSlice";
+import { getPipelineResponse } from "../../store/pipeline/pipelineSlice";
 
 const TimeSliderComponent = () => {
-	const min: number = 0;
-	const max: number = 10;
-
 	const dispatch = useDispatch();
 	const timeValue = useSelector((state: RootState) => state.timeSlider.value);
+
+	const pipelineResponse = useSelector(getPipelineResponse);
+
+	const min: number = 0;
+	const max: number = pipelineResponse.data.length - 1;
 
 	const handleSliderChange = (_event: any, newValue: any) => {
 		dispatch(setTimeValue(newValue));
