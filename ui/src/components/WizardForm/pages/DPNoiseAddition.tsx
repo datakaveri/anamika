@@ -13,13 +13,8 @@ const DPNoiseAddition = () => {
 					name="dp_query"
 					formControlProps={{ margin: "normal" }}
 				>
-					{/* {dropdownOptions.map((el, index) => (
-						<MenuItem value={el} key={index}>
-							{el}
-						</MenuItem>
-					))} */}
-					<MenuItem value="Diagnosis" key={1}>
-						Diagnosis
+					<MenuItem value="Test Result" key={1}>
+						Test Result
 					</MenuItem>
 				</Select>
 				<Select
@@ -28,8 +23,8 @@ const DPNoiseAddition = () => {
 					name="dp_aggregation"
 					formControlProps={{ margin: "normal" }}
 				>
-					<MenuItem value={"Hashed Value"} key={1}>
-						Hashed Value
+					<MenuItem value={"PIN Code"} key={1}>
+						PIN Code
 					</MenuItem>
 				</Select>
 
@@ -37,7 +32,7 @@ const DPNoiseAddition = () => {
 					required={true}
 					label="Epsilon"
 					className="finalFormInput"
-					name="dp_epsilon"
+					name="dp_epsilon_step"
 					type="number"
 				/>
 			</div>

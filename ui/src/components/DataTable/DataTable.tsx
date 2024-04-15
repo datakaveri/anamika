@@ -23,8 +23,6 @@ export const DataTable = () => {
 				id: index,
 			});
 		});
-
-		console.log(rows);
 	}
 
 	return (

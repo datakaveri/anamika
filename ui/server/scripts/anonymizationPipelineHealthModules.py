@@ -30,8 +30,9 @@ def suppress(dataframe, config):
 # pseudonymize
 def pseudonymize(dataframe, config):
     attribute_to_pseudonymize = config['pseudonymize']
-    dataframe['Hashed Value'] = dataframe[attribute_to_pseudonymize].apply(lambda x:hashlib.sha256(x.encode()).hexdigest())
-    dataframe.drop(columns = attribute_to_pseudonymize, inplace = True)
+    dataframe['UID'] = dataframe[attribute_to_pseudonymize[0]] + dataframe[attribute_to_pseudonymize[1]]
+    dataframe['Hashed Value'] = dataframe['UID'].apply(lambda x:hashlib.sha256(x.encode()).hexdigest())
+    dataframe.drop(columns=['UID'] + attribute_to_pseudonymize, inplace=True)
     return dataframe
 
 ###########################
@@ -53,7 +54,6 @@ def violation_checker(k, data):
     else:
         return False
 
-# function to k-anonymize
 def k_anonymize(dataframe, config):
     attribute_to_generalize = config["generalize"]
     k = config["k"]
@@ -66,35 +66,84 @@ def k_anonymize(dataframe, config):
         while violation_checker(k, dataframe) == True:
             dataframe = generalize(dataframe, config, np.arange(min_bin_value,max_bin_value,i))
             age_value_counts = dataframe['Age Bin'].value_counts()
-            print(age_value_counts) 
             i+=1
     dataframe.drop(columns = attribute_to_generalize, inplace = True)
-    return dataframe
+    age_value_counts = age_value_counts[age_value_counts != 0]
+    return dataframe, age_value_counts
 
 ###########################
-# function to implement DP
-    # query: number of users for a diagnosis
-    # neighbouring dataset: add or remove a user from original dataset
-    # sensitivity: 1
+# function to implement DP histogram query
 
 def query_building(dataframe, config):
     query_column = config["dp_query"]
     aggregation_column = config["dp_aggregation"]
-    dataframe = dataframe.groupby(query_column).agg({aggregation_column:"count"})
-    dataframe.rename(columns={aggregation_column:"Count"}, inplace = True)
-    return dataframe
+    T = len(dataframe)
+    positive_count = dataframe.groupby('PIN Code')[['Test Result']].agg(lambda x: (x == 'Positive').sum())    # dataframe = dataframe.groupby(aggregation_column)
+    dataframe = positive_count
+    dataframe["Positivity Ratio"] = dataframe['Test Result']/T
+    dataframe.drop("Test Result", axis = 1, inplace = True)
+    # print(dataframe)
+    return dataframe, T
 
-def differential_privacy(dataframe, config):
-    dataframe = query_building(dataframe, config)
-    epsilon = config["dp_epsilon"]
-    sensitivity = 1
-    b = sensitivity/epsilon
-    noise = np.random.laplace(0, b, len(dataframe))
-    dataframe["Noisy Count"] = dataframe["Count"] + noise
-    dataframe["Noisy Count"].clip(0, np.inf, inplace = True)
-    dataframe["Noisy Count"] = dataframe["Noisy Count"].round().astype(int)
-    dataframe.drop(columns = "Count", inplace = True)
-    return dataframe
+def differential_privacy_histogram(dataframe, config):
+    dataframe, T = query_building(dataframe, config)
+    eps_step = config["dp_epsilon_step"]
+    eps_array = np.arange(0.1,10,eps_step)     
+    sensitivity = 1/T
+    array_of_df = []
+    for epsilon in eps_array:
+        df_array = dataframe.copy()
+        # print(dataframe)
+        # print(epsilon)
+        b = sensitivity/epsilon
+        noise = np.random.laplace(0, b, len(df_array))
+        # print(noise)
+        df_array["epsilon"] = epsilon
+        df_array["Noisy Positivity Ratio"] = df_array["Positivity Ratio"] + noise
+        df_array["Noisy Positivity Ratio"].clip(0, np.inf, inplace = True)
+        df_array["Noisy Positivity Ratio"] = df_array["Noisy Positivity Ratio"].round(4)
+        # df_array.drop(columns = "Positivity Ratio", inplace = True)
+        array_of_df.append(df_array)
+    return array_of_df
+
+# //TODO:
+# def query_building_mean(dataframe, config):
+
+#     return
+
+# def differential_privacy_mean(dataframe, config, eps_array):
+
+#     return
+
+###########################
+# function to format output
+def output_handler(dataframe_list):
+    combined_df = pd.concat(dataframe_list, axis = 0)
+    combined_df =  combined_df.groupby(["epsilon","PIN Code"]).agg({"Noisy Positivity Ratio": list, "Positivity Ratio": list}).reset_index()
+    data_dict = combined_df.to_dict(orient="records")
+    # Group the data by 'epsilon' and create dictionaries with the desired structure
+    grouped_data = {}
+    for entry in data_dict:
+        epsilon_value = entry['epsilon']
+        if epsilon_value not in grouped_data:
+            grouped_data[epsilon_value] = []
+        grouped_data[epsilon_value].append({
+            'PIN Code': entry['PIN Code'],
+            'Noisy Positivity Ratio': entry['Noisy Positivity Ratio'],
+            'Positivity Ratio': entry['Positivity Ratio']
+        })
+
+    # Convert grouped data to a list of dictionaries
+    result_list = [{'epsilon': key, 'data': value} for key, value in grouped_data.items()]
+
+    # Convert list of dictionaries to JSON format
+    # json_data = json.dumps(result_list, indent=4)
+
+    # Writing JSON data to a file
+    # with open('nestedEpsTestOutput.json', 'w') as json_file:
+    #     json_file.write(json_data)
+    #     print("Output File Generated")
+    return result_list
 
 ###########################
 # function to handle order of operations

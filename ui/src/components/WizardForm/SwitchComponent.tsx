@@ -12,11 +12,11 @@ const SwitchComponent = () => {
 	switch (count) {
 		// TODO: Page 1 will be the options page
 		case 1:
-			return <Suppression />;
-		case 2:
-			return <Pseudonymization />;
-		case 3:
 			return <OptionPage />;
+		case 2:
+			return <Suppression />;
+		case 3:
+			return <Pseudonymization />;
 		case 4:
 			return <Generalization />;
 		case 5:

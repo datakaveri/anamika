@@ -16,12 +16,6 @@ const EChart = () => {
 				type: "shadow",
 			},
 		},
-		// grid: {
-		// 	left: "3%",
-		// 	right: "4%",
-		// 	bottom: "3%",
-		// 	containLabel: true,
-		// },
 		toolbox: {
 			left: "right",
 			feature: {
@@ -35,7 +29,9 @@ const EChart = () => {
 		xAxis: [
 			{
 				type: "category",
-				data: Object.keys(pipelineResponse.data["Noisy Count"]),
+				data: Object.keys(
+					pipelineResponse.data["Noisy Positivity Ratio"]
+				),
 				// axisTick: {
 				// 	alignWithLabel: true,
 				// },
@@ -51,7 +47,9 @@ const EChart = () => {
 				name: "Direct",
 				type: "bar",
 				barWidth: "60%",
-				data: Object.values(pipelineResponse.data["Noisy Count"]),
+				data: Object.values(
+					pipelineResponse.data["Noisy Positivity Ratio"]
+				),
 			},
 		],
 	};
@@ -61,8 +59,8 @@ const EChart = () => {
 			<ReactEcharts
 				option={option}
 				style={{
-					height: "300px",
-					width: "600px",
+					height: "400px",
+					width: "800px",
 				}}
 				className="echart"
 			/>

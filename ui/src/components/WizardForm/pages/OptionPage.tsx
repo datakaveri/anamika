@@ -12,19 +12,19 @@ const OptionPage = () => {
 			<div className="buttons">
 				<Button
 					className="optionButtons"
-					onClick={() => dispatch(incrementByAmount(4))}
-					variant="contained"
-					disableElevation
-				>
-					K-Anonymised Release
-				</Button>
-				<Button
-					className="optionButtons"
 					onClick={() => dispatch(incrementByAmount(5))}
 					variant="contained"
 					disableElevation
 				>
 					Differentially Private Release
+				</Button>
+				<Button
+					className="optionButtons"
+					onClick={() => dispatch(incrementByAmount(2))}
+					variant="contained"
+					disableElevation
+				>
+					Other Anonymization Options
 				</Button>
 			</div>
 		</>
