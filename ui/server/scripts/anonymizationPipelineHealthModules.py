@@ -137,13 +137,13 @@ def output_handler(dataframe_list):
     result_list = [{'epsilon': key, 'data': value} for key, value in grouped_data.items()]
 
     # Convert list of dictionaries to JSON format
-    json_data = json.dumps(result_list, indent=4)
+    # json_data = json.dumps(result_list, indent=4)
 
     # Writing JSON data to a file
-    with open('nestedEpsTestOutput.json', 'w') as json_file:
-        json_file.write(json_data)
-        print("Output File Generated")
-    return
+    # with open('nestedEpsTestOutput.json', 'w') as json_file:
+    #     json_file.write(json_data)
+    #     print("Output File Generated")
+    return result_list
 
 ###########################
 # function to handle order of operations

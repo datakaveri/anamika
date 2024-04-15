@@ -1,4 +1,5 @@
 # script for function call handling 
+import pandas as pd
 import anonymizationPipelineHealthModules as mods
 
 def run_pipeline(config):
@@ -9,6 +10,7 @@ def run_pipeline(config):
     operations = mods.oop_handler(config)
     print(operations)
 
+    response = {}
     if "suppress" in operations: 
         print("Performing Attribute Suppression")
         data = mods.suppress(data, config)
@@ -19,20 +21,21 @@ def run_pipeline(config):
         print("K-Anonymizing Data")
         data, users_per_bin = mods.k_anonymize(data, config)
         data["Age Bin"] = data["Age Bin"].astype(str)
+
+        string_indexes = [str(index) for index in users_per_bin.index]
+        modified_series = pd.Series(users_per_bin.values, index=string_indexes)
+
+        response["users_per_bin"] = modified_series.to_dict()
     if "dp" in operations:
         print("Enacting Differential Privacy")
         data = mods.differential_privacy_histogram(data, config)
 
     if "dp" in operations:
-        print(data)
-        response = {}
         response['type'] = "dp"
-        response['data'] = data.to_dict()
-        # use mods.output_handler(data) for correct format handling
+        response['data'] = mods.output_handler(data)
         return response
     else:
         print(data)
-        response = {}
         response['type'] = "other"
         response['data'] = data.to_dict(orient='records')
         return response
