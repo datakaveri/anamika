@@ -28,11 +28,11 @@ def run_pipeline(config):
         response["users_per_bin"] = modified_series.to_dict()
     if "dp" in operations:
         print("Enacting Differential Privacy")
-        data = mods.differential_privacy_histogram(data, config)
+        data = mods.differential_privacy(data, config)
 
     if "dp" in operations:
         response['type'] = "dp"
-        response['data'] = mods.output_handler(data)
+        response['data'] = mods.output_handler(data, config)
         return response
     else:
         print(data)
