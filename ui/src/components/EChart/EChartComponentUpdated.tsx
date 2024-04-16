@@ -14,7 +14,9 @@ const EChartComponentUpdated = () => {
 	pipelineResponse.data[timeValue].data.map((el) => {
 		pins.push(el["PIN Code"]);
 		positivityRatios.push(el["Positivity Ratio"][0]);
-		noisyPositivityRatios.push(el["Noisy Positivity Ratio"][0]);
+		noisyPositivityRatios.push(
+			el["Noisy Positivity Ratio"][0] - el["Positivity Ratio"][0]
+		);
 	});
 
 	const option: echarts.EChartsOption = {
@@ -44,7 +46,7 @@ const EChartComponentUpdated = () => {
 		],
 		series: [
 			{
-				name: "Email",
+				name: "True Value",
 				type: "bar",
 				stack: "Ad",
 				emphasis: {
@@ -53,7 +55,7 @@ const EChartComponentUpdated = () => {
 				data: positivityRatios,
 			},
 			{
-				name: "Union Ads",
+				name: "Noisy Value",
 				type: "bar",
 				stack: "Ad",
 				emphasis: {
