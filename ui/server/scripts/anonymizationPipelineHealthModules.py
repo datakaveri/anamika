@@ -84,7 +84,7 @@ def query_building(dataframe, config):
         # building custom query for "positivity ratio per PIN code" for count query
         dataframe = dataframe.groupby(aggregation_attribute)[[output_attribute]].agg(lambda x: (x == 'Positive').sum())
         dataframe[output_attribute] = dataframe['Test Result']/T
-        dataframe.drop(output_attribute, axis = 1, inplace = True)
+        # dataframe.drop(output_attribute, axis = 1, inplace = True)
         return dataframe, T
     elif dp_query == 'mean':
         # building custom query for "time to negative per gender" for mean query
