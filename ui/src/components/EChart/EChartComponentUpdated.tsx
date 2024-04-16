@@ -4,6 +4,8 @@ import { useSelector } from "react-redux";
 import { RootState } from "../../store/store";
 import { FormValuesContext } from "../WizardForm";
 import { useContext } from "react";
+import "./styles.scss";
+import { Typography } from "@mui/material";
 
 const EChartComponentUpdated = () => {
 	const pipelineResponse = useSelector(getPipelineResponse);
@@ -35,8 +37,8 @@ const EChartComponentUpdated = () => {
 						el["Noisy " + `${values.dp_output_attribute}`][0])
 			);
 			noisyPositivityRatios.push(
-				el[values.dp_output_attribute][0] -
-					el["Noisy " + `${values.dp_output_attribute}`][0]
+				el["Noisy " + `${values.dp_output_attribute}`][0] -
+					el[values.dp_output_attribute][0]
 			);
 		}
 	});
@@ -87,7 +89,7 @@ const EChartComponentUpdated = () => {
 				data: positivityRatios,
 			},
 			{
-				name: "Noisy Value",
+				name: "Noise",
 				type: "bar",
 				stack: "Ad",
 				emphasis: {
@@ -137,12 +139,14 @@ const EChartComponentUpdated = () => {
 				}}
 				className="echart"
 			/>
-			<center>
-				<span>
-					Epsilon -{" "}
-					{pipelineResponse.data[timeValue].epsilon.toFixed(2)}
-				</span>
-			</center>
+			<div className="kEpsilonValueComponent">
+				<center>
+					<Typography variant="body2">
+						Epsilon:{" "}
+						{pipelineResponse.data[timeValue].epsilon.toFixed(2)}
+					</Typography>
+				</center>
+			</div>
 		</>
 	);
 };

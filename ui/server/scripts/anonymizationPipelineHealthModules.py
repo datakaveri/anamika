@@ -103,7 +103,7 @@ def differential_privacy(data, config):
     if dp_query == 'histogram':   
         sensitivity = 1/T
     elif dp_query == 'mean':
-        sensitivity = 1
+        sensitivity = 28/T
 
     array_of_df = []
     for epsilon in eps_array:

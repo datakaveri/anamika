@@ -106,7 +106,7 @@ const KAnonmymisedEChart = () => {
 					fill: "#333",
 					width: 220,
 					overflow: "break",
-					text: "Values",
+					text: "No. of Users",
 					font: "18px Microsoft YaHei",
 				},
 			},
