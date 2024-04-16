@@ -9,7 +9,7 @@ const DPNoiseAddition = () => {
 			<div className="formComponent">
 				<Select
 					required={true}
-					label="DP Query"
+					label="Which statistic do you want to compute for DP?"
 					name="dp_query"
 					formControlProps={{ margin: "normal" }}
 				>
@@ -19,7 +19,18 @@ const DPNoiseAddition = () => {
 				</Select>
 				<Select
 					required={true}
-					label="DP Aggregation"
+					label="Which attribute do you want to compute it for?"
+					name="dp_aggregation"
+					formControlProps={{ margin: "normal" }}
+				>
+					<MenuItem value={"PIN Code"} key={1}>
+						PIN Code
+					</MenuItem>
+				</Select>
+
+				<Select
+					required={true}
+					label="Across which attribute do you want to group?"
 					name="dp_aggregation"
 					formControlProps={{ margin: "normal" }}
 				>
@@ -30,7 +41,7 @@ const DPNoiseAddition = () => {
 
 				<TextField
 					required={true}
-					label="Epsilon"
+					label="Epsilon Step for values from [0,10]"
 					className="finalFormInput"
 					name="dp_epsilon_step"
 					type="number"
