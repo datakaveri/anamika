@@ -28,7 +28,7 @@ const Pseudonymization = () => {
 						</Box>
 					)}
 				>
-					{values.suppress
+					{/* {values.suppress
 						? suppressionDropdownOptions
 								.filter((el) => !values.suppress.includes(el))
 								.map((el, index) => (
@@ -43,6 +43,12 @@ const Pseudonymization = () => {
 						  ))}
 					<MenuItem value={"Name"} key={1}>
 						Name
+					</MenuItem> */}
+					<MenuItem value={"Name"} key={1}>
+						Name
+					</MenuItem>
+					<MenuItem value={"Patient ID"} key={2}>
+						Patient ID
 					</MenuItem>
 				</Select>
 			</div>

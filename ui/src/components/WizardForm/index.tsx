@@ -25,7 +25,7 @@ export const FormComponent = () => {
 
 	const resetPage = (form) => {
 		form.reset();
-		dispatch(resets())
+		dispatch(resets());
 	};
 
 	const onSubmit = async (values: object) => {
@@ -55,6 +55,13 @@ export const FormComponent = () => {
 								<form onSubmit={handleSubmit}>
 									<FormValuesContext.Provider value={values}>
 										<SwitchComponent />
+										<DialogComponentContext.Provider
+											value={open}
+										>
+											<DialogComponent
+												setOpen={setOpen}
+											/>
+										</DialogComponentContext.Provider>
 									</FormValuesContext.Provider>
 
 									<div className="buttons">
@@ -76,12 +83,13 @@ export const FormComponent = () => {
 													variant="contained"
 													color="secondary"
 													disableElevation
-													onClick={() => resetPage(form)
+													onClick={() =>
+														resetPage(form)
 													}
 												>
 													Reset
 												</Button>
-												
+
 												<Button
 													variant="contained"
 													color="success"
@@ -93,10 +101,11 @@ export const FormComponent = () => {
 												>
 													Submit
 												</Button>
-												
 											</>
 										)}
-										{count === 1 || count === 5 || count === 4 ? null : (
+										{count === 1 ||
+										count === 5 ||
+										count === 4 ? null : (
 											<Button
 												onClick={() =>
 													dispatch(increment())
@@ -114,10 +123,6 @@ export const FormComponent = () => {
 						}}
 					/>
 				</Card>
-
-				<DialogComponentContext.Provider value={open}>
-					<DialogComponent setOpen={setOpen} />
-				</DialogComponentContext.Provider>
 			</Container>
 		</>
 	);

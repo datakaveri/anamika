@@ -25,10 +25,27 @@ const KAnonmymisedEChart = () => {
 			left: "center",
 		},
 		tooltip: {},
+		toolbox: {
+			left: "right",
+			feature: {
+				saveAsImage: {},
+				dataView: {},
+				magicType: {
+					type: ["line", "bar"],
+				},
+			},
+		},
+		grid: {
+			top: "10%",
+			left: "8%",
+			right: "4%",
+			bottom: "10%",
+		},
 		xAxis: {
 			scale: true,
 		},
 		yAxis: {},
+		// legend: {},
 		series: [
 			{
 				type: "custom",
@@ -63,6 +80,35 @@ const KAnonmymisedEChart = () => {
 					itemName: 3,
 				},
 				data: data2,
+			},
+		],
+		graphic: [
+			{
+				type: "text",
+				z: 100,
+				left: "center",
+				top: "bottom",
+				style: {
+					fill: "#333",
+					width: 220,
+					overflow: "break",
+					text: `Bins`,
+					font: "20px Microsoft YaHei",
+				},
+			},
+			{
+				type: "text",
+				rotation: 1.5706,
+				z: 100,
+				left: "1%",
+				top: "middle",
+				style: {
+					fill: "#333",
+					width: 220,
+					overflow: "break",
+					text: "Values",
+					font: "18px Microsoft YaHei",
+				},
 			},
 		],
 	};
