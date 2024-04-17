@@ -102,16 +102,13 @@ def differential_privacy(data, config):
     dp_query = config["dp_query"]
     dataframe, T, bin_nums = query_building(data, config)
     no_of_samples = 50
-    eps_array = np.logspace(start=-3, stop=2, num=no_of_samples, base=10)  
-
+    eps_array = np.logspace(start=-3, stop=2, num=no_of_samples, base=10)
     # computing sensitivity for each query
     if dp_query == 'histogram':   
         sensitivity = 1
         array_of_df = []
         for epsilon in eps_array:
             df_array = dataframe.copy()
-            # print('Length of df_array')
-            # len(df_array)
             b = sensitivity/epsilon
             noise = np.random.laplace(0, b, len(df_array))
             df_array["epsilon"] = epsilon
@@ -120,7 +117,7 @@ def differential_privacy(data, config):
             df_array[f"Noisy {output_attribute}"].clip(0, np.inf, inplace = True)
             df_array[f"Noisy {output_attribute}"] = df_array[f"Noisy {output_attribute}"].round(4)
             # df_array.drop(columns = output_attribute, inplace = True)
-            print(df_array)
+            # print(df_array)
             array_of_df.append(df_array)
         return array_of_df
     elif dp_query == 'mean':
@@ -135,16 +132,15 @@ def differential_privacy(data, config):
             noise_array = []
             for sens in sensitivity:
                 b = sens/epsilon
-                noise = (np.random.laplace(0,b,1))
+                noise = np.random.laplace(0,b,1)
                 noise_array.append(noise)
             noise_array = np.array(noise_array)
+            noise_array = noise_array.flatten()
             df_array["epsilon"] = epsilon
             # replace with query attribute + noisy
-            df_array[f"Noisy {output_attribute}"] = df_array[output_attribute] + noise
-            df_array[f"Noisy {output_attribute}"].clip(0, np.inf, inplace = True)
+            df_array[f"Noisy {output_attribute}"] = df_array[output_attribute] + noise_array
+            # df_array[f"Noisy {output_attribute}"].clip(0, np.inf, inplace = True)
             df_array[f"Noisy {output_attribute}"] = df_array[f"Noisy {output_attribute}"].round(4)
-            # print(df_array)
-            # df_array.drop(columns = output_attribute, inplace = True)
             array_of_df.append(df_array)
         return array_of_df
 
