@@ -77,13 +77,14 @@ def k_anonymize(dataframe, config):
 def query_building(dataframe, config):
     output_attribute = config["dp_output_attribute"]
     aggregation_attribute = config["dp_aggregate_attribute"]
-    dp_query = config["dp_query"]
+    dp_query = config["dp_query"] 
     T = len(dataframe)
     # conditional for config options
     if dp_query == 'histogram':
         # building custom query for "positivity ratio per PIN code" for count query
         dataframe = dataframe.groupby(aggregation_attribute)[[output_attribute]].agg(lambda x: (x == 'Positive').sum())
-        dataframe[output_attribute] = dataframe['Test Result']/T
+        # dataframe[output_attribute] = dataframe['Test Result']/T
+        dataframe[output_attribute] = dataframe['Test Result']
         # dataframe.drop(output_attribute, axis = 1, inplace = True)
         return dataframe, T
     elif dp_query == 'mean':
@@ -96,12 +97,14 @@ def differential_privacy(data, config):
     aggregation_attribute = config["dp_aggregate_attribute"]
     dp_query = config["dp_query"]
     dataframe, T = query_building(data, config)
-    eps_step = config["dp_epsilon_step"]
-    eps_array = np.arange(0.1,10,eps_step)  
-    
+    no_of_samples = config["dp_epsilon_step"]
+    eps_array = np.logspace(start=-3, stop=2, num=no_of_samples, base=10)  
+    print('eps_array')
+    print(eps_array)
+
     # computing sensitivity for each query
     if dp_query == 'histogram':   
-        sensitivity = 1/T
+        sensitivity = 1
     elif dp_query == 'mean':
         sensitivity = 28/T
 

@@ -4,11 +4,11 @@ FROM python:3.11-slim
 
 WORKDIR /flask-server
 
-COPY requirements.txt requirements.txt
-RUN pip3 install -r requirements.txt
-
 COPY . .
 
-RUN cd scripts
+RUN pip3 install -r requirements.txt
 
-CMD [ "python", "app.py"]
+EXPOSE 5000
+
+# CMD [ "python", "scripts/app.py"]
+CMD ["flask", "--app=scripts/app.py", "run", "--host=0.0.0.0"]

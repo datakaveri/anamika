@@ -4,7 +4,7 @@ import anonymizationPipelineHealthModules as mods
 
 def run_pipeline(config):
     # necessary file reads
-    data = mods.read_data("../data/sampleHealthData_positivity.json")
+    data = mods.read_data("./data/sampleHealthData_positivity.json")
 
     # checking the order of operations required
     operations = mods.oop_handler(config)
