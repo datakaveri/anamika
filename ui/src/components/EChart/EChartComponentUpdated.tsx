@@ -15,32 +15,23 @@ const EChartComponentUpdated = () => {
 	const pins: string[] = [];
 	const positivityRatios: number[] = [];
 	const noisyPositivityRatios: number[] = [];
+	const summationBars: number[] = [];
 
 	pipelineResponse.data[timeValue].data.map((el) => {
 		pins.push(el[values.dp_aggregate_attribute]);
-		positivityRatios.push(el[values.dp_output_attribute][0]);
 
-		if (
+		positivityRatios.push(el[values.dp_output_attribute][0]);
+		noisyPositivityRatios.push(
 			el["Noisy " + `${values.dp_output_attribute}`][0] -
-				el[values.dp_output_attribute][0] >
-			0
-		) {
-			positivityRatios.push(el[values.dp_output_attribute][0]);
-			noisyPositivityRatios.push(
-				el["Noisy " + `${values.dp_output_attribute}`][0] -
-					el[values.dp_output_attribute][0]
-			);
-		} else {
-			positivityRatios.push(
-				el[values.dp_output_attribute][0] -
-					(el[values.dp_output_attribute][0] -
-						el["Noisy " + `${values.dp_output_attribute}`][0])
-			);
-			noisyPositivityRatios.push(
-				el["Noisy " + `${values.dp_output_attribute}`][0] -
-					el[values.dp_output_attribute][0]
-			);
-		}
+				el[values.dp_output_attribute][0]
+		);
+		summationBars.push(
+			el[values.dp_output_attribute][0] +
+				Math.abs(
+					el["Noisy " + `${values.dp_output_attribute}`][0] -
+						el[values.dp_output_attribute][0]
+				)
+		);
 	});
 
 	const option: echarts.EChartsOption = {
@@ -96,6 +87,16 @@ const EChartComponentUpdated = () => {
 					focus: "series",
 				},
 				data: noisyPositivityRatios,
+			},
+			{
+				name: "Total Value",
+				type: "bar",
+				stack: "sum",
+				barWidth: 5,
+				emphasis: {
+					focus: "series",
+				},
+				data: summationBars,
 			},
 		],
 		graphic: [

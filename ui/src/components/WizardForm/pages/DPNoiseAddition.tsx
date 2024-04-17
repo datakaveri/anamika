@@ -14,29 +14,30 @@ const DPNoiseAddition = () => {
 			<div className="formComponent">
 				<Select
 					required={true}
-					label="Which statistic do you want to compute for DP?"
-					name="dp_query"
+					label="Across which attribute do you want to group?"
+					name="dp_aggregate_attribute"
 					formControlProps={{ margin: "normal" }}
 				>
-					<MenuItem value="histogram" key={1}>
-						Histogram
+					<MenuItem value={"PIN Code"} key={1}>
+						PIN Code
 					</MenuItem>
-					<MenuItem value="mean" key={2}>
-						Mean
+					<MenuItem value={"Gender"} key={2}>
+						Gender
 					</MenuItem>
 				</Select>
+
 				<Select
 					required={true}
 					label="Which attribute do you want to compute it for?"
 					name="dp_output_attribute"
 					formControlProps={{ margin: "normal" }}
 				>
-					{values.dp_query === "histogram" ? (
+					{values.dp_aggregate_attribute === "PIN Code" ? (
 						<MenuItem value={"Test Result"} key={1}>
 							Test Result
 						</MenuItem>
 					) : null}
-					{values.dp_query === "mean" ? (
+					{values.dp_aggregate_attribute === "Gender" ? (
 						<MenuItem value={"Time to Negative"} key={1}>
 							Time to Negative
 						</MenuItem>
@@ -45,31 +46,21 @@ const DPNoiseAddition = () => {
 
 				<Select
 					required={true}
-					label="Across which attribute do you want to group?"
-					name="dp_aggregate_attribute"
+					label="Which statistic do you want to compute for DP?"
+					name="dp_query"
 					formControlProps={{ margin: "normal" }}
 				>
-					{values.dp_query === "histogram" ? (
-						<MenuItem value={"PIN Code"} key={1}>
-							PIN Code
+					{values.dp_aggregate_attribute === "PIN Code" ? (
+						<MenuItem value="histogram" key={1}>
+							Histogram
 						</MenuItem>
 					) : null}
-					{values.dp_query === "mean" ? (
-						<MenuItem value={"Gender"} key={1}>
-							Gender
+					{values.dp_aggregate_attribute === "PIN Code" ? (
+						<MenuItem value="mean" key={1}>
+							Mean
 						</MenuItem>
 					) : null}
 				</Select>
-
-				<div className="kMuiInputContainer">
-					<TextField
-						required={true}
-						label="Epsilon Step for values from [0,10]"
-						className="finalFormInput"
-						name="dp_epsilon_step"
-						type="number"
-					/>
-				</div>
 			</div>
 		</>
 	);

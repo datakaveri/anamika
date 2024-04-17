@@ -98,8 +98,6 @@ def differential_privacy(data, config):
     dataframe, T = query_building(data, config)
     no_of_samples = config["dp_epsilon_step"]
     eps_array = np.logspace(start=-3, stop=2, num=no_of_samples, base=10)  
-    # print('eps_array')
-    # print(eps_array)
 
     # computing sensitivity for each query
     if dp_query == 'histogram':   
