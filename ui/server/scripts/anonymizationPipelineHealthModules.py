@@ -83,7 +83,6 @@ def query_building(dataframe, config):
     if dp_query == 'histogram':
         # building custom query for "positivity ratio per PIN code" for count query
         dataframe = dataframe.groupby(aggregation_attribute)[[output_attribute]].agg(lambda x: (x == 'Positive').sum())
-        # dataframe[output_attribute] = dataframe['Test Result']/T
         dataframe[output_attribute] = dataframe['Test Result']
         # dataframe.drop(output_attribute, axis = 1, inplace = True)
         return dataframe, T
@@ -97,30 +96,52 @@ def differential_privacy(data, config):
     aggregation_attribute = config["dp_aggregate_attribute"]
     dp_query = config["dp_query"]
     dataframe, T = query_building(data, config)
-    # no_of_samples = config["dp_epsilon_step"]
-    eps_array = np.logspace(start=-3, stop=2, num=46, base=10)  
-    print('eps_array')
-    print(eps_array)
+    no_of_samples = config["dp_epsilon_step"]
+    eps_array = np.logspace(start=-3, stop=2, num=no_of_samples, base=10)  
 
     # computing sensitivity for each query
     if dp_query == 'histogram':   
         sensitivity = 1
+        array_of_df = []
+        for epsilon in eps_array:
+            df_array = dataframe.copy()
+            # print('Length of df_array')
+            # len(df_array)
+            b = sensitivity/epsilon
+            noise = np.random.laplace(0, b, len(df_array))
+            df_array["epsilon"] = epsilon
+            #replace with query attribute + noisy
+            df_array[f"Noisy {output_attribute}"] = df_array[output_attribute] + noise
+            df_array[f"Noisy {output_attribute}"].clip(0, np.inf, inplace = True)
+            df_array[f"Noisy {output_attribute}"] = df_array[f"Noisy {output_attribute}"].round(4)
+            # df_array.drop(columns = output_attribute, inplace = True)
+            print(df_array)
+            array_of_df.append(df_array)
+        return array_of_df
     elif dp_query == 'mean':
-        sensitivity = 28/T
-
-    array_of_df = []
-    for epsilon in eps_array:
-        df_array = dataframe.copy()
-        b = sensitivity/epsilon
-        noise = np.random.laplace(0, b, len(df_array))
-        df_array["epsilon"] = epsilon
-        #replace with query attribute + noisy
-        df_array[f"Noisy {output_attribute}"] = df_array[output_attribute] + noise
-        df_array[f"Noisy {output_attribute}"].clip(0, np.inf, inplace = True)
-        df_array[f"Noisy {output_attribute}"] = df_array[f"Noisy {output_attribute}"].round(4)
-        # df_array.drop(columns = output_attribute, inplace = True)
-        array_of_df.append(df_array)
-    return array_of_df
+        sensitivity_female = 28/bin_nums[0]
+        sensitivity_male = 28/bin_nums[1]
+        sensitivity_other = 28/bin_nums[2]
+        sensitivity = [sensitivity_female, sensitivity_male, sensitivity_other]
+        # print(sensitivity)
+        array_of_df = []
+        for epsilon in eps_array:
+            df_array = dataframe.copy()
+            noise_array = []
+            for sens in sensitivity:
+                b = sens/epsilon
+                noise = (np.random.laplace(0,b,1))
+                noise_array.append(noise)
+            noise_array = np.array(noise_array)
+            df_array["epsilon"] = epsilon
+            # replace with query attribute + noisy
+            df_array[f"Noisy {output_attribute}"] = df_array[output_attribute] + noise
+            df_array[f"Noisy {output_attribute}"].clip(0, np.inf, inplace = True)
+            df_array[f"Noisy {output_attribute}"] = df_array[f"Noisy {output_attribute}"].round(4)
+            # print(df_array)
+            # df_array.drop(columns = output_attribute, inplace = True)
+            array_of_df.append(df_array)
+        return array_of_df
 
 ###########################
 # function to format output
