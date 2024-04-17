@@ -9,6 +9,8 @@ services:
             dockerfile: Dockerfile
         ports:
             - 5173:5173
+        depends_on:
+            - server
     server:
         container_name: iudx-dp-pipeline-backend-c
         image: iudx-dp-pipeline-backend-i

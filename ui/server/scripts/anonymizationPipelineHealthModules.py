@@ -75,51 +75,86 @@ def k_anonymize(dataframe, config):
 # function to implement DP histogram query
 
 def query_building(dataframe, config):
-    query_column = config["dp_query"]
-    aggregation_column = config["dp_aggregation"]
+    output_attribute = config["dp_output_attribute"]
+    aggregation_attribute = config["dp_aggregate_attribute"]
+    dp_query = config["dp_query"]
     T = len(dataframe)
-    positive_count = dataframe.groupby('PIN Code')[['Test Result']].agg(lambda x: (x == 'Positive').sum())    # dataframe = dataframe.groupby(aggregation_column)
-    dataframe = positive_count
-    dataframe["Positivity Ratio"] = dataframe['Test Result']/T
-    dataframe.drop("Test Result", axis = 1, inplace = True)
-    # print(dataframe)
-    return dataframe, T
+    # conditional for config options
+    if dp_query == 'histogram':
+        # building custom query for "positivity ratio per PIN code" for count query
+        dataframe = dataframe.groupby(aggregation_attribute)[[output_attribute]].agg(lambda x: (x == 'Positive').sum())
+        # dataframe[output_attribute] = dataframe['Test Result']/T
+        dataframe[output_attribute] = dataframe['Test Result']
+        # dataframe.drop(output_attribute, axis = 1, inplace = True)
+        return dataframe, T, None
+    elif dp_query == 'mean':
+        # building custom query for "time to negative per gender" for mean query
+        female_num = dataframe['Gender'].tolist().count('Female')
+        male_num = dataframe['Gender'].tolist().count('Male')
+        other_num = dataframe['Gender'].tolist().count('Other')
+        bin_nums = [female_num, male_num, other_num]
+        dataframe = dataframe.groupby(aggregation_attribute)[[output_attribute]].agg('mean')
+        return dataframe, T, bin_nums
 
-def differential_privacy_histogram(dataframe, config):
-    dataframe, T = query_building(dataframe, config)
-    eps_step = config["dp_epsilon_step"]
-    eps_array = np.arange(0.1,10,eps_step)     
-    sensitivity = 1/T
-    array_of_df = []
-    for epsilon in eps_array:
-        df_array = dataframe.copy()
-        # print(dataframe)
-        # print(epsilon)
-        b = sensitivity/epsilon
-        noise = np.random.laplace(0, b, len(df_array))
-        # print(noise)
-        df_array["epsilon"] = epsilon
-        df_array["Noisy Positivity Ratio"] = df_array["Positivity Ratio"] + noise
-        df_array["Noisy Positivity Ratio"].clip(0, np.inf, inplace = True)
-        df_array["Noisy Positivity Ratio"] = df_array["Noisy Positivity Ratio"].round(4)
-        # df_array.drop(columns = "Positivity Ratio", inplace = True)
-        array_of_df.append(df_array)
-    return array_of_df
+def differential_privacy(data, config):
+    output_attribute = config["dp_output_attribute"]
+    aggregation_attribute = config["dp_aggregate_attribute"]
+    dp_query = config["dp_query"]
+    dataframe, T, bin_nums = query_building(data, config)
+    no_of_samples = 50
+    eps_array = np.logspace(start=-3, stop=2, num=no_of_samples, base=10)  
 
-# //TODO:
-# def query_building_mean(dataframe, config):
-
-#     return
-
-# def differential_privacy_mean(dataframe, config, eps_array):
-
-#     return
+    # computing sensitivity for each query
+    if dp_query == 'histogram':   
+        sensitivity = 1
+        array_of_df = []
+        for epsilon in eps_array:
+            df_array = dataframe.copy()
+            # print('Length of df_array')
+            # len(df_array)
+            b = sensitivity/epsilon
+            noise = np.random.laplace(0, b, len(df_array))
+            df_array["epsilon"] = epsilon
+            #replace with query attribute + noisy
+            df_array[f"Noisy {output_attribute}"] = df_array[output_attribute] + noise
+            df_array[f"Noisy {output_attribute}"].clip(0, np.inf, inplace = True)
+            df_array[f"Noisy {output_attribute}"] = df_array[f"Noisy {output_attribute}"].round(4)
+            # df_array.drop(columns = output_attribute, inplace = True)
+            print(df_array)
+            array_of_df.append(df_array)
+        return array_of_df
+    elif dp_query == 'mean':
+        sensitivity_female = 28/bin_nums[0]
+        sensitivity_male = 28/bin_nums[1]
+        sensitivity_other = 28/bin_nums[2]
+        sensitivity = [sensitivity_female, sensitivity_male, sensitivity_other]
+        # print(sensitivity)
+        array_of_df = []
+        for epsilon in eps_array:
+            df_array = dataframe.copy()
+            noise_array = []
+            for sens in sensitivity:
+                b = sens/epsilon
+                noise = (np.random.laplace(0,b,1))
+                noise_array.append(noise)
+            noise_array = np.array(noise_array)
+            df_array["epsilon"] = epsilon
+            # replace with query attribute + noisy
+            df_array[f"Noisy {output_attribute}"] = df_array[output_attribute] + noise
+            df_array[f"Noisy {output_attribute}"].clip(0, np.inf, inplace = True)
+            df_array[f"Noisy {output_attribute}"] = df_array[f"Noisy {output_attribute}"].round(4)
+            # print(df_array)
+            # df_array.drop(columns = output_attribute, inplace = True)
+            array_of_df.append(df_array)
+        return array_of_df
 
 ###########################
 # function to format output
-def output_handler(dataframe_list):
+def output_handler(dataframe_list, config):
+    output_attribute = config["dp_output_attribute"]
+    aggregation_attribute = config["dp_aggregate_attribute"]
     combined_df = pd.concat(dataframe_list, axis = 0)
-    combined_df =  combined_df.groupby(["epsilon","PIN Code"]).agg({"Noisy Positivity Ratio": list, "Positivity Ratio": list}).reset_index()
+    combined_df =  combined_df.groupby(["epsilon",aggregation_attribute]).agg({f"Noisy {output_attribute}": list, output_attribute: list}).reset_index()
     data_dict = combined_df.to_dict(orient="records")
     # Group the data by 'epsilon' and create dictionaries with the desired structure
     grouped_data = {}
@@ -128,19 +163,19 @@ def output_handler(dataframe_list):
         if epsilon_value not in grouped_data:
             grouped_data[epsilon_value] = []
         grouped_data[epsilon_value].append({
-            'PIN Code': entry['PIN Code'],
-            'Noisy Positivity Ratio': entry['Noisy Positivity Ratio'],
-            'Positivity Ratio': entry['Positivity Ratio']
+            aggregation_attribute: entry[aggregation_attribute],
+            f"Noisy {output_attribute}": entry[f"Noisy {output_attribute}"],
+            output_attribute: entry[output_attribute]
         })
 
     # Convert grouped data to a list of dictionaries
     result_list = [{'epsilon': key, 'data': value} for key, value in grouped_data.items()]
 
     # Convert list of dictionaries to JSON format
-    # json_data = json.dumps(result_list, indent=4)
+    json_data = json.dumps(result_list, indent=4)
 
-    # Writing JSON data to a file
-    # with open('nestedEpsTestOutput.json', 'w') as json_file:
+    # # Writing JSON data to a file
+    # with open('nestedEpsTestOutputCount.json', 'w') as json_file:
     #     json_file.write(json_data)
     #     print("Output File Generated")
     return result_list
@@ -155,6 +190,6 @@ def oop_handler(config):
         operations.append("pseudonymize")
     if "generalize" in config:
         operations.append("k_anonymize")
-    if "dp_aggregation" in config:
+    if "dp_query" in config:
         operations.append("dp")
     return operations

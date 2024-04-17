@@ -1,6 +1,7 @@
 import { Select } from "mui-rff";
 import { TextField } from "mui-rff";
 import { CardHeader, MenuItem } from "@mui/material";
+import "./styles.scss";
 
 const Generalization = () => {
 	return (
@@ -18,24 +19,30 @@ const Generalization = () => {
 						Age
 					</MenuItem>
 				</Select>
-				<TextField
-					required={true}
-					label="K value"
-					name="k"
-					type="number"
-				/>
-				<TextField
-					required={true}
-					label="Min bin value"
-					name="min_bin_value"
-					type="number"
-				/>
-				<TextField
-					required={true}
-					label="Max bin value"
-					name="max_bin_value"
-					type="number"
-				/>
+				<div className="kMuiInputContainer">
+					<TextField
+						required={true}
+						label="K value"
+						name="k"
+						type="number"
+					/>
+				</div>
+				<div className="kMuiInputContainer">
+					<TextField
+						required={true}
+						label="Min bin value"
+						name="min_bin_value"
+						type="number"
+					/>
+				</div>
+				<div className="kMuiInputContainer">
+					<TextField
+						required={true}
+						label="Max bin value"
+						name="max_bin_value"
+						type="number"
+					/>
+				</div>
 			</div>
 		</>
 	);

@@ -29,6 +29,26 @@ Run the following commands to start the server
 ```zsh
 cd server
 source venv/bin/activate
-cd scripts
-python app.py
+flask --app scripts/app.py run
+```
+
+# Using Docker Compose
+
+Build the application using
+
+```zsh
+cd setup
+docker-compose build
+```
+
+Run the application
+
+```zsh
+docker-compose up -d
+```
+
+Bring down the containers using
+
+```zsh
+docker-compose down -v
 ```

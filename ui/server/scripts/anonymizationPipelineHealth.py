@@ -4,7 +4,7 @@ import anonymizationPipelineHealthModules as mods
 
 def run_pipeline(config):
     # necessary file reads
-    data = mods.read_data("../data/sampleHealthData_positivity.json")
+    data = mods.read_data("./data/sampleHealthData_positivity.json")
 
     # checking the order of operations required
     operations = mods.oop_handler(config)
@@ -28,11 +28,11 @@ def run_pipeline(config):
         response["users_per_bin"] = modified_series.to_dict()
     if "dp" in operations:
         print("Enacting Differential Privacy")
-        data = mods.differential_privacy_histogram(data, config)
+        data = mods.differential_privacy(data, config)
 
     if "dp" in operations:
         response['type'] = "dp"
-        response['data'] = mods.output_handler(data)
+        response['data'] = mods.output_handler(data, config)
         return response
     else:
         print(data)

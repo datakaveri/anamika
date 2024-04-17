@@ -1,7 +1,12 @@
 import { CardHeader, MenuItem } from "@mui/material";
 import { Select, TextField } from "mui-rff";
+import { useContext } from "react";
+import { FormValuesContext } from "..";
+import "./styles.scss";
 
 const DPNoiseAddition = () => {
+	const values = useContext(FormValuesContext);
+
 	return (
 		<>
 			<CardHeader title={"Differentially Private Release"} />
@@ -9,32 +14,53 @@ const DPNoiseAddition = () => {
 			<div className="formComponent">
 				<Select
 					required={true}
-					label="DP Query"
-					name="dp_query"
-					formControlProps={{ margin: "normal" }}
-				>
-					<MenuItem value="Test Result" key={1}>
-						Test Result
-					</MenuItem>
-				</Select>
-				<Select
-					required={true}
-					label="DP Aggregation"
-					name="dp_aggregation"
+					label="Across which attribute do you want to group?"
+					name="dp_aggregate_attribute"
 					formControlProps={{ margin: "normal" }}
 				>
 					<MenuItem value={"PIN Code"} key={1}>
 						PIN Code
 					</MenuItem>
+					<MenuItem value={"Gender"} key={2}>
+						Gender
+					</MenuItem>
 				</Select>
 
-				<TextField
+				<Select
 					required={true}
-					label="Epsilon"
-					className="finalFormInput"
-					name="dp_epsilon_step"
-					type="number"
-				/>
+					label="Which attribute do you want to compute it for?"
+					name="dp_output_attribute"
+					formControlProps={{ margin: "normal" }}
+				>
+					{values.dp_aggregate_attribute === "PIN Code" ? (
+						<MenuItem value={"Test Result"} key={1}>
+							Test Result
+						</MenuItem>
+					) : null}
+					{values.dp_aggregate_attribute === "Gender" ? (
+						<MenuItem value={"Time to Negative"} key={1}>
+							Time to Negative
+						</MenuItem>
+					) : null}
+				</Select>
+
+				<Select
+					required={true}
+					label="Which statistic do you want to compute for DP?"
+					name="dp_query"
+					formControlProps={{ margin: "normal" }}
+				>
+					{values.dp_aggregate_attribute === "PIN Code" ? (
+						<MenuItem value="histogram" key={1}>
+							Histogram
+						</MenuItem>
+					) : null}
+					{values.dp_aggregate_attribute === "Gender" ? (
+						<MenuItem value="mean" key={1}>
+							Mean
+						</MenuItem>
+					) : null}
+				</Select>
 			</div>
 		</>
 	);

@@ -2,14 +2,10 @@ FROM oven/bun
 
 WORKDIR /app
 
-COPY src/ .
-COPY package.json .
-COPY bun.lockb .
-COPY tsconfig.json .
-COPY tsconfig.node.json .
-COPY vite.config.ts .
-COPY index.html .
+COPY . .
 
 RUN bun install --ignore-scripts
+
+EXPOSE 5173
 
 CMD [ "bun", "run", "dev", "--host" ]
