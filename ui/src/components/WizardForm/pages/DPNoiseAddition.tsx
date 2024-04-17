@@ -55,7 +55,7 @@ const DPNoiseAddition = () => {
 							Histogram
 						</MenuItem>
 					) : null}
-					{values.dp_aggregate_attribute === "PIN Code" ? (
+					{values.dp_aggregate_attribute === "Gender" ? (
 						<MenuItem value="mean" key={1}>
 							Mean
 						</MenuItem>
