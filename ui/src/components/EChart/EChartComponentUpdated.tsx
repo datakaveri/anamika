@@ -89,7 +89,7 @@ const EChartComponentUpdated = () => {
 				data: noisyPositivityRatios,
 			},
 			{
-				name: "Total Value",
+				name: "Differentially Private Value",
 				type: "bar",
 				stack: "sum",
 				barWidth: 5,
