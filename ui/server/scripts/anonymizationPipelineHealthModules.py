@@ -97,8 +97,8 @@ def differential_privacy(data, config):
     aggregation_attribute = config["dp_aggregate_attribute"]
     dp_query = config["dp_query"]
     dataframe, T = query_building(data, config)
-    no_of_samples = config["dp_epsilon_step"]
-    eps_array = np.logspace(start=-3, stop=2, num=no_of_samples, base=10)  
+    # no_of_samples = config["dp_epsilon_step"]
+    eps_array = np.logspace(start=-3, stop=2, num=46, base=10)  
     print('eps_array')
     print(eps_array)
 
