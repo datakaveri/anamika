@@ -77,7 +77,7 @@ def k_anonymize(dataframe, config):
 def query_building(dataframe, config):
     output_attribute = config["dp_output_attribute"]
     aggregation_attribute = config["dp_aggregate_attribute"]
-    dp_query = config["dp_query"]
+    dp_query = config["dp_query"] 
     T = len(dataframe)
     # conditional for config options
     if dp_query == 'histogram':
@@ -95,12 +95,12 @@ def differential_privacy(data, config):
     output_attribute = config["dp_output_attribute"]
     aggregation_attribute = config["dp_aggregate_attribute"]
     dp_query = config["dp_query"]
-    dataframe, T, bin_nums = query_building(data, config)
-    # print(bin_nums)
-    eps_step = config["dp_epsilon_step"]
-    # eps_array = np.arange(0.1,10,eps_step)  
-    eps_array = np.logspace(-3, 2, 50)
-    # print(len(dataframe))
+    dataframe, T = query_building(data, config)
+    no_of_samples = config["dp_epsilon_step"]
+    eps_array = np.logspace(start=-3, stop=2, num=no_of_samples, base=10)  
+    # print('eps_array')
+    # print(eps_array)
+
     # computing sensitivity for each query
     if dp_query == 'histogram':   
         sensitivity = 1

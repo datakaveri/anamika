@@ -143,7 +143,7 @@ const EChartComponentUpdated = () => {
 				<center>
 					<Typography variant="body2">
 						Epsilon:{" "}
-						{pipelineResponse.data[timeValue].epsilon.toFixed(2)}
+						{pipelineResponse.data[timeValue].epsilon.toFixed(4)}
 					</Typography>
 				</center>
 			</div>
