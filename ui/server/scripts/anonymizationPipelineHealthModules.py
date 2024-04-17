@@ -77,19 +77,24 @@ def k_anonymize(dataframe, config):
 def query_building(dataframe, config):
     output_attribute = config["dp_output_attribute"]
     aggregation_attribute = config["dp_aggregate_attribute"]
-    dp_query = config["dp_query"] 
+    dp_query = config["dp_query"]
     T = len(dataframe)
     # conditional for config options
     if dp_query == 'histogram':
         # building custom query for "positivity ratio per PIN code" for count query
         dataframe = dataframe.groupby(aggregation_attribute)[[output_attribute]].agg(lambda x: (x == 'Positive').sum())
+        # dataframe[output_attribute] = dataframe['Test Result']/T
         dataframe[output_attribute] = dataframe['Test Result']
         # dataframe.drop(output_attribute, axis = 1, inplace = True)
-        return dataframe, T
+        return dataframe, T, None
     elif dp_query == 'mean':
         # building custom query for "time to negative per gender" for mean query
+        female_num = dataframe['Gender'].tolist().count('Female')
+        male_num = dataframe['Gender'].tolist().count('Male')
+        other_num = dataframe['Gender'].tolist().count('Other')
+        bin_nums = [female_num, male_num, other_num]
         dataframe = dataframe.groupby(aggregation_attribute)[[output_attribute]].agg('mean')
-        return dataframe, T
+        return dataframe, T, bin_nums
 
 def differential_privacy(data, config):
     output_attribute = config["dp_output_attribute"]
