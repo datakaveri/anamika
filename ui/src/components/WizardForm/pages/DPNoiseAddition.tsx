@@ -61,6 +61,16 @@ const DPNoiseAddition = () => {
 						</MenuItem>
 					) : null}
 				</Select>
+
+				<div className="kMuiInputContainer">
+					<TextField
+						required={true}
+						label="Epsilon Value [0.001-100]"
+						className="finalFormInput"
+						name="dp_epsilon_step"
+						type="number"
+					/>
+				</div>
 			</div>
 		</>
 	);

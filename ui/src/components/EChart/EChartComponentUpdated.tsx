@@ -25,13 +25,18 @@ const EChartComponentUpdated = () => {
 			el["Noisy " + `${values.dp_output_attribute}`][0] -
 				el[values.dp_output_attribute][0]
 		);
-		summationBars.push(
+		if (
 			el[values.dp_output_attribute][0] +
-				Math.abs(
-					el["Noisy " + `${values.dp_output_attribute}`][0] -
-						el[values.dp_output_attribute][0]
-				)
-		);
+				(el["Noisy " + `${values.dp_output_attribute}`][0] -
+					el[values.dp_output_attribute][0]) >
+			0
+		) {
+			summationBars.push(
+				el[values.dp_output_attribute][0] +
+					(el["Noisy " + `${values.dp_output_attribute}`][0] -
+						el[values.dp_output_attribute][0])
+			);
+		} else summationBars.push(0);
 	});
 
 	const option: echarts.EChartsOption = {
