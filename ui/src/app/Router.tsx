@@ -9,7 +9,7 @@ const Router = () => {
 		<>
 			<Navbar />
 			<Routes>
-				<Route path="/" element={<DatasetPreview />} />
+				<Route path="/" element={<FileUpload />} />
 				<Route path="/form" element={<FormComponent />} />
 				<Route path="/file_upload" element={<FileUpload />} />
 			</Routes>
