@@ -1,5 +1,5 @@
 import ReactEcharts from "echarts-for-react";
-import { getPipelineResponse } from "../../store/pipeline/pipelineSlice";
+import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
 import { useSelector } from "react-redux";
 
 const KAnonmymisedEChart = () => {

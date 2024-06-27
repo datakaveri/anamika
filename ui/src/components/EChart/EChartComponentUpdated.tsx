@@ -1,8 +1,8 @@
 import ReactEcharts from "echarts-for-react";
-import { getPipelineResponse } from "../../store/pipeline/pipelineSlice";
+import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
 import { useSelector } from "react-redux";
-import { RootState } from "../../store/store";
-import { FormValuesContext } from "../WizardForm";
+import { RootState } from "@/store/store";
+import { FormValuesContext } from "@/components/WizardForm";
 import { useContext } from "react";
 import "./styles.scss";
 import { Typography } from "@mui/material";

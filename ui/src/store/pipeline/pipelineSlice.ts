@@ -1,5 +1,5 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import { PipelineResponse } from "../../types/responseData";
+import { PipelineResponse } from "@/types/responseData";
 import { runPipelineApi } from "./thunks/runPipelineThunk";
 import { RootState } from "../store";
 

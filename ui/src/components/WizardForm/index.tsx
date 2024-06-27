@@ -103,17 +103,27 @@ export const FormComponent = () => {
 												</Button>
 											</>
 										)}
-										{count === 1 ||
-										count === 5 ||
-										count === 4 ? null : (
+
+										{(values.data_type ===
+											"spatioTemporal" &&
+											count === 4) ||
+										count >= 5 ||
+										count === 2 ? null : (
 											<Button
 												onClick={() =>
 													dispatch(increment())
 												}
 												variant="contained"
 												disableElevation
+												disabled={
+													count === 1
+														? submitting || pristine
+														: false
+												}
 											>
-												Skip / Next
+												{count === 1
+													? "Next"
+													: "Skip / Next"}
 											</Button>
 										)}
 									</div>

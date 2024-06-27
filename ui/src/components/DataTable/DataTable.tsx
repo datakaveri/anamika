@@ -3,7 +3,7 @@ import { useSelector } from "react-redux";
 import {
 	getPipelineResponse,
 	getPipelineStatus,
-} from "../../store/pipeline/pipelineSlice";
+} from "@/store/pipeline/pipelineSlice";
 
 export const DataTable = () => {
 	const pipelineResponse = useSelector(getPipelineResponse);

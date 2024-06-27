@@ -1,7 +1,7 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import { DatasetResponse } from "../../types/datasetResponse";
 import { getDatasetApi } from "./thunks/getDatasetThunk";
-import { RootState } from "../store";
+import { RootState } from "@/store/store";
 
 export interface GetDatasetResponseState {
 	getDatasetResponse: DatasetResponse;

@@ -2,7 +2,7 @@ import ReactEcharts from "echarts-for-react";
 import {
 	getPipelineResponse,
 	getPipelineStatus,
-} from "../../store/pipeline/pipelineSlice";
+} from "@/store/pipeline/pipelineSlice";
 import { useSelector } from "react-redux";
 
 const EChart = () => {
