@@ -2,11 +2,17 @@ import { Select } from "mui-rff";
 import { CardHeader, Chip, MenuItem } from "@mui/material";
 import { FormValuesContext } from "..";
 import { useContext } from "react";
-import { suppressionDropdownOptions } from "../../../constants/dropdownOptions";
 import Box from "@mui/material/Box";
 
 const Pseudonymization = () => {
 	const values = useContext(FormValuesContext);
+	let pseudonymizationOptions: string[] = [];
+
+	if (values.data_type === "medical") {
+		pseudonymizationOptions = ["Name", "Patient ID"];
+	} else if (values.data_type === "spatioTemporal") {
+		pseudonymizationOptions = ["license_plate", "trip_id"];
+	}
 
 	return (
 		<>
@@ -15,7 +21,7 @@ const Pseudonymization = () => {
 			<div className="formComponent">
 				<Select
 					multiple
-					name="pseudonymize"
+					name={`${values.data_type}.pseudonymize`}
 					label="Select a column"
 					formControlProps={{ margin: "normal" }}
 					renderValue={(selected) => (
@@ -28,28 +34,11 @@ const Pseudonymization = () => {
 						</Box>
 					)}
 				>
-					{/* {values.suppress
-						? suppressionDropdownOptions
-								.filter((el) => !values.suppress.includes(el))
-								.map((el, index) => (
-									<MenuItem value={el} key={index}>
-										{el}
-									</MenuItem>
-								))
-						: suppressionDropdownOptions.map((el, index) => (
-								<MenuItem value={el} key={index}>
-									{el}
-								</MenuItem>
-						  ))}
-					<MenuItem value={"Name"} key={1}>
-						Name
-					</MenuItem> */}
-					<MenuItem value={"Name"} key={1}>
-						Name
-					</MenuItem>
-					<MenuItem value={"Patient ID"} key={2}>
-						Patient ID
-					</MenuItem>
+					{pseudonymizationOptions.map((el, index) => (
+						<MenuItem value={el} key={index}>
+							{el}
+						</MenuItem>
+					))}
 				</Select>
 			</div>
 		</>

@@ -5,6 +5,7 @@ import Pseudonymization from "./pages/Pseudonymization";
 import Generalization from "./pages/Generalization";
 import DPNoiseAddition from "./pages/DPNoiseAddition";
 import OptionPage from "./pages/OptionPage";
+import DatasetPicker from "./pages/DatasetPicker";
 
 const SwitchComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
@@ -12,14 +13,16 @@ const SwitchComponent = () => {
 	switch (count) {
 		// TODO: Page 1 will be the options page
 		case 1:
-			return <OptionPage />;
+			return <DatasetPicker />;
 		case 2:
-			return <Suppression />;
+			return <OptionPage />;
 		case 3:
-			return <Pseudonymization />;
+			return <Suppression />;
 		case 4:
-			return <Generalization />;
+			return <Pseudonymization />;
 		case 5:
+			return <Generalization />;
+		case 6:
 			return <DPNoiseAddition />;
 		default:
 			break;

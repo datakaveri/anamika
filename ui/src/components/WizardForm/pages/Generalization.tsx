@@ -2,8 +2,12 @@ import { Select } from "mui-rff";
 import { TextField } from "mui-rff";
 import { CardHeader, MenuItem } from "@mui/material";
 import "./styles.scss";
+import { useContext } from "react";
+import { FormValuesContext } from "..";
 
 const Generalization = () => {
+	const values = useContext(FormValuesContext);
+
 	return (
 		<>
 			<CardHeader title={"K-Anonymised Release"} />
@@ -12,7 +16,7 @@ const Generalization = () => {
 				<Select
 					required={true}
 					label="Generalize"
-					name="generalize"
+					name={`${values.data_type}.generalize`}
 					formControlProps={{ margin: "normal" }}
 				>
 					<MenuItem value={"Age"} key={1}>
@@ -23,7 +27,7 @@ const Generalization = () => {
 					<TextField
 						required={true}
 						label="K value"
-						name="k"
+						name={`${values.data_type}.k_anonymize.k`}
 						type="number"
 					/>
 				</div>
@@ -31,7 +35,7 @@ const Generalization = () => {
 					<TextField
 						required={true}
 						label="Min bin value"
-						name="min_bin_value"
+						name={`${values.data_type}.k_anonymize.min_bin_value`}
 						type="number"
 					/>
 				</div>
@@ -39,7 +43,7 @@ const Generalization = () => {
 					<TextField
 						required={true}
 						label="Max bin value"
-						name="max_bin_value"
+						name={`${values.data_type}.k_anonymize.max_bin_value`}
 						type="number"
 					/>
 				</div>

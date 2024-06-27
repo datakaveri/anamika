@@ -1,16 +1,16 @@
 import { Route, Routes } from "react-router-dom";
-import { FormComponent } from "../components/WizardForm";
-import Navbar from "../components/Navbar/Navbar";
-import DatasetPreview from "../pages/DatasetPreview";
+import { FormComponent } from "@/components/WizardForm";
+import Navbar from "@/components/Navbar/Navbar";
+import MapboxComponent from "@/pages/MapboxComponent";
 
 const Router = () => {
 	return (
 		<>
 			<Navbar />
 			<Routes>
-				{/* TODO: Create a new route and display the dataset on that page */}
-				<Route path="/" element={<DatasetPreview />} />
+				<Route path="/" element={<FormComponent />} />
 				<Route path="/form" element={<FormComponent />} />
+				<Route path="/mapbox" element={<MapboxComponent />} />
 			</Routes>
 		</>
 	);

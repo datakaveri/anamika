@@ -1,5 +1,5 @@
 import axios from "axios";
-import { env } from "../../../constants/environments";
+import { env } from "@/constants/environments";
 
 export const getDatasetApi = async () => {
 	const headers = {

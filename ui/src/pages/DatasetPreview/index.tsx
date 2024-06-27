@@ -3,7 +3,7 @@ import {
 	getRunDatasetResponse,
 	getRunDatasetResponseStatus,
 	runGetDataset,
-} from "../../store/getDataset/getDatasetSlice";
+} from "@/store/getDataset/getDatasetSlice";
 import { useEffect } from "react";
 import { DataGrid, GridToolbar } from "@mui/x-data-grid";
 import { Button, Card, CardHeader, Container } from "@mui/material";
