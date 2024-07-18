@@ -5,7 +5,6 @@ import { incrementByAmount } from "../../../store/counter/counterSlice";
 const OptionPage = () => {
 	const dispatch = useDispatch();
 
-	// TODO: Change k-anon to other options
 	return (
 		<>
 			<CardHeader title={"Choose an Option"} />

@@ -1,44 +1,107 @@
-import data from "@/assets/PipelineOutput/testOutput_spatioDP_count.json";
+import data from "@/assets/output.json";
 import { MAPBOX_API_KEY, MAPBOX_STYLE } from "@/environments/environments";
 import "mapbox-gl/dist/mapbox-gl.css";
-import Map, { Layer, Source } from "react-map-gl";
+import Map, { Layer, MapRef, Source } from "react-map-gl";
 import geojson2h3 from "geojson2h3";
 import { getLayerProps } from "./getLayerProps";
+import { MutableRefObject, useCallback, useRef, useState } from "react";
+import { Slider } from "@mui/material";
+import { cellToLatLng } from "h3-js";
+import MapResetButton from "./MapResetButton";
+import { onResetCallback } from "./onResetCallback";
+import PopupView from "./PopupComponent";
+import { reformat } from "./reformat";
 
+interface Coordinate {
+	longitude: number;
+	latitude: number;
+}
 const MapboxComponent = () => {
+	const [timeValue, setTimeValue] = useState(9);
 	const h3Indexes: string[] = [];
-	const timeSlots: number[] = [];
-	const indexes = Object.keys(data.HAT);
+	const h3Indexes_new: string[] = [];
 
-	indexes.map((index) => {
-		timeSlots.push(data.HAT[index].split(" ")[0]);
-		h3Indexes.push(data.HAT[index].split(" ")[1]);
+	const data_new = reformat();
+
+	const [hoverInfo, setHoverInfo] = useState(null);
+	const mapRef: MutableRefObject<MapRef | undefined> = useRef<MapRef>();
+
+	const handleSliderChange = (_event: any, newValue: any) => {
+		setTimeValue(newValue);
+	};
+
+	const onSelectCity = useCallback(({ longitude, latitude }: Coordinate) => {
+		console.log(mapRef);
+		mapRef.current?.flyTo({
+			zoom: 13,
+			center: [longitude, latitude],
+			duration: 2000,
+		});
+	}, []);
+
+	const onClick = useCallback((event) => {
+		const { features } = event;
+
+		const hoveredFeature = features && features[0];
+		const centroid = cellToLatLng(hoveredFeature.properties.h3Index);
+
+		onSelectCity({ latitude: centroid[0], longitude: centroid[1] });
+		event.originalEvent.stopPropagation();
+		setHoverInfo(
+			hoveredFeature
+				? {
+						feature: hoveredFeature,
+						x: centroid[0],
+						y: centroid[1],
+				  }
+				: null
+		);
+	}, []);
+
+	data[timeValue].map((item, index) => {
+		h3Indexes.push(item.hexId);
 	});
 
-	// ? Removing duplicates
-	const uniqueIndexes = [...new Set(h3Indexes)];
-	const uniqueIndexes2 = [
-		...new Set(indexes.map((index) => data.HAT[index])),
-	];
-
-	const distinctLicensePlates = [
-		...new Set(indexes.map((index) => data.license_plate[index])),
-	];
-
-	const uniqueTimeslots = [...new Set(timeSlots)];
-
-	// ? Converting H3 to GeoJson
-	const feature = geojson2h3.h3SetToFeature(uniqueIndexes);
-
-	const dict: {} = {};
-
-	indexes.map((index) => {
-		dict[data.license_plate[index]] = {
-			h3Index: data.HAT[index].split(" ")[1],
-		};
+	data_new[timeValue].map((item, index) => {
+		h3Indexes_new.push(item.hexId);
 	});
 
-	console.log(dict);
+	const uniqueH3Indexes = new Set(h3Indexes);
+
+	const feature = geojson2h3.h3SetToFeatureCollection(
+		Array.from(uniqueH3Indexes),
+		(h3Index) => {
+			const propertiesData = data[timeValue].find(
+				(element) => element.hexId === h3Index
+			);
+
+			return {
+				h3Index: h3Index,
+				query_output: propertiesData?.query_output,
+				noisy_output: propertiesData?.noisy_output,
+				color: "red",
+			};
+		}
+	);
+
+	const feature_new = geojson2h3.h3SetToFeatureCollection(
+		h3Indexes_new,
+		(h3Index) => {
+			const propertiesData = data_new[timeValue].find(
+				(element) => element.hexId === h3Index
+			);
+
+			return {
+				h3Index: h3Index,
+				// query_output: propertiesData?.query_output,
+				// noisy_output: propertiesData?.noisy_output,
+				epsilon: propertiesData.epsilon,
+				values: propertiesData.values,
+			};
+		}
+	);
+
+	console.log(feature_new);
 
 	return (
 		<div>
@@ -58,11 +121,30 @@ const MapboxComponent = () => {
 					margin: 0,
 					padding: 0,
 				}}
+				interactiveLayerIds={["h3IndexData"]}
+				onClick={onClick}
+				ref={mapRef}
 			>
-				<Source id="h3Index" type="geojson" data={feature}>
-					<Layer id="h3Index" {...getLayerProps()} />
+				<MapResetButton
+					onReset={onResetCallback(mapRef, setHoverInfo)}
+				/>
+				<Source id="h3IndexData" type="geojson" data={feature_new}>
+					<Layer id="h3IndexData" {...getLayerProps()} />
 				</Source>
+
+				{hoverInfo && (
+					<PopupView
+						popupInfo={hoverInfo}
+						setPopupInfo={setHoverInfo}
+					/>
+				)}
 			</Map>
+			<Slider
+				onChange={handleSliderChange}
+				value={timeValue}
+				min={9}
+				max={20}
+			/>
 		</div>
 	);
 };

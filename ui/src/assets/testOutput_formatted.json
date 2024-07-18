@@ -1,0 +1,1105 @@
+{
+    " 8742d98b4ffffff": {
+        "11": [
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 13.059636363636363,
+                "noisy_output": 16.823471153778826
+            },
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 10.301878736122973,
+                "noisy_output": 12.181087270128486
+            }
+        ],
+        "12": [
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 11.053087248322147,
+                "noisy_output": 7.833428769772034
+            },
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 10.271235018238666,
+                "noisy_output": 17.341976870242227
+            }
+        ],
+        "13": [
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 11.73445945945946,
+                "noisy_output": 16.290587781284962
+            },
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 12.080547112462007,
+                "noisy_output": 17.153040579557754
+            }
+        ],
+        "14": [
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 10.407747196738022,
+                "noisy_output": 19.41699037484374
+            },
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 10.65358361774744,
+                "noisy_output": 14.665841228648512
+            },
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 11.51453488372093,
+                "noisy_output": 6.627757090380868
+            },
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 9.116113744075829,
+                "noisy_output": 14.28136681827668
+            }
+        ],
+        "15": [
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 12.060164141414141,
+                "noisy_output": 5.936490231127425
+            },
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 12.001808219178082,
+                "noisy_output": 12.6673806266243
+            }
+        ],
+        "16": [
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 11.532029669588672,
+                "noisy_output": 15.321309477235303
+            },
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 11.490186210367389,
+                "noisy_output": 5.827060086265702
+            }
+        ],
+        "17": [
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 10.367693836978132,
+                "noisy_output": 17.11101970408079
+            },
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 9.29559748427673,
+                "noisy_output": 4.583560137686231
+            }
+        ],
+        "18": [
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 11.068316831683168,
+                "noisy_output": 12.951654523759478
+            },
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 10.35175879396985,
+                "noisy_output": 12.468234596893646
+            },
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 9.680277098614507,
+                "noisy_output": -7.520112972673768
+            }
+        ],
+        "19": [
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 10.685553633217992,
+                "noisy_output": 11.463658075986288
+            }
+        ],
+        "20": [
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 12.48270644185041,
+                "noisy_output": 10.938247058778309
+            }
+        ],
+        "10": [
+            {
+                "HAT": " 8742d98b4ffffff",
+                "query_output": 10.57359437751004,
+                "noisy_output": 10.329603125555584
+            }
+        ]
+    },
+    " 8742d98b6ffffff": {
+        "11": [
+            {
+                "HAT": " 8742d98b6ffffff",
+                "query_output": 19.207852193995382,
+                "noisy_output": 29.380173049810875
+            },
+            {
+                "HAT": " 8742d98b6ffffff",
+                "query_output": 16.37219730941704,
+                "noisy_output": 18.672900399949757
+            }
+        ],
+        "12": [
+            {
+                "HAT": " 8742d98b6ffffff",
+                "query_output": 17.06306068601583,
+                "noisy_output": 21.618182194443943
+            },
+            {
+                "HAT": " 8742d98b6ffffff",
+                "query_output": 15.670366259711432,
+                "noisy_output": 15.963999576988869
+            }
+        ],
+        "17": [
+            {
+                "HAT": " 8742d98b6ffffff",
+                "query_output": 18.07927046263345,
+                "noisy_output": 19.413835394138182
+            },
+            {
+                "HAT": " 8742d98b6ffffff",
+                "query_output": 17.63524976437323,
+                "noisy_output": 13.522003274882504
+            }
+        ],
+        "15": [
+            {
+                "HAT": " 8742d98b6ffffff",
+                "query_output": 20.080875000000002,
+                "noisy_output": 13.217048001972795
+            }
+        ],
+        "16": [
+            {
+                "HAT": " 8742d98b6ffffff",
+                "query_output": 19.927392739273927,
+                "noisy_output": 17.600213401103137
+            }
+        ]
+    },
+    " 8742d999affffff": {
+        "11": [
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 18.336858006042295,
+                "noisy_output": 31.453963494256435
+            },
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 15.760698689956332,
+                "noisy_output": 7.725655086820813
+            }
+        ],
+        "12": [
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 15.743234323432343,
+                "noisy_output": 28.052652677529792
+            },
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 16.53133769878391,
+                "noisy_output": 12.805569005208568
+            }
+        ],
+        "13": [
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 17.880901287553648,
+                "noisy_output": 41.919711624512956
+            },
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 17.300425531914893,
+                "noisy_output": 14.600930576854815
+            }
+        ],
+        "14": [
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 15.182142857142857,
+                "noisy_output": 18.163421030406255
+            },
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 17.56152512998267,
+                "noisy_output": 41.20416425847806
+            }
+        ],
+        "15": [
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 15.667097415506959,
+                "noisy_output": 19.16778206293221
+            },
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 16.32626552053486,
+                "noisy_output": 8.609875416958246
+            }
+        ],
+        "16": [
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 15.805989583333334,
+                "noisy_output": 25.46936070259202
+            },
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 16.48229088168802,
+                "noisy_output": -3.2567252305306233
+            }
+        ],
+        "17": [
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 14.708588957055214,
+                "noisy_output": 13.883261124114496
+            },
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 15.579257513258693,
+                "noisy_output": -7.705912723018688
+            }
+        ],
+        "18": [
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 15.160483870967742,
+                "noisy_output": 17.293792732347338
+            },
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 12.312460063897765,
+                "noisy_output": 15.191570592849255
+            }
+        ],
+        "19": [
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 12.034157561817137,
+                "noisy_output": 10.904213909422905
+            }
+        ],
+        "10": [
+            {
+                "HAT": " 8742d999affffff",
+                "query_output": 16.488809946714035,
+                "noisy_output": 7.722038316670538
+            }
+        ]
+    },
+    " 8742d9d68ffffff": {
+        "11": [
+            {
+                "HAT": " 8742d9d68ffffff",
+                "query_output": 19.292337662337662,
+                "noisy_output": 4.803262204929652
+            }
+        ],
+        "12": [
+            {
+                "HAT": " 8742d9d68ffffff",
+                "query_output": 18.708896396396398,
+                "noisy_output": 20.256954136040825
+            }
+        ]
+    },
+    " 8742d9d69ffffff": {
+        "11": [
+            {
+                "HAT": " 8742d9d69ffffff",
+                "query_output": 15.901106500691563,
+                "noisy_output": -6.143985872313719
+            },
+            {
+                "HAT": " 8742d9d69ffffff",
+                "query_output": 13.308989805375347,
+                "noisy_output": 20.88861673957803
+            }
+        ],
+        "12": [
+            {
+                "HAT": " 8742d9d69ffffff",
+                "query_output": 15.806172839506173,
+                "noisy_output": 6.329869837569005
+            },
+            {
+                "HAT": " 8742d9d69ffffff",
+                "query_output": 14.480801491146318,
+                "noisy_output": 5.065332609323098
+            }
+        ],
+        "13": [
+            {
+                "HAT": " 8742d9d69ffffff",
+                "query_output": 15.735779816513762,
+                "noisy_output": 22.2974574318465
+            },
+            {
+                "HAT": " 8742d9d69ffffff",
+                "query_output": 15.32716049382716,
+                "noisy_output": 21.943069488363534
+            }
+        ],
+        "15": [
+            {
+                "HAT": " 8742d9d69ffffff",
+                "query_output": 20.35122897800776,
+                "noisy_output": 12.427898551026413
+            },
+            {
+                "HAT": " 8742d9d69ffffff",
+                "query_output": 19.879317697228146,
+                "noisy_output": 20.245013466816935
+            }
+        ],
+        "16": [
+            {
+                "HAT": " 8742d9d69ffffff",
+                "query_output": 15.93763440860215,
+                "noisy_output": 22.883505129707732
+            },
+            {
+                "HAT": " 8742d9d69ffffff",
+                "query_output": 17.484292565947243,
+                "noisy_output": 7.570815264958586
+            }
+        ],
+        "17": [
+            {
+                "HAT": " 8742d9d69ffffff",
+                "query_output": 16.459831824062096,
+                "noisy_output": 18.730333644037106
+            },
+            {
+                "HAT": " 8742d9d69ffffff",
+                "query_output": 14.104419889502761,
+                "noisy_output": 13.886313003084275
+            }
+        ],
+        "18": [
+            {
+                "HAT": " 8742d9d69ffffff",
+                "query_output": 15.33030303030303,
+                "noisy_output": 11.392777940413344
+            },
+            {
+                "HAT": " 8742d9d69ffffff",
+                "query_output": 13.575598086124401,
+                "noisy_output": -3.649353690524322
+            }
+        ]
+    },
+    " 8742d9d6dffffff": {
+        "11": [
+            {
+                "HAT": " 8742d9d6dffffff",
+                "query_output": 18.570485175202155,
+                "noisy_output": 33.37066002616497
+            },
+            {
+                "HAT": " 8742d9d6dffffff",
+                "query_output": 18.544425087108014,
+                "noisy_output": 24.815083772024117
+            }
+        ],
+        "12": [
+            {
+                "HAT": " 8742d9d6dffffff",
+                "query_output": 16.041815476190475,
+                "noisy_output": 16.158138515388742
+            },
+            {
+                "HAT": " 8742d9d6dffffff",
+                "query_output": 17.059267734553774,
+                "noisy_output": 30.299002083144675
+            }
+        ],
+        "15": [
+            {
+                "HAT": " 8742d9d6dffffff",
+                "query_output": 18.606056129985227,
+                "noisy_output": 20.797837778517923
+            },
+            {
+                "HAT": " 8742d9d6dffffff",
+                "query_output": 15.565817409766455,
+                "noisy_output": 23.459710169223456
+            }
+        ],
+        "16": [
+            {
+                "HAT": " 8742d9d6dffffff",
+                "query_output": 18.83274021352313,
+                "noisy_output": 17.29547551479802
+            },
+            {
+                "HAT": " 8742d9d6dffffff",
+                "query_output": 19.7540059347181,
+                "noisy_output": 24.59102680485541
+            }
+        ],
+        "17": [
+            {
+                "HAT": " 8742d9d6dffffff",
+                "query_output": 17.67117117117117,
+                "noisy_output": 22.08729875322529
+            },
+            {
+                "HAT": " 8742d9d6dffffff",
+                "query_output": 19.69440267335004,
+                "noisy_output": 28.15567903166153
+            }
+        ],
+        "18": [
+            {
+                "HAT": " 8742d9d6dffffff",
+                "query_output": 16.764309764309765,
+                "noisy_output": 16.420431001246932
+            },
+            {
+                "HAT": " 8742d9d6dffffff",
+                "query_output": 15.309090909090909,
+                "noisy_output": 14.78379396986192
+            }
+        ],
+        "13": [
+            {
+                "HAT": " 8742d9d6dffffff",
+                "query_output": 19.689564068692206,
+                "noisy_output": 19.497118526028814
+            }
+        ]
+    },
+    " 8742d98b0ffffff": {
+        "12": [
+            {
+                "HAT": " 8742d98b0ffffff",
+                "query_output": 19.36911764705882,
+                "noisy_output": 33.45664217521677
+            },
+            {
+                "HAT": " 8742d98b0ffffff",
+                "query_output": 17.78798586572438,
+                "noisy_output": 9.385473961048337
+            }
+        ],
+        "15": [
+            {
+                "HAT": " 8742d98b0ffffff",
+                "query_output": 17.987644151565075,
+                "noisy_output": 21.04648621794512
+            },
+            {
+                "HAT": " 8742d98b0ffffff",
+                "query_output": 17.33903743315508,
+                "noisy_output": 28.955484693789707
+            }
+        ],
+        "17": [
+            {
+                "HAT": " 8742d98b0ffffff",
+                "query_output": 18.29782445611403,
+                "noisy_output": 13.883161044419142
+            },
+            {
+                "HAT": " 8742d98b0ffffff",
+                "query_output": 18.855547801814375,
+                "noisy_output": 17.613873344732742
+            }
+        ],
+        "18": [
+            {
+                "HAT": " 8742d98b0ffffff",
+                "query_output": 16.645021645021647,
+                "noisy_output": 16.1212646981128
+            }
+        ],
+        "10": [
+            {
+                "HAT": " 8742d98b0ffffff",
+                "query_output": 20.829694323144103,
+                "noisy_output": 19.31195867390154
+            }
+        ],
+        "11": [
+            {
+                "HAT": " 8742d98b0ffffff",
+                "query_output": 19.36085219707057,
+                "noisy_output": 19.521561069915165
+            }
+        ],
+        "13": [
+            {
+                "HAT": " 8742d98b0ffffff",
+                "query_output": 18.807649043869517,
+                "noisy_output": 18.219047714559668
+            }
+        ],
+        "16": [
+            {
+                "HAT": " 8742d98b0ffffff",
+                "query_output": 18.995515695067265,
+                "noisy_output": 21.767063735317876
+            }
+        ]
+    },
+    " 8742d9998ffffff": {
+        "12": [
+            {
+                "HAT": " 8742d9998ffffff",
+                "query_output": 16.226666666666667,
+                "noisy_output": -5.842402453560492
+            }
+        ],
+        "17": [
+            {
+                "HAT": " 8742d9998ffffff",
+                "query_output": 15.696850393700787,
+                "noisy_output": 0.7917788863958677
+            },
+            {
+                "HAT": " 8742d9998ffffff",
+                "query_output": 15.545842217484008,
+                "noisy_output": 15.063104436560653
+            }
+        ],
+        "18": [
+            {
+                "HAT": " 8742d9998ffffff",
+                "query_output": 14.60023446658851,
+                "noisy_output": 19.63793704857936
+            }
+        ],
+        "11": [
+            {
+                "HAT": " 8742d9998ffffff",
+                "query_output": 17.712582781456955,
+                "noisy_output": 26.694900171548767
+            }
+        ],
+        "15": [
+            {
+                "HAT": " 8742d9998ffffff",
+                "query_output": 18.2964824120603,
+                "noisy_output": 21.177250288888967
+            }
+        ],
+        "16": [
+            {
+                "HAT": " 8742d9998ffffff",
+                "query_output": 16.47945205479452,
+                "noisy_output": 11.486035954365393
+            }
+        ]
+    },
+    " 8742d9d4dffffff": {
+        "12": [
+            {
+                "HAT": " 8742d9d4dffffff",
+                "query_output": 17.89252336448598,
+                "noisy_output": 22.768814121922567
+            }
+        ],
+        "15": [
+            {
+                "HAT": " 8742d9d4dffffff",
+                "query_output": 20.061895551257255,
+                "noisy_output": 19.85444812759891
+            }
+        ],
+        "17": [
+            {
+                "HAT": " 8742d9d4dffffff",
+                "query_output": 15.298378378378379,
+                "noisy_output": 9.458772448129213
+            },
+            {
+                "HAT": " 8742d9d4dffffff",
+                "query_output": 16.72756071805702,
+                "noisy_output": 11.338056016442437
+            }
+        ],
+        "16": [
+            {
+                "HAT": " 8742d9d4dffffff",
+                "query_output": 15.477031802120141,
+                "noisy_output": 24.71212261285613
+            }
+        ]
+    },
+    " 8742d9d6bffffff": {
+        "12": [
+            {
+                "HAT": " 8742d9d6bffffff",
+                "query_output": 18.131658291457285,
+                "noisy_output": 37.16163739991409
+            },
+            {
+                "HAT": " 8742d9d6bffffff",
+                "query_output": 19.721286370597245,
+                "noisy_output": 28.00805199381452
+            }
+        ],
+        "13": [
+            {
+                "HAT": " 8742d9d6bffffff",
+                "query_output": 17.085137085137085,
+                "noisy_output": 26.99536633478406
+            }
+        ],
+        "15": [
+            {
+                "HAT": " 8742d9d6bffffff",
+                "query_output": 19.263570127504554,
+                "noisy_output": 21.520859137866395
+            },
+            {
+                "HAT": " 8742d9d6bffffff",
+                "query_output": 19.802090592334494,
+                "noisy_output": 24.80691063689781
+            }
+        ],
+        "16": [
+            {
+                "HAT": " 8742d9d6bffffff",
+                "query_output": 12.38888888888889,
+                "noisy_output": 2.3385304270956837
+            },
+            {
+                "HAT": " 8742d9d6bffffff",
+                "query_output": 19.224123422159888,
+                "noisy_output": 22.138599260074596
+            }
+        ],
+        "17": [
+            {
+                "HAT": " 8742d9d6bffffff",
+                "query_output": 19.726470588235294,
+                "noisy_output": 19.378524361431786
+            },
+            {
+                "HAT": " 8742d9d6bffffff",
+                "query_output": 17.137603795966786,
+                "noisy_output": 26.778656908359743
+            }
+        ],
+        "18": [
+            {
+                "HAT": " 8742d9d6bffffff",
+                "query_output": 18.70209523809524,
+                "noisy_output": 8.476167850993034
+            }
+        ],
+        "11": [
+            {
+                "HAT": " 8742d9d6bffffff",
+                "query_output": 16.242018537590113,
+                "noisy_output": 10.497414283011977
+            }
+        ]
+    },
+    "8742d98b0ffffff": {
+        "9 ": [
+            {
+                "HAT": "8742d98b0ffffff",
+                "query_output": 19.268218623481783,
+                "noisy_output": 33.80414092831078
+            },
+            {
+                "HAT": "8742d98b0ffffff",
+                "query_output": 20.499142367066895,
+                "noisy_output": 4.722080676425554
+            }
+        ]
+    },
+    "8742d98b4ffffff": {
+        "9 ": [
+            {
+                "HAT": "8742d98b4ffffff",
+                "query_output": 11.246742671009772,
+                "noisy_output": 12.815030095873805
+            },
+            {
+                "HAT": "8742d98b4ffffff",
+                "query_output": 9.479617834394904,
+                "noisy_output": 10.13492852520127
+            }
+        ]
+    },
+    "8742d98b5ffffff": {
+        "9 ": [
+            {
+                "HAT": "8742d98b5ffffff",
+                "query_output": 19.00990099009901,
+                "noisy_output": 19.72099729690243
+            },
+            {
+                "HAT": "8742d98b5ffffff",
+                "query_output": 19.676056338028168,
+                "noisy_output": 36.84865612452345
+            }
+        ]
+    },
+    "8742d98b6ffffff": {
+        "9 ": [
+            {
+                "HAT": "8742d98b6ffffff",
+                "query_output": 22.72829131652661,
+                "noisy_output": 22.260906584031634
+            },
+            {
+                "HAT": "8742d98b6ffffff",
+                "query_output": 20.79224376731302,
+                "noisy_output": 22.45322729284978
+            }
+        ]
+    },
+    "8742d9991ffffff": {
+        "9 ": [
+            {
+                "HAT": "8742d9991ffffff",
+                "query_output": 15.417495029821074,
+                "noisy_output": 9.099541785860708
+            },
+            {
+                "HAT": "8742d9991ffffff",
+                "query_output": 17.68870523415978,
+                "noisy_output": 18.27226213695364
+            }
+        ]
+    },
+    "8742d9998ffffff": {
+        "9 ": [
+            {
+                "HAT": "8742d9998ffffff",
+                "query_output": 18.006342494714588,
+                "noisy_output": 17.20504505064169
+            },
+            {
+                "HAT": "8742d9998ffffff",
+                "query_output": 18.954177897574123,
+                "noisy_output": 32.57389980855639
+            }
+        ]
+    },
+    "8742d999affffff": {
+        "9 ": [
+            {
+                "HAT": "8742d999affffff",
+                "query_output": 8.886214442013129,
+                "noisy_output": -1.859409529556272
+            },
+            {
+                "HAT": "8742d999affffff",
+                "query_output": 11.89310009718173,
+                "noisy_output": 8.912586026560627
+            }
+        ]
+    },
+    "8742d9d68ffffff": {
+        "9 ": [
+            {
+                "HAT": "8742d9d68ffffff",
+                "query_output": 21.127654320987656,
+                "noisy_output": 21.641202228036676
+            }
+        ]
+    },
+    "8742d9d69ffffff": {
+        "9 ": [
+            {
+                "HAT": "8742d9d69ffffff",
+                "query_output": 19.23645569620253,
+                "noisy_output": 22.457978601761496
+            },
+            {
+                "HAT": "8742d9d69ffffff",
+                "query_output": 18.18064516129032,
+                "noisy_output": 21.68097365636365
+            }
+        ]
+    },
+    "8742d9d6bffffff": {
+        "9 ": [
+            {
+                "HAT": "8742d9d6bffffff",
+                "query_output": 19.34963325183374,
+                "noisy_output": 14.830324850768067
+            }
+        ]
+    },
+    "8742d9d6dffffff": {
+        "9 ": [
+            {
+                "HAT": "8742d9d6dffffff",
+                "query_output": 18.189080459770114,
+                "noisy_output": 16.416584800557512
+            },
+            {
+                "HAT": "8742d9d6dffffff",
+                "query_output": 17.71311475409836,
+                "noisy_output": 24.5716016295371
+            }
+        ]
+    },
+    " 8742d98b5ffffff": {
+        "16": [
+            {
+                "HAT": " 8742d98b5ffffff",
+                "query_output": 17.080281690140843,
+                "noisy_output": 4.931862843262316
+            },
+            {
+                "HAT": " 8742d98b5ffffff",
+                "query_output": 16.069675599435826,
+                "noisy_output": 19.08093500930894
+            }
+        ],
+        "17": [
+            {
+                "HAT": " 8742d98b5ffffff",
+                "query_output": 17.004352557127312,
+                "noisy_output": 16.128114438203202
+            },
+            {
+                "HAT": " 8742d98b5ffffff",
+                "query_output": 16.04346153846154,
+                "noisy_output": 7.550604130680021
+            }
+        ],
+        "11": [
+            {
+                "HAT": " 8742d98b5ffffff",
+                "query_output": 19.876344086021504,
+                "noisy_output": 19.31027691164123
+            }
+        ],
+        "13": [
+            {
+                "HAT": " 8742d98b5ffffff",
+                "query_output": 16.59344894026975,
+                "noisy_output": 36.322092693180664
+            }
+        ],
+        "15": [
+            {
+                "HAT": " 8742d98b5ffffff",
+                "query_output": 17.529320113314448,
+                "noisy_output": 6.988357538260615
+            }
+        ]
+    },
+    " 8742d98a6ffffff": {
+        "17": [
+            {
+                "HAT": " 8742d98a6ffffff",
+                "query_output": 16.590078328981722,
+                "noisy_output": 9.35069446471044
+            },
+            {
+                "HAT": " 8742d98a6ffffff",
+                "query_output": 18.214814814814815,
+                "noisy_output": 18.03201785741709
+            }
+        ]
+    },
+    " 8742d98b2ffffff": {
+        "17": [
+            {
+                "HAT": " 8742d98b2ffffff",
+                "query_output": 12.35515114127082,
+                "noisy_output": 8.498188372810326
+            },
+            {
+                "HAT": " 8742d98b2ffffff",
+                "query_output": 11.557489693082914,
+                "noisy_output": 5.239933555146488
+            }
+        ],
+        "18": [
+            {
+                "HAT": " 8742d98b2ffffff",
+                "query_output": 10.577190082644627,
+                "noisy_output": 10.419570218517057
+            }
+        ],
+        "12": [
+            {
+                "HAT": " 8742d98b2ffffff",
+                "query_output": 12.573673870333987,
+                "noisy_output": 13.031475953108384
+            }
+        ],
+        "13": [
+            {
+                "HAT": " 8742d98b2ffffff",
+                "query_output": 10.33033524121014,
+                "noisy_output": 6.193962826456317
+            }
+        ],
+        "15": [
+            {
+                "HAT": " 8742d98b2ffffff",
+                "query_output": 11.23550185873606,
+                "noisy_output": 20.580662022540707
+            }
+        ],
+        "16": [
+            {
+                "HAT": " 8742d98b2ffffff",
+                "query_output": 9.622269263336156,
+                "noisy_output": 8.70820636737573
+            }
+        ]
+    },
+    " 8742d998affffff": {
+        "17": [
+            {
+                "HAT": " 8742d998affffff",
+                "query_output": 7.5051221434200155,
+                "noisy_output": 8.03387841673727
+            }
+        ],
+        "16": [
+            {
+                "HAT": " 8742d998affffff",
+                "query_output": 14.676387249114521,
+                "noisy_output": 5.882535404863818
+            }
+        ]
+    },
+    " 8742d9991ffffff": {
+        "17": [
+            {
+                "HAT": " 8742d9991ffffff",
+                "query_output": 16.5752688172043,
+                "noisy_output": 21.54683810926121
+            },
+            {
+                "HAT": " 8742d9991ffffff",
+                "query_output": 16.382440476190474,
+                "noisy_output": 22.122935131471138
+            }
+        ],
+        "11": [
+            {
+                "HAT": " 8742d9991ffffff",
+                "query_output": 20.502982107355866,
+                "noisy_output": 38.86755558061698
+            }
+        ],
+        "16": [
+            {
+                "HAT": " 8742d9991ffffff",
+                "query_output": 18.474115755627007,
+                "noisy_output": 18.727872886413135
+            }
+        ]
+    },
+    " 8742d9999ffffff": {
+        "17": [
+            {
+                "HAT": " 8742d9999ffffff",
+                "query_output": 15.327409638554217,
+                "noisy_output": 21.59874694476857
+            },
+            {
+                "HAT": " 8742d9999ffffff",
+                "query_output": 18.20111111111111,
+                "noisy_output": 13.032321972702725
+            }
+        ],
+        "13": [
+            {
+                "HAT": " 8742d9999ffffff",
+                "query_output": 14.366164542294323,
+                "noisy_output": 9.114944737955003
+            }
+        ],
+        "16": [
+            {
+                "HAT": " 8742d9999ffffff",
+                "query_output": 18.74432071269488,
+                "noisy_output": 10.484338538204243
+            }
+        ]
+    },
+    " 8742d9d44ffffff": {
+        "11": [
+            {
+                "HAT": " 8742d9d44ffffff",
+                "query_output": 20.949918433931483,
+                "noisy_output": 13.06567845722232
+            }
+        ]
+    },
+    " 8742d9d6cffffff": {
+        "11": [
+            {
+                "HAT": " 8742d9d6cffffff",
+                "query_output": 13.614081996434937,
+                "noisy_output": 26.202723735403858
+            }
+        ],
+        "12": [
+            {
+                "HAT": " 8742d9d6cffffff",
+                "query_output": 13.979411764705882,
+                "noisy_output": 21.571644542990768
+            }
+        ],
+        "17": [
+            {
+                "HAT": " 8742d9d6cffffff",
+                "query_output": 18.052770448548813,
+                "noisy_output": 31.704263388811924
+            }
+        ]
+    },
+    "8742d9d6cffffff": {
+        "9 ": [
+            {
+                "HAT": "8742d9d6cffffff",
+                "query_output": 18.11111111111111,
+                "noisy_output": 13.547190651830288
+            }
+        ]
+    },
+    " 8742d999bffffff": {
+        "17": [
+            {
+                "HAT": " 8742d999bffffff",
+                "query_output": 16.498297389330308,
+                "noisy_output": 16.905061366630488
+            }
+        ]
+    },
+    " 8742d9d48ffffff": {
+        "17": [
+            {
+                "HAT": " 8742d9d48ffffff",
+                "query_output": 13.209562563580874,
+                "noisy_output": 15.825783213657314
+            }
+        ]
+    },
+    " 8742d9d49ffffff": {
+        "17": [
+            {
+                "HAT": " 8742d9d49ffffff",
+                "query_output": 10.82405315614618,
+                "noisy_output": 0.29683112257897903
+            }
+        ]
+    }
+}

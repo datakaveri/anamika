@@ -2,7 +2,6 @@ import { CardHeader, MenuItem } from "@mui/material";
 import { Select } from "mui-rff";
 
 const DatasetPicker = () => {
-	// TODO: Change k-anon to other options
 	return (
 		<>
 			<CardHeader title={"Select a dataset"} />
