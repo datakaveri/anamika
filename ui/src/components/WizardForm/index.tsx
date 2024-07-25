@@ -7,8 +7,8 @@ import { createContext, useState } from "react";
 import { Button, Card, Container } from "@mui/material";
 
 import "./styles.scss";
-import { DialogComponent } from "./components/DialogComponent";
-import { runPipeline } from "../../store/pipeline/pipelineSlice";
+// import { DialogComponent } from "./components/DialogComponent";
+// import { runPipeline } from "../../store/pipeline/pipelineSlice";
 
 export const FormValuesContext = createContext(null);
 export const DialogComponentContext = createContext(false);
@@ -17,11 +17,11 @@ export const FormComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
 	const dispatch = useDispatch();
 
-	const [open, setOpen] = useState(false);
+	// const [open, setOpen] = useState(false);
 
-	const handleClickOpen = () => {
-		setOpen(true);
-	};
+	// const handleClickOpen = () => {
+	// 	setOpen(true);
+	// };
 
 	const resetPage = (form) => {
 		form.reset();
@@ -29,8 +29,8 @@ export const FormComponent = () => {
 	};
 
 	const onSubmit = async (values: object) => {
-		dispatch(runPipeline(values));
-		handleClickOpen();
+		// dispatch(runPipeline(values));
+		// handleClickOpen();
 	};
 
 	return (
@@ -55,13 +55,13 @@ export const FormComponent = () => {
 								<form onSubmit={handleSubmit}>
 									<FormValuesContext.Provider value={values}>
 										<SwitchComponent />
-										<DialogComponentContext.Provider
+										{/* <DialogComponentContext.Provider
 											value={open}
 										>
 											<DialogComponent
 												setOpen={setOpen}
 											/>
-										</DialogComponentContext.Provider>
+										</DialogComponentContext.Provider> */}
 									</FormValuesContext.Provider>
 
 									<div className="buttons">
