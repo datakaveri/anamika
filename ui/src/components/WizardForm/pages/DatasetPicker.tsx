@@ -1,30 +1,33 @@
+import React, { useEffect, useState } from "react";
 import { CardHeader, MenuItem } from "@mui/material";
 import { Select } from "mui-rff";
-import axios from "axios"; 
+import axios from "axios";
 
 const DatasetPicker = () => {
-	// TODO: Change k-anon to other options
 	const [datasets, setDatasets] = useState([]);
 	const [error, setError] = useState(null);
 
 	useEffect(() => {
 		const fetchDatasets = async () => {
+			const username = 'provider';
+			const password = 'EpiphanyDimlyDoorwayEconomic';
+			const token = btoa(`${username}:${password}`);
+
 			try {
-				// Replace with your API endpoint and handle authentication
 				const response = await axios.get("https://authenclave.iudx.io/diffpriv_resource_server/uploads", {
 					headers: {
-						"Authorization": "Bearer your-token" // Replace with your authentication method
+						"Authorization": `Basic ${token}`
 					}
 				});
-				setDatasets(response.data.files); // Adjust based on your API response
+				setDatasets(response.data.files); 
 			} catch (err) {
+				console.error("Error fetching datasets:", err);
 				setError(err.message);
 			}
 		};
 
 		fetchDatasets();
 	}, []);
-
 
 	return (
 		<>
@@ -36,12 +39,12 @@ const DatasetPicker = () => {
 					name="data_type"
 					formControlProps={{ margin: "normal" }}
 				>
-					<MenuItem value="spatioTemporal" key={1}>
-						Spatio-temporal
-					</MenuItem>
-					<MenuItem value="medical" key={2}>
-						Medical
-					</MenuItem>
+					{error && <MenuItem value="" disabled>{error}</MenuItem>}
+					{datasets.map((dataset, index) => (
+						<MenuItem value={dataset} key={index}>
+							{dataset}
+						</MenuItem>
+					))}
 				</Select>
 			</div>
 		</>
