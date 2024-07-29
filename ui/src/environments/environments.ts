@@ -3,6 +3,6 @@ export const MAPBOX_API_KEY =
 export const MAPBOX_STYLE = "mapbox://styles/mapbox/dark-v9";
 
 export const auth_enclave_url =
-	"https://authenclave.iudx.io/diffpriv_resource_server/config/suratITMS_data_csv.csv";
+	"https://authenclave.iudx.io/diffpriv_resource_server";
 export const auth_enclave_auth =
 	"Basic cHJvdmlkZXI6RXBpcGhhbnlEaW1seURvb3J3YXlFY29ub21pYw==";

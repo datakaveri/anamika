@@ -93,8 +93,6 @@ const MapboxComponent = () => {
 
 			return {
 				h3Index: h3Index,
-				// query_output: propertiesData?.query_output,
-				// noisy_output: propertiesData?.noisy_output,
 				epsilon: propertiesData.epsilon,
 				values: propertiesData.values,
 			};

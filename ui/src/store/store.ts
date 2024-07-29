@@ -4,6 +4,7 @@ import pipelineReducer from "./pipeline/pipelineSlice";
 import getDatasetReducer from "./getDataset/getDatasetSlice";
 import timeSliderReducer from "./timeSlider/timeSliderSlice";
 import snackbarReducer from "./snackbar/snackbarSlice";
+import getInferenceSlice from "./getInference/getInferenceSlice";
 
 export const store = configureStore({
 	reducer: {
@@ -11,7 +12,8 @@ export const store = configureStore({
 		pipeline: pipelineReducer,
 		getDataset: getDatasetReducer,
 		timeSlider: timeSliderReducer,
-		snackbar: snackbarReducer
+		snackbar: snackbarReducer,
+		getInference: getInferenceSlice,
 	},
 });
 
