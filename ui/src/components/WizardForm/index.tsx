@@ -33,6 +33,24 @@ export const FormComponent = () => {
 		handleClickOpen();
 	};
 
+	const handleNext = (values) => {
+		if (values.data_type === "medical" && count === 4) {
+			dispatch(increment()); // Move to 5 (SpatioTemporalGeneralization)
+			dispatch(increment()); // Move to 6 (Generalization)
+		} else {
+			dispatch(increment());
+		}
+	};
+
+	const handlePrevious = (values) => {
+		if (values.data_type === "medical" && count === 6) {
+			dispatch(decrement()); // Move to 5 (SpatioTemporalGeneralization)
+			dispatch(decrement()); // Move to 4 (Pseudonymization)
+		} else {
+			dispatch(decrement());
+		}
+	};
+
 	return (
 		<>
 			<Container
@@ -50,87 +68,66 @@ export const FormComponent = () => {
 							submitting,
 							pristine,
 							values,
-						}) => {
-							return (
-								<form onSubmit={handleSubmit}>
-									<FormValuesContext.Provider value={values}>
-										<SwitchComponent />
-										<DialogComponentContext.Provider
-											value={open}
+						}) => (
+							<form onSubmit={handleSubmit}>
+								<FormValuesContext.Provider value={values}>
+									<SwitchComponent />
+									<DialogComponentContext.Provider value={open}>
+										<DialogComponent setOpen={setOpen} />
+									</DialogComponentContext.Provider>
+								</FormValuesContext.Provider>
+
+								<div className="buttons">
+									{count > 1 ? (
+										<Button
+											variant="contained"
+											disableElevation
+											onClick={() => handlePrevious(values)}
 										>
-											<DialogComponent
-												setOpen={setOpen}
-											/>
-										</DialogComponentContext.Provider>
-									</FormValuesContext.Provider>
+											Previous
+										</Button>
+									) : null}
 
-									<div className="buttons">
-										{count > 1 ? (
+									{count === 1 ? null : (
+										<>
 											<Button
 												variant="contained"
+												color="secondary"
 												disableElevation
-												onClick={() =>
-													dispatch(decrement())
-												}
+												onClick={() => resetPage(form)}
 											>
-												Previous
+												Reset
 											</Button>
-										) : null}
 
-										{count === 1 ? null : (
-											<>
-												<Button
-													variant="contained"
-													color="secondary"
-													disableElevation
-													onClick={() =>
-														resetPage(form)
-													}
-												>
-													Reset
-												</Button>
+											<Button
+												variant="contained"
+												color="success"
+												type="submit"
+												disableElevation
+												disabled={submitting || pristine}
+											>
+												Submit
+											</Button>
+										</>
+									)}
 
-												<Button
-													variant="contained"
-													color="success"
-													type="submit"
-													disableElevation
-													disabled={
-														submitting || pristine
-													}
-												>
-													Submit
-												</Button>
-											</>
-										)}
-
-										{(values.data_type ===
-											"spatioTemporal" &&
-											count === 4) ||
-										count >= 5 ||
+									{(values.data_type === "spatioTemporal" && count === 5) ||
+										(values.data_type === "medical" && count === 6) ||
+										count >= 7 ||
 										count === 2 ? null : (
-											<Button
-												onClick={() =>
-													dispatch(increment())
-												}
-												variant="contained"
-												disableElevation
-												disabled={
-													count === 1
-														? submitting || pristine
-														: false
-												}
-											>
-												{count === 1
-													? "Next"
-													: "Skip / Next"}
-											</Button>
-										)}
-									</div>
-									<pre>{JSON.stringify(values, 0, 2)}</pre>
-								</form>
-							);
-						}}
+										<Button
+											onClick={() => handleNext(values)}
+											variant="contained"
+											disableElevation
+											disabled={count === 1 ? submitting || pristine : false}
+										>
+											{count === 1 ? "Next" : "Skip / Next"}
+										</Button>
+									)}
+								</div>
+								<pre>{JSON.stringify(values, null, 2)}</pre>
+							</form>
+						)}
 					/>
 				</Card>
 			</Container>

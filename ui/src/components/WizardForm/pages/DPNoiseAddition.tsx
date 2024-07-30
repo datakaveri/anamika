@@ -3,7 +3,6 @@ import { Select, TextField } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
 import "./styles.scss";
-import SpatioTemporalGeneralization from "./SpatioTemporalGeneralization";
 
 const DPNoiseAddition = () => {
 	const values = useContext(FormValuesContext);
@@ -12,9 +11,6 @@ const DPNoiseAddition = () => {
 		<>
 			<CardHeader title={"Differentially Private Release"} />
 
-			{values.data_type === "spatioTemporal" ? (
-				<SpatioTemporalGeneralization />
-			) : null}
 			<div className="formComponent">
 				<Select
 					required={true}
@@ -44,8 +40,8 @@ const DPNoiseAddition = () => {
 					{/* ) : null} */}
 					{/* {values[`${values.data_type}`].differential_privacy */}
 					.dp_aggregate_attribute === "Gender" ? (
-					<MenuItem value={"Time to Negative"} key={1}>
-						Time to Negative
+					<MenuItem value={"Days to Negative"} key={1}>
+						Days to Negative
 					</MenuItem>
 					{/* ) : null} */}
 				</Select>

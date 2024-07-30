@@ -12,7 +12,7 @@ const OptionPage = () => {
 			<div className="buttons">
 				<Button
 					className="optionButtons"
-					onClick={() => dispatch(incrementByAmount(6))}
+					onClick={() => dispatch(incrementByAmount(7))}
 					variant="contained"
 					disableElevation
 				>
