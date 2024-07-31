@@ -1,24 +1,32 @@
 import ReactEcharts from "echarts-for-react";
 
 interface Props {
-	xAxis: number[];
-	yAxis: number[];
+	data: object;
 }
 
-const TimeSeriesPopupComponent = ({ xAxis, yAxis }: Props) => {
+const TimeSeriesPopupComponent = ({ data }: Props) => {
+	const epsilon = Object.keys(data);
+
+	const xAxisNumber: number[] = epsilon.map(Number).sort((a, b) => a - b);
+	const seriesData: number[][] = [];
+
+	xAxisNumber.map((element) => {
+		if (Number.isInteger(element)) {
+			seriesData.push([element, data[`${element}.0`]]);
+		} else {
+			seriesData.push([element, data[element]]);
+		}
+	});
+
 	const option: echarts.EChartsOption = {
-		xAxis: {
-			type: "category",
-			data: xAxis,
-		},
-		yAxis: {
-			type: "value",
-		},
+		xAxis: {},
+		yAxis: {},
 		series: [
 			{
-				data: yAxis,
+				data: seriesData,
 				type: "line",
 				smooth: true,
+				showSymbol: false,
 			},
 		],
 	};
@@ -28,8 +36,8 @@ const TimeSeriesPopupComponent = ({ xAxis, yAxis }: Props) => {
 			<ReactEcharts
 				option={option}
 				style={{
-					width: "500px",
-					height: "500px",
+					width: "100%",
+					height: "300px",
 				}}
 				className="echart"
 			/>

@@ -5,22 +5,43 @@ import { useSelector } from "react-redux";
 const TimeSeriesComponent = () => {
 	const getInferenceResponse = useSelector(getRunInference);
 
-	const xAxis = Object.keys(getInferenceResponse.EpsVSMAE_mean);
-	const yAxis = Object.values(getInferenceResponse.EpsVSMAE_mean);
+	const epsilon = Object.keys(getInferenceResponse.epsVsMae);
+
+	const xAxisNumber: number[] = epsilon.map(Number).sort((a, b) => a - b);
+	const seriesData: number[][] = [];
+
+	xAxisNumber.map((element) => {
+		if (Number.isInteger(element)) {
+			seriesData.push([
+				element,
+				getInferenceResponse.epsVsMae[`${element}.0`],
+			]);
+		} else {
+			seriesData.push([element, getInferenceResponse.epsVsMae[element]]);
+		}
+	});
+
+	console.log(seriesData);
 
 	const option: echarts.EChartsOption = {
 		xAxis: {
-			type: "category",
-			data: xAxis,
+			// type: "value",
+			// data: xAxisNumber,
 		},
 		yAxis: {
-			type: "value",
+			// type: "value",
+		},
+		title: {
+			text: "Epsilon vs Mean Absolute Error Graph",
+		},
+		tooltip: {
+			trigger: "axis",
 		},
 		series: [
 			{
-				data: yAxis,
+				data: seriesData,
 				type: "line",
-				smooth: true,
+				showSymbol: false,
 			},
 		],
 	};

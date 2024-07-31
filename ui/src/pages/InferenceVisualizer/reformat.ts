@@ -22,8 +22,8 @@ export const transformData = (data, timeStamp) => {
 
 			return {
 				h3Index: h3Index,
-				noisy_output: propertiesData.noisy_output,
-				query_output: propertiesData.query_output,
+				noisy_output: propertiesData["mean of speed"],
+				query_output: propertiesData["noisy mean of speed"],
 			};
 		}
 	);

@@ -31,7 +31,6 @@ const MapboxComponent = () => {
 	};
 
 	const onSelectCity = useCallback(({ longitude, latitude }: Coordinate) => {
-		console.log(mapRef);
 		mapRef.current?.flyTo({
 			zoom: 13,
 			center: [longitude, latitude],
@@ -98,8 +97,6 @@ const MapboxComponent = () => {
 			};
 		}
 	);
-
-	console.log(feature_new);
 
 	return (
 		<div>

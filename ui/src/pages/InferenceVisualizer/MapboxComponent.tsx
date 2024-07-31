@@ -24,8 +24,8 @@ const MapboxComponent = () => {
 
 	const getInferenceResponse = useSelector(getRunInference);
 
-	const min = getLimits(getInferenceResponse.noisyQueryOutput_mean)[0];
-	const max = getLimits(getInferenceResponse.noisyQueryOutput_mean)[1];
+	const min = getLimits(getInferenceResponse.output)[0];
+	const max = getLimits(getInferenceResponse.output)[1];
 
 	const [timeValue, setTimeValue] = useState(min);
 
@@ -34,7 +34,6 @@ const MapboxComponent = () => {
 	};
 
 	const onSelectCity = useCallback(({ longitude, latitude }: Coordinate) => {
-		console.log(mapRef);
 		mapRef.current?.flyTo({
 			zoom: 13,
 			center: [longitude, latitude],
@@ -92,16 +91,14 @@ const MapboxComponent = () => {
 				<Source
 					id="h3IndexData"
 					type="geojson"
-					data={transformData(
-						getInferenceResponse.noisyQueryOutput_mean,
-						timeValue
-					)}
+					data={transformData(getInferenceResponse.output, timeValue)}
 				>
 					<Layer id="h3IndexData" {...getLayerProps()} />
 				</Source>
 
 				{hoverInfo && (
 					<PopupView
+						timeValue={timeValue}
 						popupInfo={hoverInfo}
 						setPopupInfo={setHoverInfo}
 					/>

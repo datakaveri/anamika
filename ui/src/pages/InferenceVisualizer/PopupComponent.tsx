@@ -2,11 +2,14 @@ import { Box, Tab, Tabs, Typography } from "@mui/material";
 import { Dispatch, SetStateAction, SyntheticEvent, useState } from "react";
 import { Popup } from "react-map-gl";
 import { CustomTabPanel } from "./CustomTabPanel";
-import TimeseriesComponent from "./TimeSeriesComponent";
+import TimeSeriesPopupComponent from "./TimeSeriesPopupComponent";
+import { getRunInference } from "@/store/getInference/getInferenceSlice";
+import { useSelector } from "react-redux";
 
 interface Props {
 	popupInfo: any;
 	setPopupInfo: Dispatch<SetStateAction<null>>;
+	timeValue: number;
 }
 
 function a11yProps(index: number) {
@@ -16,14 +19,14 @@ function a11yProps(index: number) {
 	};
 }
 
-const PopupView = ({ popupInfo, setPopupInfo }: Props) => {
+const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 	const [value, setValue] = useState(0);
+
+	const getInferenceResponse = useSelector(getRunInference);
 
 	const handleChange = (event: SyntheticEvent, newValue: number) => {
 		setValue(newValue);
 	};
-
-	console.log(popupInfo);
 
 	return (
 		<Popup
@@ -65,10 +68,13 @@ const PopupView = ({ popupInfo, setPopupInfo }: Props) => {
 					</>
 				</CustomTabPanel>
 				<CustomTabPanel value={value} index={1}>
-					{/* <TimeseriesComponent
-						xAxis={popupInfo.feature.properties.epsilon}
-						yAxis={popupInfo.feature.properties.values}
-					/> */}
+					<TimeSeriesPopupComponent
+						data={
+							getInferenceResponse.epsVsMaePerHat[
+								`${timeValue} ${popupInfo.feature.properties.h3Index}`
+							]
+						}
+					/>
 				</CustomTabPanel>
 			</Box>
 		</Popup>
