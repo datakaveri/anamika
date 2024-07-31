@@ -15,7 +15,7 @@ const Generalization = () => {
 			<div className="formComponent">
 				<Select
 					required={true}
-					label="Generalize"
+					label="Which attribute should be grouped into bins?"
 					name={`${values.data_type}.generalize`}
 					formControlProps={{ margin: "normal" }}
 				>
@@ -26,7 +26,7 @@ const Generalization = () => {
 				<div className="kMuiInputContainer">
 					<TextField
 						required={true}
-						label="K value"
+						label="At least how many users should be in each group after generalization?"
 						name={`${values.data_type}.k_anonymize.k`}
 						type="number"
 					/>
@@ -34,7 +34,7 @@ const Generalization = () => {
 				<div className="kMuiInputContainer">
 					<TextField
 						required={true}
-						label="Min bin value"
+						label="What is the smallest value allowed in a generalized bin?"
 						name={`${values.data_type}.k_anonymize.min_bin_value`}
 						type="number"
 					/>
@@ -42,7 +42,7 @@ const Generalization = () => {
 				<div className="kMuiInputContainer">
 					<TextField
 						required={true}
-						label="Max bin value"
+						label="What is the largest value allowed in a generalized bin?"
 						name={`${values.data_type}.k_anonymize.max_bin_value`}
 						type="number"
 					/>

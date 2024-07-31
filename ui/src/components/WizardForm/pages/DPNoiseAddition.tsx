@@ -14,7 +14,7 @@ const DPNoiseAddition = () => {
 			<div className="formComponent">
 				<Select
 					required={true}
-					label="Across which attribute do you want to group?"
+					label="Across which field should the query be contributed?"
 					name={`${values.data_type}.differential_privacy.dp_aggregate_attribute`}
 					formControlProps={{ margin: "normal" }}
 				>
@@ -28,7 +28,7 @@ const DPNoiseAddition = () => {
 
 				<Select
 					required={true}
-					label="Which attribute do you want to compute it for?"
+					label="On which attribute should this query be contributed?"
 					name={`${values.data_type}.differential_privacy.dp_output_attribute`}
 					formControlProps={{ margin: "normal" }}
 				>
@@ -48,7 +48,7 @@ const DPNoiseAddition = () => {
 
 				<Select
 					required={true}
-					label="Which statistic do you want to compute for DP?"
+					label="What type of statistical query will be performed on the data?"
 					name={`${values.data_type}.differential_privacy.dp_query`}
 					formControlProps={{ margin: "normal" }}
 				>
@@ -70,7 +70,7 @@ const DPNoiseAddition = () => {
 				<div className="kMuiInputContainer">
 					<TextField
 						required={true}
-						label="Epsilon Value [0.001-100]"
+						label="What is the step of the epsilon vector for which the error vs epsilon graph will be shown?"
 						className="finalFormInput"
 						name={`${values.data_type}.differential_privacy.dp_epsilon_step`}
 						type="number"
