@@ -8,6 +8,7 @@ import { Button, Card, Container } from "@mui/material";
 import "./styles.scss";
 import { DialogComponent } from "./components/DialogComponent";
 import { runPipeline } from "../../store/pipeline/pipelineSlice";
+import InputValues from "./InputValues/InputValues";
 
 export const FormValuesContext = createContext(null);
 export const DialogComponentContext = createContext(false);
@@ -80,15 +81,17 @@ export const FormComponent = () => {
                                                 Reset
                                             </Button>
 
-                                            <Button
-                                                variant="contained"
-                                                color="success"
-                                                type="submit"
-                                                disableElevation
-                                                disabled={submitting || pristine}
-                                            >
-                                                Submit
-                                            </Button>
+											{count !== 6 && count !== 7 && (
+                                        <Button
+                                            variant="contained"
+                                            color="success"
+                                            type="submit"
+                                            disableElevation
+                                            disabled={submitting || pristine}
+                                        >
+                                            Submit
+                                        </Button>
+                                    )}
                                         </>
                                     )}
 
@@ -106,7 +109,9 @@ export const FormComponent = () => {
                                         </Button>
                                     )}
                                 </div>
-                                <pre>{JSON.stringify(values, null, 2)}</pre>
+
+                                <InputValues values = {values}/>
+
                             </form>
                         )}
                     />
