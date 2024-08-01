@@ -76,10 +76,9 @@ const MapboxComponent = () => {
 				}}
 				mapStyle={MAPBOX_STYLE}
 				style={{
+					margin: "5px",
 					width: "100%",
 					height: "70vh",
-					margin: 0,
-					padding: 0,
 				}}
 				interactiveLayerIds={["h3IndexData"]}
 				onClick={onClick}
@@ -104,12 +103,14 @@ const MapboxComponent = () => {
 					/>
 				)}
 			</Map>
-			<Slider
-				onChange={handleSliderChange}
-				value={timeValue}
-				min={min}
-				max={max}
-			/>
+			{hoverInfo === null && (
+				<Slider
+					onChange={handleSliderChange}
+					value={timeValue}
+					min={min}
+					max={max}
+				/>
+			)}
 		</div>
 	);
 };

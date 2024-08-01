@@ -1,6 +1,5 @@
 import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
 import {
-	getRunInference,
 	getRunInferenceError,
 	getRunInferenceStatus,
 	runGetInference,
@@ -8,13 +7,12 @@ import {
 import { Card, CardHeader, Container } from "@mui/material";
 import { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { transformData } from "./reformat";
 import Panel from "./Panel";
+import ErrorComponent from "./ErrorComponent";
 
 const InferenceVisualizer = () => {
 	const dispatch = useDispatch();
 
-	const getInferenceResponse = useSelector(getRunInference);
 	const getInferenceStatus = useSelector(getRunInferenceStatus);
 	const getInferenceError = useSelector(getRunInferenceError);
 
@@ -28,6 +26,9 @@ const InferenceVisualizer = () => {
 				<CardHeader title={"Inference Visualizer"} />
 				{getInferenceStatus === "pending" && <FullScreenLoader />}
 				{getInferenceStatus === "succeeded" && <Panel />}
+				{getInferenceStatus === "failed" && (
+					<ErrorComponent message={getInferenceError as string} />
+				)}
 			</Card>
 		</Container>
 	);

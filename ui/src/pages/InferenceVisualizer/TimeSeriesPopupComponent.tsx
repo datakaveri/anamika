@@ -19,14 +19,57 @@ const TimeSeriesPopupComponent = ({ data }: Props) => {
 	});
 
 	const option: echarts.EChartsOption = {
-		xAxis: {},
-		yAxis: {},
+		xAxis: {
+			splitLine: {
+				show: false,
+			},
+		},
+		yAxis: {
+			splitLine: {
+				show: false,
+			},
+			axisLine: {
+				show: true,
+			},
+		},
+		tooltip: {
+			trigger: "axis",
+			formatter: (params) => {
+				return `<b>Epsilon:</b> ${params[0].data[0]} <br /> 
+						<b>Mean Absolute Error:</b> ${Number(params[0].data[1]).toFixed(3)}`;
+			},
+		},
 		series: [
 			{
 				data: seriesData,
 				type: "line",
 				smooth: true,
 				showSymbol: false,
+			},
+		],
+		graphic: [
+			{
+				type: "text",
+				left: "center",
+				top: "bottom",
+				style: {
+					fill: "#333",
+					overflow: "break",
+					text: "Epsilon",
+					font: "12px Microsoft YaHei",
+				},
+			},
+			{
+				type: "text",
+				rotation: 1.5706,
+				left: "left",
+				top: "center",
+				style: {
+					fill: "#333",
+					overflow: "break",
+					text: "Mean Absolute Error",
+					font: "12px Microsoft YaHei",
+				},
 			},
 		],
 	};
