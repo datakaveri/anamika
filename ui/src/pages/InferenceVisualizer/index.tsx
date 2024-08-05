@@ -24,11 +24,12 @@ const InferenceVisualizer = () => {
 		<Container maxWidth="xl">
 			<Card>
 				<CardHeader title={"Inference Visualizer"} />
-				{getInferenceStatus === "pending" && <FullScreenLoader />}
+				{/* {getInferenceStatus === "pending" && <FullScreenLoader />}
 				{getInferenceStatus === "succeeded" && <Panel />}
 				{getInferenceStatus === "failed" && (
 					<ErrorComponent message={getInferenceError as string} />
-				)}
+				)} */}
+				<Panel />
 			</Card>
 		</Container>
 	);
