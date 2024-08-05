@@ -6,13 +6,12 @@ import Generalization from "./pages/Generalization";
 import DPNoiseAddition from "./pages/DPNoiseAddition";
 import OptionPage from "./pages/OptionPage";
 import DatasetPicker from "./pages/DatasetPicker";
-import SpatioGeneralization from "./pages/SpatioGeneralization";
-import TemporalGeneralization from "./pages/TemporalGeneralization";
 
 const SwitchComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
 
 	switch (count) {
+		// TODO: Page 1 will be the options page
 		case 1:
 			return <DatasetPicker />;
 		case 2:
@@ -24,13 +23,7 @@ const SwitchComponent = () => {
 		case 5:
 			return <Generalization />;
 		case 6:
-			return <SpatioGeneralization />;
-		case 7:
-			return <TemporalGeneralization />;
-		case 8:
 			return <DPNoiseAddition />;
-		
-		
 		default:
 			break;
 	}

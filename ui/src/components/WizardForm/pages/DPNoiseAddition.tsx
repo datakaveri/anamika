@@ -3,6 +3,7 @@ import { Select, TextField } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
 import "./styles.scss";
+import SpatioTemporalGeneralization from "./SpatioTemporalGeneralization";
 
 const DPNoiseAddition = () => {
 	const values = useContext(FormValuesContext);
@@ -11,10 +12,13 @@ const DPNoiseAddition = () => {
 		<>
 			<CardHeader title={"Differentially Private Release"} />
 
+			{values.data_type === "spatioTemporal" ? (
+				<SpatioTemporalGeneralization />
+			) : null}
 			<div className="formComponent">
 				<Select
 					required={true}
-					label="Across which field should the query be contributed?"
+					label="Across which attribute do you want to group?"
 					name={`${values.data_type}.differential_privacy.dp_aggregate_attribute`}
 					formControlProps={{ margin: "normal" }}
 				>
@@ -28,7 +32,7 @@ const DPNoiseAddition = () => {
 
 				<Select
 					required={true}
-					label="On which attribute should this query be contributed?"
+					label="Which attribute do you want to compute it for?"
 					name={`${values.data_type}.differential_privacy.dp_output_attribute`}
 					formControlProps={{ margin: "normal" }}
 				>
@@ -40,15 +44,15 @@ const DPNoiseAddition = () => {
 					{/* ) : null} */}
 					{/* {values[`${values.data_type}`].differential_privacy */}
 					.dp_aggregate_attribute === "Gender" ? (
-					<MenuItem value={"Days to Negative"} key={1}>
-						Days to Negative
+					<MenuItem value={"Time to Negative"} key={1}>
+						Time to Negative
 					</MenuItem>
 					{/* ) : null} */}
 				</Select>
 
 				<Select
 					required={true}
-					label="What type of statistical query will be performed on the data?"
+					label="Which statistic do you want to compute for DP?"
 					name={`${values.data_type}.differential_privacy.dp_query`}
 					formControlProps={{ margin: "normal" }}
 				>
@@ -70,7 +74,7 @@ const DPNoiseAddition = () => {
 				<div className="kMuiInputContainer">
 					<TextField
 						required={true}
-						label="What is the step of the epsilon vector for which the error vs epsilon graph will be shown?"
+						label="Epsilon Value [0.001-100]"
 						className="finalFormInput"
 						name={`${values.data_type}.differential_privacy.dp_epsilon_step`}
 						type="number"

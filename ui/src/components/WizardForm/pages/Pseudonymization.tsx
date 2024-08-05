@@ -22,7 +22,7 @@ const Pseudonymization = () => {
 				<Select
 					multiple
 					name={`${values.data_type}.pseudonymize`}
-					label="Which combination of two attributes should be replaced with a unique, irreversible identifier?"
+					label="Select a column"
 					formControlProps={{ margin: "normal" }}
 					renderValue={(selected) => (
 						<Box
