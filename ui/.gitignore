@@ -24,3 +24,4 @@ dist-ssr
 *.sw?
 
 src/assets/PipelineOutput/
+server/scripts/server_config.cfg
