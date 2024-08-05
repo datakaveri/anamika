@@ -38,7 +38,7 @@ export const Suppression = () => {
 				<Select
 					multiple
 					name={`${values.data_type}.suppress`}
-					label="Select a column"
+					label="What attributes should be completely removed from the data?"
 					formControlProps={{ margin: "normal" }}
 					renderValue={(selected) => (
 						<Box

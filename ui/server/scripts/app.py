@@ -47,6 +47,7 @@ def run():
 
     if request.is_json:
         json_data = request.get_json()
+        print(json_data)
         return run_pipeline(json_data), 200
 
     else:
