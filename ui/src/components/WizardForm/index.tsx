@@ -12,6 +12,8 @@ import { createContext, useState } from "react";
 import { Button, Card, Container } from "@mui/material";
 import "./styles.scss";
 import InputValues from "./InputValues/InputValues";
+import { getPipelineStatus, runPipeline } from "@/store/pipeline/pipelineSlice";
+import FullScreenLoader from "../FullScreenLoader/FullScreenLoader";
 // import { DialogComponent } from "./components/DialogComponent";
 // import { runPipeline } from "../../store/pipeline/pipelineSlice";
 
@@ -21,6 +23,7 @@ export const DialogComponentContext = createContext(false);
 export const FormComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
 	const dispatch = useDispatch();
+	const pipelineStatus = useSelector(getPipelineStatus);
 
 	// const [open, setOpen] = useState(false);
 
@@ -34,7 +37,7 @@ export const FormComponent = () => {
 	};
 
 	const onSubmit = async (values: object) => {
-		// dispatch(runPipeline(values));
+		dispatch(runPipeline(values));
 		// handleClickOpen();
 	};
 
@@ -46,6 +49,7 @@ export const FormComponent = () => {
 					maxWidth: "80%",
 				}}
 			>
+				{pipelineStatus === "pending" && <FullScreenLoader />}
 				<Card>
 					<Form
 						onSubmit={onSubmit}

@@ -4,13 +4,13 @@ import { runPipelineApi } from "./thunks/runPipelineThunk";
 import { RootState } from "../store";
 
 export interface PipelineResponseState {
-	pipelineResponse: PipelineResponse;
+	pipelineResponse: any;
 	loading: "idle" | "pending" | "succeeded" | "failed";
 	error: string | undefined;
 }
 
 const initialState: PipelineResponseState = {
-	pipelineResponse: {} as PipelineResponse,
+	pipelineResponse: null,
 	loading: "idle",
 	error: undefined,
 };

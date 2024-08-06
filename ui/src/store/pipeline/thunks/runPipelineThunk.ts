@@ -24,16 +24,16 @@ export const runPipelineApi = async (requestBody: object) => {
 		url: `${env.url}/save_config`,
 		method: "post",
 		headers: headers,
-		data
+		data,
 	})
-	.then(response => {
-		if (response.status === 200) {
-			// Manually handle the redirect
-			window.location.href = `${create_job_env.url}`; 
-		}
-	})
-	.catch(error => {
-		console.error('Error:', error);
-	});
-
+		.then((response) => {
+			if (response.status === 200) {
+				// Manually handle the redirect
+				window.location.href = `${create_job_env.url}`;
+			}
+		})
+		.catch((error) => {
+			console.error("Error:", error);
+		});
+	return res;
 };
