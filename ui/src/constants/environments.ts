@@ -1,3 +1,7 @@
 export const env = {
 	url: "http://localhost:5000",
 };
+
+export const create_job_env = {
+	url: "https://authenclave.iudx.io/provider/view_create_job/",
+};
