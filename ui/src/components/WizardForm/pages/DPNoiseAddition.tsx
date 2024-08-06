@@ -51,13 +51,13 @@ const DPNoiseAddition = () => {
 						)}
 					>
 						<MenuItem value={"HAT"} key={1}>
-							Hat
+							HAT
 						</MenuItem>
 						<MenuItem value={"Date"} key={2}>
 							Date
 						</MenuItem>
 						<MenuItem value={"license_plate"} key={3}>
-							License Plate
+							license_plate
 						</MenuItem>
 					</Select>
 				)}
