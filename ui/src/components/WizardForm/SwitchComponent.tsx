@@ -8,27 +8,24 @@ import OptionPage from "./pages/OptionPage";
 import DatasetPicker from "./pages/DatasetPicker";
 import SpatioGeneralization from "./pages/SpatioGeneralization";
 import TemporalGeneralization from "./pages/TemporalGeneralization";
+import Homepage from "./pages/Homepage";
+import QueryParameters from "./pages/QueryParameters";
+import PrivacyParameters from "./pages/PrivacyParameters";
 
 const SwitchComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
 
 	switch (count) {
 		case 1:
-			return <DatasetPicker />;
+			return <Homepage />;
 		case 2:
 			return <OptionPage />;
 		case 3:
-			return <Suppression />;
+			return <DatasetPicker />;
 		case 4:
-			return <Pseudonymization />;
+			return <QueryParameters />;
 		case 5:
-			return <Generalization />;
-		case 6:
-			return <SpatioGeneralization />;
-		case 7:
-			return <TemporalGeneralization />;
-		case 8:
-			return <DPNoiseAddition />;
+			return <PrivacyParameters />;
 		
 		
 		default:

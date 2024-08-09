@@ -8,13 +8,13 @@ const OptionPage = () => {
 	const dispatch = useDispatch();
 	const values = useContext(FormValuesContext);
 
-	const handleDifferentiallyPrivateRelease = () => {
+	/*const handleDifferentiallyPrivateRelease = () => {
 		if (values.data_type === "medical") {
 			dispatch(incrementByAmount(8));
 		} else if (values.data_type === "spatioTemporal") {
 			dispatch(incrementByAmount(6));
 		}
-	};
+	};*/
 
 	return (
 		<>
@@ -22,7 +22,7 @@ const OptionPage = () => {
 			<div className="buttons">
 				<Button
 					className="optionButtons"
-					onClick={handleDifferentiallyPrivateRelease}
+					onClick={() => dispatch(incrementByAmount(3))}
 					variant="contained"
 					disableElevation
 				>

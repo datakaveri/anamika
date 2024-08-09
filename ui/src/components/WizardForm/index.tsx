@@ -14,8 +14,6 @@ import "./styles.scss";
 import InputValues from "./InputValues/InputValues";
 import { getPipelineStatus, runPipeline } from "@/store/pipeline/pipelineSlice";
 import FullScreenLoader from "../FullScreenLoader/FullScreenLoader";
-// import { DialogComponent } from "./components/DialogComponent";
-// import { runPipeline } from "../../store/pipeline/pipelineSlice";
 
 export const FormValuesContext = createContext(null);
 export const DialogComponentContext = createContext(false);
@@ -25,12 +23,6 @@ export const FormComponent = () => {
 	const dispatch = useDispatch();
 	const pipelineStatus = useSelector(getPipelineStatus);
 
-	// const [open, setOpen] = useState(false);
-
-	// const handleClickOpen = () => {
-	// 	setOpen(true);
-	// };
-
 	const resetPage = (form) => {
 		form.reset();
 		dispatch(resets());
@@ -38,7 +30,6 @@ export const FormComponent = () => {
 
 	const onSubmit = async (values: object) => {
 		dispatch(runPipeline(values));
-		// handleClickOpen();
 	};
 
 	return (
@@ -64,86 +55,95 @@ export const FormComponent = () => {
 								<form onSubmit={handleSubmit}>
 									<FormValuesContext.Provider value={values}>
 										<SwitchComponent />
-										{/* <DialogComponentContext.Provider
-											value={open}
-										>
-											<DialogComponent
-												setOpen={setOpen}
-											/>
-										</DialogComponentContext.Provider> */}
 									</FormValuesContext.Provider>
 
 									<div className="buttons">
-										{count > 1 ? (
-											<Button
-												variant="contained"
-												disableElevation
-												onClick={() =>
-													dispatch(
-														decrement({
-															data_type:
-																values.data_type,
-														})
-													)
-												}
-											>
-												Previous
-											</Button>
-										) : null}
-
-										{count === 1 ? null : (
 											<>
+												{count > 1 && (
+													<Button
+														variant="contained"
+														disableElevation
+														onClick={() =>
+															dispatch(
+																decrement({
+																	data_type:
+																		values.data_type,
+																})
+															)
+														}
+													>
+														Previous
+													</Button>
+												)}
+
+												{count === 1 ? null : (
+													<>
+														<Button
+															variant="contained"
+															color="secondary"
+															disableElevation
+															onClick={() =>
+																resetPage(form)
+															}
+														>
+															Reset
+														</Button>
+
+														{count !== 3 &&
+															count !== 4 &&
+															count !== 2 && (
+																<Button
+																	variant="contained"
+																	color="success"
+																	type="submit"
+																	disableElevation
+																	disabled={
+																		submitting ||
+																		pristine
+																	}
+																>
+																	Submit
+																</Button>
+															)}
+													</>
+												)}
+
+												{count < 5 && count !== 2 && (
+													<Button
+														onClick={() =>
+															dispatch(
+																increment()
+															)
+														}
+														variant="contained"
+														disableElevation
+													>
+														{count === 1
+															? "Next"
+															: "Skip / Next"}
+													</Button>
+												)}
+											</>
+
+										{count === 5 && (
+											<>
+												<Button
+													variant="contained"
+													color="primary"
+													disableElevation
+													type="submit"
+												>
+													Run
+												</Button>
 												<Button
 													variant="contained"
 													color="secondary"
 													disableElevation
-													onClick={() =>
-														resetPage(form)
-													}
+													disabled
 												>
-													Reset
+													Run in TEE
 												</Button>
-
-												{count !== 6 && count !== 7 && (
-													<Button
-														variant="contained"
-														color="success"
-														type="submit"
-														disableElevation
-														disabled={
-															submitting ||
-															pristine
-														}
-													>
-														Submit
-													</Button>
-												)}
 											</>
-										)}
-
-										{(values.data_type ===
-											"spatioTemporal" &&
-											count === 4) ||
-										(values.data_type === "medical" &&
-											count === 5) ||
-										count >= 8 ||
-										count === 2 ? null : (
-											<Button
-												onClick={() =>
-													dispatch(increment())
-												}
-												variant="contained"
-												disableElevation
-												disabled={
-													count === 1
-														? submitting || pristine
-														: false
-												}
-											>
-												{count === 1
-													? "Next"
-													: "Skip / Next"}
-											</Button>
 										)}
 									</div>
 

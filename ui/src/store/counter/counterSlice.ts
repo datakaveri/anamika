@@ -8,13 +8,14 @@ export const counterSlice = createSlice({
     },
     reducers: {
         increment: (state) => {
-            if (state.value < 8) {
+            if (state.value < 5) {
                 state.value += 1;
             }
         },
         decrement: (state, action) => {
-            const { data_type } = action.payload;
+            //const { data_type } = action.payload;
             if (state.value > 1) {
+                /*
                 if (state.value === 8) {
                     if (data_type === "medical") {
                         state.value = 1;
@@ -23,9 +24,9 @@ export const counterSlice = createSlice({
                     }
                 } else if (state.value === 6) {
                     state.value = 2;
-                } else {
-                    state.value -= 1;
-                }
+                } else 
+                */
+                state.value -= 1;
             }
         },
         resets: (state) => {
@@ -34,12 +35,15 @@ export const counterSlice = createSlice({
         incrementByAmount: (state, action) => {
             state.value = action.payload;
             if (action.payload === 3) {
-                state.optionPage = "suppress";
-            } else if (action.payload === 8) {
+                state.optionPage = "DatasetPicker";
+            } 
+            /*
+            else if (action.payload === 8) {
                 state.optionPage = "dp";
             } else if (action.payload === 6) {
                 state.optionPage = "spatio";
             }
+            */
         },
     },
 });
