@@ -1,8 +1,6 @@
-import React, { useState, useEffect } from "react";
+import { useEffect } from "react";
 import { CardHeader, MenuItem } from "@mui/material";
 import { Select } from "mui-rff";
-import axios from "axios";
-import { env } from "@/constants/environments";
 import { useDispatch, useSelector } from "react-redux";
 import {
 	getRunDatasetList,
@@ -12,6 +10,7 @@ import {
 } from "@/store/getDatasetList/getDatasetListSlice";
 import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
 import ErrorComponent from "@/pages/InferenceVisualizer/ErrorComponent";
+import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
 
 const DatasetPicker = () => {
 	// // TODO: Change k-anon to other options
@@ -39,24 +38,29 @@ const DatasetPicker = () => {
 							formControlProps={{ margin: "normal" }}
 						>
 							{datasets.map((dataset) => (
-								<MenuItem value={dataset.real_name} key={dataset.real_name}>
+								<MenuItem
+									value={dataset.real_name}
+									key={dataset.real_name}
+								>
 									{dataset.nice_name}
 								</MenuItem>
 							))}
 						</Select>
-						<Select
-							required={true}
-							label="Select a dataset type"
-							name="data_type"
-							formControlProps={{ margin: "normal" }}
-						>
-							<MenuItem value="spatioTemporal" key={1}>
-								Spatio-temporal
-							</MenuItem>
-							<MenuItem value="medical" key={2}>
-								Medical
-							</MenuItem>
-						</Select>
+						<InfoIconContainer tooltipText="This is a tooltip">
+							<Select
+								required={true}
+								label="Select a dataset type"
+								name="data_type"
+								formControlProps={{ margin: "normal" }}
+							>
+								<MenuItem value="spatioTemporal" key={1}>
+									Spatio-temporal
+								</MenuItem>
+								<MenuItem value="medical" key={2}>
+									Medical
+								</MenuItem>
+							</Select>
+						</InfoIconContainer>
 					</div>
 				</>
 			)}

@@ -15,10 +15,13 @@ const initialState: GetDatasetResponseState = {
 	error: undefined,
 };
 
-export const runGetDataset: any = createAsyncThunk("getDataset", async () => {
-	const response = await getDatasetApi();
-	return response;
-});
+export const runGetDataset: any = createAsyncThunk(
+	"getDataset",
+	async (datasetName: string) => {
+		const response = await getDatasetApi(datasetName);
+		return response;
+	}
+);
 
 export const getDatasetSlice = createSlice({
 	name: "getDataset",
