@@ -62,7 +62,7 @@ const QueryParameters = () => {
                     // )}
                 >
                     <MenuItem value={"HAT"} key={1}>
-                        HAT
+                        H3 and Timeslot (HAT)
                     </MenuItem>
                 </Select>
 

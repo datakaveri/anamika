@@ -54,78 +54,57 @@ export const FormComponent = () => {
 							return (
 								<form onSubmit={handleSubmit}>
 									<FormValuesContext.Provider value={values}>
-										<SwitchComponent />
+										<SwitchComponent values={values} />
 									</FormValuesContext.Provider>
 
 									<div className="buttons">
-											<>
-												{count > 1 && (
-													<Button
-														variant="contained"
-														disableElevation
-														onClick={() =>
-															dispatch(
-																decrement({
-																	data_type:
-																		values.data_type,
-																})
-															)
-														}
-													>
-														Previous
-													</Button>
-												)}
+										<>
 
-												{count === 1 ? null : (
-													<>
-														<Button
-															variant="contained"
-															color="secondary"
-															disableElevation
-															onClick={() =>
-																resetPage(form)
-															}
-														>
-															Reset
-														</Button>
+											{count > 1 && count !== 6 &&(
+												<Button
+													variant="contained"
+													disableElevation
+													onClick={() =>
+														dispatch(
+															decrement({
+																data_type:
+																	values.data_type,
+															})
+														)
+													}
+												>
+													Previous
+												</Button>
+											)}
 
-														{count !== 3 &&
-															count !== 4 &&
-															count !== 2 && (
-																<Button
-																	variant="contained"
-																	color="success"
-																	type="submit"
-																	disableElevation
-																	disabled={
-																		submitting ||
-																		pristine
-																	}
-																>
-																	Submit
-																</Button>
-															)}
-													</>
-												)}
+											{count > 1 && count !== 6 && (
+												<Button
+													variant="contained"
+													color="secondary"
+													disableElevation
+													onClick={() => resetPage(form)}
+												>
+													Reset
+												</Button>
+											)}
 
-												{count < 5 && count !== 2 && (
-													<Button
-														onClick={() =>
-															dispatch(
-																increment()
-															)
-														}
-														variant="contained"
-														disableElevation
-													>
-														{count === 1
-															? "Next"
-															: "Skip / Next"}
-													</Button>
-												)}
-											</>
+											{count < 6 && count !== 2 && (
+												<Button
+													onClick={() =>
+														dispatch(increment())
+													}
+													variant="contained"
+													disableElevation
+												>
+													{count === 1
+														? "Next"
+														: "Skip / Next"}
+												</Button>
+											)}
+										
+										</>
 
-										{count === 5 && (
+										{count === 6 && (
 											<>
 												<Button
 													variant="contained"
@@ -146,8 +125,6 @@ export const FormComponent = () => {
 											</>
 										)}
 									</div>
-
-									<InputValues values={values} />
 								</form>
 							);
 						}}

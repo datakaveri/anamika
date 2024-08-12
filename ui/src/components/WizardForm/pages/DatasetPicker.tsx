@@ -39,8 +39,8 @@ const DatasetPicker = () => {
 							formControlProps={{ margin: "normal" }}
 						>
 							{datasets.map((dataset) => (
-								<MenuItem value={dataset} key={dataset}>
-									{dataset}
+								<MenuItem value={dataset.real_name} key={dataset.real_name}>
+									{dataset.nice_name}
 								</MenuItem>
 							))}
 						</Select>
