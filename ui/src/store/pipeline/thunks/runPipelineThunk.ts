@@ -21,19 +21,11 @@ export const runPipelineApi = async (requestBody: object) => {
 	};
 
 	const res = await axios({
-		url: `${env.url}/save_config`,
+		url: `${env.url}/run_pipeline`,
 		method: "post",
 		headers: headers,
 		data,
-	})
-		.then((response) => {
-			if (response.status === 200) {
-				// Manually handle the redirect
-				window.location.href = `${create_job_env.url}`;
-			}
-		})
-		.catch((error) => {
-			console.error("Error:", error);
-		});
-	return res;
+	});
+
+	return res.data;
 };

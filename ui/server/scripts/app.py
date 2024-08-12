@@ -47,8 +47,11 @@ def run():
 
     if request.is_json:
         json_data = request.get_json()
-        print(json_data)
-        return run_pipeline(json_data), 200
+        dp_server_url = server_config.get('DP_SERVER', 'url')+"process_dp"
+        # print(json_data)
+        response = requests.post(dp_server_url, data=json.dumps(json_data))
+        res = json.loads(response.text)
+        return res, 200
 
     else:
         return jsonify({"error": "Request must be in JSON format"}), 400
@@ -80,7 +83,5 @@ def save_config():
         return 'success'
     else:
         return jsonify({"error": "Request must be in JSON format"}), 400
-
-
 
 app.run(debug=True)
