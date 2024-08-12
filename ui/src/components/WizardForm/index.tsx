@@ -54,12 +54,12 @@ export const FormComponent = () => {
 							return (
 								<form onSubmit={handleSubmit}>
 									<FormValuesContext.Provider value={values}>
-										<SwitchComponent />
+										<SwitchComponent values={values} />
 									</FormValuesContext.Provider>
 
 									<div className="buttons">
 										<>
-											{count > 1 && (
+											{count > 1 && count !== 6 && (
 												<Button
 													variant="contained"
 													disableElevation
@@ -76,39 +76,20 @@ export const FormComponent = () => {
 												</Button>
 											)}
 
-											{count === 1 ? null : (
-												<>
-													<Button
-														variant="contained"
-														color="secondary"
-														disableElevation
-														onClick={() =>
-															resetPage(form)
-														}
-													>
-														Reset
-													</Button>
-
-													{/* {count !== 3 &&
-														count !== 4 &&
-														count !== 2 && (
-															<Button
-																variant="contained"
-																color="success"
-																type="submit"
-																disableElevation
-																disabled={
-																	submitting ||
-																	pristine
-																}
-															>
-																Submit
-															</Button>
-														)} */}
-												</>
+											{count > 1 && count !== 7 && (
+												<Button
+													variant="contained"
+													color="secondary"
+													disableElevation
+													onClick={() =>
+														resetPage(form)
+													}
+												>
+													Reset
+												</Button>
 											)}
 
-											{count < 6 && count !== 2 && (
+											{count < 7 && count !== 2 && (
 												<Button
 													onClick={() =>
 														dispatch(increment())
@@ -123,7 +104,7 @@ export const FormComponent = () => {
 											)}
 										</>
 
-										{count === 6 && (
+										{count === 7 && (
 											<>
 												<Button
 													variant="contained"
@@ -144,8 +125,6 @@ export const FormComponent = () => {
 											</>
 										)}
 									</div>
-
-									<InputValues values={values} />
 								</form>
 							);
 						}}

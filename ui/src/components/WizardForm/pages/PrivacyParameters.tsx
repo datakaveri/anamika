@@ -1,4 +1,4 @@
-import { CardHeader, MenuItem, Chip, Box } from "@mui/material";
+import { CardHeader, MenuItem, Chip, Box, Typography } from "@mui/material";
 import { Select, TextField } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
@@ -15,7 +15,7 @@ const PrivacyParameters = () => {
 			<CardHeader title={"Select Privacy Parameters"} />
 
 			<div className="formComponent">
-				<CardHeader title = {"Primary Parameters"}/>
+                <Typography variant="h5">Primary Parameters</Typography>
 
 				<div className="kMuiInputContainer">
                 <Select
@@ -76,7 +76,7 @@ const PrivacyParameters = () => {
                 </Select>
 				</div>
 
-                <CardHeader title={"Secondary Parameters"} />
+                <Typography variant="h5">Secondary Parameters</Typography>
                 <div className="kMuiInputContainer">
                 <TextField
                         defaultValue={50}
@@ -94,6 +94,11 @@ const PrivacyParameters = () => {
 						className="finalFormInput"
 						name={`${values.data_type}.temporal_generalize.start_time`}
 						type="number"
+                        defaultValue="45"
+                        inputProps={{
+                            min: "0",
+                            max: "23"
+                        }}
 
 					/>
                 </div>
@@ -108,10 +113,6 @@ const PrivacyParameters = () => {
 					/>
 
                 </div>
-
-
-
-
                 
 			</div>
 		</>

@@ -6,8 +6,9 @@ import Homepage from "./pages/Homepage";
 import QueryParameters from "./pages/QueryParameters";
 import PrivacyParameters from "./pages/PrivacyParameters";
 import DatasetPreview from "./pages/DatasetPreview";
+import Summary from "./pages/Summary";
 
-const SwitchComponent = () => {
+const SwitchComponent = ({ values }) => {
 	const count = useSelector((state: RootState) => state.counter.value);
 
 	switch (count) {
@@ -23,7 +24,8 @@ const SwitchComponent = () => {
 			return <QueryParameters />;
 		case 6:
 			return <PrivacyParameters />;
-
+		case 7:
+			return <Summary values={values} />;
 		default:
 			break;
 	}
