@@ -6,7 +6,7 @@ import {
 } from "@/store/getDataset/getDatasetSlice";
 import { useContext, useEffect } from "react";
 import { DataGrid, GridToolbar } from "@mui/x-data-grid";
-import { Card, CardHeader, Container } from "@mui/material";
+import { Card, CardHeader, Container, Typography } from "@mui/material";
 
 import "./styles.scss";
 import { FormValuesContext } from "../..";
@@ -44,22 +44,23 @@ const DatasetPreview = () => {
 	return (
 		<>
 			<Container maxWidth="xl">
-				{datasetsStatus === "pending" && <FullScreenLoader />}
-				<Card>
-					<CardHeader title={"Dataset Preview"} />
-
-					<div style={{ height: 500, width: "100%" }}>
-						{getDatasetResponseStatus === "succeeded" ? (
-							<DataGrid
-								columns={columns}
-								rows={rows}
-								slots={{
-									toolbar: GridToolbar,
-								}}
-							/>
-						) : null}
-					</div>
-				</Card>
+				{getDatasetResponseStatus === "pending" && <FullScreenLoader />}
+				{datasetsStatus === "idle" ? null : (
+					<Card>
+						<Typography variant="h6">Dataset Preview</Typography>
+						<div style={{ height: 500, width: "100%" }}>
+							{getDatasetResponseStatus === "succeeded" ? (
+								<DataGrid
+									columns={columns}
+									rows={rows}
+									slots={{
+										toolbar: GridToolbar,
+									}}
+								/>
+							) : null}
+						</div>
+					</Card>
+				)}
 			</Container>
 		</>
 	);

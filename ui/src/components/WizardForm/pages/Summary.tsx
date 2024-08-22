@@ -1,16 +1,16 @@
-import { Card, CardHeader, Container } from "@mui/material";
+import { CardHeader } from "@mui/material";
 import InputValues from "../InputValues/InputValues";
+import { FormValuesContext } from "..";
+import { useContext } from "react";
 
-const Summary = ({ values }) => {
+const Summary = () => {
+	const values = useContext(FormValuesContext);
+
 	return (
-        <>
-            <CardHeader title="Summary" />
-            <Container fixed sx={{ maxWidth: "80%" }}>
-            <Card>
-                <InputValues values={values} />
-            </Card>
-        </Container>
-        </>
+		<>
+			<CardHeader title="Summary" />
+			<InputValues values={values} />
+		</>
 	);
 };
 

@@ -22,7 +22,9 @@ const OptionPage = () => {
 			<div className="buttons">
 				<Button
 					className="optionButtons"
-					onClick={() => dispatch(incrementByAmount(3))}
+					onClick={() => {
+						dispatch(incrementByAmount(3));
+					}}
 					variant="contained"
 					disableElevation
 				>
@@ -30,11 +32,13 @@ const OptionPage = () => {
 				</Button>
 				<Button
 					className="optionButtons"
-					onClick={() => dispatch(incrementByAmount(3))}
+					onClick={() => {
+						dispatch(incrementByAmount(3));
+					}}
 					variant="contained"
 					disableElevation
 				>
-					Other Anonymization Options
+					K-Anonymized Release
 				</Button>
 			</div>
 		</>
@@ -42,7 +46,3 @@ const OptionPage = () => {
 };
 
 export default OptionPage;
-
-
-
-

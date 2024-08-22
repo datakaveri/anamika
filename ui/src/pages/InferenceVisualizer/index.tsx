@@ -9,6 +9,7 @@ import { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import Panel from "./Panel";
 import ErrorComponent from "./ErrorComponent";
+import { getPipelineStatus } from "@/store/pipeline/pipelineSlice";
 
 const InferenceVisualizer = () => {
 	const dispatch = useDispatch();
@@ -16,9 +17,12 @@ const InferenceVisualizer = () => {
 	const getInferenceStatus = useSelector(getRunInferenceStatus);
 	const getInferenceError = useSelector(getRunInferenceError);
 
+	const pipelineStatus = useSelector(getPipelineStatus);
+
 	useEffect(() => {
-		dispatch(runGetInference());
-	}, [dispatch]);
+		// dispatch(runGetInference());
+		console.log(pipelineStatus);
+	}, [dispatch, pipelineStatus]);
 
 	return (
 		<Container maxWidth="xl">

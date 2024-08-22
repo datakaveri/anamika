@@ -6,13 +6,19 @@ import { NavLink } from "react-router-dom";
 
 import "./Navbar.scss";
 import iudxLogoWhite from "../../assets/images/IUDX_logo_white.png";
+import { useDispatch } from "react-redux";
+import { incrementByAmount } from "@/store/counter/counterSlice";
 
 function Navbar() {
+	const dispatch = useDispatch();
+
+	const handleClick = () => {};
+
 	return (
 		<AppBar position="sticky">
 			<Container maxWidth="xl">
 				<Toolbar disableGutters>
-					<NavLink to={"/"}>
+					<NavLink onClick={}>
 						<img
 							className="navbarLogo"
 							src={iudxLogoWhite}

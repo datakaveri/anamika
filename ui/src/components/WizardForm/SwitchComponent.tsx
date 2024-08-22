@@ -5,10 +5,10 @@ import DatasetPicker from "./pages/DatasetPicker";
 import Homepage from "./pages/Homepage";
 import QueryParameters from "./pages/QueryParameters";
 import PrivacyParameters from "./pages/PrivacyParameters";
-import DatasetPreview from "./pages/DatasetPreview";
 import Summary from "./pages/Summary";
+import InferenceVisualizer from "./pages/InferenceVisualizer";
 
-const SwitchComponent = ({ values }) => {
+const SwitchComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
 
 	switch (count) {
@@ -19,13 +19,13 @@ const SwitchComponent = ({ values }) => {
 		case 3:
 			return <DatasetPicker />;
 		case 4:
-			return <DatasetPreview />;
-		case 5:
 			return <QueryParameters />;
-		case 6:
+		case 5:
 			return <PrivacyParameters />;
+		case 6:
+			return <Summary />;
 		case 7:
-			return <Summary values={values} />;
+			return <InferenceVisualizer />;
 		default:
 			break;
 	}

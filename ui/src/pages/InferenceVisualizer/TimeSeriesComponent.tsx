@@ -22,8 +22,6 @@ const TimeSeriesComponent = () => {
 		}
 	});
 
-	console.log(seriesData);
-
 	const option: echarts.EChartsOption = {
 		toolbox: {
 			orient: "horizontal",

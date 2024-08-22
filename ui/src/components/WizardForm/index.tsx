@@ -8,12 +8,12 @@ import {
 	incrementByAmount,
 	resets,
 } from "../../store/counter/counterSlice";
-import { createContext, useState } from "react";
+import { createContext } from "react";
 import { Button, Card, Container } from "@mui/material";
 import "./styles.scss";
-import InputValues from "./InputValues/InputValues";
 import { getPipelineStatus, runPipeline } from "@/store/pipeline/pipelineSlice";
 import FullScreenLoader from "../FullScreenLoader/FullScreenLoader";
+import { getRunDatasetResponseStatus } from "@/store/getDataset/getDatasetSlice";
 
 export const FormValuesContext = createContext(null);
 export const DialogComponentContext = createContext(false);
@@ -23,6 +23,8 @@ export const FormComponent = () => {
 	const dispatch = useDispatch();
 	const pipelineStatus = useSelector(getPipelineStatus);
 
+	const getDatasetResponseStatus = useSelector(getRunDatasetResponseStatus);
+
 	const resetPage = (form) => {
 		form.reset();
 		dispatch(resets());
@@ -30,6 +32,10 @@ export const FormComponent = () => {
 
 	const onSubmit = async (values: object) => {
 		dispatch(runPipeline(values));
+
+		if (pipelineStatus === "succeeded") {
+			dispatch(incrementByAmount(8));
+		}
 	};
 
 	return (
@@ -54,7 +60,7 @@ export const FormComponent = () => {
 							return (
 								<form onSubmit={handleSubmit}>
 									<FormValuesContext.Provider value={values}>
-										<SwitchComponent values={values} />
+										<SwitchComponent />
 									</FormValuesContext.Provider>
 
 									<div className="buttons">
@@ -89,7 +95,24 @@ export const FormComponent = () => {
 												</Button>
 											)}
 
-											{count < 7 && count !== 2 && (
+											{count < 7 &&
+												count !== 2 &&
+												count !== 3 && (
+													<Button
+														onClick={() =>
+															dispatch(
+																increment()
+															)
+														}
+														variant="contained"
+														disableElevation
+													>
+														Next
+													</Button>
+												)}
+											{count === 3 &&
+											getDatasetResponseStatus ===
+												"succeeded" ? (
 												<Button
 													onClick={() =>
 														dispatch(increment())
@@ -97,11 +120,9 @@ export const FormComponent = () => {
 													variant="contained"
 													disableElevation
 												>
-													{count === 1
-														? "Next"
-														: "Skip / Next"}
+													Next
 												</Button>
-											)}
+											) : null}
 										</>
 
 										{count === 7 && (

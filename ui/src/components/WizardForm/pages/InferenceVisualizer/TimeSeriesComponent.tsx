@@ -1,0 +1,112 @@
+import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
+import ReactEcharts from "echarts-for-react";
+import { useSelector } from "react-redux";
+
+const TimeSeriesComponent = () => {
+	const pipelineResponse = useSelector(getPipelineResponse);
+
+	const epsilon = Object.keys(pipelineResponse.epsVsMae);
+
+	const xAxisNumber: number[] = epsilon.map(Number).sort((a, b) => a - b);
+
+	const seriesData: number[][] = [];
+
+	xAxisNumber.map((element) => {
+		if (Number.isInteger(element)) {
+			seriesData.push([
+				element,
+				pipelineResponse.epsVsMae[`${element}.0`],
+			]);
+		} else {
+			seriesData.push([element, pipelineResponse.epsVsMae[element]]);
+		}
+	});
+
+	const option: echarts.EChartsOption = {
+		toolbox: {
+			orient: "horizontal",
+			top: "top",
+			left: "80%",
+			feature: {
+				saveAsImage: {},
+				dataView: {},
+				magicType: {
+					type: ["line", "bar"],
+				},
+			},
+		},
+
+		xAxis: {
+			splitLine: {
+				show: false,
+			},
+		},
+		yAxis: {
+			splitLine: {
+				show: false,
+			},
+			axisLine: {
+				show: true,
+			},
+		},
+		title: {
+			text: "Epsilon vs Mean Absolute Error Graph",
+		},
+		tooltip: {
+			trigger: "axis",
+			formatter: (params) => {
+				return `<b>Epsilon:</b> ${params[0].data[0]} <br /> 
+						<b>Mean Absolute Error:</b> ${Number(params[0].data[1]).toFixed(3)}`;
+			},
+		},
+		series: [
+			{
+				name: "Epsilon vs Mean Absolute Error",
+				data: seriesData,
+				type: "line",
+				showSymbol: false,
+			},
+		],
+		graphic: [
+			{
+				type: "text",
+				left: "center",
+				top: "bottom",
+				style: {
+					fill: "#333",
+					overflow: "break",
+					text: "Epsilon",
+					font: "20px Microsoft YaHei",
+				},
+			},
+			{
+				type: "text",
+				rotation: 1.5706,
+				left: "left",
+				top: "center",
+				style: {
+					fill: "#333",
+					overflow: "break",
+					text: "Mean Absolute Error",
+					font: "20px Microsoft YaHei",
+				},
+			},
+		],
+	};
+
+	return (
+		<div>
+			<ReactEcharts
+				option={option}
+				style={{
+					width: "100%",
+					height: "70vh",
+					padding: "20px",
+				}}
+				className="echart"
+			/>
+		</div>
+	);
+};
+
+export default TimeSeriesComponent;

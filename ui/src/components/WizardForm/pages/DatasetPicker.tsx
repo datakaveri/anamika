@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import { CardHeader, MenuItem } from "@mui/material";
 import { Select } from "mui-rff";
 import { useDispatch, useSelector } from "react-redux";
@@ -11,14 +11,15 @@ import {
 import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
 import ErrorComponent from "@/pages/InferenceVisualizer/ErrorComponent";
 import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
+import { FormValuesContext } from "..";
+import DatasetPreview from "./DatasetPreview";
 
 const DatasetPicker = () => {
-	// // TODO: Change k-anon to other options
-	// const [datasets, setDatasets] = useState([]);
 	const dispatch = useDispatch();
 	const datasetsStatus = useSelector(getRunDatasetListStatus);
 	const datasetsError = useSelector(getRunDatasetListError);
 	const datasets = useSelector(getRunDatasetList);
+	const values = useContext(FormValuesContext);
 
 	useEffect(() => {
 		dispatch(runGetDatasetList());
@@ -67,6 +68,7 @@ const DatasetPicker = () => {
 			{datasetsError === "failed" && (
 				<ErrorComponent message={datasetsError as string} />
 			)}
+			{values.data_type ? <DatasetPreview /> : null}
 		</>
 	);
 };
