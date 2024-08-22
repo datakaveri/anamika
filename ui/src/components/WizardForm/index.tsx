@@ -1,4 +1,4 @@
-import { Form } from "react-final-form";
+import { Form, useFormState } from "react-final-form";
 import SwitchComponent from "./SwitchComponent";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState } from "../../store/store";
@@ -8,10 +8,14 @@ import {
 	incrementByAmount,
 	resets,
 } from "../../store/counter/counterSlice";
-import { createContext, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 import { Button, Card, Container } from "@mui/material";
 import "./styles.scss";
-import { getPipelineStatus, runPipeline } from "@/store/pipeline/pipelineSlice";
+import {
+	getFormValues,
+	getPipelineStatus,
+	runPipeline,
+} from "@/store/pipeline/pipelineSlice";
 import FullScreenLoader from "../FullScreenLoader/FullScreenLoader";
 import { getRunDatasetResponseStatus } from "@/store/getDataset/getDatasetSlice";
 import { FormApi } from "final-form";
@@ -27,13 +31,18 @@ export const FormComponent = () => {
 
 	const getDatasetResponseStatus = useSelector(getRunDatasetResponseStatus);
 
-	const resetPage = (form) => {
+	const resetQuery = (form) => {
 		form.reset();
-		dispatch(resets());
+		dispatch(incrementByAmount(2));
 	};
 
-	const onSubmit = async (values: object) => {
-		dispatch(runPipeline(values));
+	const resetDataset = (form) => {
+		form.reset();
+		dispatch(incrementByAmount(3));
+	};
+
+	const onSubmit = async () => {
+		dispatch(runPipeline(formValues));
 
 		if (pipelineStatus === "succeeded") {
 			dispatch(incrementByAmount(8));
@@ -62,43 +71,56 @@ export const FormComponent = () => {
 						}) => {
 							return (
 								<form onSubmit={handleSubmit}>
-									<FormControlContext.Provider value={form}>
-										<FormValuesContext.Provider
-											value={values}
+									<FormValuesContext.Provider value={values}>
+										<FormControlContext.Provider
+											value={form}
 										>
 											<SwitchComponent />
-										</FormValuesContext.Provider>
-									</FormControlContext.Provider>
+										</FormControlContext.Provider>
+									</FormValuesContext.Provider>
 
 									<div className="buttons">
 										<>
-											{/* {count > 1 && count !== 6 && ( */}
-											<Button
-												variant="contained"
-												disableElevation
-												onClick={() =>
-													dispatch(
-														decrement({
-															data_type:
-																values.data_type,
-														})
-													)
-												}
-											>
-												Previous
-											</Button>
-											{/* )} */}
+											{count > 2 && (
+												<Button
+													variant="contained"
+													disableElevation
+													onClick={() =>
+														dispatch(
+															decrement({
+																data_type:
+																	values.data_type,
+															})
+														)
+													}
+												>
+													Previous
+												</Button>
+											)}
 
-											{count > 1 && count !== 7 && (
+											{count > 2 && (
 												<Button
 													variant="contained"
 													color="secondary"
 													disableElevation
 													onClick={() =>
-														resetPage(form)
+														resetQuery(form)
 													}
 												>
-													Reset
+													Reset Query
+												</Button>
+											)}
+
+											{count > 3 && (
+												<Button
+													variant="contained"
+													color="secondary"
+													disableElevation
+													onClick={() =>
+														resetDataset(form)
+													}
+												>
+													Reset Dataset
 												</Button>
 											)}
 
@@ -131,27 +153,6 @@ export const FormComponent = () => {
 												</Button>
 											) : null}
 										</>
-
-										{count === 6 && (
-											<>
-												<Button
-													variant="contained"
-													color="primary"
-													disableElevation
-													type="submit"
-												>
-													Run
-												</Button>
-												<Button
-													variant="contained"
-													color="secondary"
-													disableElevation
-													disabled
-												>
-													Run in TEE
-												</Button>
-											</>
-										)}
 									</div>
 								</form>
 							);
