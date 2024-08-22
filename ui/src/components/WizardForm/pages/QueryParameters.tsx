@@ -75,25 +75,25 @@ const QueryParameters = () => {
 					</MenuItem>
 				</Select>
 
-				{values?.[`${values.data_type}`]?.spatial_generalize
-					?.filter_attribute_by === "HAT" && (
-					<TextField
-						required={true}
-						label="Choose Spatial resolution"
-						name={`${values.data_type}.spatial_generalize.h3_resolution`}
-						type="number"
-					/>
-				)}
+				{/* {values?.[`${values.data_type}`]?.spatial_generalize
+					?.filter_attribute_by === "HAT" && ( */}
+				<TextField
+					required={true}
+					label="Choose Spatial resolution"
+					name={`${values.data_type}.spatial_generalize.h3_resolution`}
+					type="number"
+				/>
+				{/* )} */}
 
-				{values?.[`${values.data_type}`]?.spatial_generalize
-					?.filter_attribute_by === "HAT" && (
-					<TextField
-						required={true}
-						label="Choose Timeslot resolution"
-						name={`${values.data_type}.spatial_generalize.timeslot_resolution`}
-						type="number"
-					/>
-				)}
+				{/* {values?.[`${values.data_type}`]?.spatial_generalize
+					?.filter_attribute_by === "HAT" && ( */}
+				<TextField
+					required={true}
+					label="Choose Timeslot resolution"
+					name={`${values.data_type}.temporal_generalize.timeslot_resolution`}
+					type="number"
+				/>
+				{/* )} */}
 			</Box>
 		</>
 	);

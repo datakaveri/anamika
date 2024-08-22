@@ -46,7 +46,7 @@ const DatasetPreview = () => {
 			<Container maxWidth="xl">
 				{getDatasetResponseStatus === "pending" && <FullScreenLoader />}
 				{datasetsStatus === "idle" ? null : (
-					<Card>
+					<>
 						<Typography variant="h6">Dataset Preview</Typography>
 						<div style={{ height: 500, width: "100%" }}>
 							{getDatasetResponseStatus === "succeeded" ? (
@@ -59,7 +59,7 @@ const DatasetPreview = () => {
 								/>
 							) : null}
 						</div>
-					</Card>
+					</>
 				)}
 			</Container>
 		</>

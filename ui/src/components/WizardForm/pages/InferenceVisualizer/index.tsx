@@ -16,11 +16,12 @@ const InferenceVisualizer = () => {
 		<Container maxWidth="xl">
 			<Card>
 				<CardHeader title={"Inference Visualizer"} />
-				{pipelineStatus === "pending" && <FullScreenLoader />}
+				{/* {pipelineStatus === "pending" && <FullScreenLoader />}
 				{pipelineStatus === "succeeded" && <Panel />}
 				{pipelineStatus === "failed" && (
 					<ErrorComponent message={pipelineError as string} />
-				)}
+				)} */}
+				<Panel />
 			</Card>
 		</Container>
 	);

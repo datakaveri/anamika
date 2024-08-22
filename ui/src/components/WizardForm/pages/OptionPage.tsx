@@ -2,19 +2,11 @@ import { Button, CardHeader } from "@mui/material";
 import { useDispatch } from "react-redux";
 import { incrementByAmount } from "../../../store/counter/counterSlice";
 import { useContext } from "react";
-import { FormValuesContext } from "..";
+import { FormControlContext, FormValuesContext } from "..";
 
 const OptionPage = () => {
 	const dispatch = useDispatch();
-	const values = useContext(FormValuesContext);
-
-	/*const handleDifferentiallyPrivateRelease = () => {
-		if (values.data_type === "medical") {
-			dispatch(incrementByAmount(8));
-		} else if (values.data_type === "spatioTemporal") {
-			dispatch(incrementByAmount(6));
-		}
-	};*/
+	const form = useContext(FormControlContext);
 
 	return (
 		<>
@@ -23,6 +15,7 @@ const OptionPage = () => {
 				<Button
 					className="optionButtons"
 					onClick={() => {
+						form.change("operations", ["dp"]);
 						dispatch(incrementByAmount(3));
 					}}
 					variant="contained"
@@ -33,6 +26,11 @@ const OptionPage = () => {
 				<Button
 					className="optionButtons"
 					onClick={() => {
+						form.change("operations", [
+							"suppress",
+							"pseudonymize",
+							"k_anonymize",
+						]);
 						dispatch(incrementByAmount(3));
 					}}
 					variant="contained"

@@ -8,14 +8,16 @@ import {
 	incrementByAmount,
 	resets,
 } from "../../store/counter/counterSlice";
-import { createContext } from "react";
+import { createContext, useState } from "react";
 import { Button, Card, Container } from "@mui/material";
 import "./styles.scss";
 import { getPipelineStatus, runPipeline } from "@/store/pipeline/pipelineSlice";
 import FullScreenLoader from "../FullScreenLoader/FullScreenLoader";
 import { getRunDatasetResponseStatus } from "@/store/getDataset/getDatasetSlice";
+import { FormApi } from "final-form";
 
 export const FormValuesContext = createContext(null);
+export const FormControlContext = createContext<FormApi>(null);
 export const DialogComponentContext = createContext(false);
 
 export const FormComponent = () => {
@@ -49,6 +51,7 @@ export const FormComponent = () => {
 				{pipelineStatus === "pending" && <FullScreenLoader />}
 				<Card>
 					<Form
+						// initialValues={initialValues}
 						onSubmit={onSubmit}
 						render={({
 							handleSubmit,
@@ -59,28 +62,32 @@ export const FormComponent = () => {
 						}) => {
 							return (
 								<form onSubmit={handleSubmit}>
-									<FormValuesContext.Provider value={values}>
-										<SwitchComponent />
-									</FormValuesContext.Provider>
+									<FormControlContext.Provider value={form}>
+										<FormValuesContext.Provider
+											value={values}
+										>
+											<SwitchComponent />
+										</FormValuesContext.Provider>
+									</FormControlContext.Provider>
 
 									<div className="buttons">
 										<>
-											{count > 1 && count !== 6 && (
-												<Button
-													variant="contained"
-													disableElevation
-													onClick={() =>
-														dispatch(
-															decrement({
-																data_type:
-																	values.data_type,
-															})
-														)
-													}
-												>
-													Previous
-												</Button>
-											)}
+											{/* {count > 1 && count !== 6 && ( */}
+											<Button
+												variant="contained"
+												disableElevation
+												onClick={() =>
+													dispatch(
+														decrement({
+															data_type:
+																values.data_type,
+														})
+													)
+												}
+											>
+												Previous
+											</Button>
+											{/* )} */}
 
 											{count > 1 && count !== 7 && (
 												<Button
@@ -125,7 +132,7 @@ export const FormComponent = () => {
 											) : null}
 										</>
 
-										{count === 7 && (
+										{count === 6 && (
 											<>
 												<Button
 													variant="contained"

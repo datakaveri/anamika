@@ -12,19 +12,25 @@ import { incrementByAmount } from "@/store/counter/counterSlice";
 function Navbar() {
 	const dispatch = useDispatch();
 
-	const handleClick = () => {};
+	const handleClick = () => {
+		dispatch(incrementByAmount(1));
+	};
 
 	return (
 		<AppBar position="sticky">
 			<Container maxWidth="xl">
 				<Toolbar disableGutters>
-					<NavLink onClick={}>
-						<img
-							className="navbarLogo"
-							src={iudxLogoWhite}
-							alt="IUDX_logo_white"
-						/>
-					</NavLink>
+					{/* < onClick={handleClick}> */}
+					<img
+						style={{
+							cursor: "pointer",
+						}}
+						onClick={handleClick}
+						className="navbarLogo"
+						src={iudxLogoWhite}
+						alt="IUDX_logo_white"
+					/>
+					{/* </NavLink> */}
 					<Box
 						sx={{
 							flexGrow: 1,
