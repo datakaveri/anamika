@@ -47,21 +47,38 @@ const DatasetPicker = () => {
 								</MenuItem>
 							))}
 						</Select>
-						<InfoIconContainer tooltipText="This is a tooltip">
+						{values.operations.includes("dp") ? (
+					<InfoIconContainer tooltipText="This is a tooltip">
+						<Select
+							required={true}
+							label="Select a dataset type"
+							name="data_type"
+							formControlProps={{ margin: "normal" }}
+						>
+							<MenuItem value="spatioTemporal" key={1}>
+								Spatio-temporal
+							</MenuItem>
+							<MenuItem value="medical" key={2}>
+								Medical
+							</MenuItem>
+						</Select>
+					</InfoIconContainer>
+				) : values.operations.includes("k_anonymize") ? (
+					<InfoIconContainer tooltipText="This is a tooltip">
 							<Select
 								required={true}
 								label="Select a dataset type"
 								name="data_type"
 								formControlProps={{ margin: "normal" }}
 							>
-								<MenuItem value="spatioTemporal" key={1}>
-									Spatio-temporal
-								</MenuItem>
 								<MenuItem value="medical" key={2}>
 									Medical
 								</MenuItem>
 							</Select>
 						</InfoIconContainer>
+					
+				) : null}
+						
 					</div>
 				</>
 			)}

@@ -28,3 +28,28 @@ pre {
 	margin: 10px;
 	font-size: 15px;
 }
+
+.chosen-option-container {
+	margin-top: 20px;
+	margin-bottom: 20px;
+	padding: 10px;
+	border: 1px solid #ddd;
+	border-radius: 5px;
+	background-color: #f9f9f9;
+  }
+  
+  .chosen-option-title {
+	font-size: 18px;
+	font-weight: 500;
+	color: #333;
+  }
+  
+  .chosen-option-value {
+	font-size: 18px;
+	font-weight: 500;
+	color: #333;
+	padding: 10px;
+	border: 1px solid #ddd;
+	border-radius: 5px;
+	background-color: #fff;
+  }

@@ -3,6 +3,7 @@ import { Select, TextField } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
 import "./styles.scss";
+import Summary from "./Summary";
 
 const PrivacyParameters = () => {
 	const values = useContext(FormValuesContext);
@@ -74,6 +75,9 @@ const PrivacyParameters = () => {
 					/>
 				</div>
 			</div>
+
+            <Summary />
+
 		</>
 	);
 };

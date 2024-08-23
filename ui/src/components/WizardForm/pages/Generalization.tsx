@@ -4,6 +4,7 @@ import { CardHeader, MenuItem } from "@mui/material";
 import "./styles.scss";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
+import Summary from "./Summary";
 
 const Generalization = () => {
 	const values = useContext(FormValuesContext);
@@ -48,6 +49,8 @@ const Generalization = () => {
 					/>
 				</div>
 			</div>
+
+			<Summary />
 		</>
 	);
 };

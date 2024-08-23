@@ -1,7 +1,6 @@
 // import { Field } from "react-final-form";
 import { Box, CardHeader, Chip, MenuItem } from "@mui/material";
 import {
-	spatioTemporalDropdownOptions,
 	suppressionDropdownOptions,
 } from "../../../constants/dropdownOptions";
 import { CheckboxData, Checkboxes, Select } from "mui-rff";
@@ -12,7 +11,7 @@ export const Suppression = () => {
 	const values = useContext(FormValuesContext);
 	const checkboxData: CheckboxData[] = [];
 
-	if (values.data_type === "medical") {
+	
 		suppressionDropdownOptions.map((el) => {
 			checkboxData.push({
 				label: el,
@@ -20,15 +19,6 @@ export const Suppression = () => {
 			});
 			return null;
 		});
-	} else if (values.data_type === "spatioTemporal") {
-		spatioTemporalDropdownOptions.map((el) => {
-			checkboxData.push({
-				label: el,
-				value: el,
-			});
-			return null;
-		});
-	}
 
 	return (
 		<>

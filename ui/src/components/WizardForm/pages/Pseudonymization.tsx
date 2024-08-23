@@ -8,11 +8,8 @@ const Pseudonymization = () => {
 	const values = useContext(FormValuesContext);
 	let pseudonymizationOptions: string[] = [];
 
-	if (values.data_type === "medical") {
-		pseudonymizationOptions = ["Name", "Patient ID"];
-	} else if (values.data_type === "spatioTemporal") {
-		pseudonymizationOptions = ["license_plate", "trip_id"];
-	}
+	pseudonymizationOptions = ["Name", "Patient ID"];
+
 
 	return (
 		<>

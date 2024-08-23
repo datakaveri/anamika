@@ -2,11 +2,15 @@ import Typography from "@mui/material/Typography";
 import { Select, TextField } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
-import { Box, Chip, MenuItem, CardHeader } from "@mui/material";
+import { Box, Chip, MenuItem, CardHeader, Button } from "@mui/material";
 import "./styles.scss";
 
 const QueryParameters = () => {
 	const values = useContext(FormValuesContext);
+
+	const handleInfoClick = () => {
+		window.open("https://docs.kepler.gl/docs/user-guides/c-types-of-layers/j-h3", "_blank");
+	};
 
 	return (
 		<>
@@ -70,30 +74,43 @@ const QueryParameters = () => {
 					<MenuItem value={"HAT"} key={1}>
 						H3 and Timeslot (HAT)
 					</MenuItem>
-					<MenuItem value={"Date"} key={1}>
+					<MenuItem value={"Date"} key={2}>
 						Date
 					</MenuItem>
 				</Select>
 
-				{/* {values?.[`${values.data_type}`]?.spatial_generalize
-					?.filter_attribute_by === "HAT" && ( */}
-				<TextField
-					required={true}
-					label="Choose Spatial resolution"
-					name={`${values.data_type}.spatial_generalize.h3_resolution`}
-					type="number"
-				/>
-				{/* )} */}
+				<Box sx={{ display: "flex", alignItems: "center" }}>
+					<TextField
+						required={true}
+						label="Choose Spatial Resolution"
+						name={`${values.data_type}.spatial_generalize.h3_resolution`}
+						type="number"
+					/>
+					<Button
+						variant="outlined"
+						onClick={handleInfoClick}
+						sx={{ ml: 3 }}
+					>
+						More Info
+					</Button>
+				</Box>
 
-				{/* {values?.[`${values.data_type}`]?.spatial_generalize
-					?.filter_attribute_by === "HAT" && ( */}
-				<TextField
+				<Select
 					required={true}
-					label="Choose Timeslot resolution"
+					label="Choose Timeslot Resolution"
 					name={`${values.data_type}.temporal_generalize.timeslot_resolution`}
-					type="number"
-				/>
-				{/* )} */}
+					formControlProps={{ margin: "normal" }}
+				>
+					<MenuItem value={15} key={1}>
+						15 min
+					</MenuItem>
+					<MenuItem value={30} key={2}>
+						30 min
+					</MenuItem>
+					<MenuItem value={60} key={3}>
+						60 min
+					</MenuItem>
+				</Select>
 			</Box>
 		</>
 	);

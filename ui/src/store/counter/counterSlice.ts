@@ -8,7 +8,7 @@ export const counterSlice = createSlice({
 	},
 	reducers: {
 		increment: (state) => {
-			if (state.value < 7) {
+			if (state.value < 10) {
 				state.value += 1;
 			}
 		},
@@ -37,13 +37,12 @@ export const counterSlice = createSlice({
 			if (action.payload === 3) {
 				state.optionPage = "DatasetPicker";
 			}
-			/*
-            else if (action.payload === 8) {
-                state.optionPage = "dp";
-            } else if (action.payload === 6) {
-                state.optionPage = "spatio";
-            }
-            */
+			else if (action.payload === 6){
+				state.optionPage = "Suppression";
+			}
+			else if (action.payload === 9){
+				state.optionPage = "Inference";
+			}
 		},
 	},
 });

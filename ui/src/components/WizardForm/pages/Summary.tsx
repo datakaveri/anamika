@@ -46,18 +46,25 @@ const Summary = () => {
 	return (
 		<>
 			<CardHeader title="Summary" />
-			<InputValues values={mergedValues} />
+			{values.operations.includes("dp") ? (
+					<InputValues values={mergedValues} />
+				) : values.operations.includes("k_anonymize") ? (
+					<InputValues values={finalOutput} />
+				) : null}
+
+		
 			<div className="buttons">
 				<Button
 					variant="contained"
 					color="primary"
 					disableElevation
 					onClick={() => {
-						dispatch(runPipeline(mergedValues));
+						/*dispatch(runPipeline(mergedValues));
 
 						if (pipelineStatus === "succeeded") {
-							dispatch(incrementByAmount(7));
-						}
+							dispatch(incrementByAmount(9));
+						}*/
+						dispatch(incrementByAmount(9));
 					}}
 				>
 					Run
