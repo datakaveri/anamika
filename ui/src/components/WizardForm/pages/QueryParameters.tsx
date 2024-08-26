@@ -4,6 +4,7 @@ import { useContext } from "react";
 import { FormValuesContext } from "..";
 import { Box, Chip, MenuItem, CardHeader, Button } from "@mui/material";
 import "./styles.scss";
+import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
 
 const QueryParameters = () => {
 	const values = useContext(FormValuesContext);
@@ -36,55 +37,69 @@ const QueryParameters = () => {
 					</MenuItem>
 				</Select>
 
-				<Select
-					required={true}
-					label="Choose Type of Statistical Output"
-					name={`${values.data_type}.differential_privacy.dp_query`}
-					formControlProps={{ margin: "normal" }}
+				<InfoIconContainer
+					tooltipText={`
+						There are 2 supported queries:
+						The count of sensitive attribute events that meet a certain criteria (threshold)
+						The mean of sensitive attribute values
+					`}
 				>
-					<MenuItem value="count" key={1}>
-						Count Above Threshold
-					</MenuItem>
-					<MenuItem value="mean" key={2}>
-						Mean
-					</MenuItem>
-				</Select>
+					<Select
+						required={true}
+						label="Choose Type of Statistical Output"
+						name={`${values.data_type}.differential_privacy.dp_query`}
+						formControlProps={{ margin: "normal" }}
+					>
+						<MenuItem value="count" key={1}>
+							Count Above Threshold
+						</MenuItem>
+						<MenuItem value="mean" key={2}>
+							Mean
+						</MenuItem>
+					</Select>
+				</InfoIconContainer>
 
 				{values?.[`${values.data_type}`]?.differential_privacy
 					?.dp_query === "count" && (
-					<TextField
-						required={true}
-						label="Set count threshold"
-						name={`${values.data_type}.differential_privacy.dp_query_value_threshold`}
-						type="number"
-					/>
+					<InfoIconContainer
+						tooltipText={`
+							The threshold value of sensitive attribute above which the events will be counted for the count query		
+						`}
+					>
+						<TextField
+							required={true}
+							label="Set count threshold"
+							name={`${values.data_type}.differential_privacy.dp_query_value_threshold`}
+							type="number"
+						/>
+					</InfoIconContainer>
 				)}
 
-				<Select
-					multiple
-					required={true}
-					name={`${values.data_type}.spatial_generalize.filter_attribute_by`}
-					label="Choose Type of Aggregation:"
-					formControlProps={{ margin: "normal" }}
-					renderValue={(selected) => (
-						<Box
-							sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}
-						>
-							{selected.map((value) => (
-								<Chip key={value} label={value} />
-							))}
-						</Box>
-					)}
+				<InfoIconContainer
+					tooltipText={`
+						HAT refers to a combination of a spatial and temporal generalization.
+						H3 is part of a library developed by Uber used to abstract location coordinates to hexagons with unique identifiers.
+						Timeslot refers to a generalization of a timestamp, where all events in a particular timeslot are aggregated. 
+						HAT is effectively a view into a slice of space and time, allowing the user to evaluate a particular hexagon at a particular timeslot.
+					`}
 				>
-					<MenuItem value={"HAT"} key={1}>
-						H3 and Timeslot (HAT)
-					</MenuItem>
-					<MenuItem value={"Date"} key={2}>
-						Date
-					</MenuItem>
-				</Select>
+					<Select
+						required={true}
+						name={`${values.data_type}.spatial_generalize.filter_attribute_by`}
+						label="Choose Type of Aggregation:"
+						formControlProps={{ margin: "normal" }}
+					>
+						<MenuItem value={"HAT"} key={1}>
+							H3 and Timeslot (HAT)
+						</MenuItem>
+					</Select>
+				</InfoIconContainer>
 
-				<Box sx={{ display: "flex", alignItems: "center" }}>
+				<InfoIconContainer
+					tooltipText={`
+						Choose the effective area of the spatial region. Recommended value between 7-9
+					`}
+				>
 					<TextField
 						required={true}
 						label="Choose Spatial Resolution"
@@ -98,20 +113,26 @@ const QueryParameters = () => {
 					>
 						More Info
 					</Button>
-				</Box>
+				</InfoIconContainer>
 
-				<Select
-					required={true}
-					label="Choose Timeslot Resolution"
-					name={`${values.data_type}.temporal_generalize.timeslot_resolution`}
-					formControlProps={{ margin: "normal" }}
+				<InfoIconContainer
+					tooltipText={`
+						Choose the resolution of the timeslot.
+					`}
 				>
-					{timeIntervals.map((timeInterval, index) => (
-						<MenuItem value={timeInterval} key={index}>
-							{timeInterval} min
-						</MenuItem>
-					))}
-				</Select>
+					<Select
+						required={true}
+						label="Choose Temporal Resolution"
+						name={`${values.data_type}.temporal_generalize.timeslot_resolution`}
+						formControlProps={{ margin: "normal" }}
+					>
+						{timeIntervals.map((timeInterval, index) => (
+							<MenuItem value={timeInterval} key={index}>
+								{timeInterval} min
+							</MenuItem>
+						))}
+					</Select>
+				</InfoIconContainer>
 			</Box>
 		</>
 	);

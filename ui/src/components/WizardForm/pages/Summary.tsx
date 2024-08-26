@@ -1,4 +1,4 @@
-import { Button, CardHeader } from "@mui/material";
+import { Button, CardHeader, Typography } from "@mui/material";
 import InputValues from "../InputValues/InputValues";
 import { FormValuesContext } from "..";
 import { useContext, useEffect } from "react";
@@ -20,6 +20,7 @@ const Summary = () => {
 			spatial_generalize: {
 				spatial_attribute: "location.coordinates",
 				filter_attribute: "license_plate",
+				filter_attribute_by: ["HAT", "Date", "license_plate"],
 			},
 			temporal_generalize: {
 				temporal_attribute: "observationDateTime",
@@ -44,8 +45,8 @@ const Summary = () => {
 	}, [dispatch, mergedValues]);
 
 	return (
-		<>
-			<CardHeader title="Summary" />
+		<div className="formComponent">
+			<Typography variant="h5">Summary</Typography>
 			{values.operations.includes("dp") ? (
 				<InputValues values={mergedValues} />
 			) : values.operations.includes("k_anonymize") ? (
@@ -58,12 +59,7 @@ const Summary = () => {
 					color="primary"
 					disableElevation
 					onClick={() => {
-						/*dispatch(runPipeline(mergedValues));
-
-						if (pipelineStatus === "succeeded") {
-							dispatch(incrementByAmount(9));
-						}*/
-						// dispatch(incrementByAmount(9));
+						dispatch(incrementByAmount(9));
 						dispatch(runPipeline(mergedValues));
 					}}
 				>
@@ -78,7 +74,7 @@ const Summary = () => {
 					Run in TEE
 				</Button>
 			</div>
-		</>
+		</div>
 	);
 };
 

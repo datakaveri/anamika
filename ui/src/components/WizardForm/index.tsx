@@ -65,7 +65,6 @@ export const FormComponent = () => {
 				{pipelineStatus === "pending" && <FullScreenLoader />}
 				<Card>
 					<Form
-						// initialValues={initialValues}
 						onSubmit={onSubmit}
 						render={({
 							handleSubmit,
@@ -91,50 +90,51 @@ export const FormComponent = () => {
 													variant="contained"
 													disableElevation
 													onClick={() => {
-														if (
-															count !== 6 &&
-															count !== 9
-														) {
-															dispatch(
-																decrement({
-																	data_type:
-																		values.data_type,
-																})
-															);
-														} else if (
-															count === 6
-														) {
-															dispatch(
-																incrementByAmount(
-																	3
-																)
-															);
-														} else if (
-															count === 9
-														) {
-															if (
-																values.operations.includes(
-																	"dp"
-																)
-															) {
-																dispatch(
-																	incrementByAmount(
-																		5
-																	)
-																);
-															} else if (
-																values.operations.includes(
-																	"k_anonymize"
-																)
-															) {
-																dispatch(
-																	decrement({
-																		data_type:
-																			values.data_type,
-																	})
-																);
-															}
-														}
+														// if (
+														// 	count !== 6 &&
+														// 	count !== 9
+														// ) {
+														// 	dispatch(
+														// 		decrement({
+														// 			data_type:
+														// 				values.data_type,
+														// 		})
+														// 	);
+														// } else if (
+														// 	count === 6
+														// ) {
+														// 	dispatch(
+														// 		incrementByAmount(
+														// 			3
+														// 		)
+														// 	);
+														// } else if (
+														// 	count === 9
+														// ) {
+														// 	if (
+														// 		values.operations.includes(
+														// 			"dp"
+														// 		)
+														// 	) {
+														// 		dispatch(
+														// 			incrementByAmount(
+														// 				5
+														// 			)
+														// 		);
+														// 	} else if (
+														// 		values.operations.includes(
+														// 			"k_anonymize"
+														// 		)
+														// 	) {
+														// 		dispatch(
+														// 			decrement({
+														// 				data_type:
+														// 					values.data_type,
+														// 			})
+														// 		);
+														// 	}
+														// }
+														dispatch(decrement());
 													}}
 												>
 													Previous
@@ -168,29 +168,14 @@ export const FormComponent = () => {
 											)}
 											{count < 9 &&
 												count !== 2 &&
+												count !== 3 &&
 												count !== 5 &&
 												count !== 8 && (
 													<Button
 														onClick={() => {
-															if (
-																values.operations.includes(
-																	"dp"
-																)
-															) {
-																dispatch(
-																	increment()
-																);
-															} else if (
-																values.operations.includes(
-																	"k_anonymize"
-																)
-															) {
-																dispatch(
-																	incrementByAmount(
-																		6
-																	)
-																);
-															}
+															dispatch(
+																increment()
+															);
 														}}
 														variant="contained"
 														disableElevation
@@ -201,9 +186,23 @@ export const FormComponent = () => {
 											{count === 3 &&
 											values["data_type"] ? (
 												<Button
-													onClick={() =>
-														dispatch(increment())
-													}
+													onClick={() => {
+														if (
+															values.operations.includes(
+																"k_anonymize"
+															)
+														) {
+															dispatch(
+																incrementByAmount(
+																	5
+																)
+															);
+														} else {
+															dispatch(
+																increment()
+															);
+														}
+													}}
 													variant="contained"
 													disableElevation
 												>

@@ -48,37 +48,40 @@ const DatasetPicker = () => {
 							))}
 						</Select>
 						{values.operations.includes("dp") ? (
-					<InfoIconContainer tooltipText="This is a tooltip">
-						<Select
-							required={true}
-							label="Select a dataset type"
-							name="data_type"
-							formControlProps={{ margin: "normal" }}
-						>
-							<MenuItem value="spatioTemporal" key={1}>
-								Spatio-temporal
-							</MenuItem>
-							<MenuItem value="medical" key={2}>
-								Medical
-							</MenuItem>
-						</Select>
-					</InfoIconContainer>
-				) : values.operations.includes("k_anonymize") ? (
-					<InfoIconContainer tooltipText="This is a tooltip">
-							<Select
-								required={true}
-								label="Select a dataset type"
-								name="data_type"
-								formControlProps={{ margin: "normal" }}
+							<InfoIconContainer
+								tooltipText={`There are 2 types of suported datasets: 
+									Spatio-Temporal data which contains attributes such as the location of a sensor (positional coordinates), and the timestamp of a record.
+									Medical data which contains health-related records of individuals, along with direct identifiers and quasi identifiers 
+								`}
 							>
-								<MenuItem value="medical" key={2}>
-									Medical
-								</MenuItem>
-							</Select>
-						</InfoIconContainer>
-					
-				) : null}
-						
+								<Select
+									required={true}
+									label="Select a dataset type"
+									name="data_type"
+									formControlProps={{ margin: "normal" }}
+								>
+									<MenuItem value="spatioTemporal" key={1}>
+										Spatio-temporal
+									</MenuItem>
+									<MenuItem value="medical" key={2}>
+										Medical
+									</MenuItem>
+								</Select>
+							</InfoIconContainer>
+						) : values.operations.includes("k_anonymize") ? (
+							<InfoIconContainer tooltipText="This is a tooltip">
+								<Select
+									required={true}
+									label="Select a dataset type"
+									name="data_type"
+									formControlProps={{ margin: "normal" }}
+								>
+									<MenuItem value="medical" key={2}>
+										Medical
+									</MenuItem>
+								</Select>
+							</InfoIconContainer>
+						) : null}
 					</div>
 				</>
 			)}
