@@ -54,10 +54,6 @@ const Summary = () => {
 					disableElevation
 					onClick={() => {
 						dispatch(runPipeline(mergedValues));
-
-						if (pipelineStatus === "succeeded") {
-							dispatch(incrementByAmount(7));
-						}
 					}}
 				>
 					Run

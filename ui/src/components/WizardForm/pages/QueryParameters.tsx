@@ -70,29 +70,33 @@ const QueryParameters = () => {
 					<MenuItem value={"HAT"} key={1}>
 						H3 and Timeslot (HAT)
 					</MenuItem>
-					<MenuItem value={"Date"} key={1}>
+					<MenuItem value={"Date"} key={2}>
 						Date
 					</MenuItem>
 				</Select>
 
 				{/* {values?.[`${values.data_type}`]?.spatial_generalize
 					?.filter_attribute_by === "HAT" && ( */}
-				<TextField
-					required={true}
-					label="Choose Spatial resolution"
-					name={`${values.data_type}.spatial_generalize.h3_resolution`}
-					type="number"
-				/>
+				<div className="kMuiInputContainer">
+					<TextField
+						required={true}
+						label="Choose Spatial resolution"
+						name={`${values.data_type}.spatial_generalize.h3_resolution`}
+						type="number"
+					/>
+				</div>
 				{/* )} */}
 
 				{/* {values?.[`${values.data_type}`]?.spatial_generalize
 					?.filter_attribute_by === "HAT" && ( */}
-				<TextField
-					required={true}
-					label="Choose Timeslot resolution"
-					name={`${values.data_type}.temporal_generalize.timeslot_resolution`}
-					type="number"
-				/>
+				<div className="kMuiInputContainer">
+					<TextField
+						required={true}
+						label="Choose Timeslot resolution"
+						name={`${values.data_type}.temporal_generalize.timeslot_resolution`}
+						type="number"
+					/>
+				</div>
 				{/* )} */}
 			</Box>
 		</>

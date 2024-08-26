@@ -1,32 +1,57 @@
+import { FormValuesContext } from "@/components/WizardForm";
 import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
 import ReactEcharts from "echarts-for-react";
+import { useContext } from "react";
 import { useSelector } from "react-redux";
 
 const TimeSeriesComponent = () => {
 	const pipelineResponse = useSelector(getPipelineResponse);
+	const values = useContext(FormValuesContext);
 
-	const epsilon = Object.keys(pipelineResponse.epsVsMae);
+	const epsilon =
+		values["spatioTemporal"]["differential_privacy"]["dp_query"] === "count"
+			? Object.keys(pipelineResponse.epsilon_vs_error)
+			: Object.keys(pipelineResponse.epsilon_vs_averaged_error);
 
 	const xAxisNumber: number[] = epsilon.map(Number).sort((a, b) => a - b);
 
 	const seriesData: number[][] = [];
 
-	xAxisNumber.map((element) => {
-		if (Number.isInteger(element)) {
-			seriesData.push([
-				element,
-				pipelineResponse.epsVsMae[`${element}.0`],
-			]);
-		} else {
-			seriesData.push([element, pipelineResponse.epsVsMae[element]]);
-		}
-	});
+	values["spatioTemporal"]["differential_privacy"]["dp_query"] === "count"
+		? xAxisNumber.map((element) => {
+				if (Number.isInteger(element)) {
+					seriesData.push([
+						element,
+						pipelineResponse.epsilon_vs_error[`${element}.0`],
+					]);
+				} else {
+					seriesData.push([
+						element,
+						pipelineResponse.epsilon_vs_error[element],
+					]);
+				}
+		  })
+		: xAxisNumber.map((element) => {
+				if (Number.isInteger(element)) {
+					seriesData.push([
+						element,
+						pipelineResponse.epsilon_vs_averaged_error[
+							`${element}.0`
+						],
+					]);
+				} else {
+					seriesData.push([
+						element,
+						pipelineResponse.epsilon_vs_averaged_error[element],
+					]);
+				}
+		  });
 
 	const option: echarts.EChartsOption = {
 		toolbox: {
 			orient: "horizontal",
 			top: "top",
-			left: "80%",
+			left: "75%",
 			feature: {
 				saveAsImage: {},
 				dataView: {},
@@ -42,6 +67,8 @@ const TimeSeriesComponent = () => {
 			},
 		},
 		yAxis: {
+			type: "log",
+			logBase: 10,
 			splitLine: {
 				show: false,
 			},

@@ -140,8 +140,7 @@ export const FormComponent = () => {
 													</Button>
 												)}
 											{count === 3 &&
-											getDatasetResponseStatus ===
-												"succeeded" ? (
+											values["data_type"] ? (
 												<Button
 													onClick={() =>
 														dispatch(increment())

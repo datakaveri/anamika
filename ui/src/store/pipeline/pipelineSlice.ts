@@ -29,7 +29,7 @@ export const pipelineSlice = createSlice({
 	initialState,
 	reducers: {
 		updateFormValues: (state, action: PayloadAction<object>) => {
-			state.pipelineResponse = action.payload;
+			state.formValues = action.payload;
 		},
 	},
 	extraReducers: (builder) => {

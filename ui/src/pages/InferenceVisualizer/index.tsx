@@ -21,7 +21,6 @@ const InferenceVisualizer = () => {
 
 	useEffect(() => {
 		// dispatch(runGetInference());
-		console.log(pipelineStatus);
 	}, [dispatch, pipelineStatus]);
 
 	return (
