@@ -8,8 +8,13 @@ import "./styles.scss";
 const QueryParameters = () => {
 	const values = useContext(FormValuesContext);
 
+	const timeIntervals: number[] = [15, 30, 60];
+
 	const handleInfoClick = () => {
-		window.open("https://docs.kepler.gl/docs/user-guides/c-types-of-layers/j-h3", "_blank");
+		window.open(
+			"https://docs.kepler.gl/docs/user-guides/c-types-of-layers/j-h3",
+			"_blank"
+		);
 	};
 
 	return (
@@ -101,15 +106,11 @@ const QueryParameters = () => {
 					name={`${values.data_type}.temporal_generalize.timeslot_resolution`}
 					formControlProps={{ margin: "normal" }}
 				>
-					<MenuItem value={15} key={1}>
-						15 min
-					</MenuItem>
-					<MenuItem value={30} key={2}>
-						30 min
-					</MenuItem>
-					<MenuItem value={60} key={3}>
-						60 min
-					</MenuItem>
+					{timeIntervals.map((timeInterval, index) => (
+						<MenuItem value={timeInterval} key={index}>
+							{timeInterval} min
+						</MenuItem>
+					))}
 				</Select>
 			</Box>
 		</>

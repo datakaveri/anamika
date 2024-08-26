@@ -1,7 +1,7 @@
 import { IconButton } from "@mui/material";
 import { MouseEventHandler } from "react";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
-import "./styles.scss";
+import "../../styles.scss";
 
 interface Props {
 	onReset: MouseEventHandler<HTMLButtonElement> | undefined;

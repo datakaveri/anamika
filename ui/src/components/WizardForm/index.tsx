@@ -86,26 +86,51 @@ export const FormComponent = () => {
 
 									<div className="buttons">
 										<>
-										{count > 2 && (
+											{count > 2 && (
 												<Button
 													variant="contained"
 													disableElevation
 													onClick={() => {
-														if (count !== 6 && count !== 9) {
+														if (
+															count !== 6 &&
+															count !== 9
+														) {
 															dispatch(
 																decrement({
-																	data_type: values.data_type,
+																	data_type:
+																		values.data_type,
 																})
 															);
-														} else if (count === 6) {
-															dispatch(incrementByAmount(3));
-														} else if (count === 9) {
-															if (values.operations.includes("dp")) {
-																dispatch(incrementByAmount(5));
-															} else if (values.operations.includes("k_anonymize")) {
+														} else if (
+															count === 6
+														) {
+															dispatch(
+																incrementByAmount(
+																	3
+																)
+															);
+														} else if (
+															count === 9
+														) {
+															if (
+																values.operations.includes(
+																	"dp"
+																)
+															) {
+																dispatch(
+																	incrementByAmount(
+																		5
+																	)
+																);
+															} else if (
+																values.operations.includes(
+																	"k_anonymize"
+																)
+															) {
 																dispatch(
 																	decrement({
-																		data_type: values.data_type,
+																		data_type:
+																			values.data_type,
 																	})
 																);
 															}
@@ -141,37 +166,50 @@ export const FormComponent = () => {
 													Reset Dataset
 												</Button>
 											)}
-
-									{count < 9 && count !== 2 && count !== 5 && count !== 8 && (
-										<Button
-											onClick={() => {
-												if (count === 3 && getDatasetResponseStatus === "succeeded") {
-													if (values.operations.includes("dp")) {
-														dispatch(increment());
-													} else if (values.operations.includes("k_anonymize")) {
-														dispatch(incrementByAmount(6));
+											{count < 9 &&
+												count !== 2 &&
+												count !== 5 &&
+												count !== 8 && (
+													<Button
+														onClick={() => {
+															if (
+																values.operations.includes(
+																	"dp"
+																)
+															) {
+																dispatch(
+																	increment()
+																);
+															} else if (
+																values.operations.includes(
+																	"k_anonymize"
+																)
+															) {
+																dispatch(
+																	incrementByAmount(
+																		6
+																	)
+																);
+															}
+														}}
+														variant="contained"
+														disableElevation
+													>
+														Next
+													</Button>
+												)}
+											{count === 3 &&
+											values["data_type"] ? (
+												<Button
+													onClick={() =>
+														dispatch(increment())
 													}
-												} else {
-													dispatch(increment());
-												}
-											}}
-											variant="contained"
-											disableElevation
-										>
-											Next
-										</Button>
-									)}
-
-
-											
-
-											{/*count === 3 || count === 4 || count === 5 && (
-											<p>
-												{values.operations.includes("dp")
-												? "You have selected Differentially Private Release"
-												: "You have selected K-Anonymized Release"}
-											</p>
-											)*/}
+													variant="contained"
+													disableElevation
+												>
+													Next
+												</Button>
+											) : null}
 										</>
 									</div>
 								</form>

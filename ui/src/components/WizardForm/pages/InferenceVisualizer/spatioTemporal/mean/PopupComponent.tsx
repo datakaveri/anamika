@@ -1,10 +1,12 @@
 import { Box, Tab, Tabs, Typography } from "@mui/material";
 import { Dispatch, SetStateAction, SyntheticEvent, useState } from "react";
 import { Popup } from "react-map-gl";
-import { CustomTabPanel } from "./CustomTabPanel";
-import TimeSeriesPopupComponent from "./TimeSeriesPopupComponent";
-import { getRunInference } from "@/store/getInference/getInferenceSlice";
+import { CustomTabPanel } from "../../components/CustomTabPanel";
+import TimeSeriesPopupComponent from "../mean/TimeSeriesPopupComponent";
 import { useSelector } from "react-redux";
+import { convertTimeToHM } from "../../utils/reformat";
+import { getTimestampMarks } from "../../utils/getMarks";
+import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
 
 interface Props {
 	popupInfo: any;
@@ -22,11 +24,15 @@ function a11yProps(index: number) {
 const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 	const [value, setValue] = useState(0);
 
-	const getInferenceResponse = useSelector(getRunInference);
+	const pipelineResponse = useSelector(getPipelineResponse);
+
+	const marks = getTimestampMarks(pipelineResponse.epsilon_vs_error_per_hat);
 
 	const handleChange = (event: SyntheticEvent, newValue: number) => {
 		setValue(newValue);
 	};
+
+	console.log(popupInfo);
 
 	return (
 		<Popup
@@ -58,24 +64,28 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 				<CustomTabPanel value={value} index={0}>
 					<>
 						<Typography variant="body2">
-							Noisy output:{" "}
-							{
-								popupInfo.feature.properties[
-									"noisy mean of speed"
-								]
-							}
+							Noisy mean of speed:{" "}
+							{Number(
+								popupInfo.feature.properties["noisy_output"]
+							).toFixed(3)}
 						</Typography>
 						<Typography variant="body2">
-							Query output:{" "}
-							{popupInfo.feature.properties["mean of speed"]}{" "}
+							Mean of speed:{" "}
+							{Number(
+								popupInfo.feature.properties["query_output"]
+							).toFixed(3)}{" "}
 						</Typography>
 					</>
 				</CustomTabPanel>
 				<CustomTabPanel value={value} index={1}>
 					<TimeSeriesPopupComponent
 						data={
-							getInferenceResponse.epsVsMaePerHat[
-								`${timeValue} ${popupInfo.feature.properties.h3Index}`
+							pipelineResponse.epsilon_vs_error_per_hat[
+								`${convertTimeToHM(
+									marks.find(
+										(mark) => mark.value === timeValue
+									)?.mark
+								)} ${popupInfo.feature.properties.h3Index}`
 							]
 						}
 					/>

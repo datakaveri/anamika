@@ -1,16 +1,23 @@
 import Map, { Layer, MapRef, Source } from "react-map-gl";
-import { MutableRefObject, useCallback, useRef, useState } from "react";
+import {
+	MutableRefObject,
+	useCallback,
+	useContext,
+	useRef,
+	useState,
+} from "react";
 import { MAPBOX_API_KEY, MAPBOX_STYLE } from "@/environments/environments";
-import { Slider } from "@mui/material";
+import { Grid, Slider, Typography } from "@mui/material";
 import { useSelector } from "react-redux";
-import { transformData } from "./reformat";
+import { transformData } from "../../utils/reformat";
 import { getLayerProps } from "./getLayerProps";
-import { getLimits } from "./getLimits";
 import { cellToLatLng } from "h3-js";
 import MapResetButton from "./MapResetButton";
 import { onResetCallback } from "./onResetCallback";
 import PopupView from "./PopupComponent";
 import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
+import { FormValuesContext } from "@/components/WizardForm";
+import { getTimestampMarks } from "../../utils/getMarks";
 
 interface Coordinate {
 	longitude: number;
@@ -23,9 +30,12 @@ const MapboxComponent = () => {
 	const [hoverInfo, setHoverInfo] = useState(null);
 
 	const pipelineResponse = useSelector(getPipelineResponse);
+	const values = useContext(FormValuesContext);
 
-	const min = getLimits(pipelineResponse.output)[0];
-	const max = getLimits(pipelineResponse.output)[1];
+	const marks = getTimestampMarks(pipelineResponse.anonymised_output);
+
+	const min = 0;
+	const max = marks.length - 1;
 
 	const [timeValue, setTimeValue] = useState(min);
 
@@ -81,7 +91,11 @@ const MapboxComponent = () => {
 					height: "70vh",
 				}}
 				interactiveLayerIds={["h3IndexData"]}
-				onClick={onClick}
+				onClick={
+					values["spatioTemporal"]["differential_privacy"][
+						"dp_query"
+					] === "mean" && onClick
+				}
 				ref={mapRef}
 			>
 				<MapResetButton
@@ -90,26 +104,50 @@ const MapboxComponent = () => {
 				<Source
 					id="h3IndexData"
 					type="geojson"
-					data={transformData(pipelineResponse.output, timeValue)}
+					data={transformData(
+						pipelineResponse.anonymised_output,
+						timeValue,
+						values["spatioTemporal"]["differential_privacy"][
+							"dp_query"
+						]
+					)}
 				>
 					<Layer id="h3IndexData" {...getLayerProps()} />
 				</Source>
 
-				{hoverInfo && (
-					<PopupView
-						timeValue={timeValue}
-						popupInfo={hoverInfo}
-						setPopupInfo={setHoverInfo}
-					/>
-				)}
+				{values["spatioTemporal"]["differential_privacy"][
+					"dp_query"
+				] === "mean" &&
+					hoverInfo && (
+						<PopupView
+							timeValue={timeValue}
+							popupInfo={hoverInfo}
+							setPopupInfo={setHoverInfo}
+						/>
+					)}
 			</Map>
 			{hoverInfo === null && (
-				<Slider
-					onChange={handleSliderChange}
-					value={timeValue}
-					min={min}
-					max={max}
-				/>
+				<Grid container spacing={2}>
+					<Grid item xs={1} />
+
+					<Grid item xs={10}>
+						<Slider
+							onChange={handleSliderChange}
+							value={timeValue}
+							marks={marks}
+							min={min}
+							max={max}
+						/>
+					</Grid>
+
+					<Grid item xs={1}>
+						<Typography variant="caption">
+							{marks
+								.find((mark) => mark.value === timeValue)
+								?.mark.toString()}
+						</Typography>
+					</Grid>
+				</Grid>
 			)}
 		</div>
 	);
