@@ -126,7 +126,8 @@ export const FormComponent = () => {
 
 											{count < 7 &&
 												count !== 2 &&
-												count !== 3 && (
+												count !== 3 && 
+												count !==1 &&(
 													<Button
 														onClick={() =>
 															dispatch(
