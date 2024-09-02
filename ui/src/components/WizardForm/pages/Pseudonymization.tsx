@@ -1,5 +1,5 @@
 import { Select } from "mui-rff";
-import { CardHeader, Chip, MenuItem } from "@mui/material";
+import { CardHeader, Chip, MenuItem, Typography } from "@mui/material";
 import { FormValuesContext } from "..";
 import { useContext } from "react";
 import Box from "@mui/material/Box";
@@ -13,7 +13,7 @@ const Pseudonymization = () => {
 
 	return (
 		<>
-			<CardHeader title={"Pseudonymization"} />
+			<Typography variant="h5">Psuedonymyzation</Typography>
 
 			<div className="formComponent">
 				<Select

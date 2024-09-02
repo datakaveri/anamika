@@ -194,7 +194,7 @@ export const FormComponent = () => {
 														) {
 															dispatch(
 																incrementByAmount(
-																	5
+																	6
 																)
 															);
 														} else {

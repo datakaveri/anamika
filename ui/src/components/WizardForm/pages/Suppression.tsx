@@ -1,11 +1,12 @@
 // import { Field } from "react-final-form";
-import { Box, CardHeader, Chip, MenuItem } from "@mui/material";
+import { Box, CardHeader, Chip, MenuItem, Typography } from "@mui/material";
 import {
 	suppressionDropdownOptions,
 } from "../../../constants/dropdownOptions";
 import { CheckboxData, Checkboxes, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
+
 
 export const Suppression = () => {
 	const values = useContext(FormValuesContext);
@@ -22,7 +23,7 @@ export const Suppression = () => {
 
 	return (
 		<>
-			<CardHeader title={"Suppression"} />
+			<Typography variant="h5"> Attribute Suppression </Typography>
 
 			<div className="formComponent">
 				<Select

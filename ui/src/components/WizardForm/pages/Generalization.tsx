@@ -1,6 +1,6 @@
 import { Select } from "mui-rff";
 import { TextField } from "mui-rff";
-import { CardHeader, MenuItem } from "@mui/material";
+import { CardHeader, Checkbox, MenuItem, Typography, Box } from "@mui/material";
 import "./styles.scss";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
@@ -11,12 +11,12 @@ const Generalization = () => {
 
 	return (
 		<>
-			<CardHeader title={"K-Anonymised Release"} />
+			<Typography variant="h5">K-Anonymized Release</Typography>
 
 			<div className="formComponent">
 				<Select
 					required={true}
-					label="Which attribute should be grouped into bins?"
+					label="Select Quasi-identifiers :"
 					name={`${values.data_type}.generalize`}
 					formControlProps={{ margin: "normal" }}
 				>
@@ -27,11 +27,12 @@ const Generalization = () => {
 				<div className="kMuiInputContainer">
 					<TextField
 						required={true}
-						label="At least how many users should be in each group after generalization?"
+						label="K :"
 						name={`${values.data_type}.k_anonymize.k`}
 						type="number"
 					/>
 				</div>
+				{/*
 				<div className="kMuiInputContainer">
 					<TextField
 						required={true}
@@ -48,7 +49,16 @@ const Generalization = () => {
 						type="number"
 					/>
 				</div>
-			</div>
+				*/}
+		</div>
+
+		<div>
+			<Box
+			display = "flex" alignItems={"center"}>
+				<Typography variant="h5">Allow Record Suppression :</Typography>
+				<Checkbox />
+			</Box>
+		</div>
 
 			<Summary />
 		</>
