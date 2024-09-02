@@ -59,7 +59,7 @@ const Summary = () => {
 					color="primary"
 					disableElevation
 					onClick={() => {
-						dispatch(incrementByAmount(9));
+						dispatch(incrementByAmount(7));
 						dispatch(runPipeline(mergedValues));
 					}}
 				>

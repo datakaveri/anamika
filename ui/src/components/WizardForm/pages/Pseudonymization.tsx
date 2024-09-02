@@ -13,7 +13,7 @@ const Pseudonymization = () => {
 
 	return (
 		<>
-			<Typography variant="h5">Psuedonymyzation</Typography>
+			<Typography variant="h5">Psuedonymization</Typography>
 
 			<div className="formComponent">
 				<Select
