@@ -119,8 +119,8 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 						<Typography variant="body2">
 							Epsilon:{" "}
 							{
-								formValues[formValues.data_type]
-									.differential_privacy.dp_epsilon
+								values[values.data_type].differential_privacy
+									.dp_epsilon
 							}
 						</Typography>
 
