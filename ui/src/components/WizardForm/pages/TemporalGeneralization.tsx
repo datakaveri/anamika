@@ -1,5 +1,4 @@
-import Typography from "@mui/material/Typography";
-import { Select, TextField } from "mui-rff";
+/*import { Select, TextField } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
 import { MenuItem, CardHeader } from "@mui/material";
@@ -46,4 +45,4 @@ const TemporalGeneralization = () => {
     );
 };
 
-export default TemporalGeneralization;
+export default TemporalGeneralization;*/

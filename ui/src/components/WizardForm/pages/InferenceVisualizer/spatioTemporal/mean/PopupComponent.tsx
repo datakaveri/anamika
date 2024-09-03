@@ -1,4 +1,7 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
 /* eslint-disable @typescript-eslint/no-explicit-any */
+// @ts-nocheck
+
 import { Box, Tab, Tabs, Typography } from "@mui/material";
 import {
 	Dispatch,

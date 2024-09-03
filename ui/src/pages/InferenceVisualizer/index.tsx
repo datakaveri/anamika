@@ -2,7 +2,6 @@ import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
 import {
 	getRunInferenceError,
 	getRunInferenceStatus,
-	runGetInference,
 } from "@/store/getInference/getInferenceSlice";
 import { Card, CardHeader, Container } from "@mui/material";
 import { useEffect } from "react";

@@ -1,4 +1,3 @@
-import React from "react";
 import { Container, Grid, Typography, Button, Paper, Box } from "@mui/material";
 import { incrementByAmount } from "@/store/counter/counterSlice";
 import { useDispatch } from "react-redux";

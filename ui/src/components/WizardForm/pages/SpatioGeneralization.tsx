@@ -1,5 +1,4 @@
-import Typography from "@mui/material/Typography";
-import { Select, TextField } from "mui-rff";
+/*import { Select, TextField } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
 import { Box, Chip, MenuItem, CardHeader } from "@mui/material";
@@ -78,4 +77,4 @@ const SpatioGeneralization = () => {
     );
 };
 
-export default SpatioGeneralization;
+export default SpatioGeneralization;*/
