@@ -18,6 +18,7 @@ import PopupView from "./PopupComponent";
 import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
 import { FormValuesContext } from "@/components/WizardForm";
 import { getTimestampMarks } from "../../utils/getMarks";
+import MapboxLegendComponent from "./MapboxLegendComponent";
 
 interface Coordinate {
 	longitude: number;
@@ -91,16 +92,13 @@ const MapboxComponent = () => {
 					height: "70vh",
 				}}
 				interactiveLayerIds={["h3IndexData"]}
-				onClick={
-					values["spatioTemporal"]["differential_privacy"][
-						"dp_query"
-					] === "mean" && onClick
-				}
+				onClick={onClick}
 				ref={mapRef}
 			>
 				<MapResetButton
 					onReset={onResetCallback(mapRef, setHoverInfo)}
 				/>
+				<MapboxLegendComponent />
 				<Source
 					id="h3IndexData"
 					type="geojson"
@@ -115,16 +113,13 @@ const MapboxComponent = () => {
 					<Layer id="h3IndexData" {...getLayerProps()} />
 				</Source>
 
-				{values["spatioTemporal"]["differential_privacy"][
-					"dp_query"
-				] === "mean" &&
-					hoverInfo && (
-						<PopupView
-							timeValue={timeValue}
-							popupInfo={hoverInfo}
-							setPopupInfo={setHoverInfo}
-						/>
-					)}
+				{hoverInfo && (
+					<PopupView
+						timeValue={timeValue}
+						popupInfo={hoverInfo}
+						setPopupInfo={setHoverInfo}
+					/>
+				)}
 			</Map>
 			{hoverInfo === null && (
 				<Grid container spacing={2}>

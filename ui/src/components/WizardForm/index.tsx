@@ -1,4 +1,4 @@
-import { Form, useFormState } from "react-final-form";
+import { Form } from "react-final-form";
 import SwitchComponent from "./SwitchComponent";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState } from "../../store/store";
@@ -8,14 +8,10 @@ import {
 	incrementByAmount,
 	resets,
 } from "../../store/counter/counterSlice";
-import { createContext, useEffect, useState } from "react";
+import { createContext } from "react";
 import { Button, Card, Container } from "@mui/material";
 import "./styles.scss";
-import {
-	getFormValues,
-	getPipelineStatus,
-	runPipeline,
-} from "@/store/pipeline/pipelineSlice";
+import { getPipelineStatus, runPipeline } from "@/store/pipeline/pipelineSlice";
 import FullScreenLoader from "../FullScreenLoader/FullScreenLoader";
 import { getRunDatasetResponseStatus } from "@/store/getDataset/getDatasetSlice";
 import { FormApi } from "final-form";
@@ -166,11 +162,9 @@ export const FormComponent = () => {
 													Reset Dataset
 												</Button>
 											)}
-											{count < 9 &&
-												count !== 2 &&
-												count !== 3 &&
-												count !== 5 &&
-												count !== 8 && (
+											{count < 8 &&
+												count > 3 &&
+												count !== 5 && (
 													<Button
 														onClick={() => {
 															dispatch(

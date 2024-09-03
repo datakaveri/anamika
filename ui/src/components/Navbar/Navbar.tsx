@@ -2,7 +2,7 @@ import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
 import Toolbar from "@mui/material/Toolbar";
 import Container from "@mui/material/Container";
-import Button from "@mui/material/Button"; 
+import Button from "@mui/material/Button";
 import { NavLink } from "react-router-dom";
 import "./Navbar.scss";
 import iudxLogoWhite from "../../assets/images/IUDX_logo_white.png";
@@ -36,14 +36,6 @@ function Navbar() {
 							display: { xs: "none", md: "flex" },
 						}}
 					/>
-
-					<Button
-						color="inherit"
-						onClick={handleClick}
-						sx={{ mr: 10 }}
-					>
-						Home
-					</Button>
 				</Toolbar>
 			</Container>
 		</AppBar>
