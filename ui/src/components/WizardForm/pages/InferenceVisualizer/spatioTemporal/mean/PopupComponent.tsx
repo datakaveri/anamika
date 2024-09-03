@@ -124,12 +124,16 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 							}
 						</Typography>
 
-						<LaplacianGraph
-							meanSpeed={Number(
-								popupInfo.feature.properties["query_output"]
-							)}
-							meanAbsoluteError={meanAbsoluteError} // Pass the calculated b value
-						/>
+						{values["spatioTemporal"]["differential_privacy"][
+							"dp_query"
+						] === "mean" && (
+							<LaplacianGraph
+								meanSpeed={Number(
+									popupInfo.feature.properties["query_output"]
+								)}
+								meanAbsoluteError={meanAbsoluteError} // Pass the calculated b value
+							/>
+						)}
 					</>
 				</CustomTabPanel>
 				{values["spatioTemporal"]["differential_privacy"][

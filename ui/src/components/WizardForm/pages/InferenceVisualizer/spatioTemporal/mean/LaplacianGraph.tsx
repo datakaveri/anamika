@@ -21,7 +21,7 @@ function valueLabelFormat(value: number): string {
 	return value.toFixed(2);
 }
 
-const marks = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 4, 10, 20, 50, 100].map(
+const marks = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100].map(
 	(mark) => {
 		return {
 			value: log10(mark),
@@ -131,7 +131,7 @@ const LaplacianGraph = ({
 		<Box>
 			<ReactEcharts
 				option={option}
-				style={{ width: "80%", height: "300px" }}
+				style={{ width: "400px", height: "300px" }}
 			/>
 			<Typography gutterBottom>Epsilon</Typography>
 			<Slider
