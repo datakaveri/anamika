@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { CardHeader, MenuItem, Chip, Box } from "@mui/material";
 import { Select, TextField } from "mui-rff";
 import { useContext } from "react";
@@ -5,7 +6,7 @@ import { FormValuesContext } from "..";
 import "./styles.scss";
 
 const DPNoiseAddition = () => {
-	const values = useContext(FormValuesContext);
+	const values: any = useContext(FormValuesContext);
 	const dpAggregateAttribute =
 		values?.[`${values.data_type}`]?.differential_privacy
 			?.dp_aggregate_attribute;
@@ -36,7 +37,7 @@ const DPNoiseAddition = () => {
 						label="Across which field should the query be contributed?"
 						name={`${values.data_type}.differential_privacy.dp_aggregate_attribute`}
 						formControlProps={{ margin: "normal" }}
-						renderValue={(selected) => (
+						renderValue={(selected: any) => (
 							<Box
 								sx={{
 									display: "flex",
@@ -44,7 +45,7 @@ const DPNoiseAddition = () => {
 									gap: 0.5,
 								}}
 							>
-								{selected.map((value) => (
+								{selected.map((value: any) => (
 									<Chip key={value} label={value} />
 								))}
 							</Box>

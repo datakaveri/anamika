@@ -1,5 +1,5 @@
 import axios from "axios";
-import { env, create_job_env } from "@/constants/environments";
+import { env } from "@/constants/environments";
 
 export const runPipelineApi = async (requestBody: object) => {
 	const headers = {

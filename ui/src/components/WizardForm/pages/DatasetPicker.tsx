@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useContext, useEffect } from "react";
 import { CardHeader, MenuItem } from "@mui/material";
 import { Select } from "mui-rff";
@@ -19,7 +20,7 @@ const DatasetPicker = () => {
 	const datasetsStatus = useSelector(getRunDatasetListStatus);
 	const datasetsError = useSelector(getRunDatasetListError);
 	const datasets = useSelector(getRunDatasetList);
-	const values = useContext(FormValuesContext);
+	const values: any = useContext(FormValuesContext);
 
 	useEffect(() => {
 		dispatch(runGetDatasetList());
@@ -38,7 +39,7 @@ const DatasetPicker = () => {
 							name="dataset_name"
 							formControlProps={{ margin: "normal" }}
 						>
-							{datasets.map((dataset) => (
+							{datasets.map((dataset: any) => (
 								<MenuItem
 									value={dataset.real_name}
 									key={dataset.real_name}

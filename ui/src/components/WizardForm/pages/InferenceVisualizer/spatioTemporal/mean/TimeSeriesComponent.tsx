@@ -1,3 +1,5 @@
+/* eslint-disable no-mixed-spaces-and-tabs */
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { FormValuesContext } from "@/components/WizardForm";
 import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
 import ReactEcharts from "echarts-for-react";
@@ -6,7 +8,7 @@ import { useSelector } from "react-redux";
 
 const TimeSeriesComponent = () => {
 	const pipelineResponse = useSelector(getPipelineResponse);
-	const values = useContext(FormValuesContext);
+	const values: any = useContext(FormValuesContext);
 
 	const epsilon =
 		values["spatioTemporal"]["differential_privacy"]["dp_query"] === "count"
@@ -81,7 +83,7 @@ const TimeSeriesComponent = () => {
 		},
 		tooltip: {
 			trigger: "axis",
-			formatter: (params) => {
+			formatter: (params: any) => {
 				return `<b>Epsilon:</b> ${params[0].data[0]} <br /> 
 						<b>Mean Absolute Error:</b> ${Number(params[0].data[1]).toFixed(3)}`;
 			},

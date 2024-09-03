@@ -1,4 +1,12 @@
-import Map, { Layer, MapRef, Source } from "react-map-gl";
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable no-mixed-spaces-and-tabs */
+import Map, {
+	Layer,
+	MapboxGeoJSONFeature,
+	MapLayerMouseEvent,
+	MapRef,
+	Source,
+} from "react-map-gl";
 import {
 	MutableRefObject,
 	useCallback,
@@ -31,7 +39,7 @@ const MapboxComponent = () => {
 	const [hoverInfo, setHoverInfo] = useState(null);
 
 	const pipelineResponse = useSelector(getPipelineResponse);
-	const values = useContext(FormValuesContext);
+	const values: any = useContext(FormValuesContext);
 
 	const marks = getTimestampMarks(pipelineResponse.anonymised_output);
 
@@ -53,11 +61,14 @@ const MapboxComponent = () => {
 	}, []);
 
 	const onClick = useCallback(
-		(event) => {
+		(event: MapLayerMouseEvent) => {
 			const { features } = event;
 
-			const hoveredFeature = features && features[0];
-			const centroid = cellToLatLng(hoveredFeature.properties.h3Index);
+			const hoveredFeature: MapboxGeoJSONFeature | undefined =
+				features && features[0];
+			const centroid =
+				hoveredFeature?.properties &&
+				cellToLatLng(hoveredFeature.properties.h3Index);
 
 			onSelectCity({ latitude: centroid[0], longitude: centroid[1] });
 			event.originalEvent.stopPropagation();

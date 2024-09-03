@@ -3,7 +3,6 @@ import Box from "@mui/material/Box";
 import Toolbar from "@mui/material/Toolbar";
 import Container from "@mui/material/Container";
 import Button from "@mui/material/Button";
-import { NavLink } from "react-router-dom";
 import "./Navbar.scss";
 import iudxLogoWhite from "../../assets/images/IUDX_logo_white.png";
 import { useDispatch } from "react-redux";
@@ -20,7 +19,6 @@ function Navbar() {
 		<AppBar position="sticky">
 			<Container maxWidth="xl">
 				<Toolbar disableGutters>
-					{/* < onClick={handleClick}> */}
 					<img
 						style={{ cursor: "pointer" }}
 						onClick={handleClick}
@@ -29,7 +27,6 @@ function Navbar() {
 						alt="IUDX_logo_white"
 					/>
 
-					{/* </NavLink> */}
 					<Box
 						sx={{
 							flexGrow: 1,

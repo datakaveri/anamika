@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useContext } from "react";
 import { FormValuesContext } from "../..";
 import { Grid } from "@mui/material";
@@ -7,7 +8,7 @@ import { getPipelineStatus } from "@/store/pipeline/pipelineSlice";
 import { useSelector } from "react-redux";
 
 const Panel = () => {
-	const values = useContext(FormValuesContext);
+	const values: any = useContext(FormValuesContext);
 
 	const pipelineStatus = useSelector(getPipelineStatus);
 

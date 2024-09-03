@@ -1,5 +1,5 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const convertStringsToNumbers: any = (obj) => {
+export const convertStringsToNumbers: any = (obj: object) => {
 	if (typeof obj === "string") {
 		const num = Number(obj);
 		return isNaN(num) ? obj : num;

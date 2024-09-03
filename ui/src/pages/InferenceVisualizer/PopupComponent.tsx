@@ -1,10 +1,17 @@
 import { Box, Tab, Tabs, Typography } from "@mui/material";
-import { Dispatch, SetStateAction, SyntheticEvent, useState } from "react";
+import {
+	Dispatch,
+	SetStateAction,
+	SyntheticEvent,
+	useContext,
+	useState,
+} from "react";
 import { Popup } from "react-map-gl";
 import { CustomTabPanel } from "./CustomTabPanel";
 import TimeSeriesPopupComponent from "./TimeSeriesPopupComponent";
 import { getRunInference } from "@/store/getInference/getInferenceSlice";
 import { useSelector } from "react-redux";
+import { FormValuesContext } from "@/components/WizardForm";
 
 interface Props {
 	popupInfo: any;
@@ -23,6 +30,7 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 	const [value, setValue] = useState(0);
 
 	const getInferenceResponse = useSelector(getRunInference);
+	const values = useContext(FormValuesContext);
 
 	const handleChange = (event: SyntheticEvent, newValue: number) => {
 		setValue(newValue);
@@ -64,6 +72,13 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 						<Typography variant="body2">
 							Query output:{" "}
 							{popupInfo.feature.properties.query_output}{" "}
+						</Typography>
+						<Typography variant="body2">
+							Epsilon:
+							{
+								values.spatioTemporal.differential_privacy
+									.dp_epsilon
+							}
 						</Typography>
 					</>
 				</CustomTabPanel>

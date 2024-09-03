@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { createAsyncThunk, createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { runPipelineApi } from "./thunks/runPipelineThunk";
 import { RootState } from "../store";
@@ -37,7 +38,7 @@ export const pipelineSlice = createSlice({
 			state.loading = "succeeded";
 			state.pipelineResponse = action.payload;
 		});
-		builder.addCase(runPipeline.pending, (state, action) => {
+		builder.addCase(runPipeline.pending, (state) => {
 			state.loading = "pending";
 		});
 		builder.addCase(runPipeline.rejected, (state, action) => {

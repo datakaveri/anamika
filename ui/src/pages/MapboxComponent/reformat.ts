@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import data from "@/assets/EpsVSMAEperHAT.json";
 
 export const reformat = () => {

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import { RootState } from "../store";
 import { getDatasetListApi } from "./thunks/getDatasetListThunk";
@@ -31,7 +32,7 @@ export const getDatasetListSlice = createSlice({
 			state.loading = "succeeded";
 			state.getDatasetList = action.payload;
 		});
-		builder.addCase(runGetDatasetList.pending, (state, action) => {
+		builder.addCase(runGetDatasetList.pending, (state) => {
 			state.loading = "pending";
 		});
 		builder.addCase(runGetDatasetList.rejected, (state, action) => {

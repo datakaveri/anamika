@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
 import { Form } from "react-final-form";
 import SwitchComponent from "./SwitchComponent";
 import { useDispatch, useSelector } from "react-redux";
@@ -6,14 +7,12 @@ import {
 	decrement,
 	increment,
 	incrementByAmount,
-	resets,
 } from "../../store/counter/counterSlice";
 import { createContext } from "react";
 import { Button, Card, Container } from "@mui/material";
 import "./styles.scss";
-import { getPipelineStatus, runPipeline } from "@/store/pipeline/pipelineSlice";
+import { getPipelineStatus } from "@/store/pipeline/pipelineSlice";
 import FullScreenLoader from "../FullScreenLoader/FullScreenLoader";
-import { getRunDatasetResponseStatus } from "@/store/getDataset/getDatasetSlice";
 import { FormApi } from "final-form";
 
 export const FormValuesContext = createContext(null);
@@ -25,8 +24,6 @@ export const FormComponent = () => {
 	const dispatch = useDispatch();
 	const pipelineStatus = useSelector(getPipelineStatus);
 
-	const getDatasetResponseStatus = useSelector(getRunDatasetResponseStatus);
-
 	const resetQuery = (form) => {
 		form.reset();
 		dispatch(incrementByAmount(2));
@@ -37,18 +34,7 @@ export const FormComponent = () => {
 		dispatch(incrementByAmount(3));
 	};
 
-	const resetPage = (form) => {
-		form.reset();
-		dispatch(resets());
-	};
-
-	const onSubmit = async () => {
-		dispatch(runPipeline(formValues));
-
-		if (pipelineStatus === "succeeded") {
-			dispatch(incrementByAmount(8));
-		}
-	};
+	const onSubmit = async () => {};
 
 	return (
 		<>
@@ -86,50 +72,6 @@ export const FormComponent = () => {
 													variant="contained"
 													disableElevation
 													onClick={() => {
-														// if (
-														// 	count !== 6 &&
-														// 	count !== 9
-														// ) {
-														// 	dispatch(
-														// 		decrement({
-														// 			data_type:
-														// 				values.data_type,
-														// 		})
-														// 	);
-														// } else if (
-														// 	count === 6
-														// ) {
-														// 	dispatch(
-														// 		incrementByAmount(
-														// 			3
-														// 		)
-														// 	);
-														// } else if (
-														// 	count === 9
-														// ) {
-														// 	if (
-														// 		values.operations.includes(
-														// 			"dp"
-														// 		)
-														// 	) {
-														// 		dispatch(
-														// 			incrementByAmount(
-														// 				5
-														// 			)
-														// 		);
-														// 	} else if (
-														// 		values.operations.includes(
-														// 			"k_anonymize"
-														// 		)
-														// 	) {
-														// 		dispatch(
-														// 			decrement({
-														// 				data_type:
-														// 					values.data_type,
-														// 			})
-														// 		);
-														// 	}
-														// }
 														dispatch(decrement());
 													}}
 												>

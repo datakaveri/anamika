@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Box, Tab, Tabs, Typography } from "@mui/material";
 import { Dispatch, SetStateAction, SyntheticEvent, useState } from "react";
 import { Popup } from "react-map-gl";
@@ -19,7 +20,7 @@ function a11yProps(index: number) {
 const PopupView = ({ popupInfo, setPopupInfo }: Props) => {
 	const [value, setValue] = useState(0);
 
-	const handleChange = (event: SyntheticEvent, newValue: number) => {
+	const handleChange = (_event: SyntheticEvent, newValue: number) => {
 		setValue(newValue);
 	};
 

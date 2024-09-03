@@ -20,7 +20,7 @@ const Summary = () => {
 			spatial_generalize: {
 				spatial_attribute: "location.coordinates",
 				filter_attribute: "license_plate",
-				filter_attribute_by: ["HAT", "Date", "license_plate"],
+				filter_attribute_by: ["HAT", "Date"],
 			},
 			temporal_generalize: {
 				temporal_attribute: "observationDateTime",

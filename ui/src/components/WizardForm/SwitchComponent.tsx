@@ -5,7 +5,6 @@ import DatasetPicker from "./pages/DatasetPicker";
 import Homepage from "./pages/Homepage";
 import QueryParameters from "./pages/QueryParameters";
 import PrivacyParameters from "./pages/PrivacyParameters";
-import Summary from "./pages/Summary";
 import InferenceVisualizer from "./pages/InferenceVisualizer";
 import KAnonymization from "./pages/KAnonymization";
 

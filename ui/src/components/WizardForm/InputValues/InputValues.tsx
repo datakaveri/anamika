@@ -1,4 +1,8 @@
-const InputValues = ({ values }) => {
+interface Props {
+	values: object;
+}
+
+const InputValues = ({ values }: Props) => {
 	return <pre>{JSON.stringify(values, null, 2)}</pre>;
 };
 
