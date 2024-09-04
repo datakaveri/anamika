@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
-// @ts-nocheck
-
+//@ts-nocheck
 import { Select, TextField } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
@@ -27,7 +26,7 @@ const QueryParameters = () => {
       <Box className="formComponent" sx={{ "& > *": { marginBottom: "16px" } }}>
         <Select
           required={true}
-          label="Choose Sensitive Attribute"
+          label="Choose the attribute to be aggregated"
           name={`${values.data_type}.differential_privacy.dp_output_attribute`}
           formControlProps={{ margin: "normal" }}
         >
@@ -45,7 +44,7 @@ const QueryParameters = () => {
         >
           <Select
             required={true}
-            label="Choose Type of Statistical Output"
+            label="Choose the type of aggregator"
             name={`${values.data_type}.differential_privacy.dp_query`}
             formControlProps={{ margin: "normal" }}
           >
@@ -85,7 +84,7 @@ const QueryParameters = () => {
           <Select
             required={true}
             name={`${values.data_type}.spatial_generalize.filter_attribute_by`}
-            label="Choose Type of Aggregation:"
+            label="Choose the Binning Strategy:"
             formControlProps={{ margin: "normal" }}
           >
             <MenuItem value={"h"} key={1}>

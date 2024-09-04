@@ -1,7 +1,4 @@
-/* eslint-disable @typescript-eslint/ban-ts-comment */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-/* eslint-disable @typescript-eslint/no-unused-vars */
-// @ts-nocheck
 
 import { Form } from "react-final-form";
 import SwitchComponent from "./SwitchComponent";
@@ -13,7 +10,7 @@ import {
   incrementByAmount,
 } from "../../store/counter/counterSlice";
 import { createContext } from "react";
-import { Button, Card, Container } from "@mui/material";
+import { Button, Card, Container, Typography } from "@mui/material";
 import "./styles.scss";
 import { getPipelineStatus } from "@/store/pipeline/pipelineSlice";
 import FullScreenLoader from "../FullScreenLoader/FullScreenLoader";
@@ -34,9 +31,7 @@ export const FormComponent = () => {
 		dispatch(incrementByAmount(2));
 	};*/
 
-  const resetDataset = (
-    form: FormApi<Record<string, any>, Partial<Record<string, any>>>
-  ) => {
+  const resetDataset = (form) => {
     form.reset();
     dispatch(incrementByAmount(3));
   };
@@ -64,12 +59,11 @@ export const FormComponent = () => {
             }) => {
               return (
                 <form onSubmit={handleSubmit}>
-                  <FormValuesContext.Provider value={values as any}>
+                  <FormValuesContext.Provider value={values}>
                     <FormControlContext.Provider value={form}>
                       <SwitchComponent />
                     </FormControlContext.Provider>
                   </FormValuesContext.Provider>
-
                   <div className="buttons">
                     <>
                       {count > 2 && (
@@ -138,6 +132,35 @@ export const FormComponent = () => {
                         </Button>
                       ) : null}
                     </>
+                  </div>
+                  <br /> <br />
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {count === 4 &&
+                      values?.[`${values.data_type}`]?.differential_privacy
+                        ?.dp_query &&
+                      values?.[`${values.data_type}`]?.differential_privacy
+                        ?.dp_output_attribute &&
+                      values?.[`${values.data_type}`]?.spatial_generalize
+                        ?.filter_attribute_by && (
+                        <Typography variant="h5">
+                          Compute{" "}
+                          {
+                            values?.[`${values.data_type}`]
+                              ?.differential_privacy?.dp_query
+                          }{" "}
+                          for{" "}
+                          {
+                            values?.[`${values.data_type}`]
+                              ?.differential_privacy?.dp_output_attribute
+                          }{" "}
+                          for a type H3 and Timeslot (HAT)
+                        </Typography>
+                      )}
                   </div>
                 </form>
               );
