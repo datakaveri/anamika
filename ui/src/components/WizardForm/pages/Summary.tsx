@@ -10,6 +10,8 @@ import { deepMerge } from "@/utils/deepMerge";
 import { useDispatch } from "react-redux";
 import { runPipeline, updateFormValues } from "@/store/pipeline/pipelineSlice";
 import { incrementByAmount } from "@/store/counter/counterSlice";
+import {runTeePipeline} from "@/store/teePipeline/teePipelineSlice"
+
 
 const Summary = () => {
   const values = useContext(FormValuesContext);
@@ -51,24 +53,32 @@ const Summary = () => {
         <InputValues values={finalOutput} />
       ) : null}
 
-      <div className="buttons">
-        <Button
-          variant="contained"
-          color="primary"
-          disableElevation
-          onClick={() => {
-            dispatch(incrementByAmount(7));
-            dispatch(runPipeline(mergedValues));
-          }}
-        >
-          Run
-        </Button>
-        <Button variant="contained" color="secondary" disableElevation disabled>
-          Run in TEE
-        </Button>
-      </div>
-    </div>
-  );
+			<div className="buttons">
+				<Button
+					variant="contained"
+					color="primary"
+					disableElevation
+					onClick={() => {
+						dispatch(incrementByAmount(7));
+						dispatch(runPipeline(mergedValues));
+					}}
+				>
+					Run
+				</Button>
+				<Button
+					variant="contained"
+					color="primary"
+					disableElevation
+					onClick={() => {
+						dispatch(runTeePipeline(mergedValues));
+					}}
+				>
+					Run in TEE
+				</Button>
+			</div>
+		</div>
+	);
+
 };
 
 export default Summary;

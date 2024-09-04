@@ -5,3 +5,7 @@ export const env = {
 export const create_job_env = {
 	url: "https://authenclave.iudx.io/provider/view_create_job/",
 };
+
+export const inference_visualizer = {
+	url: "http://localhost:5173/inference_visualizer",
+};
