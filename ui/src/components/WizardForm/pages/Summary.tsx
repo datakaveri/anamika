@@ -11,6 +11,8 @@ import {
 	updateFormValues,
 } from "@/store/pipeline/pipelineSlice";
 import { incrementByAmount } from "@/store/counter/counterSlice";
+import {runTeePipeline} from "@/store/teePipeline/teePipelineSlice"
+
 
 const Summary = () => {
 	const values = useContext(FormValuesContext);
@@ -67,9 +69,11 @@ const Summary = () => {
 				</Button>
 				<Button
 					variant="contained"
-					color="secondary"
+					color="primary"
 					disableElevation
-					disabled
+					onClick={() => {
+						dispatch(runTeePipeline(mergedValues));
+					}}
 				>
 					Run in TEE
 				</Button>
