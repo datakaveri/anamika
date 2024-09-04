@@ -1,4 +1,4 @@
-import Typography from "@mui/material/Typography/Typography";
+/*import Typography from "@mui/material/Typography/Typography";
 import { Select, TextField } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
@@ -109,4 +109,4 @@ const SpatioTemporalGeneralization = () => {
 	);
 };
 
-export default SpatioTemporalGeneralization;
+export default SpatioTemporalGeneralization;*/

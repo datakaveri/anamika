@@ -6,8 +6,7 @@ import {
 	getRunInference,
 	getRunInferenceStatus,
 } from "@/store/getInference/getInferenceSlice";
-import KAnonmymisedEChart from "./KAnonmymisedEChart";
-import { DataTable } from "./DataTable";
+
 
 const Panel = () => {
 	const getInferenceStatus = useSelector(getRunInferenceStatus);

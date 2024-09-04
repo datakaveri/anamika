@@ -16,7 +16,7 @@ const initialState: GetDatasetListState = {
 };
 
 export const runGetDatasetList: any = createAsyncThunk(
-	"getDataset",
+	"getDatasetList",
 	async () => {
 		const response = await getDatasetListApi();
 		return response;

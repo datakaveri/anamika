@@ -1,16 +1,19 @@
-export const getLimits = (data) => {
-	const output = {};
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-nocheck
 
-	for (const key in data) {
-		const [level, id] = key.split(" ");
+export const getLimits = (data: object) => {
+  const output = {};
 
-		if (!output[level]) {
-			output[level] = {};
-		}
+  for (const key in data) {
+    const [level, id] = key.split(" ");
 
-		output[level][id] = data[key];
-	}
+    if (!output[level]) {
+      output[level] = {};
+    }
 
-	const timestamps = Object.keys(output);
-	return [Math.min(...timestamps), Math.max(...timestamps)];
+    output[level][id] = data[key];
+  }
+
+  const timestamps = Object.keys(output);
+  return [Math.min(...timestamps), Math.max(...timestamps)];
 };

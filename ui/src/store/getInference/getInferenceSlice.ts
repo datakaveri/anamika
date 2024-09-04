@@ -15,6 +15,7 @@ const initialState: GetInferenceState = {
 	error: undefined,
 };
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const runGetInference: any = createAsyncThunk(
 	"getInference",
 	async () => {
@@ -32,7 +33,7 @@ export const getInferenceSlice = createSlice({
 			state.loading = "succeeded";
 			state.getInference = action.payload;
 		});
-		builder.addCase(runGetInference.pending, (state, action) => {
+		builder.addCase(runGetInference.pending, (state) => {
 			state.loading = "pending";
 		});
 		builder.addCase(runGetInference.rejected, (state, action) => {
