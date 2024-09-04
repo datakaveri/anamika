@@ -6,6 +6,8 @@ import TimeSeriesComponent from "./spatioTemporal/mean/TimeSeriesComponent";
 import MapboxComponent from "./spatioTemporal/mean/MapboxComponent";
 import { getPipelineStatus } from "@/store/pipeline/pipelineSlice";
 import { useSelector } from "react-redux";
+import { DataTable } from "./medical/kAnonymization/DataTable";
+import KAnonmymisedEChart from "./medical/kAnonymization/KAnonmymisedEChart";
 
 const Panel = () => {
 	const values: any = useContext(FormValuesContext);
@@ -16,7 +18,7 @@ const Panel = () => {
 		values["data_type"],
 		values["operations"],
 		values["data_type"] === "medical"
-			? values["medical"]["differential_privacy"]["dp_query"]
+			? ""
 			: values["spatioTemporal"]["differential_privacy"]["dp_query"],
 	];
 
@@ -59,6 +61,24 @@ const Panel = () => {
 		}
 		// TODO: Integrate count query, mean query for medical
 		// TODO: Integrate k-Anon for medical
+		case [
+			"medical",
+			["suppress", "pseudonymize", "k_anonymize"],
+			"",
+		].toString():
+			return (
+				<>
+					<Grid container spacing={2} justifyContent="center">
+						<Grid item xs={12} md={6}>
+							<DataTable />
+						</Grid>
+						<Grid item xs={12} md={6}>
+							<KAnonmymisedEChart />
+						</Grid>
+					</Grid>
+				</>
+			);
+
 		default: {
 			return <></>;
 		}
