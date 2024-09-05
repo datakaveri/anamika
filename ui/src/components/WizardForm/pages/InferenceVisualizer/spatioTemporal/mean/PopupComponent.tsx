@@ -75,7 +75,6 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
     setValue(newValue);
   };
 
-
   return (
     <Popup
       style={{
@@ -106,14 +105,22 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
         </Tabs>
         <CustomTabPanel value={value} index={0}>
           <>
+           
             <Typography variant="body2">
-              Noisy mean of speed:{" "}
+              Noisy{" "}
+              {values["spatioTemporal"]["differential_privacy"]["dp_query"]} of
+              speed:{" "}
               {Number(popupInfo.feature.properties["noisy_output"]).toFixed(3)}
             </Typography>
-            <Typography variant="body2">
-              Mean of speed:{" "}
-              {Number(popupInfo.feature.properties["query_output"]).toFixed(3)}{" "}
-            </Typography>
+
+              <Typography variant="body2">
+                {values["spatioTemporal"]["differential_privacy"]["dp_query"]}{" "}
+                of speed:{" "}
+                {Number(popupInfo.feature.properties["query_output"]).toFixed(
+                  3
+                )}{" "}
+              </Typography>
+
             <Typography variant="body2">
               Epsilon:{" "}
               {values[values.data_type].differential_privacy.dp_epsilon}
