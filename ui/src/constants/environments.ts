@@ -9,3 +9,7 @@ export const create_job_env = {
 export const inference_visualizer = {
 	url: "http://localhost:5173/inference_visualizer",
 };
+
+export const arx_url = {
+	url: "http://localhost:8070/api/arx/process",
+};

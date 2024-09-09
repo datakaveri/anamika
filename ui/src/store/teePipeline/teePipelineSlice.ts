@@ -1,6 +1,7 @@
 import { createAsyncThunk, createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { runTeePipelineApi } from "./thunks/runTeePipelineThunk";
 import { RootState } from "../store";
+import { create_job_env, inference_visualizer } from "@/constants/environments";
 
 export interface PipelineResponseState {
 	pipelineResponse: any;
@@ -36,6 +37,8 @@ export const teePipelineSlice = createSlice({
 		builder.addCase(runTeePipeline.fulfilled, (state, action) => {
 			state.loading = "succeeded";
 			state.pipelineResponse = action.payload;
+			window.open(`${create_job_env.url}`, "_blank");
+			window.location.href = `${inference_visualizer.url}`;
 		});
 		builder.addCase(runTeePipeline.pending, (state, action) => {
 			state.loading = "pending";
@@ -50,8 +53,9 @@ export const teePipelineSlice = createSlice({
 export const { updateFormValues } = teePipelineSlice.actions;
 
 export const getPipelineResponse = (state: RootState) =>
-	state.pipeline.pipelineResponse;
-export const getPipelineStatus = (state: RootState) => state.pipeline.loading;
-export const getPipelineError = (state: RootState) => state.pipeline.error;
-export const getFormValues = (state: RootState) => state.pipeline.formValues;
+	state.teePipeline.pipelineResponse;
+export const getPipelineStatus = (state: RootState) =>
+	state.teePipeline.loading;
+export const getPipelineError = (state: RootState) => state.teePipeline.error;
+export const getFormValues = (state: RootState) => state.teePipeline.formValues;
 export default teePipelineSlice.reducer;

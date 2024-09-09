@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-// @ts-nocheck
+//
 import data from "@/assets/output.json";
 import { MAPBOX_API_KEY, MAPBOX_STYLE } from "@/environments/environments";
 import "mapbox-gl/dist/mapbox-gl.css";
@@ -26,11 +26,8 @@ const MapboxComponent = () => {
 
 	const data_new = reformat();
 
-	
-
 	const [hoverInfo, setHoverInfo] = useState(null);
 	const mapRef: MutableRefObject<MapRef | undefined> = useRef<MapRef>();
-
 
 	const handleSliderChange = (_event: any, newValue: any) => {
 		setTimeValue(newValue);
@@ -44,24 +41,27 @@ const MapboxComponent = () => {
 		});
 	}, []);
 
-	const onClick = useCallback((event: { originalEvent?: any; features?: any; }) => {
-		const { features } = event;
+	const onClick = useCallback(
+		(event: { originalEvent?: any; features?: any }) => {
+			const { features } = event;
 
-		const hoveredFeature = features && features[0];
-		const centroid = cellToLatLng(hoveredFeature.properties.h3Index);
+			const hoveredFeature = features && features[0];
+			const centroid = cellToLatLng(hoveredFeature.properties.h3Index);
 
-		onSelectCity({ latitude: centroid[0], longitude: centroid[1] });
-		event.originalEvent.stopPropagation();
-		setHoverInfo(
-			hoveredFeature
-				? {
-						feature: hoveredFeature,
-						x: centroid[0],
-						y: centroid[1],
-					}
-				: null
-		);
-	}, []);
+			onSelectCity({ latitude: centroid[0], longitude: centroid[1] });
+			event.originalEvent.stopPropagation();
+			setHoverInfo(
+				hoveredFeature
+					? {
+							feature: hoveredFeature,
+							x: centroid[0],
+							y: centroid[1],
+					  }
+					: null
+			);
+		},
+		[]
+	);
 
 	data[timeValue].map((item, index) => {
 		h3Indexes.push(item.hexId);

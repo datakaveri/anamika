@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
-// @ts-nocheck
+//
 
 import { CheckboxData, Checkboxes, Select } from "mui-rff";
 import { TextField } from "mui-rff";
@@ -8,11 +8,24 @@ import "./styles.scss";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
 import Summary from "./Summary";
+import { suppressionDropdownOptions } from "@/constants/dropdownOptions";
 
 const Generalization = () => {
 	const values = useContext(FormValuesContext);
 
 	const checkboxData: CheckboxData = {};
+
+	let generalizationOptions: string[] = [];
+
+	generalizationOptions =
+		values.medical && values.medical.suppress && values.medical.pseudonymize
+			? suppressionDropdownOptions.filter(
+					(option) =>
+						!values.medical.suppress.includes(option) &&
+						!values.medical.pseudonymize.includes(option)
+					// eslint-disable-next-line no-mixed-spaces-and-tabs
+			  )
+			: [];
 
 	return (
 		<>
@@ -35,9 +48,11 @@ const Generalization = () => {
 						</Box>
 					)}
 				>
-					<MenuItem value={"Age"} key={1}>
-						Age
-					</MenuItem>
+					{generalizationOptions.map((el, index) => (
+						<MenuItem value={el} key={index}>
+							{el}
+						</MenuItem>
+					))}
 				</Select>
 
 				<div className="kMuiInputContainer">

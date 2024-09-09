@@ -69,12 +69,12 @@ const Panel = () => {
 			return (
 				<>
 					<Grid container spacing={2} justifyContent="center">
-						<Grid item xs={12} md={6}>
+						<Grid item xs={12} md={12}>
 							<DataTable />
 						</Grid>
-						<Grid item xs={12} md={6}>
-							<KAnonmymisedEChart />
-						</Grid>
+						{/* <Grid item xs={12} md={6}> */}
+						{/* <KAnonmymisedEChart /> */}
+						{/* </Grid> */}
 					</Grid>
 				</>
 			);

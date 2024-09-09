@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
-// @ts-nocheck
+//
 
 import { Box, Chip, MenuItem, Typography } from "@mui/material";
 import { suppressionDropdownOptions } from "../../../constants/dropdownOptions";

@@ -1,27 +1,26 @@
 import axios from "axios";
-import { env, create_job_env, inference_visualizer } from "@/constants/environments";
+import { env } from "@/constants/environments";
 
 export const runTeePipelineApi = async (requestBody: object) => {
 	const headers = {
 		"content-type": "application/json",
 	};
 
-	const res = await axios({
+	await axios({
 		url: `${env.url}/save_config`,
 		method: "post",
 		headers: headers,
-		data: requestBody
+		data: requestBody,
 	})
-	.then(response => {
-		if (response.status === 200) {
-			// Manually handle the redirect
-			window.open(`${create_job_env.url}`, "_blank"); 
-			window.location.href = `${inference_visualizer.url}`;
-		}
-	})
-	.catch(error => {
-		console.error('Error:', error);
-	});
+		.then((response) => {
+			if (response.status === 200) {
+				// Manually handle the redirect
+				console.log("submitted");
+				// window.open(`${create_job_env.url}`, "_blank");
+				// window.location.href = `${inference_visualizer.url}`;
+			}
+		})
+		.catch((error) => {
+			console.error("Error:", error);
+		});
 };
-
-

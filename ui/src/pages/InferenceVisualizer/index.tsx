@@ -1,91 +1,48 @@
-// import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
-// import {
-// 	getRunInferenceError,
-// 	getRunInferenceStatus,
-// 	runGetInference,
-// } from "@/store/getInference/getInferenceSlice";
-// import { Card, CardHeader, Container } from "@mui/material";
-// import { useEffect } from "react";
-// import { useDispatch, useSelector } from "react-redux";
-// import Panel from "./Panel";
-// import ErrorComponent from "./ErrorComponent";
-// import { getPipelineStatus } from "@/store/teePipeline/teePipelineSlice";
+import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
+import {
+	getRunInferenceError,
+	getRunInferenceStatus,
+	runGetInference,
+} from "@/store/getInference/getInferenceSlice";
+import { Card, CardHeader, Container } from "@mui/material";
+import { createContext, useEffect, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import ErrorComponent from "./ErrorComponent";
+import Panel from "./Panel";
 
-// const InferenceVisualizer = () => {
-// 	const dispatch = useDispatch();
+export const FormValuesContext = createContext(null);
 
-// 	const getInferenceStatus = useSelector(getRunInferenceStatus);
-// 	const getInferenceError = useSelector(getRunInferenceError);
+const InferenceVisualizer = () => {
+	const dispatch = useDispatch();
+	const [values, setValues] = useState();
 
-// 	const pipelineStatus = useSelector(getPipelineStatus);
+	const getInferenceStatus = useSelector(getRunInferenceStatus);
+	const getInferenceError = useSelector(getRunInferenceError);
 
-// 	useEffect(() => {
-// 		dispatch(runGetInference());
-// 	}, [dispatch, pipelineStatus]);
+	useEffect(() => {
+		const items = JSON.parse(localStorage.getItem("formValues"));
+		if (items) {
+			setValues(items);
+		}
+		dispatch(runGetInference());
+	}, [dispatch]);
 
-// 	return (
-// 		<Container maxWidth="xl">
-// 			<Card>
-// 				<CardHeader title={"Inference Visualizer"} />
-// 				{getInferenceStatus === "pending" && <FullScreenLoader />}
-// 				{getInferenceStatus === "succeeded" && <Panel />}
-// 				{getInferenceStatus === "failed" && (
-// 					<ErrorComponent message={getInferenceError as string} />
-// 				)}
-// 				{/*<Panel />*/}
-// 			</Card>
-// 		</Container>
-// 	);
-// };
-
-// export default InferenceVisualizer;
-
-
-import React, { useEffect, useState } from 'react';
-import { getInferenceApi } from "../../store/getInference/thunks/getInferenceThunk"; // Adjust the import path as necessary
-
-const InferenceDataPoller = () => {
-    const [data, setData] = useState(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
-
-    useEffect(() => {
-        const pollInterval = 2000; // Poll every 2 seconds
-        let intervalId;
-
-        const startPolling = async () => {
-            intervalId = setInterval(async () => {
-                try {
-                    setLoading(true);
-                    const result = await getInferenceApi();
-                    if (result) {
-                        setData(result);
-                        clearInterval(intervalId); // Stop polling
-                    }
-                } catch (error) {
-                    setError(error);
-                } finally {
-                    setLoading(false);
-                }
-            }, pollInterval);
-        };
-
-        startPolling();
-
-        // Cleanup function to stop polling on component unmount
-        return () => clearInterval(intervalId);
-    }, []); // Empty dependency array to run only once on mount
-
-    if (loading) return <p>Loading...</p>;
-    if (error) return <p>Error loading data: {error.message}</p>;
-
-    return (
-        <div>
-            <h2>Inference Data</h2>
-            <pre>{JSON.stringify(data, null, 2)}</pre>
-        </div>
-    );
-
+	return (
+		<Container maxWidth="xl">
+			<Card>
+				<CardHeader title={"Inference Visualizer"} />
+				{getInferenceStatus === "pending" && <FullScreenLoader />}
+				{getInferenceStatus === "succeeded" && (
+					<FormValuesContext.Provider value={values}>
+						<Panel />
+					</FormValuesContext.Provider>
+				)}
+				{getInferenceStatus === "failed" && (
+					<ErrorComponent message={getInferenceError as string} />
+				)}
+			</Card>
+		</Container>
+	);
 };
 
-export default InferenceDataPoller;
+export default InferenceVisualizer;

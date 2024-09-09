@@ -1,16 +1,15 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import { RootState } from "../store";
 import { getInferenceApi } from "./thunks/getInferenceThunk";
-import { InferenceResponse } from "@/types/inferenceResponse";
 
 export interface GetInferenceState {
-	getInference: InferenceResponse;
+	getInference: any;
 	loading: "idle" | "pending" | "succeeded" | "failed";
 	error: string | undefined;
 }
 
 const initialState: GetInferenceState = {
-	getInference: {} as InferenceResponse,
+	getInference: null,
 	loading: "idle",
 	error: undefined,
 };

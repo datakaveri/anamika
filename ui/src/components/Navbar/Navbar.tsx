@@ -6,6 +6,7 @@ import "./Navbar.scss";
 import iudxLogoWhite from "../../assets/images/IUDX_logo_white.png";
 import { useDispatch } from "react-redux";
 import { incrementByAmount } from "@/store/counter/counterSlice";
+import { Link } from "react-router-dom";
 
 function Navbar() {
 	const dispatch = useDispatch();
@@ -18,13 +19,15 @@ function Navbar() {
 		<AppBar position="sticky">
 			<Container maxWidth="xl">
 				<Toolbar disableGutters>
-					<img
-						style={{ cursor: "pointer" }}
-						onClick={handleClick}
-						className="navbarLogo"
-						src={iudxLogoWhite}
-						alt="IUDX_logo_white"
-					/>
+					<Link to="/">
+						<img
+							style={{ cursor: "pointer" }}
+							onClick={handleClick}
+							className="navbarLogo"
+							src={iudxLogoWhite}
+							alt="IUDX_logo_white"
+						/>
+					</Link>
 
 					<Box
 						sx={{

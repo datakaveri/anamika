@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
-// @ts-nocheck
+//
 
 import { Select } from "mui-rff";
 import { Chip, MenuItem, Typography } from "@mui/material";

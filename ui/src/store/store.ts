@@ -7,6 +7,7 @@ import snackbarReducer from "./snackbar/snackbarSlice";
 import getInferenceSlice from "./getInference/getInferenceSlice";
 import getDatasetListSlice from "./getDatasetList/getDatasetListSlice";
 import epsilonSliderSlice from "./epsilonSlider/epsilonSliderSlice";
+import teePipelineSlice from "./teePipeline/teePipelineSlice";
 
 export const store = configureStore({
 	reducer: {
@@ -18,6 +19,7 @@ export const store = configureStore({
 		getInference: getInferenceSlice,
 		getDatasetList: getDatasetListSlice,
 		epsilonSlider: epsilonSliderSlice,
+		teePipeline: teePipelineSlice,
 	},
 });
 
