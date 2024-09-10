@@ -8,7 +8,7 @@ export const runPipelineApi = async (requestBody: object) => {
 
 	if (requestBody["data_type"] === "spatioTemporal") {
 		const res = await axios({
-			url: `${env.url}/run_pipeline`,
+			url: `${env.url}/run_dp_pipeline`,
 			method: "post",
 			headers: headers,
 			data: requestBody,
@@ -16,20 +16,10 @@ export const runPipelineApi = async (requestBody: object) => {
 		return res.data;
 	} else {
 		const res = await axios({
-			method: "GET",
-			url: `${arx_url.url}`,
-			params: {
-				k: requestBody["medical"]["k_anonymize"]["k"].toString(),
-				suppress_columns: requestBody["medical"]["suppress"].toString(),
-				pseudonymize_columns:
-					requestBody["medical"]["pseudonymize"].toString(),
-				insensitive_columns:
-					requestBody["medical"]["insensitive_columns"].toString(),
-				allow_record_suppression:
-					requestBody["medical"][
-						"allow_record_suppression"
-					].toString(),
-			},
+			url: `${env.url}/run_k_anon_pipeline`,
+			method: "post",
+			headers: headers,
+			data: requestBody,
 		});
 
 		return res.data;
