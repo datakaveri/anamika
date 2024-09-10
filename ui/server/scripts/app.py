@@ -42,8 +42,8 @@ def get_dataset_names():
         print('Failed to fetch dataset names. Status code:', response.status_code)
     return jsonify(filenames), 200
 
-@app.route('/run_pipeline', methods=['POST'])
-def run():
+@app.route('/run_dp_pipeline', methods=['POST'])
+def dp_run():
 
     if request.is_json:
         json_data = request.get_json()
@@ -55,6 +55,29 @@ def run():
 
     else:
         return jsonify({"error": "Request must be in JSON format"}), 400
+
+@app.route('/run_k_anon_pipeline', methods=['POST'])
+def k_anon_run():
+    
+    if request.is_json:
+        json_data = request.get_json()
+        dataset = json_data["data_type"]
+        config = json_data[dataset]
+        k_anon_params = {
+                    "k": config['k_anonymize']['k'],
+                    "suppress_columns": ','.join(config['suppress']),
+                    "pseudonymize_columns": ','.join(config['pseudonymize']),
+                    "insensitive_columns": ','.join(config['insensitive_columns']),
+                    "allow_record_suppression": config['allow_record_suppression']
+                }
+        k_anon_server_url = server_config.get('K_ANON_SERVER', 'url')+"api/arx/process"
+        # print(json_data)
+        headers = {
+                    'Content-Type': 'application/json'
+                }
+        response = requests.post(k_anon_server_url, headers= headers, data=json.dumps(k_anon_params))
+        res = json.loads(response.text)
+        return res, 200
 
 @app.route('/save_config', methods=['POST'])
 def save_config():
