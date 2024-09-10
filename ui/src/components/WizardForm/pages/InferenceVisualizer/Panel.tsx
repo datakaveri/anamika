@@ -7,7 +7,6 @@ import MapboxComponent from "./spatioTemporal/mean/MapboxComponent";
 import { getPipelineStatus } from "@/store/pipeline/pipelineSlice";
 import { useSelector } from "react-redux";
 import { DataTable } from "./medical/kAnonymization/DataTable";
-import KAnonmymisedEChart from "./medical/kAnonymization/KAnonmymisedEChart";
 
 const Panel = () => {
 	const values: any = useContext(FormValuesContext);

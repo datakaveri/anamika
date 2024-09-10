@@ -1,7 +1,7 @@
 /* eslint-disable no-mixed-spaces-and-tabs */
-import { Button, Typography } from "@mui/material";
+import { Typography } from "@mui/material";
 import InputValues from "../InputValues/InputValues";
-import { FormValuesContext } from "..";
+import { FormControlContext, FormValuesContext } from "..";
 import { useContext, useEffect } from "react";
 import { convertStringsToNumbers } from "@/utils/convertStringsToNumbers";
 import { deepMerge } from "@/utils/deepMerge";
@@ -14,10 +14,16 @@ import {
 } from "@/store/teePipeline/teePipelineSlice";
 import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
 import { suppressionDropdownOptions } from "@/constants/dropdownOptions";
+import CustomButton from "@/components/CustomButton/CustomButton";
+import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
+import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import ReplayIcon from "@mui/icons-material/Replay";
 
 const Summary = () => {
 	const values = useContext(FormValuesContext);
 	const pipelineStatus = useSelector(getPipelineStatus);
+	const form = useContext(FormControlContext);
 
 	let insensitiveColumnOptions = [];
 
@@ -60,6 +66,7 @@ const Summary = () => {
 		: {
 				medical: {
 					insensitive_columns: insensitiveColumnOptions,
+					// allow_record_suppression: false,
 				},
 		  };
 
@@ -83,35 +90,59 @@ const Summary = () => {
 			) : null}
 
 			<div className="buttons">
-				<Button
-					variant="contained"
-					color="primary"
-					disableElevation
+				<CustomButton
+					onClick={() => {
+						if (values.operations.includes("dp")) {
+							dispatch(incrementByAmount(4));
+						} else if (values.operations.includes("k_anonymize")) {
+							dispatch(incrementByAmount(3));
+						}
+					}}
+					startIcon={<ArrowBackIcon />}
+				>
+					Previous
+				</CustomButton>
+
+				<CustomButton
+					startIcon={<ReplayIcon />}
+					onClick={() => {
+						form.reset();
+						dispatch(incrementByAmount(2));
+					}}
+				>
+					Reset
+				</CustomButton>
+
+				<CustomButton
+					endIcon={<PlayCircleOutlineIcon />}
 					onClick={() => {
 						dispatch(incrementByAmount(7));
 						if (values.operations.includes("dp")) {
+							console.log("dp");
 							dispatch(runPipeline(mergedValues));
 						} else if (values.operations.includes("k_anonymize")) {
 							dispatch(runPipeline(mergedValues));
 						}
 					}}
+					color="#009e5f"
 				>
 					Run
-				</Button>
-				<Button
-					variant="contained"
-					color="primary"
-					disableElevation
-					onClick={() => {
-						localStorage.setItem(
-							"formValues",
-							JSON.stringify(mergedValues)
-						);
-						dispatch(runTeePipeline(mergedValues));
-					}}
-				>
-					Run in TEE
-				</Button>
+				</CustomButton>
+				{values.operations.includes("dp") && (
+					<CustomButton
+						endIcon={<WorkspacePremiumIcon />}
+						onClick={() => {
+							localStorage.setItem(
+								"formValues",
+								JSON.stringify(mergedValues)
+							);
+							dispatch(runTeePipeline(mergedValues));
+						}}
+						color="#009e5f"
+					>
+						Run in TEE
+					</CustomButton>
+				)}
 			</div>
 		</div>
 	);

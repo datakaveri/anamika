@@ -40,7 +40,7 @@ export const teePipelineSlice = createSlice({
 			window.open(`${create_job_env.url}`, "_blank");
 			window.location.href = `${inference_visualizer.url}`;
 		});
-		builder.addCase(runTeePipeline.pending, (state, action) => {
+		builder.addCase(runTeePipeline.pending, (state) => {
 			state.loading = "pending";
 		});
 		builder.addCase(runTeePipeline.rejected, (state, action) => {

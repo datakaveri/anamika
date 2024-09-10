@@ -1,6 +1,9 @@
-import { Container, Grid, Typography, Button, Paper, Box } from "@mui/material";
+import { Container, Grid, Typography, Paper, Box } from "@mui/material";
 import { incrementByAmount } from "@/store/counter/counterSlice";
 import { useDispatch } from "react-redux";
+import CustomButton from "@/components/CustomButton/CustomButton";
+import PlayCircleFilledWhiteIcon from "@mui/icons-material/PlayCircleFilledWhite";
+import homepageImage from "@/assets/images/image1-2.png";
 
 function Homepage() {
 	const dispatch = useDispatch();
@@ -40,17 +43,14 @@ function Homepage() {
 							using Privacy Enhancing Frameworks such as
 							Differential Privacy, K-Anonymization
 						</Typography>
-						<Button
-							variant="contained"
-							color="primary"
-							size="large"
-							sx={{ mt: 2 }}
+						<CustomButton
+							endIcon={<PlayCircleFilledWhiteIcon />}
 							onClick={() => {
 								dispatch(incrementByAmount(2));
 							}}
 						>
 							Start
-						</Button>
+						</CustomButton>
 					</Box>
 				</Grid>
 
@@ -65,7 +65,7 @@ function Homepage() {
 								display: "block",
 							}}
 							alt="Preview"
-							src="src/assets/images/image1-2.png" // Replace with actual image or video src
+							src={homepageImage} // Replace with actual image or video src
 						/>
 					</Paper>
 				</Grid>

@@ -12,13 +12,7 @@ import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
 const PrivacyParameters = () => {
 	const values = useContext(FormValuesContext);
 
-	/*const dpAggregateAttribute =
-		values?.[`${values.data_type}`]?.differential_privacy
-			?.dp_aggregate_attribute;*/
-
-	const intervals = [
-		0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100,
-	];
+	const intervals = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100];
 
 	return (
 		<>

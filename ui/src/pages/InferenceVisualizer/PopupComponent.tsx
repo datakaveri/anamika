@@ -13,7 +13,6 @@ import {
 } from "react";
 import { Popup } from "react-map-gl";
 import { CustomTabPanel } from "./CustomTabPanel";
-import TimeSeriesPopupComponent from "./TimeSeriesPopupComponent";
 import { getRunInference } from "@/store/getInference/getInferenceSlice";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store/store";

@@ -28,7 +28,7 @@ export const Suppression = () => {
 				name={`${values.data_type}.suppress`}
 				label="What attributes should be completely removed from the data?"
 				formControlProps={{ margin: "normal" }}
-				renderValue={(selected) => (
+				renderValue={(selected: any) => (
 					<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
 						{selected.map((value) => (
 							<Chip key={value} label={value} />
@@ -36,7 +36,7 @@ export const Suppression = () => {
 					</Box>
 				)}
 			>
-				{checkboxData.map((el, index) => (
+				{checkboxData.map((el: any, index) => (
 					<MenuItem value={el.value} key={index}>
 						{el.label}
 					</MenuItem>

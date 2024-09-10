@@ -24,13 +24,11 @@ function valueLabelFormat(value: number): string {
 	return value.toFixed(2);
 }
 
-const marks = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100].map(
-	(mark) => {
-		return {
-			value: log10(mark),
-		};
-	}
-);
+const marks = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100].map((mark) => {
+	return {
+		value: log10(mark),
+	};
+});
 
 const LaplacianGraph = ({
 	meanSpeed,
@@ -41,7 +39,7 @@ const LaplacianGraph = ({
 	);
 	const dispatch = useDispatch();
 
-	const handleEpsilonChange = (event: Event, newValue: number | number[]) => {
+	const handleEpsilonChange = (_: Event, newValue: number | number[]) => {
 		const selectedEpsilon = pow10(newValue as number);
 		dispatch(setEpsilonValue(selectedEpsilon));
 	};
@@ -142,7 +140,7 @@ const LaplacianGraph = ({
 				onChange={handleEpsilonChange}
 				step={null}
 				marks={marks}
-				min={log10(0.01)}
+				min={log10(0.1)}
 				max={log10(100)}
 				scale={pow10}
 				valueLabelFormat={(value) => valueLabelFormat(value)}

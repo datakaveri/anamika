@@ -22,13 +22,13 @@ const Pseudonymization = () => {
 
 	return (
 		<div className="formComponent">
-			<Typography variant="h5">Psuedonymization</Typography>
+			<Typography variant="h5">Pseudonymization</Typography>
 			<Select
 				multiple
 				name={`${values.data_type}.pseudonymize`}
 				label="Which combination of two attributes should be replaced with a unique, irreversible identifier?"
 				formControlProps={{ margin: "normal" }}
-				renderValue={(selected) => (
+				renderValue={(selected: any) => (
 					<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
 						{selected.map((value) => (
 							<Chip key={value} label={value} />

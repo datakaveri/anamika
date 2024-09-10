@@ -12,8 +12,16 @@ import {
 import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
 import ErrorComponent from "@/pages/InferenceVisualizer/ErrorComponent";
 import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
-import { FormValuesContext } from "..";
+import { FormControlContext, FormValuesContext } from "..";
 import DatasetPreview from "./DatasetPreview";
+import CustomButton from "@/components/CustomButton/CustomButton";
+import {
+	decrement,
+	increment,
+	incrementByAmount,
+} from "@/store/counter/counterSlice";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 
 const DatasetPicker = () => {
 	const dispatch = useDispatch();
@@ -21,6 +29,7 @@ const DatasetPicker = () => {
 	const datasetsError = useSelector(getRunDatasetListError);
 	const datasets = useSelector(getRunDatasetList);
 	const values: any = useContext(FormValuesContext);
+	const form = useContext(FormControlContext);
 
 	useEffect(() => {
 		dispatch(runGetDatasetList());
@@ -38,6 +47,17 @@ const DatasetPicker = () => {
 							label="Select a dataset"
 							name="dataset_name"
 							formControlProps={{ margin: "normal" }}
+							onClick={(event: any) => {
+								if (
+									event.target.innerText.includes("Medical")
+								) {
+									form.change("data_type", "medical");
+								} else if (
+									event.target.innerText.includes("ITMS")
+								) {
+									form.change("data_type", "spatioTemporal");
+								}
+							}}
 						>
 							{datasets.map((dataset: any, index) => (
 								<MenuItem value={dataset.real_name} key={index}>
@@ -45,41 +65,26 @@ const DatasetPicker = () => {
 								</MenuItem>
 							))}
 						</Select>
-						{values.operations.includes("dp") ? (
-							<InfoIconContainer
-								tooltipText={`There are 2 types of suported datasets: 
+						<InfoIconContainer
+							tooltipText={`There are 2 types of suported datasets: 
 									Spatio-Temporal data which contains attributes such as the location of a sensor (positional coordinates), and the timestamp of a record.
 									Medical data which contains health-related records of individuals, along with direct identifiers and quasi identifiers 
 								`}
+						>
+							<Select
+								required={true}
+								label="Select a dataset type"
+								name="data_type"
+								formControlProps={{ margin: "normal" }}
 							>
-								<Select
-									required={true}
-									label="Select a dataset type"
-									name="data_type"
-									formControlProps={{ margin: "normal" }}
-								>
-									<MenuItem value="spatioTemporal" key={1}>
-										Spatio-temporal
-									</MenuItem>
-									<MenuItem value="medical" key={2}>
-										Medical
-									</MenuItem>
-								</Select>
-							</InfoIconContainer>
-						) : values.operations.includes("k_anonymize") ? (
-							<InfoIconContainer tooltipText="This is a tooltip">
-								<Select
-									required={true}
-									label="Select a dataset type"
-									name="data_type"
-									formControlProps={{ margin: "normal" }}
-								>
-									<MenuItem value="medical" key={2}>
-										Medical
-									</MenuItem>
-								</Select>
-							</InfoIconContainer>
-						) : null}
+								<MenuItem value="spatioTemporal" key={1}>
+									Spatio-temporal
+								</MenuItem>
+								<MenuItem value="medical" key={2}>
+									Medical
+								</MenuItem>
+							</Select>
+						</InfoIconContainer>
 					</div>
 				</>
 			)}
@@ -87,6 +92,32 @@ const DatasetPicker = () => {
 				<ErrorComponent message={datasetsError as string} />
 			)}
 			{values.data_type ? <DatasetPreview /> : null}
+			<div className="buttons">
+				<CustomButton
+					startIcon={<ArrowBackIcon />}
+					onClick={() => {
+						dispatch(decrement());
+					}}
+				>
+					Previous
+				</CustomButton>
+				{values.data_type ? (
+					<CustomButton
+						onClick={() => {
+							if (values.operations.includes("dp")) {
+								dispatch(increment());
+							} else if (
+								values.operations.includes("k_anonymize")
+							) {
+								dispatch(incrementByAmount(6));
+							}
+						}}
+						endIcon={<ArrowForwardIcon />}
+					>
+						Next
+					</CustomButton>
+				) : null}
+			</div>
 		</>
 	);
 };

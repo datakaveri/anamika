@@ -1,8 +1,12 @@
-import { Box, Button, CardHeader } from "@mui/material";
+import { Box, CardHeader } from "@mui/material";
 import { useDispatch } from "react-redux";
 import { incrementByAmount } from "../../../store/counter/counterSlice";
 import { useContext } from "react";
 import { FormControlContext } from "..";
+import CustomButton from "@/components/CustomButton/CustomButton";
+import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
+import NoAccountsIcon from "@mui/icons-material/NoAccounts";
+import optionPagePipelineImage from "@/assets/images/DP_Pipeline.png";
 
 const OptionPage = () => {
 	const dispatch = useDispatch();
@@ -12,18 +16,18 @@ const OptionPage = () => {
 		<>
 			<CardHeader title={"Choose an Option"} />
 			<div className="buttons" style={{ marginBottom: "90px" }}>
-				<Button
+				<CustomButton
+					startIcon={<AdminPanelSettingsIcon />}
 					className="optionButtons"
 					onClick={() => {
 						form.change("operations", ["dp"]);
 						dispatch(incrementByAmount(3));
 					}}
-					variant="contained"
-					disableElevation
 				>
 					Differentially Private Release
-				</Button>
-				<Button
+				</CustomButton>
+				<CustomButton
+					startIcon={<NoAccountsIcon />}
 					className="optionButtons"
 					onClick={() => {
 						form.change("operations", [
@@ -33,11 +37,9 @@ const OptionPage = () => {
 						]);
 						dispatch(incrementByAmount(3));
 					}}
-					variant="contained"
-					disableElevation
 				>
 					K-Anonymized Release
-				</Button>
+				</CustomButton>
 			</div>
 			<div
 				style={{
@@ -52,7 +54,7 @@ const OptionPage = () => {
 						display: "block",
 					}}
 					alt="DP_Pipeline Flow"
-					src="src/assets/images/DP_Pipeline.png"
+					src={optionPagePipelineImage}
 				/>
 			</div>
 		</>

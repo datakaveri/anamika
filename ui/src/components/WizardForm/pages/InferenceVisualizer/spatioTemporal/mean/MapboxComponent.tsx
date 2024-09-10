@@ -28,6 +28,7 @@ import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
 import { FormValuesContext } from "@/components/WizardForm";
 import { getTimestampMarks } from "../../utils/getMarks";
 import MapboxLegendComponent from "./MapboxLegendComponent";
+import "mapbox-gl/dist/mapbox-gl.css";
 
 interface Coordinate {
 	longitude: number;

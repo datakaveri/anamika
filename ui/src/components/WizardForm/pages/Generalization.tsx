@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 //
 
-import { CheckboxData, Checkboxes, Select } from "mui-rff";
+import { Checkboxes, Select } from "mui-rff";
 import { TextField } from "mui-rff";
 import { MenuItem, Typography, Box, Chip } from "@mui/material";
 import "./styles.scss";
@@ -13,7 +13,7 @@ import { suppressionDropdownOptions } from "@/constants/dropdownOptions";
 const Generalization = () => {
 	const values = useContext(FormValuesContext);
 
-	const checkboxData: CheckboxData = {};
+	const checkboxData: any = {};
 
 	let generalizationOptions: string[] = [];
 
@@ -38,7 +38,7 @@ const Generalization = () => {
 					label="Select Quasi-identifiers :"
 					name={`${values.data_type}.generalize`}
 					formControlProps={{ margin: "normal" }}
-					renderValue={(selected) => (
+					renderValue={(selected: any) => (
 						<Box
 							sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}
 						>

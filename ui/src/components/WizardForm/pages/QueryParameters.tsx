@@ -1,11 +1,20 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
-//@ts-nocheck
 import { Select, TextField } from "mui-rff";
 import { useContext } from "react";
-import { FormValuesContext } from "..";
+import { FormControlContext, FormValuesContext } from "..";
 import { Box, MenuItem, CardHeader, Button } from "@mui/material";
 import "./styles.scss";
 import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
+import CustomButton from "@/components/CustomButton/CustomButton";
+import {
+	decrement,
+	increment,
+	incrementByAmount,
+} from "@/store/counter/counterSlice";
+import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import { useDispatch } from "react-redux";
+import ReplayIcon from "@mui/icons-material/Replay";
 
 const QueryParameters = () => {
 	const values = useContext(FormValuesContext);
@@ -18,6 +27,9 @@ const QueryParameters = () => {
 			"_blank"
 		);
 	};
+
+	const dispatch = useDispatch();
+	const form = useContext(FormControlContext);
 
 	return (
 		<>
@@ -110,7 +122,15 @@ const QueryParameters = () => {
 					<Button
 						variant="outlined"
 						onClick={handleInfoClick}
-						sx={{ ml: 3 }}
+						sx={{
+							ml: 3,
+							padding: 0,
+							marginLeft: "20px",
+							display: "flex",
+							flexDirection: "column",
+							textTransform: "none",
+							borderRadius: "50px",
+						}}
 					>
 						More Info
 					</Button>
@@ -134,6 +154,37 @@ const QueryParameters = () => {
 						))}
 					</Select>
 				</InfoIconContainer>
+
+				<div className="buttons">
+					<CustomButton
+						startIcon={<ArrowBackIcon />}
+						onClick={() => {
+							dispatch(decrement());
+						}}
+					>
+						Previous
+					</CustomButton>
+
+					<CustomButton
+						startIcon={<ReplayIcon />}
+						onClick={() => {
+							form.reset();
+							dispatch(incrementByAmount(2));
+						}}
+						color="#c77d00"
+					>
+						Reset
+					</CustomButton>
+
+					<CustomButton
+						onClick={() => {
+							dispatch(increment());
+						}}
+						endIcon={<ArrowForwardIcon />}
+					>
+						Next
+					</CustomButton>
+				</div>
 			</Box>
 		</>
 	);

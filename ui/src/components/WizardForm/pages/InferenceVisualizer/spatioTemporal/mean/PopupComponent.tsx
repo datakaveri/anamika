@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 /* eslint-disable react-hooks/exhaustive-deps */
-//@ts-nocheck
 
 import { Box, Tab, Tabs, Typography } from "@mui/material";
 import {
@@ -74,7 +73,7 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 		}
 	}, [epsilon, pipelineResponse, marks, popupInfo, timeValue, values]);
 
-	const handleChange = (event: SyntheticEvent, newValue: number) => {
+	const handleChange = (_: SyntheticEvent, newValue: number) => {
 		setValue(newValue);
 	};
 
