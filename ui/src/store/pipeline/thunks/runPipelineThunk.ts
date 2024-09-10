@@ -6,10 +6,7 @@ export const runPipelineApi = async (requestBody: object) => {
 		"content-type": "application/json",
 	};
 
-	console.log(requestBody);
-
 	if (requestBody["data_type"] === "spatioTemporal") {
-		console.log("spatioTemporal");
 		const res = await axios({
 			url: `${env.url}/run_pipeline`,
 			method: "post",
@@ -18,8 +15,6 @@ export const runPipelineApi = async (requestBody: object) => {
 		});
 		return res.data;
 	} else {
-		console.log();
-
 		const res = await axios({
 			method: "GET",
 			url: `${arx_url.url}`,

@@ -20,7 +20,6 @@ const initialState: PipelineResponseState = {
 export const runPipeline: any = createAsyncThunk(
 	"runPipeline",
 	async (requestBody: object) => {
-		console.log("runPipeline");
 		const response = await runPipelineApi(requestBody);
 		return response;
 	}

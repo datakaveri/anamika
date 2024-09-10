@@ -36,8 +36,6 @@ export const transformData = (data, timeStamp, query) => {
 		(h3Index) => {
 			const propertiesData = output[timeKey][h3Index];
 
-			console.log(propertiesData);
-
 			return {
 				h3Index: h3Index,
 				query_output: propertiesData[`${query} of speed`],

@@ -118,7 +118,6 @@ const Summary = () => {
 					onClick={() => {
 						dispatch(incrementByAmount(7));
 						if (values.operations.includes("dp")) {
-							console.log("dp");
 							dispatch(runPipeline(mergedValues));
 						} else if (values.operations.includes("k_anonymize")) {
 							dispatch(runPipeline(mergedValues));

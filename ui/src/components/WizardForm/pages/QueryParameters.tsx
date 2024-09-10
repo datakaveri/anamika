@@ -59,7 +59,7 @@ const QueryParameters = () => {
 				>
 					<Select
 						required={true}
-						label="Choose the type of aggregator"
+						label="Choose the type of aggregation"
 						name={`${values.data_type}.differential_privacy.dp_query`}
 						formControlProps={{ margin: "normal" }}
 					>
