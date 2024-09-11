@@ -67,6 +67,7 @@ def k_anon_run():
                     "k": config['k_anonymize']['k'],
                     "suppress_columns": ','.join(config['suppress']),
                     "pseudonymize_columns": ','.join(config['pseudonymize']),
+                    "generalized_columns": ','.join(config['generalize']),
                     "insensitive_columns": ','.join(config['insensitive_columns']),
                     "allow_record_suppression": config['allow_record_suppression']
                 }

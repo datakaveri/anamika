@@ -7,6 +7,7 @@ import MapboxComponent from "./spatioTemporal/mean/MapboxComponent";
 import { getPipelineStatus } from "@/store/pipeline/pipelineSlice";
 import { useSelector } from "react-redux";
 import { DataTable } from "./medical/kAnonymization/DataTable";
+import KAnonmymisedEChart from "./medical/kAnonymization/KAnonmymisedEChart";
 
 const Panel = () => {
 	const values: any = useContext(FormValuesContext);
@@ -68,12 +69,12 @@ const Panel = () => {
 			return (
 				<>
 					<Grid container spacing={2} justifyContent="center">
-						<Grid item xs={12} md={12}>
+						<Grid item xs={12} md={6}>
 							<DataTable />
 						</Grid>
-						{/* <Grid item xs={12} md={6}> */}
-						{/* <KAnonmymisedEChart /> */}
-						{/* </Grid> */}
+						<Grid item xs={12} md={6}>
+							<KAnonmymisedEChart />
+						</Grid>
 					</Grid>
 				</>
 			);

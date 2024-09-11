@@ -96,6 +96,18 @@ const TimeSeriesComponent = () => {
 				showSymbol: false,
 			},
 		],
+		markLine: {
+			// data: [
+			// 	{
+			// 		name: "k",
+			// 		xAxis: values.differential_privacy.dp_epsilon,
+			// 		lineStyle: {
+			// 			color: "red",
+			// 		},
+			// 		symbol: "none",
+			// 	},
+			// ],
+		},
 		graphic: [
 			{
 				type: "text",

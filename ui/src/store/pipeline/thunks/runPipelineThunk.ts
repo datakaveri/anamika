@@ -1,5 +1,5 @@
 import axios from "axios";
-import { arx_url, env } from "@/constants/environments";
+import { env } from "@/constants/environments";
 
 export const runPipelineApi = async (requestBody: object) => {
 	const headers = {
