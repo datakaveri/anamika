@@ -64,24 +64,30 @@ export const FormComponent = () => {
 											values?.[`${values.data_type}`]
 												?.spatial_generalize
 												?.filter_attribute_by && (
-												<Typography variant="h5">
-													Compute{" "}
-													{
-														values?.[
+												<>
+													{values?.[
+														`${values.data_type}`
+													]?.differential_privacy
+														?.dp_query ===
+													"count" ? (
+														<Typography variant="h5">
+															Compute Count Above
+															Threshold for speed
+															for a type H3 and
+															Timeslot (HAT)
+														</Typography>
+													) : values?.[
 															`${values.data_type}`
-														]?.differential_privacy
-															?.dp_query
-													}{" "}
-													for{" "}
-													{
-														values?.[
-															`${values.data_type}`
-														]?.differential_privacy
-															?.dp_output_attribute
-													}{" "}
-													for a type H3 and Timeslot
-													(HAT)
-												</Typography>
+													  ]?.differential_privacy
+															?.dp_query ===
+													  "mean" ? (
+														<Typography variant="h5">
+															Compute Mean for
+															speed for a type H3
+															and Timeslot (HAT)
+														</Typography>
+													) : null}
+												</>
 											)}
 									</div>
 								</form>
