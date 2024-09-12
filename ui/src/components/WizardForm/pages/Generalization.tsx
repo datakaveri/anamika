@@ -3,7 +3,7 @@
 
 import { Checkboxes, Select } from "mui-rff";
 import { TextField } from "mui-rff";
-import { MenuItem, Typography, Box, Chip } from "@mui/material";
+import { MenuItem, Typography, Box, Chip, FormLabel } from "@mui/material";
 import "./styles.scss";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
@@ -22,7 +22,7 @@ const Generalization = () => {
 			? suppressionDropdownOptions.filter(
 					(option) =>
 						!values.medical.suppress.includes(option) &&
-						!values.medical.pseudonymize.includes(option)
+						!values.medical.pseudonymize.includes(option),
 					// eslint-disable-next-line no-mixed-spaces-and-tabs
 			  )
 			: [];
@@ -32,10 +32,10 @@ const Generalization = () => {
 			<div className="formComponent">
 				<Typography variant="h5">K-Anonymized Release</Typography>
 
+				<FormLabel>Select Quasi-identifiers :</FormLabel>
 				<Select
 					multiple
 					required={true}
-					label="Select Quasi-identifiers :"
 					name={`${values.data_type}.generalize`}
 					formControlProps={{ margin: "normal" }}
 					renderValue={(selected: any) => (
@@ -56,9 +56,9 @@ const Generalization = () => {
 				</Select>
 
 				<div className="kMuiInputContainer">
+					<FormLabel>K</FormLabel>
 					<TextField
 						required={true}
-						label="K"
 						name={`${values.data_type}.k_anonymize.k`}
 						type="number"
 					/>

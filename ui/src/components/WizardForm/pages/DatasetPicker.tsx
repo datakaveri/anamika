@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useContext, useEffect } from "react";
-import { CardHeader, MenuItem } from "@mui/material";
+import { CardHeader, FormLabel, MenuItem } from "@mui/material";
 import { Select } from "mui-rff";
 import { useDispatch, useSelector } from "react-redux";
 import {
@@ -42,9 +42,9 @@ const DatasetPicker = () => {
 				<>
 					<CardHeader title={"Select a dataset"} />
 					<div className="formComponent">
+						<FormLabel>Select a dataset</FormLabel>
 						<Select
 							required={true}
-							label="Select a dataset"
 							name="dataset_name"
 							formControlProps={{ margin: "normal" }}
 							onClick={(event: any) => {
@@ -65,6 +65,7 @@ const DatasetPicker = () => {
 								</MenuItem>
 							))}
 						</Select>
+						<FormLabel>Select a dataset type</FormLabel>
 						<InfoIconContainer
 							tooltipText={`There are 2 types of suported datasets: 
 									Spatio-Temporal data which contains attributes such as the location of a sensor (positional coordinates), and the timestamp of a record.
@@ -73,7 +74,6 @@ const DatasetPicker = () => {
 						>
 							<Select
 								required={true}
-								label="Select a dataset type"
 								name="data_type"
 								formControlProps={{ margin: "normal" }}
 							>

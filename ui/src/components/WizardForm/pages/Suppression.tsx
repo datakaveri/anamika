@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 //
 
-import { Box, Chip, MenuItem, Typography } from "@mui/material";
+import { Box, Chip, FormLabel, MenuItem, Typography } from "@mui/material";
 import { suppressionDropdownOptions } from "../../../constants/dropdownOptions";
 import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
@@ -22,11 +22,12 @@ export const Suppression = () => {
 	return (
 		<div className="formComponent">
 			<Typography variant="h5"> Attribute Suppression </Typography>
-
+			<FormLabel>
+				What attributes should be completely removed from the data?
+			</FormLabel>
 			<Select
 				multiple
 				name={`${values.data_type}.suppress`}
-				label="What attributes should be completely removed from the data?"
 				formControlProps={{ margin: "normal" }}
 				renderValue={(selected: any) => (
 					<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
