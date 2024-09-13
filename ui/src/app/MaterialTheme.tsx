@@ -26,5 +26,13 @@ export const theme = createTheme({
 				},
 			},
 		},
+		MuiFormLabel: {
+			styleOverrides: {
+				root: {
+					color: "black",
+					fontSize: "20px",
+				},
+			},
+		},
 	},
 });

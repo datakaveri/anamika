@@ -30,7 +30,7 @@ const marks = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100].map((mark) => {
 
 const LaplacianforCount = ({ count }: LaplacianGraphProps) => {
 	const epsilon = useSelector(
-		(state: RootState) => state.epsilonSlider.value
+		(state: RootState) => state.epsilonSlider.value,
 	);
 	const dispatch = useDispatch();
 
@@ -133,7 +133,7 @@ const LaplacianforCount = ({ count }: LaplacianGraphProps) => {
 				onChange={handleEpsilonChange}
 				step={null}
 				marks={marks}
-				min={log10(0.01)}
+				min={log10(0.1)}
 				max={log10(100)}
 				scale={pow10}
 				valueLabelFormat={(value) => valueLabelFormat(value)}
