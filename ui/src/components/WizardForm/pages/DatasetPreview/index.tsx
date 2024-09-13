@@ -32,8 +32,18 @@ const DatasetPreview = () => {
 	const rows = [];
 
 	if (getDatasetResponseStatus === "succeeded") {
+		console.log("datasetPreview");
+
 		Object.keys(getDatasetResponse[0]).map((el) => {
-			columns.push({ field: el });
+			if (el === "S.No") {
+				columns.push({ field: el });
+			}
+		});
+
+		Object.keys(getDatasetResponse[0]).map((el) => {
+			if (el !== "S.No") {
+				columns.push({ field: el });
+			}
 		});
 
 		getDatasetResponse.map((el, index) => {

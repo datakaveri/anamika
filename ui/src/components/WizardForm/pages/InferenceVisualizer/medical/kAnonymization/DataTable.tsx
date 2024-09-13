@@ -18,8 +18,18 @@ export const DataTable = () => {
 	if (pipelineStatus === "succeeded") {
 		Object.keys(pipelineResponse.message[1].anonymized_output[0]).map(
 			(el) => {
-				columns.push({ field: el });
-			}
+				if (el === "S.No") {
+					columns.push({ field: el });
+				}
+			},
+		);
+
+		Object.keys(pipelineResponse.message[1].anonymized_output[0]).map(
+			(el) => {
+				if (el !== "S.No") {
+					columns.push({ field: el });
+				}
+			},
 		);
 
 		pipelineResponse.message[1].anonymized_output.map((el, index) => {
