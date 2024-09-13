@@ -8,24 +8,28 @@ import "./styles.scss";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
 import Summary from "./Summary";
-import { suppressionDropdownOptions } from "@/constants/dropdownOptions";
 
 const Generalization = () => {
 	const values = useContext(FormValuesContext);
 
 	const checkboxData: any = {};
 
-	let generalizationOptions: string[] = [];
+	let generalizationOptions: string[] = [
+		"Height",
+		"Weight",
+		"Age",
+		"PIN Code",
+	];
 
-	generalizationOptions =
-		values.medical && values.medical.suppress && values.medical.pseudonymize
-			? suppressionDropdownOptions.filter(
-					(option) =>
-						!values.medical.suppress.includes(option) &&
-						!values.medical.pseudonymize.includes(option)
-					// eslint-disable-next-line no-mixed-spaces-and-tabs
-			  )
-			: [];
+	// generalizationOptions =
+	// 	values.medical && values.medical.suppress && values.medical.pseudonymize
+	// 		? suppressionDropdownOptions.filter(
+	// 				(option) =>
+	// 					!values.medical.suppress.includes(option) &&
+	// 					!values.medical.pseudonymize.includes(option)
+	// 				// eslint-disable-next-line no-mixed-spaces-and-tabs
+	// 		  )
+	// 		: [];
 
 	return (
 		<>

@@ -5,7 +5,6 @@ import gzip
 import configparser
 import requests
 
-from anonymizationPipelineHealth import run_pipeline
 
 app = Flask(__name__)
 CORS(app, 
@@ -16,12 +15,6 @@ CORS(app,
 server_config = configparser.ConfigParser()
 server_config.read('scripts/server_config.cfg')
 
-# TODO: Write a GET API to retrieve the dataset
-@app.route("/get_dataset", methods=['GET'])
-def get_dataset():
-    with open('./data/sampleHealthData_positivity.json') as f:
-        json_data = json.load(f)
-    return json_data, 200
 
 @app.route("/get_dataset_names", methods=['GET'])
 def get_dataset_names():

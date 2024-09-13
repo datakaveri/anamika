@@ -3,7 +3,7 @@ import { incrementByAmount } from "@/store/counter/counterSlice";
 import { useDispatch } from "react-redux";
 import CustomButton from "@/components/CustomButton/CustomButton";
 import PlayCircleFilledWhiteIcon from "@mui/icons-material/PlayCircleFilledWhite";
-import homepageImage from "@/assets/images/image1-2.png";
+import homepageImage from "@/assets/images/De-IdentificationPipeline_KAnon+DP.drawio.png";
 
 function Homepage() {
 	const dispatch = useDispatch();

@@ -1,5 +1,5 @@
 export const env = {
-	url: "http://localhost:5000",
+	url: "https://mlayerdp.ppdx.iudx.org.in",
 };
 
 export const create_job_env = {

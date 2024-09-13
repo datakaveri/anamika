@@ -94,19 +94,33 @@ const TimeSeriesComponent = () => {
 				data: seriesData,
 				type: "line",
 				showSymbol: false,
+				markLine: {},
 			},
 		],
+		// markLine: {
+		// 	// data: [
+		// 	// 	{
+		// 	// 		name: "k",
+		// 	// 		xAxis: values.differential_privacy.dp_epsilon,
+		// 	// 		lineStyle: {
+		// 	// 			color: "red",
+		// 	// 		},
+		// 	// 		symbol: "none",
+		// 	// 	},
+		// 	// ],
+		// },
 		markLine: {
-			// data: [
-			// 	{
-			// 		name: "k",
-			// 		xAxis: values.differential_privacy.dp_epsilon,
-			// 		lineStyle: {
-			// 			color: "red",
-			// 		},
-			// 		symbol: "none",
-			// 	},
-			// ],
+			data: [
+				{
+					name: "k",
+					xAxis: values.spatioTemporal.differential_privacy
+						.dp_epsilon,
+					lineStyle: {
+						color: "red",
+					},
+					symbol: "none",
+				},
+			],
 		},
 		graphic: [
 			{

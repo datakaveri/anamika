@@ -73,8 +73,8 @@ export const FormComponent = () => {
 														<Typography variant="h5">
 															Compute Count Above
 															Threshold for speed
-															for a type H3 and
-															Timeslot (HAT)
+															per H3 and Timeslot
+															(HAT)
 														</Typography>
 													) : values?.[
 															`${values.data_type}`
@@ -83,8 +83,8 @@ export const FormComponent = () => {
 													  "mean" ? (
 														<Typography variant="h5">
 															Compute Mean for
-															speed for a type H3
-															and Timeslot (HAT)
+															Speed per H3 and
+															Timeslot (HAT)
 														</Typography>
 													) : null}
 												</>
