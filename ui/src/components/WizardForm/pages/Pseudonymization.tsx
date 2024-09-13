@@ -2,7 +2,7 @@
 //
 
 import { Select } from "mui-rff";
-import { Chip, MenuItem, Typography } from "@mui/material";
+import { Chip, FormLabel, MenuItem, Typography } from "@mui/material";
 import { FormValuesContext } from "..";
 import { useContext } from "react";
 import Box from "@mui/material/Box";
@@ -15,7 +15,7 @@ const Pseudonymization = () => {
 	pseudonymizationOptions =
 		values.medical && values.medical.suppress
 			? suppressionDropdownOptions.filter(
-					(option) => !values.medical.suppress.includes(option)
+					(option) => !values.medical.suppress.includes(option),
 					// eslint-disable-next-line no-mixed-spaces-and-tabs
 			  )
 			: [];
@@ -23,10 +23,13 @@ const Pseudonymization = () => {
 	return (
 		<div className="formComponent">
 			<Typography variant="h5">Pseudonymization</Typography>
+			<FormLabel>
+				Which combination of two attributes should be replaced with a
+				unique, irreversible identifier?
+			</FormLabel>
 			<Select
 				multiple
 				name={`${values.data_type}.pseudonymize`}
-				label="Which combination of two attributes should be replaced with a unique, irreversible identifier?"
 				formControlProps={{ margin: "normal" }}
 				renderValue={(selected: any) => (
 					<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>

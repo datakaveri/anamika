@@ -2,7 +2,7 @@
 import { Select, TextField } from "mui-rff";
 import { useContext } from "react";
 import { FormControlContext, FormValuesContext } from "..";
-import { Box, MenuItem, CardHeader, Button } from "@mui/material";
+import { Box, MenuItem, CardHeader, Button, FormLabel } from "@mui/material";
 import "./styles.scss";
 import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
 import CustomButton from "@/components/CustomButton/CustomButton";
@@ -24,7 +24,7 @@ const QueryParameters = () => {
 	const handleInfoClick = () => {
 		window.open(
 			"https://docs.kepler.gl/docs/user-guides/c-types-of-layers/j-h3",
-			"_blank"
+			"_blank",
 		);
 	};
 
@@ -39,9 +39,9 @@ const QueryParameters = () => {
 				className="formComponent"
 				sx={{ "& > *": { marginBottom: "16px" } }}
 			>
+				<FormLabel>Choose the attribute to be aggregated</FormLabel>
 				<Select
 					required={true}
-					label="Choose the attribute to be aggregated"
 					name={`${values.data_type}.differential_privacy.dp_output_attribute`}
 					formControlProps={{ margin: "normal" }}
 				>
@@ -50,6 +50,7 @@ const QueryParameters = () => {
 					</MenuItem>
 				</Select>
 
+				<FormLabel>Choose the type of aggregation</FormLabel>
 				<InfoIconContainer
 					tooltipText={`
 						There are 2 supported queries:
@@ -59,7 +60,6 @@ const QueryParameters = () => {
 				>
 					<Select
 						required={true}
-						label="Choose the type of aggregation"
 						name={`${values.data_type}.differential_privacy.dp_query`}
 						formControlProps={{ margin: "normal" }}
 					>
@@ -74,20 +74,23 @@ const QueryParameters = () => {
 
 				{values?.[`${values.data_type}`]?.differential_privacy
 					?.dp_query === "count" && (
-					<InfoIconContainer
-						tooltipText={`
+					<>
+						<FormLabel>Set count threshold</FormLabel>
+						<InfoIconContainer
+							tooltipText={`
 							The threshold value of sensitive attribute above which the events will be counted for the count query		
 						`}
-					>
-						<TextField
-							required={true}
-							label="Set count threshold"
-							name={`${values.data_type}.differential_privacy.dp_query_value_threshold`}
-							type="number"
-						/>
-					</InfoIconContainer>
+						>
+							<TextField
+								required={true}
+								name={`${values.data_type}.differential_privacy.dp_query_value_threshold`}
+								type="number"
+							/>
+						</InfoIconContainer>
+					</>
 				)}
 
+				<FormLabel>Choose the Binning Strategy:</FormLabel>
 				<InfoIconContainer
 					tooltipText={`
 						HAT refers to a combination of a spatial and temporal generalization.
@@ -99,7 +102,6 @@ const QueryParameters = () => {
 					<Select
 						required={true}
 						name={`${values.data_type}.spatial_generalize.filter_attribute_by`}
-						label="Choose the Binning Strategy:"
 						formControlProps={{ margin: "normal" }}
 					>
 						<MenuItem value={"h"} key={1}>
@@ -108,6 +110,7 @@ const QueryParameters = () => {
 					</Select>
 				</InfoIconContainer>
 
+				<FormLabel>Choose Spatial Resolution:</FormLabel>
 				<InfoIconContainer
 					tooltipText={`
 						Choose the effective area of the spatial region. Recommended value between 7-9
@@ -115,9 +118,11 @@ const QueryParameters = () => {
 				>
 					<TextField
 						required={true}
-						label="Choose Spatial Resolution"
 						name={`${values.data_type}.spatial_generalize.h3_resolution`}
 						type="number"
+						InputLabelProps={{
+							style: { fontSize: 20 },
+						}}
 					/>
 					<Button
 						variant="outlined"
@@ -136,6 +141,7 @@ const QueryParameters = () => {
 					</Button>
 				</InfoIconContainer>
 
+				<FormLabel>Choose Temporal Resolution:</FormLabel>
 				<InfoIconContainer
 					tooltipText={`
 						Choose the resolution of the timeslot.
@@ -143,7 +149,6 @@ const QueryParameters = () => {
 				>
 					<Select
 						required={true}
-						label="Choose Temporal Resolution"
 						name={`${values.data_type}.temporal_generalize.timeslot_resolution`}
 						formControlProps={{ margin: "normal" }}
 					>
