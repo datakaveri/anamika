@@ -3,7 +3,7 @@ import SwitchComponent from "./SwitchComponent";
 import { useSelector } from "react-redux";
 import { RootState } from "../../store/store";
 import { createContext } from "react";
-import { Card, Container, Typography } from "@mui/material";
+import { Card, Typography } from "@mui/material";
 import "./styles.scss";
 import { getPipelineStatus } from "@/store/pipeline/pipelineSlice";
 import FullScreenLoader from "../FullScreenLoader/FullScreenLoader";

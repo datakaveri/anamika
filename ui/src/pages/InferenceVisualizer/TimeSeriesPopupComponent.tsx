@@ -28,6 +28,8 @@ const TimeSeriesPopupComponent = ({ data }: Props) => {
 			},
 		},
 		yAxis: {
+			type: "log",
+			logBase: 10,
 			splitLine: {
 				show: false,
 			},

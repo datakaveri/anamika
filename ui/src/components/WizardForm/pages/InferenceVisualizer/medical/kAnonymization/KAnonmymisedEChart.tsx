@@ -84,9 +84,9 @@ const KAnonmymisedEChart = () => {
 							name: "Size Distribution",
 							data: values,
 							type: "bar",
-							// animationDelay: function (idx) {
-							// 	return idx * 10;
-							// },
+							animationDelay: function (idx) {
+								return idx * 10;
+							},
 							itemStyle: {
 								color: new graphic.LinearGradient(0, 0, 0, 1, [
 									{ offset: 0, color: "#83bff6" },
@@ -123,10 +123,10 @@ const KAnonmymisedEChart = () => {
 							},
 						},
 					],
-					// animationEasing: "elasticOut",
-					// animationDelayUpdate: function (idx) {
-					// 	return idx * 5;
-					// },
+					animationEasing: "elasticOut",
+					animationDelayUpdate: function (idx) {
+						return idx * 5;
+					},
 			  }
 			: {};
 

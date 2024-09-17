@@ -3,30 +3,53 @@
 
 import { getRunInference } from "@/store/getInference/getInferenceSlice";
 import ReactEcharts from "echarts-for-react";
+import { useContext } from "react";
 import { useSelector } from "react-redux";
+import { FormValuesContext } from ".";
 
 const TimeSeriesComponent = () => {
 	const getInferenceResponse = useSelector(getRunInference);
 
-	const epsilon = Object.keys(getInferenceResponse.epsilon_vs_error);
+	const values = useContext(FormValuesContext);
+
+	const epsilon =
+		values["spatioTemporal"]["differential_privacy"]["dp_query"] === "count"
+			? Object.keys(getInferenceResponse.epsilon_vs_error)
+			: Object.keys(getInferenceResponse.epsilon_vs_averaged_error);
 
 	const xAxisNumber: number[] = epsilon.map(Number).sort((a, b) => a - b);
 
 	const seriesData: number[][] = [];
 
-	xAxisNumber.map((element) => {
-		if (Number.isInteger(element)) {
-			seriesData.push([
-				element,
-				getInferenceResponse.epsilon_vs_error[`${element}.0`],
-			]);
-		} else {
-			seriesData.push([
-				element,
-				getInferenceResponse.epsilon_vs_error[element],
-			]);
-		}
-	});
+	values["spatioTemporal"]["differential_privacy"]["dp_query"] === "count"
+		? xAxisNumber.map((element) => {
+				if (Number.isInteger(element)) {
+					seriesData.push([
+						element,
+						getInferenceResponse.epsilon_vs_error[`${element}.0`],
+					]);
+				} else {
+					seriesData.push([
+						element,
+						getInferenceResponse.epsilon_vs_error[element],
+					]);
+				}
+		  })
+		: xAxisNumber.map((element) => {
+				if (Number.isInteger(element)) {
+					seriesData.push([
+						element,
+						getInferenceResponse.epsilon_vs_averaged_error[
+							`${element}.0`
+						],
+					]);
+				} else {
+					seriesData.push([
+						element,
+						getInferenceResponse.epsilon_vs_averaged_error[element],
+					]);
+				}
+		  });
 
 	const option: echarts.EChartsOption = {
 		toolbox: {

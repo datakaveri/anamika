@@ -21,6 +21,7 @@ import { convertTimeToHM } from "@/components/WizardForm/pages/InferenceVisualiz
 import LaplacianGraph from "@/components/WizardForm/pages/InferenceVisualizer/spatioTemporal/mean/LaplacianGraph";
 import LaplacianforCount from "@/components/WizardForm/pages/InferenceVisualizer/spatioTemporal/mean/LaplacianforCount";
 import { FormValuesContext } from ".";
+import TimeSeriesPopupComponent from "./TimeSeriesPopupComponent";
 
 interface Props {
 	popupInfo: any;
@@ -41,7 +42,7 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 	const getInferenceResponse = useSelector(getRunInference);
 
 	const epsilon = useSelector(
-		(state: RootState) => state.epsilonSlider.value
+		(state: RootState) => state.epsilonSlider.value,
 	);
 	const [meanAbsoluteError, setMeanAbsoluteError] = useState(1);
 
@@ -74,7 +75,7 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 			const bValue =
 				getInferenceResponse.epsilon_vs_error_per_hat[
 					`${convertTimeToHM(
-						marks.find((mark) => mark.value === timeValue)?.mark
+						marks.find((mark) => mark.value === timeValue)?.mark,
 					)} ${popupInfo.feature.properties.h3Index}`
 				][epsilonKey];
 			setMeanAbsoluteError(bValue);
@@ -125,7 +126,7 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 							}{" "}
 							of speed:{" "}
 							{Number(
-								popupInfo.feature.properties["noisy_output"]
+								popupInfo.feature.properties["noisy_output"],
 							).toFixed(3)}
 						</Typography>
 
@@ -137,7 +138,7 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 							}{" "}
 							of speed:{" "}
 							{Number(
-								popupInfo.feature.properties["query_output"]
+								popupInfo.feature.properties["query_output"],
 							).toFixed(3)}{" "}
 						</Typography>
 
@@ -154,7 +155,9 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 						] === "mean" && (
 							<LaplacianGraph
 								meanSpeed={Number(
-									popupInfo.feature.properties["query_output"]
+									popupInfo.feature.properties[
+										"query_output"
+									],
 								)}
 								meanAbsoluteError={meanAbsoluteError} // Pass the calculated b value
 							/>
@@ -164,21 +167,31 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 						] === "count" && (
 							<LaplacianforCount
 								count={Number(
-									popupInfo.feature.properties["query_output"]
+									popupInfo.feature.properties[
+										"query_output"
+									],
 								)}
 							/>
 						)}
 					</>
 				</CustomTabPanel>
-				<CustomTabPanel value={value} index={1}>
-					{/* <TimeSeriesPopupComponent
-						data={
-							getInferenceResponse.epsVsMaePerHat[
-								`${timeValue} ${popupInfo.feature.properties.h3Index}`
-							]
-						}
-					/> */}
-				</CustomTabPanel>
+				{formValues["spatioTemporal"]["differential_privacy"][
+					"dp_query"
+				] === "mean" && (
+					<CustomTabPanel value={value} index={1}>
+						<TimeSeriesPopupComponent
+							data={
+								getInferenceResponse.epsilon_vs_error_per_hat[
+									`${convertTimeToHM(
+										marks.find(
+											(mark) => mark.value === timeValue,
+										)?.mark,
+									)} ${popupInfo.feature.properties.h3Index}`
+								]
+							}
+						/>
+					</CustomTabPanel>
+				)}
 			</Box>
 		</Popup>
 	);
