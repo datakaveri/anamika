@@ -3,7 +3,7 @@ import { incrementByAmount } from "@/store/counter/counterSlice";
 import { useDispatch } from "react-redux";
 import CustomButton from "@/components/CustomButton/CustomButton";
 import PlayCircleFilledWhiteIcon from "@mui/icons-material/PlayCircleFilledWhite";
-import homepageImage from "@/assets/images/De-IdentificationPipeline_KAnon+DP.drawio.png";
+import homepageImage from "@/assets/images/ScreenRecording2024-09-13at3.57.25PM-ezgif.com-video-to-gif-converter.gif";
 
 function Homepage() {
 	const dispatch = useDispatch();
