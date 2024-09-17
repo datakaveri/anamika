@@ -21,81 +21,74 @@ export const FormComponent = () => {
 	const onSubmit = async () => {};
 
 	return (
-		<>
-			<Container
-				fixed
-				sx={{
-					maxWidth: "80%",
-				}}
-			>
-				{pipelineStatus === "pending" && <FullScreenLoader />}
-				<Card>
-					<Form
-						onSubmit={onSubmit}
-						render={({
-							handleSubmit,
-							form,
-							//submitting,
-							//pristine,
-							values,
-						}) => {
-							return (
-								<form onSubmit={handleSubmit}>
-									<FormValuesContext.Provider value={values}>
-										<FormControlContext.Provider
-											value={form}
-										>
-											<SwitchComponent />
-										</FormControlContext.Provider>
-									</FormValuesContext.Provider>
-									<div
-										style={{
-											display: "flex",
-											justifyContent: "center",
-										}}
-									>
-										{count === 4 &&
-											values?.[`${values.data_type}`]
-												?.differential_privacy
-												?.dp_query &&
-											values?.[`${values.data_type}`]
-												?.differential_privacy
-												?.dp_output_attribute &&
-											values?.[`${values.data_type}`]
-												?.spatial_generalize
-												?.filter_attribute_by && (
-												<>
-													{values?.[
+		<div
+			style={{
+				width: "80%",
+				marginLeft: "10%",
+				marginRight: "10%",
+			}}
+		>
+			{pipelineStatus === "pending" && <FullScreenLoader />}
+			<Card>
+				<Form
+					onSubmit={onSubmit}
+					render={({
+						handleSubmit,
+						form,
+						//submitting,
+						//pristine,
+						values,
+					}) => {
+						return (
+							<form onSubmit={handleSubmit}>
+								<FormValuesContext.Provider value={values}>
+									<FormControlContext.Provider value={form}>
+										<SwitchComponent />
+									</FormControlContext.Provider>
+								</FormValuesContext.Provider>
+								<div
+									style={{
+										display: "flex",
+										justifyContent: "center",
+									}}
+								>
+									{count === 4 &&
+										values?.[`${values.data_type}`]
+											?.differential_privacy?.dp_query &&
+										values?.[`${values.data_type}`]
+											?.differential_privacy
+											?.dp_output_attribute &&
+										values?.[`${values.data_type}`]
+											?.spatial_generalize
+											?.filter_attribute_by && (
+											<>
+												{values?.[`${values.data_type}`]
+													?.differential_privacy
+													?.dp_query === "count" ? (
+													<Typography variant="h5">
+														Compute Count Above
+														Threshold for speed per
+														H3 and Timeslot (HAT)
+													</Typography>
+												) : values?.[
 														`${values.data_type}`
-													]?.differential_privacy
+												  ]?.differential_privacy
 														?.dp_query ===
-													"count" ? (
-														<Typography variant="h5">
-															Compute Count Above
-															Threshold for speed
-															per H3 and Timeslot
-															(HAT)
-														</Typography>
-													) : values?.[
-															`${values.data_type}`
-													  ]?.differential_privacy
-															?.dp_query ===
-													  "mean" ? (
-														<Typography variant="h5">
-															Compute Mean for
-															Speed per H3 and
-															Timeslot (HAT)
-														</Typography>
-													) : null}
-												</>
-											)}
-									</div>
-								</form>
-							);
-						}}
-					/>
-				</Card>
-			</Container>
-		</>
+												  "mean" ? (
+													<Typography variant="h5">
+														Compute Mean for Speed
+														per H3 and Timeslot
+														(HAT)
+													</Typography>
+												) : null}
+											</>
+										)}
+								</div>
+							</form>
+						);
+					}}
+				/>
+			</Card>
+		</div>
 	);
 };
