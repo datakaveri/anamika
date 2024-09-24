@@ -2,7 +2,7 @@
 //
 
 import { Box, Chip, FormLabel, MenuItem, Typography } from "@mui/material";
-import { suppressionDropdownOptions } from "../../../constants/dropdownOptions";
+import { suppressionDropdownOptions } from "@/constants/dropdownOptions";
 import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "..";

@@ -12,11 +12,11 @@ import {
 	useContext,
 } from "react";
 import { Popup } from "react-map-gl";
-import { CustomTabPanel } from "../../components/CustomTabPanel";
+import { CustomTabPanel } from "@/components/WizardForm/pages/InferenceVisualizer/components/CustomTabPanel";
 import TimeSeriesPopupComponent from "../mean/TimeSeriesPopupComponent";
 import { useSelector } from "react-redux";
-import { convertTimeToHM } from "../../utils/reformat";
-import { getTimestampMarks } from "../../utils/getMarks";
+import { convertTimeToHM } from "@/components/WizardForm/pages/InferenceVisualizer/utils/reformat";
+import { getTimestampMarks } from "@/components/WizardForm/pages/InferenceVisualizer/utils/getMarks";
 import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
 import LaplacianGraph from "./LaplacianGraph";
 import { FormValuesContext } from "@/components/WizardForm";
@@ -40,7 +40,7 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 	const values = useContext(FormValuesContext);
 	const [value, setValue] = useState(0);
 	const epsilon = useSelector(
-		(state: RootState) => state.epsilonSlider.value
+		(state: RootState) => state.epsilonSlider.value,
 	);
 	const [meanAbsoluteError, setMeanAbsoluteError] = useState(1);
 
@@ -66,7 +66,7 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 			const bValue =
 				pipelineResponse.epsilon_vs_error_per_hat[
 					`${convertTimeToHM(
-						marks.find((mark) => mark.value === timeValue)?.mark
+						marks.find((mark) => mark.value === timeValue)?.mark,
 					)} ${popupInfo.feature.properties.h3Index}`
 				][epsilonKey];
 			setMeanAbsoluteError(bValue);
@@ -117,7 +117,7 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 							}{" "}
 							of speed:{" "}
 							{Number(
-								popupInfo.feature.properties["noisy_output"]
+								popupInfo.feature.properties["noisy_output"],
 							).toFixed(3)}
 						</Typography>
 
@@ -129,7 +129,7 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 							}{" "}
 							of speed:{" "}
 							{Number(
-								popupInfo.feature.properties["query_output"]
+								popupInfo.feature.properties["query_output"],
 							).toFixed(3)}{" "}
 						</Typography>
 
@@ -146,7 +146,9 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 						] === "mean" && (
 							<LaplacianGraph
 								meanSpeed={Number(
-									popupInfo.feature.properties["query_output"]
+									popupInfo.feature.properties[
+										"query_output"
+									],
 								)}
 								meanAbsoluteError={meanAbsoluteError} // Pass the calculated b value
 							/>
@@ -156,7 +158,9 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 						] === "count" && (
 							<LaplacianforCount
 								count={Number(
-									popupInfo.feature.properties["query_output"]
+									popupInfo.feature.properties[
+										"query_output"
+									],
 								)}
 							/>
 						)}
@@ -171,8 +175,8 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 								pipelineResponse.epsilon_vs_error_per_hat[
 									`${convertTimeToHM(
 										marks.find(
-											(mark) => mark.value === timeValue
-										)?.mark
+											(mark) => mark.value === timeValue,
+										)?.mark,
 									)} ${popupInfo.feature.properties.h3Index}`
 								]
 							}
