@@ -7,6 +7,7 @@ import { FormValuesContext } from "..";
 import { useContext } from "react";
 import Box from "@mui/material/Box";
 import { suppressionDropdownOptions } from "@/constants/dropdownOptions";
+import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
 
 const Pseudonymization = () => {
 	const values = useContext(FormValuesContext);
@@ -27,24 +28,32 @@ const Pseudonymization = () => {
 				Which combination of two attributes should be replaced with a
 				unique, irreversible identifier?
 			</FormLabel>
-			<Select
-				multiple
-				name={`${values.data_type}.pseudonymize`}
-				formControlProps={{ margin: "normal" }}
-				renderValue={(selected: any) => (
-					<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-						{selected.map((value) => (
-							<Chip key={value} label={value} />
-						))}
-					</Box>
-				)}
+			<InfoIconContainer
+				tooltipText={`
+						Pseudonymization is the process of replacing sensitive data with hashed or anonymized values, ensuring the data remains unlinkable to the original identities,generally sensitive columns are pseudonymized.
+					`}
 			>
-				{pseudonymizationOptions.map((el, index) => (
-					<MenuItem value={el} key={index}>
-						{el}
-					</MenuItem>
-				))}
-			</Select>
+				<Select
+					multiple
+					name={`${values.data_type}.pseudonymize`}
+					formControlProps={{ margin: "normal" }}
+					renderValue={(selected: any) => (
+						<Box
+							sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}
+						>
+							{selected.map((value) => (
+								<Chip key={value} label={value} />
+							))}
+						</Box>
+					)}
+				>
+					{pseudonymizationOptions.map((el, index) => (
+						<MenuItem value={el} key={index}>
+							{el}
+						</MenuItem>
+					))}
+				</Select>
+			</InfoIconContainer>
 		</div>
 	);
 };

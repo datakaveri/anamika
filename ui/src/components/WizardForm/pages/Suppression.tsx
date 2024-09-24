@@ -6,6 +6,7 @@ import { suppressionDropdownOptions } from "../../../constants/dropdownOptions";
 import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
+import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
 
 export const Suppression = () => {
 	const values = useContext(FormValuesContext);
@@ -25,6 +26,12 @@ export const Suppression = () => {
 			<FormLabel>
 				What attributes should be completely removed from the data?
 			</FormLabel>
+			<InfoIconContainer
+				tooltipText={`
+						The removal of an entire part of data (also referred to as “column” in databases and spreadsheets) in a dataset. This is the strongest type of anonymisation technique, because there is no way of recovering any information from such an attribute or this attribute maybe very sensitive.
+					`}
+				children={""}
+			></InfoIconContainer>
 			<Select
 				multiple
 				name={`${values.data_type}.suppress`}

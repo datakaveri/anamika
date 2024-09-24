@@ -8,6 +8,7 @@ import "./styles.scss";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
 import Summary from "./Summary";
+import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
 
 const Generalization = () => {
 	const values = useContext(FormValuesContext);
@@ -37,27 +38,37 @@ const Generalization = () => {
 				<Typography variant="h5">K-Anonymized Release</Typography>
 
 				<FormLabel>Select Quasi-identifiers :</FormLabel>
-				<Select
-					multiple
-					required={true}
-					name={`${values.data_type}.generalize`}
-					formControlProps={{ margin: "normal" }}
-					renderValue={(selected: any) => (
-						<Box
-							sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}
-						>
-							{selected.map((value) => (
-								<Chip key={value} label={value} />
-							))}
-						</Box>
-					)}
+				<InfoIconContainer
+					tooltipText={`
+						Quasi-identifiers are pieces of information that are not of themselves unique identifiers, but are sufficiently well correlated with an entity that they can be combined with other quasi-identifiers to create a unique identifier.So we generalize them as part of K-anonymization.
+					`}
 				>
-					{generalizationOptions.map((el, index) => (
-						<MenuItem value={el} key={index}>
-							{el}
-						</MenuItem>
-					))}
-				</Select>
+					<Select
+						multiple
+						required={true}
+						name={`${values.data_type}.generalize`}
+						formControlProps={{ margin: "normal" }}
+						renderValue={(selected: any) => (
+							<Box
+								sx={{
+									display: "flex",
+									flexWrap: "wrap",
+									gap: 0.5,
+								}}
+							>
+								{selected.map((value) => (
+									<Chip key={value} label={value} />
+								))}
+							</Box>
+						)}
+					>
+						{generalizationOptions.map((el, index) => (
+							<MenuItem value={el} key={index}>
+								{el}
+							</MenuItem>
+						))}
+					</Select>
+				</InfoIconContainer>
 
 				{values?.[`${values.data_type}`]?.generalize?.map(
 					(option: string, index: number) =>
@@ -85,20 +96,32 @@ const Generalization = () => {
 				)}
 				<div className="kMuiInputContainer">
 					<FormLabel>K</FormLabel>
-					<TextField
-						required={true}
-						name={`${values.data_type}.k_anonymize.k`}
-						type="number"
-					/>
+					<InfoIconContainer
+						tooltipText={`
+						Privacy parameter for K-anonymization,higher k higher the privacy and lower the utility
+					`}
+					>
+						<TextField
+							required={true}
+							name={`${values.data_type}.k_anonymize.k`}
+							type="number"
+						/>
+					</InfoIconContainer>
 				</div>
 
 				<div className="kMuiInputContainer">
-					<Checkboxes
-						label="	Allow Record Suppression"
-						name={`${values.data_type}.allow_record_suppression`}
-						required={true}
-						data={checkboxData}
-					/>
+					<InfoIconContainer
+						tooltipText={`
+						If a record is too unique after applying generalization (e.g., a person with a rare combination of attributes like a unique age range and location), it may be suppressed, meaning that quasi-idenntifiers of this  record are marked as * in the output dataset. to decrease the level of generalization,choosing this sets allowed suppression limit to 100%.
+					`}
+					>
+						<Checkboxes
+							label="	Allow Record Suppression"
+							name={`${values.data_type}.allow_record_suppression`}
+							required={true}
+							data={checkboxData}
+						/>
+					</InfoIconContainer>
 				</div>
 			</div>
 			<Summary />
