@@ -1,9 +1,9 @@
 import { Grid, Slider } from "@mui/material";
 
 import { useDispatch, useSelector } from "react-redux";
-import { RootState } from "../../store/store";
-import { setTimeValue } from "../../store/timeSlider/timeSliderSlice";
-import { getPipelineResponse } from "../../store/pipeline/pipelineSlice";
+import { RootState } from "@/store/store";
+import { setTimeValue } from "@/store/timeSlider/timeSliderSlice";
+import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
 
 const TimeSliderComponent = () => {
 	const dispatch = useDispatch();

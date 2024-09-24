@@ -6,3 +6,19 @@ export const auth_enclave_url =
 	"https://authenclave.iudx.io/diffpriv_resource_server";
 export const auth_enclave_auth =
 	"Basic cHJvdmlkZXI6RXBpcGhhbnlEaW1seURvb3J3YXlFY29ub21pYw==";
+
+export const env = {
+	url: "https://mlayerdp.ppdx.iudx.org.in",
+};
+
+export const create_job_env = {
+	url: "https://authenclave.iudx.io/provider/view_create_job/",
+};
+
+export const inference_visualizer = {
+	url: "https://dp.ppdx.iudx.org.in/inference_visualizer",
+};
+
+export const arx_url = {
+	url: "http://localhost:8070/api/arx/process",
+};

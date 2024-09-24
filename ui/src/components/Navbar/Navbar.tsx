@@ -3,7 +3,7 @@ import Box from "@mui/material/Box";
 import Toolbar from "@mui/material/Toolbar";
 import Container from "@mui/material/Container";
 import "./Navbar.scss";
-import iudxLogoWhite from "../../assets/images/IUDX_logo_white.png";
+import iudxLogoWhite from "@/assets/images/IUDX_logo_white.png";
 import { useDispatch } from "react-redux";
 import { incrementByAmount } from "@/store/counter/counterSlice";
 import { Link } from "react-router-dom";

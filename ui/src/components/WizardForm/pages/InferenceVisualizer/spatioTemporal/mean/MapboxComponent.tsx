@@ -18,7 +18,7 @@ import {
 import { MAPBOX_API_KEY, MAPBOX_STYLE } from "@/environments/environments";
 import { Grid, Slider, Typography } from "@mui/material";
 import { useSelector } from "react-redux";
-import { transformData } from "../../utils/reformat";
+import { transformData } from "@/components/WizardForm/pages/InferenceVisualizer/utils/reformat";
 import { getLayerProps } from "./getLayerProps";
 import { cellToLatLng } from "h3-js";
 import MapResetButton from "./MapResetButton";
@@ -26,7 +26,7 @@ import { onResetCallback } from "./onResetCallback";
 import PopupView from "./PopupComponent";
 import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
 import { FormValuesContext } from "@/components/WizardForm";
-import { getTimestampMarks } from "../../utils/getMarks";
+import { getTimestampMarks } from "@/components/WizardForm/pages/InferenceVisualizer/utils/getMarks";
 import MapboxLegendComponent from "./MapboxLegendComponent";
 import "mapbox-gl/dist/mapbox-gl.css";
 
@@ -81,10 +81,10 @@ const MapboxComponent = () => {
 							x: centroid[0],
 							y: centroid[1],
 					  }
-					: null
+					: null,
 			);
 		},
-		[onSelectCity]
+		[onSelectCity],
 	);
 
 	return (
@@ -120,7 +120,7 @@ const MapboxComponent = () => {
 						timeValue,
 						values["spatioTemporal"]["differential_privacy"][
 							"dp_query"
-						]
+						],
 					)}
 				>
 					<Layer id="h3IndexData" {...getLayerProps()} />

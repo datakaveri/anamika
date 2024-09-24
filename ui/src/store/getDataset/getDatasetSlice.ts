@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import { DatasetResponse } from "../../types/datasetResponse";
+import { DatasetResponse } from "@/types/datasetResponse";
 import { getDatasetApi } from "./thunks/getDatasetThunk";
 import { RootState } from "@/store/store";
 
@@ -21,7 +21,7 @@ export const runGetDataset: any = createAsyncThunk(
 	async (datasetName: string) => {
 		const response = await getDatasetApi(datasetName);
 		return response;
-	}
+	},
 );
 
 export const getDatasetSlice = createSlice({

@@ -1,5 +1,5 @@
 import { useSelector } from "react-redux";
-import { RootState } from "../../store/store";
+import { RootState } from "@/store/store";
 import OptionPage from "./pages/OptionPage";
 import DatasetPicker from "./pages/DatasetPicker";
 import Homepage from "./pages/Homepage";

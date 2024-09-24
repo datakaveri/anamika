@@ -1,8 +1,8 @@
 import { Box, CardHeader } from "@mui/material";
 import { useDispatch } from "react-redux";
-import { incrementByAmount } from "../../../store/counter/counterSlice";
+import { incrementByAmount } from "@/store/counter/counterSlice";
 import { useContext } from "react";
-import { FormControlContext } from "..";
+import { FormControlContext } from "@/components/WizardForm/index";
 import CustomButton from "@/components/CustomButton/CustomButton";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import NoAccountsIcon from "@mui/icons-material/NoAccounts";

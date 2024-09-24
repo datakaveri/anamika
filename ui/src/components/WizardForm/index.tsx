@@ -1,12 +1,12 @@
 import { Form } from "react-final-form";
 import SwitchComponent from "./SwitchComponent";
 import { useSelector } from "react-redux";
-import { RootState } from "../../store/store";
+import { RootState } from "@/store/store";
 import { createContext } from "react";
 import { Card, Typography } from "@mui/material";
 import "./styles.scss";
 import { getPipelineStatus } from "@/store/pipeline/pipelineSlice";
-import FullScreenLoader from "../FullScreenLoader/FullScreenLoader";
+import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
 import { FormApi } from "final-form";
 
 export const FormValuesContext = createContext(null);
