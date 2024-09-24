@@ -8,12 +8,13 @@ export const theme = createTheme({
 					backgroundColor: "#093664",
 					textTransform: "none",
 					borderRadius: "20px",
-					fontWeight: "700",
+					// fontWeight: "700",
 					"&:hover": {
 						backgroundColor: "white",
 						color: "#093664",
 						outline: "2px solid #093664",
 					},
+					fontFamily: "Epilogue", // Use your custom font here
 				},
 			},
 		},

@@ -35,4 +35,7 @@ export const theme = createTheme({
 			},
 		},
 	},
+	typography: {
+		fontFamily: "Epilogue", // Use your custom font here
+	},
 });

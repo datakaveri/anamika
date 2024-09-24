@@ -109,6 +109,7 @@ const Summary = () => {
 						form.reset();
 						dispatch(incrementByAmount(2));
 					}}
+					color="#c77d00"
 				>
 					Reset
 				</CustomButton>
@@ -133,7 +134,7 @@ const Summary = () => {
 						onClick={() => {
 							localStorage.setItem(
 								"formValues",
-								JSON.stringify(mergedValues)
+								JSON.stringify(mergedValues),
 							);
 							dispatch(runTeePipeline(mergedValues));
 						}}
