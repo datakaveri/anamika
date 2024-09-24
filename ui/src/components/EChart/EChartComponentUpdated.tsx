@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import ReactEcharts from "echarts-for-react";
 import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
 import { useSelector } from "react-redux";
@@ -10,14 +11,14 @@ import { Typography } from "@mui/material";
 const EChartComponentUpdated = () => {
 	const pipelineResponse = useSelector(getPipelineResponse);
 	const timeValue = useSelector((state: RootState) => state.timeSlider.value);
-	const values = useContext(FormValuesContext);
+	const values: any = useContext(FormValuesContext);
 
 	const pins: string[] = [];
 	const positivityRatios: number[] = [];
 	const noisyPositivityRatios: number[] = [];
 	const summationBars: number[] = [];
 
-	pipelineResponse.data[timeValue].data.map((el) => {
+	pipelineResponse.data[timeValue].data.map((el: any) => {
 		pins.push(el[values.dp_aggregate_attribute]);
 
 		positivityRatios.push(el[values.dp_output_attribute][0]);

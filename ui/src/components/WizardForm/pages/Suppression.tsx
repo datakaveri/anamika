@@ -1,46 +1,41 @@
-// import { Field } from "react-final-form";
-import { Box, CardHeader, Chip, MenuItem } from "@mui/material";
-import {
-	spatioTemporalDropdownOptions,
-	suppressionDropdownOptions,
-} from "../../../constants/dropdownOptions";
-import { CheckboxData, Checkboxes, Select } from "mui-rff";
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+//
+
+import { Box, Chip, FormLabel, MenuItem, Typography } from "@mui/material";
+import { suppressionDropdownOptions } from "../../../constants/dropdownOptions";
+import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
+import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
 
 export const Suppression = () => {
 	const values = useContext(FormValuesContext);
 	const checkboxData: CheckboxData[] = [];
 
-	if (values.data_type === "medical") {
-		suppressionDropdownOptions.map((el) => {
-			checkboxData.push({
-				label: el,
-				value: el,
-			});
-			return null;
+	suppressionDropdownOptions.map((el) => {
+		checkboxData.push({
+			label: el,
+			value: el,
 		});
-	} else if (values.data_type === "spatioTemporal") {
-		spatioTemporalDropdownOptions.map((el) => {
-			checkboxData.push({
-				label: el,
-				value: el,
-			});
-			return null;
-		});
-	}
+		return null;
+	});
 
 	return (
-		<>
-			<CardHeader title={"Suppression"} />
-
-			<div className="formComponent">
+		<div className="formComponent">
+			<Typography variant="h5"> Attribute Suppression </Typography>
+			<FormLabel>
+				What attributes should be completely removed from the data?
+			</FormLabel>
+			<InfoIconContainer
+				tooltipText={`
+						The removal of an entire part of data (also referred to as “column” in databases and spreadsheets) in a dataset. This is the strongest type of anonymisation technique, because there is no way of recovering any information from such an attribute or this attribute maybe very sensitive.
+					`}
+			>
 				<Select
 					multiple
 					name={`${values.data_type}.suppress`}
-					label="Select a column"
 					formControlProps={{ margin: "normal" }}
-					renderValue={(selected) => (
+					renderValue={(selected: any) => (
 						<Box
 							sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}
 						>
@@ -50,13 +45,13 @@ export const Suppression = () => {
 						</Box>
 					)}
 				>
-					{checkboxData.map((el, index) => (
+					{checkboxData.map((el: any, index) => (
 						<MenuItem value={el.value} key={index}>
 							{el.label}
 						</MenuItem>
 					))}
 				</Select>
-			</div>
-		</>
+			</InfoIconContainer>
+		</div>
 	);
 };

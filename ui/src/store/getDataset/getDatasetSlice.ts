@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import { DatasetResponse } from "../../types/datasetResponse";
 import { getDatasetApi } from "./thunks/getDatasetThunk";
@@ -15,10 +16,13 @@ const initialState: GetDatasetResponseState = {
 	error: undefined,
 };
 
-export const runGetDataset: any = createAsyncThunk("getDataset", async () => {
-	const response = await getDatasetApi();
-	return response;
-});
+export const runGetDataset: any = createAsyncThunk(
+	"getDataset",
+	async (datasetName: string) => {
+		const response = await getDatasetApi(datasetName);
+		return response;
+	}
+);
 
 export const getDatasetSlice = createSlice({
 	name: "getDataset",
@@ -29,7 +33,7 @@ export const getDatasetSlice = createSlice({
 			state.loading = "succeeded";
 			state.getDatasetResponse = action.payload;
 		});
-		builder.addCase(runGetDataset.pending, (state, action) => {
+		builder.addCase(runGetDataset.pending, (state) => {
 			state.loading = "pending";
 		});
 		builder.addCase(runGetDataset.rejected, (state, action) => {

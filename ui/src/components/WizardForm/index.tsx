@@ -1,139 +1,94 @@
 import { Form } from "react-final-form";
 import SwitchComponent from "./SwitchComponent";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import { RootState } from "../../store/store";
-import { decrement, increment, resets } from "../../store/counter/counterSlice";
-import { createContext, useState } from "react";
-import { Button, Card, Container } from "@mui/material";
-
+import { createContext } from "react";
+import { Card, Typography } from "@mui/material";
 import "./styles.scss";
-import { DialogComponent } from "./components/DialogComponent";
-import { runPipeline } from "../../store/pipeline/pipelineSlice";
+import { getPipelineStatus } from "@/store/pipeline/pipelineSlice";
+import FullScreenLoader from "../FullScreenLoader/FullScreenLoader";
+import { FormApi } from "final-form";
 
 export const FormValuesContext = createContext(null);
+export const FormControlContext = createContext<FormApi>(null);
+
 export const DialogComponentContext = createContext(false);
 
 export const FormComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
-	const dispatch = useDispatch();
+	const pipelineStatus = useSelector(getPipelineStatus);
 
-	const [open, setOpen] = useState(false);
-
-	const handleClickOpen = () => {
-		setOpen(true);
-	};
-
-	const resetPage = (form) => {
-		form.reset();
-		dispatch(resets());
-	};
-
-	const onSubmit = async (values: object) => {
-		dispatch(runPipeline(values));
-		handleClickOpen();
-	};
+	const onSubmit = async () => {};
 
 	return (
-		<>
-			<Container
-				fixed
-				sx={{
-					maxWidth: "80%",
-				}}
-			>
-				<Card>
-					<Form
-						onSubmit={onSubmit}
-						render={({
-							handleSubmit,
-							form,
-							submitting,
-							pristine,
-							values,
-						}) => {
-							return (
-								<form onSubmit={handleSubmit}>
-									<FormValuesContext.Provider value={values}>
+		<div
+			style={{
+				width: "80%",
+				marginLeft: "10%",
+				marginRight: "10%",
+			}}
+		>
+			{pipelineStatus === "pending" && <FullScreenLoader />}
+			<Card>
+				<Form
+					onSubmit={onSubmit}
+					render={({
+						handleSubmit,
+						form,
+						//submitting,
+						//pristine,
+						values,
+					}) => {
+						return (
+							<form onSubmit={handleSubmit}>
+								<FormValuesContext.Provider value={values}>
+									<FormControlContext.Provider value={form}>
 										<SwitchComponent />
-										<DialogComponentContext.Provider
-											value={open}
-										>
-											<DialogComponent
-												setOpen={setOpen}
-											/>
-										</DialogComponentContext.Provider>
-									</FormValuesContext.Provider>
-
-									<div className="buttons">
-										{count > 1 ? (
-											<Button
-												variant="contained"
-												disableElevation
-												onClick={() =>
-													dispatch(decrement())
-												}
-											>
-												Previous
-											</Button>
-										) : null}
-
-										{count === 1 ? null : (
+									</FormControlContext.Provider>
+								</FormValuesContext.Provider>
+								<div
+									style={{
+										display: "flex",
+										justifyContent: "center",
+									}}
+								>
+									{count === 4 &&
+										values?.[`${values.data_type}`]
+											?.differential_privacy?.dp_query &&
+										values?.[`${values.data_type}`]
+											?.differential_privacy
+											?.dp_output_attribute &&
+										values?.[`${values.data_type}`]
+											?.spatial_generalize
+											?.filter_attribute_by && (
 											<>
-												<Button
-													variant="contained"
-													color="secondary"
-													disableElevation
-													onClick={() =>
-														resetPage(form)
-													}
-												>
-													Reset
-												</Button>
-
-												<Button
-													variant="contained"
-													color="success"
-													type="submit"
-													disableElevation
-													disabled={
-														submitting || pristine
-													}
-												>
-													Submit
-												</Button>
+												{values?.[`${values.data_type}`]
+													?.differential_privacy
+													?.dp_query === "count" ? (
+													<Typography variant="h5">
+														Compute Count Above
+														Threshold for speed per
+														H3 and Timeslot (HAT)
+													</Typography>
+												) : values?.[
+														`${values.data_type}`
+												  ]?.differential_privacy
+														?.dp_query ===
+												  "mean" ? (
+													<Typography variant="h5">
+														Compute Mean for Speed
+														per H3 and Timeslot
+														(HAT)
+													</Typography>
+												) : null}
 											</>
 										)}
-
-										{(values.data_type ===
-											"spatioTemporal" &&
-											count === 4) ||
-										count >= 5 ||
-										count === 2 ? null : (
-											<Button
-												onClick={() =>
-													dispatch(increment())
-												}
-												variant="contained"
-												disableElevation
-												disabled={
-													count === 1
-														? submitting || pristine
-														: false
-												}
-											>
-												{count === 1
-													? "Next"
-													: "Skip / Next"}
-											</Button>
-										)}
-									</div>
-									<pre>{JSON.stringify(values, 0, 2)}</pre>
-								</form>
-							);
-						}}
-					/>
-				</Card>
-			</Container>
-		</>
+								</div>
+							</form>
+						);
+					}}
+				/>
+			</Card>
+		</div>
 	);
 };

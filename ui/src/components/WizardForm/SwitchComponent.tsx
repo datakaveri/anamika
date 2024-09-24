@@ -1,11 +1,12 @@
 import { useSelector } from "react-redux";
 import { RootState } from "../../store/store";
-import { Suppression } from "./pages/Suppression";
-import Pseudonymization from "./pages/Pseudonymization";
-import Generalization from "./pages/Generalization";
-import DPNoiseAddition from "./pages/DPNoiseAddition";
 import OptionPage from "./pages/OptionPage";
 import DatasetPicker from "./pages/DatasetPicker";
+import Homepage from "./pages/Homepage";
+import QueryParameters from "./pages/QueryParameters";
+import PrivacyParameters from "./pages/PrivacyParameters";
+import InferenceVisualizer from "./pages/InferenceVisualizer";
+import KAnonymization from "./pages/KAnonymization";
 
 const SwitchComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
@@ -13,17 +14,19 @@ const SwitchComponent = () => {
 	switch (count) {
 		// TODO: Page 1 will be the options page
 		case 1:
-			return <DatasetPicker />;
+			return <Homepage />;
 		case 2:
 			return <OptionPage />;
 		case 3:
-			return <Suppression />;
+			return <DatasetPicker />;
 		case 4:
-			return <Pseudonymization />;
+			return <QueryParameters />;
 		case 5:
-			return <Generalization />;
+			return <PrivacyParameters />;
 		case 6:
-			return <DPNoiseAddition />;
+			return <KAnonymization />;
+		case 7:
+			return <InferenceVisualizer />;
 		default:
 			break;
 	}

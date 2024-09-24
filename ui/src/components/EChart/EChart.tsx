@@ -1,13 +1,9 @@
 import ReactEcharts from "echarts-for-react";
-import {
-	getPipelineResponse,
-	getPipelineStatus,
-} from "@/store/pipeline/pipelineSlice";
+import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
 import { useSelector } from "react-redux";
 
 const EChart = () => {
 	const pipelineResponse = useSelector(getPipelineResponse);
-	const pipelineResponseStatus = useSelector(getPipelineStatus);
 
 	const option: echarts.EChartsOption = {
 		tooltip: {
@@ -32,9 +28,6 @@ const EChart = () => {
 				data: Object.keys(
 					pipelineResponse.data["Noisy Positivity Ratio"]
 				),
-				// axisTick: {
-				// 	alignWithLabel: true,
-				// },
 			},
 		],
 		yAxis: [

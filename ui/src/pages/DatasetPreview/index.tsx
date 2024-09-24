@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+//
+
 import { useDispatch, useSelector } from "react-redux";
 import {
 	getRunDatasetResponse,

@@ -5,7 +5,6 @@ import gzip
 import configparser
 import requests
 
-from anonymizationPipelineHealth import run_pipeline
 
 app = Flask(__name__)
 CORS(app, 
@@ -14,14 +13,8 @@ CORS(app,
 )
 
 server_config = configparser.ConfigParser()
-server_config.read('server/scripts/server_config.cfg')
+server_config.read('scripts/server_config.cfg')
 
-# TODO: Write a GET API to retrieve the dataset
-@app.route("/get_dataset", methods=['GET'])
-def get_dataset():
-    with open('./data/sampleHealthData_positivity.json') as f:
-        json_data = json.load(f)
-    return json_data, 200
 
 @app.route("/get_dataset_names", methods=['GET'])
 def get_dataset_names():
@@ -42,15 +35,43 @@ def get_dataset_names():
         print('Failed to fetch dataset names. Status code:', response.status_code)
     return jsonify(filenames), 200
 
-@app.route('/run_pipeline', methods=['POST'])
-def run():
+@app.route('/run_dp_pipeline', methods=['POST'])
+def dp_run():
 
     if request.is_json:
         json_data = request.get_json()
-        return run_pipeline(json_data), 200
+        dp_server_url = server_config.get('DP_SERVER', 'url')+"process_dp"
+        # print(json_data)
+        response = requests.post(dp_server_url, data=json.dumps(json_data))
+        res = json.loads(response.text)
+        return res, 200
 
     else:
         return jsonify({"error": "Request must be in JSON format"}), 400
+
+@app.route('/run_k_anon_pipeline', methods=['POST'])
+def k_anon_run():
+    
+    if request.is_json:
+        json_data = request.get_json()
+        dataset = json_data["data_type"]
+        config = json_data[dataset]
+        k_anon_params = {
+                    "k": config['k_anonymize']['k'],
+                    "suppress_columns": ','.join(config['suppress']),
+                    "pseudonymize_columns": ','.join(config['pseudonymize']),
+                    "generalized_columns": ','.join(config['generalize']),
+                    "insensitive_columns": ','.join(config['insensitive_columns']),
+                    "allow_record_suppression": config['allow_record_suppression']
+                }
+        k_anon_server_url = server_config.get('K_ANON_SERVER', 'url')+"api/arx/process"
+        # print(json_data)
+        headers = {
+                    'Content-Type': 'application/json'
+                }
+        response = requests.post(k_anon_server_url, headers= headers, data=json.dumps(k_anon_params))
+        res = json.loads(response.text)
+        return res, 200
 
 @app.route('/save_config', methods=['POST'])
 def save_config():
@@ -79,7 +100,5 @@ def save_config():
         return 'success'
     else:
         return jsonify({"error": "Request must be in JSON format"}), 400
-
-
 
 app.run(debug=True)

@@ -8,29 +8,38 @@ export const counterSlice = createSlice({
 	},
 	reducers: {
 		increment: (state) => {
-			if (state.value < 5) {
+			if (state.value < 10) {
 				state.value += 1;
 			}
 		},
 		decrement: (state) => {
+			//const { data_type } = action.payload;
 			if (state.value > 1) {
-				if (state.optionPage === "dp") {
-					state.value = 1;
-				} else {
-					state.value -= 1;
-				}
+				/*
+                if (state.value === 8) {
+                    if (data_type === "medical") {
+                        state.value = 1;
+                    } else if (data_type === "spatioTemporal") {
+                        state.value = 7;
+                    }
+                } else if (state.value === 6) {
+                    state.value = 2;
+                } else 
+                */
+				state.value -= 1;
 			}
 		},
 		resets: (state) => {
 			state.value = 1;
 		},
-
 		incrementByAmount: (state, action) => {
 			state.value = action.payload;
 			if (action.payload === 3) {
-				state.optionPage = "suppress";
+				state.optionPage = "DatasetPicker";
 			} else if (action.payload === 6) {
-				state.optionPage = "dp";
+				state.optionPage = "Suppression";
+			} else if (action.payload === 9) {
+				state.optionPage = "Inference";
 			}
 		},
 	},

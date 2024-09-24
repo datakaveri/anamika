@@ -1,30 +1,43 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+//
+
 import { Select } from "mui-rff";
-import { CardHeader, Chip, MenuItem } from "@mui/material";
+import { Chip, FormLabel, MenuItem, Typography } from "@mui/material";
 import { FormValuesContext } from "..";
 import { useContext } from "react";
 import Box from "@mui/material/Box";
+import { suppressionDropdownOptions } from "@/constants/dropdownOptions";
+import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
 
 const Pseudonymization = () => {
 	const values = useContext(FormValuesContext);
 	let pseudonymizationOptions: string[] = [];
 
-	if (values.data_type === "medical") {
-		pseudonymizationOptions = ["Name", "Patient ID"];
-	} else if (values.data_type === "spatioTemporal") {
-		pseudonymizationOptions = ["license_plate", "trip_id"];
-	}
+	pseudonymizationOptions =
+		values.medical && values.medical.suppress
+			? suppressionDropdownOptions.filter(
+					(option) => !values.medical.suppress.includes(option),
+					// eslint-disable-next-line no-mixed-spaces-and-tabs
+			  )
+			: [];
 
 	return (
-		<>
-			<CardHeader title={"Pseudonymization"} />
-
-			<div className="formComponent">
+		<div className="formComponent">
+			<Typography variant="h5">Pseudonymization</Typography>
+			<FormLabel>
+				Which combination of two attributes should be replaced with a
+				unique, irreversible identifier?
+			</FormLabel>
+			<InfoIconContainer
+				tooltipText={`
+						Pseudonymization is the process of replacing sensitive data with hashed or anonymized values, ensuring the data remains unlinkable to the original identities,generally sensitive columns are pseudonymized.
+					`}
+			>
 				<Select
 					multiple
 					name={`${values.data_type}.pseudonymize`}
-					label="Select a column"
 					formControlProps={{ margin: "normal" }}
-					renderValue={(selected) => (
+					renderValue={(selected: any) => (
 						<Box
 							sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}
 						>
@@ -40,8 +53,8 @@ const Pseudonymization = () => {
 						</MenuItem>
 					))}
 				</Select>
-			</div>
-		</>
+			</InfoIconContainer>
+		</div>
 	);
 };
 
