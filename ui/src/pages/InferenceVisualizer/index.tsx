@@ -24,7 +24,8 @@ const InferenceVisualizer = () => {
 		if (items) {
 			setValues(items);
 		}
-		dispatch(runGetInference());
+		const datasetName = items.dataset_name;
+		dispatch(runGetInference(datasetName));
 	}, [dispatch]);
 
 	return (
