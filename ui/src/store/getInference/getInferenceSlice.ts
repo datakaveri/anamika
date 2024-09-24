@@ -17,10 +17,10 @@ const initialState: GetInferenceState = {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const runGetInference: any = createAsyncThunk(
 	"getInference",
-	async () => {
-		const response = await getInferenceApi();
+	async (datasetName: string) => {
+		const response = await getInferenceApi(datasetName);
 		return response;
-	}
+	},
 );
 
 export const getInferenceSlice = createSlice({
