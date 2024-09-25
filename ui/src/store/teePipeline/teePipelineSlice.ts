@@ -1,7 +1,10 @@
 import { createAsyncThunk, createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { runTeePipelineApi } from "./thunks/runTeePipelineThunk";
 import { RootState } from "../store";
-import { create_job_env, inference_visualizer } from "@/constants/environments";
+import {
+	create_job_env,
+	inference_visualizer,
+} from "@/environments/environments";
 
 export interface PipelineResponseState {
 	pipelineResponse: any;
@@ -22,7 +25,7 @@ export const runTeePipeline: any = createAsyncThunk(
 	async (requestBody: object) => {
 		const response = await runTeePipelineApi(requestBody);
 		return response;
-	}
+	},
 );
 
 export const teePipelineSlice = createSlice({

@@ -12,7 +12,6 @@ const OptionPage = () => {
 	const dispatch = useDispatch();
 	const form = useContext(FormControlContext);
 
-	// TODO: Change k-anon to other options
 	return (
 		<>
 			<CardHeader title={"Choose an Option"} />
@@ -42,6 +41,8 @@ const OptionPage = () => {
 					K-Anonymized Release
 				</CustomButton>
 			</div>
+
+			{/* // ? Placeholder image */}
 			<div
 				style={{
 					padding: "20px",

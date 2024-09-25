@@ -13,7 +13,7 @@ import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
 import ErrorComponent from "@/pages/InferenceVisualizer/ErrorComponent";
 import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
 import { FormControlContext, FormValuesContext } from "..";
-import DatasetPreview from "./DatasetPreview";
+import DatasetPreview from "./DatasetPreview/index";
 import CustomButton from "@/components/CustomButton/CustomButton";
 import {
 	decrement,
@@ -92,6 +92,7 @@ const DatasetPicker = () => {
 				<ErrorComponent message={datasetsError as string} />
 			)}
 			{values.data_type ? <DatasetPreview /> : null}
+
 			<div className="buttons">
 				<CustomButton
 					startIcon={<ArrowBackIcon />}

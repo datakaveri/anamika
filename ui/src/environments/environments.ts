@@ -18,7 +18,3 @@ export const create_job_env = {
 export const inference_visualizer = {
 	url: "https://dp.ppdx.iudx.org.in/inference_visualizer",
 };
-
-export const arx_url = {
-	url: "http://localhost:8070/api/arx/process",
-};

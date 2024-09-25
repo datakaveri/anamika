@@ -1,5 +1,5 @@
 import axios from "axios";
-import { env } from "@/constants/environments";
+import { env } from "@/environments/environments";
 
 export const runTeePipelineApi = async (requestBody: object) => {
 	const headers = {
