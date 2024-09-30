@@ -13,15 +13,15 @@ import {
 } from "react";
 import { Popup } from "react-map-gl";
 import { CustomTabPanel } from "@/components/WizardForm/pages/InferenceVisualizer/components/CustomTabPanel";
-import TimeSeriesPopupComponent from "../mean/TimeSeriesPopupComponent";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { convertTimeToHM } from "@/components/WizardForm/pages/InferenceVisualizer/utils/reformat";
 import { getTimestampMarks } from "@/components/WizardForm/pages/InferenceVisualizer/utils/getMarks";
 import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
-import LaplacianGraph from "./LaplacianGraph";
 import { FormValuesContext } from "@/components/WizardForm";
 import { RootState } from "@/store/store";
-import LaplacianforCount from "./LaplacianforCount";
+import LaplacianGraph from "@/components/Echarts/LaplacianGraph";
+import { setEpsilonValue } from "@/store/epsilonSlider/epsilonSliderSlice";
+import TimeSeriesGraph from "@/components/Echarts/TimeSeriesGraph";
 
 interface Props {
 	popupInfo: any;
@@ -38,10 +38,15 @@ function a11yProps(index: number) {
 
 const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 	const values = useContext(FormValuesContext);
+	const dispatch = useDispatch();
 	const [value, setValue] = useState(0);
 	const epsilon = useSelector(
 		(state: RootState) => state.epsilonSlider.value,
 	);
+	const handleEpsilonChange = (_: Event, newValue: number | number[]) => {
+		const selectedEpsilon = Math.pow(10, newValue as number);
+		dispatch(setEpsilonValue(selectedEpsilon));
+	};
 	const [meanAbsoluteError, setMeanAbsoluteError] = useState(1);
 
 	const pipelineResponse = useSelector(getPipelineResponse);
@@ -145,23 +150,29 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 							"dp_query"
 						] === "mean" && (
 							<LaplacianGraph
+								mode="meanSpeed"
+								epsilon={epsilon}
 								meanSpeed={Number(
 									popupInfo.feature.properties[
 										"query_output"
 									],
 								)}
 								meanAbsoluteError={meanAbsoluteError} // Pass the calculated b value
+								handleEpsilonChange={handleEpsilonChange}
 							/>
 						)}
 						{values["spatioTemporal"]["differential_privacy"][
 							"dp_query"
 						] === "count" && (
-							<LaplacianforCount
+							<LaplacianGraph
+								mode="count"
+								epsilon={epsilon}
 								count={Number(
 									popupInfo.feature.properties[
 										"query_output"
 									],
 								)}
+								handleEpsilonChange={handleEpsilonChange}
 							/>
 						)}
 					</>
@@ -170,7 +181,7 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 					"dp_query"
 				] === "mean" && (
 					<CustomTabPanel value={value} index={1}>
-						<TimeSeriesPopupComponent
+						<TimeSeriesGraph
 							data={
 								pipelineResponse.epsilon_vs_error_per_hat[
 									`${convertTimeToHM(
@@ -180,6 +191,7 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 									)} ${popupInfo.feature.properties.h3Index}`
 								]
 							}
+							mode="popup"
 						/>
 					</CustomTabPanel>
 				)}
