@@ -61,37 +61,41 @@ const PrivacyParameters = () => {
 					</InfoIconContainer>
 				</div>
 
-				<div className="kMuiInputContainer">
-					<FormLabel>First value of Timeslot</FormLabel>
-					<InfoIconContainer
-						tooltipText={`
+				{values.data_type === "spatioTemporal" && (
+					<>
+						<div className="kMuiInputContainer">
+							<FormLabel>First value of Timeslot</FormLabel>
+							<InfoIconContainer
+								tooltipText={`
 							Filter the timeslots by hour
 						`}
-					>
-						<TextField
-							required={true}
-							className="finalFormInput"
-							name={`${values?.data_type}.temporal_generalize.start_time`}
-							type="number"
-						/>
-					</InfoIconContainer>
-				</div>
+							>
+								<TextField
+									required={true}
+									className="finalFormInput"
+									name={`${values?.data_type}.temporal_generalize.start_time`}
+									type="number"
+								/>
+							</InfoIconContainer>
+						</div>
 
-				<div className="kMuiInputContainer">
-					<FormLabel>Last value of Timeslot</FormLabel>
-					<InfoIconContainer
-						tooltipText={`
+						<div className="kMuiInputContainer">
+							<FormLabel>Last value of Timeslot</FormLabel>
+							<InfoIconContainer
+								tooltipText={`
 							Filter the timeslots by hour
 						`}
-					>
-						<TextField
-							required={true}
-							className="finalFormInput"
-							name={`${values?.data_type}.temporal_generalize.end_time`}
-							type="number"
-						/>
-					</InfoIconContainer>
-				</div>
+							>
+								<TextField
+									required={true}
+									className="finalFormInput"
+									name={`${values?.data_type}.temporal_generalize.end_time`}
+									type="number"
+								/>
+							</InfoIconContainer>
+						</div>
+					</>
+				)}
 			</div>
 
 			<Summary />

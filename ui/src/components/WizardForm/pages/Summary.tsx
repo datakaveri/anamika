@@ -40,9 +40,10 @@ const Summary = () => {
 			  )
 			: [];
 
-	const initialValues = values.operations.includes("dp")
-		? {
-				spatioTemporal: {
+	const initialValues =
+		values.operations.includes("dp") && values.data_type === "spatioTemporal"
+			? {
+					spatioTemporal: {
 					spatial_generalize: {
 						spatial_attribute: "location.coordinates",
 						filter_attribute: "license_plate",

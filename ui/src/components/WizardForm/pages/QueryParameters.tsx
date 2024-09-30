@@ -45,10 +45,41 @@ const QueryParameters = () => {
 					name={`${values.data_type}.differential_privacy.dp_output_attribute`}
 					formControlProps={{ margin: "normal" }}
 				>
-					<MenuItem value={"speed"} key={1}>
-						Speed
-					</MenuItem>
+					{values.data_type === "medical" ? (
+						<MenuItem value={"Test Result"} key={1}>
+							Test Result
+						</MenuItem>
+					) : values.data_type === "spatioTemporal" ? (
+						<MenuItem value={"speed"} key={2}>
+							Speed
+						</MenuItem>
+					) : null}
 				</Select>
+
+				{values?.[`${values.data_type}`]?.differential_privacy
+					?.dp_output_attribute === "Test Result" && (
+					<>
+						<FormLabel>Value of Test Result</FormLabel>
+						<InfoIconContainer
+							tooltipText={`
+									
+						`}
+						>
+							<Select
+								required={true}
+								name={`${values.data_type}.differential_privacy.dp_selected_output`}
+								type="number"
+							>
+								<MenuItem value={"Positive"} key={1}>
+									Positive
+								</MenuItem>
+								<MenuItem value={"Negative"} key={2}>
+									Negative
+								</MenuItem>
+							</Select>
+						</InfoIconContainer>
+					</>
+				)}
 
 				<FormLabel>Choose the type of aggregation</FormLabel>
 				<InfoIconContainer
@@ -63,9 +94,16 @@ const QueryParameters = () => {
 						name={`${values.data_type}.differential_privacy.dp_query`}
 						formControlProps={{ margin: "normal" }}
 					>
-						<MenuItem value="count" key={1}>
-							Count Above Threshold
-						</MenuItem>
+						{values.data_type === "medical" ? (
+							<MenuItem value="histogram" key={1}>
+								Histogram
+							</MenuItem>
+						) : values.data_type === "spatioTemporal" ? (
+							<MenuItem value="count" key={1}>
+								Count Above Threshold
+							</MenuItem>
+						) : null}
+
 						<MenuItem value="mean" key={2}>
 							Mean
 						</MenuItem>
@@ -90,75 +128,106 @@ const QueryParameters = () => {
 					</>
 				)}
 
-				<FormLabel>Choose the Binning Strategy:</FormLabel>
-				<InfoIconContainer
-					tooltipText={`
+				{values.data_type === "spatioTemporal" && (
+					<>
+						<FormLabel>Choose the Binning Strategy:</FormLabel>
+						<InfoIconContainer
+							tooltipText={`
 						HAT refers to a combination of a spatial and temporal generalization.
 						H3 is part of a library developed by Uber used to abstract location coordinates to hexagons with unique identifiers.
 						Timeslot refers to a generalization of a timestamp, where all events in a particular timeslot are aggregated. 
 						HAT is effectively a view into a slice of space and time, allowing the user to evaluate a particular hexagon at a particular timeslot.
 					`}
-				>
-					<Select
-						required={true}
-						name={`${values.data_type}.spatial_generalize.filter_attribute_by`}
-						formControlProps={{ margin: "normal" }}
-					>
-						<MenuItem value={"h"} key={1}>
-							H3 and Timeslot (HAT)
-						</MenuItem>
-					</Select>
-				</InfoIconContainer>
+						>
+							<Select
+								required={true}
+								name={`${values.data_type}.spatial_generalize.filter_attribute_by`}
+								formControlProps={{ margin: "normal" }}
+							>
+								<MenuItem value={"h"} key={1}>
+									H3 and Timeslot (HAT)
+								</MenuItem>
+							</Select>
+						</InfoIconContainer>
+					</>
+				)}
 
-				<FormLabel>Choose Spatial Resolution:</FormLabel>
-				<InfoIconContainer
-					tooltipText={`
-						Choose the effective area of the spatial region. Recommended value between 7-9
+				{values.data_type === "medical" && (
+					<>
+						<FormLabel>Choose the Binning Strategy:</FormLabel>
+						<InfoIconContainer
+							tooltipText={`Text
 					`}
-				>
-					<TextField
-						required={true}
-						name={`${values.data_type}.spatial_generalize.h3_resolution`}
-						type="number"
-						InputLabelProps={{
-							style: { fontSize: 20 },
-						}}
-					/>
-					<Button
-						variant="outlined"
-						onClick={handleInfoClick}
-						sx={{
-							ml: 3,
-							padding: 0,
-							marginLeft: "20px",
-							display: "flex",
-							flexDirection: "column",
-							textTransform: "none",
-							borderRadius: "50px",
-						}}
-					>
-						More Info
-					</Button>
-				</InfoIconContainer>
+						>
+							<Select
+								required={true}
+								name={`${values.data_type}.differential_privacy.dp_aggregate_attribute`}
+								formControlProps={{ margin: "normal" }}
+							>
+								<MenuItem value={"PIN Code"} key={1}>
+									PIN Code
+								</MenuItem>
+								<MenuItem value={"Gender"} key={2}>
+									Gender
+								</MenuItem>
+							</Select>
+						</InfoIconContainer>
+					</>
+				)}
 
-				<FormLabel>Choose Temporal Resolution:</FormLabel>
-				<InfoIconContainer
-					tooltipText={`
-						Choose the resolution of the timeslot.
-					`}
-				>
-					<Select
-						required={true}
-						name={`${values.data_type}.temporal_generalize.timeslot_resolution`}
-						formControlProps={{ margin: "normal" }}
-					>
-						{timeIntervals.map((timeInterval, index) => (
-							<MenuItem value={timeInterval} key={index}>
-								{timeInterval} min
-							</MenuItem>
-						))}
-					</Select>
-				</InfoIconContainer>
+				{values.data_type === "spatioTemporal" && (
+					<>
+						<FormLabel>Choose Spatial Resolution:</FormLabel>
+						<InfoIconContainer
+							tooltipText={`
+								Choose the effective area of the spatial region. Recommended value between 7-9
+							`}
+						>
+							<TextField
+								required={true}
+								name={`${values.data_type}.spatial_generalize.h3_resolution`}
+								type="number"
+								InputLabelProps={{
+									style: { fontSize: 20 },
+								}}
+							/>
+							<Button
+								variant="outlined"
+								onClick={handleInfoClick}
+								sx={{
+									ml: 3,
+									padding: 0,
+									marginLeft: "20px",
+									display: "flex",
+									flexDirection: "column",
+									textTransform: "none",
+									borderRadius: "50px",
+								}}
+							>
+								More Info
+							</Button>
+						</InfoIconContainer>
+
+						<FormLabel>Choose Temporal Resolution:</FormLabel>
+						<InfoIconContainer
+							tooltipText={`
+								Choose the resolution of the timeslot.
+							`}
+						>
+							<Select
+								required={true}
+								name={`${values.data_type}.temporal_generalize.timeslot_resolution`}
+								formControlProps={{ margin: "normal" }}
+							>
+								{timeIntervals.map((timeInterval, index) => (
+									<MenuItem value={timeInterval} key={index}>
+										{timeInterval} min
+									</MenuItem>
+								))}
+							</Select>
+						</InfoIconContainer>
+					</>
+				)}
 
 				<div className="buttons">
 					<CustomButton
