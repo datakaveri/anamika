@@ -7,6 +7,7 @@ import QueryParameters from "./pages/QueryParameters";
 import PrivacyParameters from "./pages/PrivacyParameters";
 import InferenceVisualizer from "./pages/InferenceVisualizer";
 import KAnonymization from "./pages/KAnonymization";
+import EChartComponentUpdated from "@/components/EChart/EChartComponentUpdated";
 
 const SwitchComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
@@ -26,6 +27,8 @@ const SwitchComponent = () => {
 			return <KAnonymization />;
 		case 7:
 			return <InferenceVisualizer />;
+		case 8:
+			return <EChartComponentUpdated />;
 		default:
 			break;
 	}

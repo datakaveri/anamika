@@ -40,26 +40,43 @@ const QueryParameters = () => {
 				sx={{ "& > *": { marginBottom: "16px" } }}
 			>
 				<FormLabel>Choose the attribute to be aggregated</FormLabel>
-				<Select
-					required={true}
-					name={`${values.data_type}.differential_privacy.dp_output_attribute`}
-					formControlProps={{ margin: "normal" }}
-				>
-					{values.data_type === "medical" ? (
+				{values.data_type === "medical" ? (
+					<Select
+						required={true}
+						name={`${values.data_type}.differential_privacy.dp_output_attribute`}
+						formControlProps={{ margin: "normal" }}
+					>
 						<MenuItem value={"Test Result"} key={1}>
 							Test Result
 						</MenuItem>
-					) : values.data_type === "spatioTemporal" ? (
-						<MenuItem value={"speed"} key={2}>
+						<MenuItem value={"Days To Negative"} key={2}>
+							Days To Negative
+						</MenuItem>
+					</Select>
+				) : values.data_type === "spatioTemporal" ? (
+					<Select
+						required={true}
+						name={`${values.data_type}.differential_privacy.dp_output_attribute`}
+						formControlProps={{ margin: "normal" }}
+					>
+						<MenuItem value={"speed"} key={1}>
 							Speed
 						</MenuItem>
-					) : null}
-				</Select>
+					</Select>
+				) : null}
 
-				{values?.[`${values.data_type}`]?.differential_privacy
-					?.dp_output_attribute === "Test Result" && (
+				{(values?.[`${values.data_type}`]?.differential_privacy
+					?.dp_output_attribute === "Test Result" ||
+					values?.[`${values.data_type}`]?.differential_privacy
+						?.dp_output_attribute === "Days To Negative") && (
 					<>
-						<FormLabel>Value of Test Result</FormLabel>
+						<FormLabel>
+							Value of{" "}
+							{
+								values?.[`${values.data_type}`]
+									?.differential_privacy?.dp_output_attribute
+							}
+						</FormLabel>
 						<InfoIconContainer
 							tooltipText={`
 									
@@ -95,7 +112,7 @@ const QueryParameters = () => {
 						formControlProps={{ margin: "normal" }}
 					>
 						{values.data_type === "medical" ? (
-							<MenuItem value="histogram" key={1}>
+							<MenuItem value="count" key={1}>
 								Histogram
 							</MenuItem>
 						) : values.data_type === "spatioTemporal" ? (
@@ -111,22 +128,23 @@ const QueryParameters = () => {
 				</InfoIconContainer>
 
 				{values?.[`${values.data_type}`]?.differential_privacy
-					?.dp_query === "count" && (
-					<>
-						<FormLabel>Set count threshold</FormLabel>
-						<InfoIconContainer
-							tooltipText={`
+					?.dp_query === "count" &&
+					values.data_type === "spatioTemporal" && (
+						<>
+							<FormLabel>Set count threshold</FormLabel>
+							<InfoIconContainer
+								tooltipText={`
 							The threshold value of sensitive attribute above which the events will be counted for the count query		
 						`}
-						>
-							<TextField
-								required={true}
-								name={`${values.data_type}.differential_privacy.dp_query_value_threshold`}
-								type="number"
-							/>
-						</InfoIconContainer>
-					</>
-				)}
+							>
+								<TextField
+									required={true}
+									name={`${values.data_type}.differential_privacy.dp_query_value_threshold`}
+									type="number"
+								/>
+							</InfoIconContainer>
+						</>
+					)}
 
 				{values.data_type === "spatioTemporal" && (
 					<>

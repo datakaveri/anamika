@@ -36,41 +36,50 @@ const Summary = () => {
 					(option) =>
 						!values.medical.suppress.includes(option) &&
 						!values.medical.pseudonymize.includes(option) &&
-						!values.medical.generalize.includes(option)
+						!values.medical.generalize.includes(option),
 			  )
 			: [];
 
 	const initialValues =
-		values.operations.includes("dp") && values.data_type === "spatioTemporal"
+		values.operations.includes("dp") &&
+		values.data_type === "spatioTemporal"
 			? {
 					spatioTemporal: {
-					spatial_generalize: {
-						spatial_attribute: "location.coordinates",
-						filter_attribute: "license_plate",
-						filter_attribute_by: ["HAT", "Date"],
+						spatial_generalize: {
+							spatial_attribute: "location.coordinates",
+							filter_attribute: "license_plate",
+							filter_attribute_by: ["HAT", "Date"],
+						},
+						temporal_generalize: {
+							temporal_attribute: "observationDateTime",
+						},
+						differential_privacy: {
+							dp_aggregate_attribute: [
+								"HAT",
+								"Date",
+								"license_plate",
+							],
+							global_max_value: 65,
+							global_min_value: 0,
+							dp_epsilon_step: 0.1,
+						},
 					},
-					temporal_generalize: {
-						temporal_attribute: "observationDateTime",
-					},
-					differential_privacy: {
-						dp_aggregate_attribute: [
-							"HAT",
-							"Date",
-							"license_plate",
-						],
-						global_max_value: 65,
-						global_min_value: 0,
-						dp_epsilon_step: 0.1,
-					},
-				},
-		  }
-		: {
+			  }
+			: values.operations.includes("dp") && values.data_type === "medical" ?{
 				medical: {
-					insensitive_columns: insensitiveColumnOptions,
-					// allow_record_suppression: false,
+					differential_privacy:{
+					dp_max_value_output_attribute: 50,
+					},
 				},
-		  };
-
+			}
+			: values.operations.includes("k_anonymize")
+			? {
+					medical: {
+						insensitive_columns: insensitiveColumnOptions,
+						// allow_record_suppression: false,
+					},
+			  }
+			: {};
 	const finalOutput = convertStringsToNumbers(values);
 	const mergedValues = deepMerge(finalOutput, initialValues);
 
@@ -118,10 +127,20 @@ const Summary = () => {
 				<CustomButton
 					endIcon={<PlayCircleOutlineIcon />}
 					onClick={() => {
-						dispatch(incrementByAmount(7));
-						if (values.operations.includes("dp")) {
+						if (
+							values.operations.includes("dp") &&
+							values.data_type === "spatioTemporal"
+						) {
+							dispatch(incrementByAmount(7));
+							dispatch(runPipeline(mergedValues));
+						} else if (
+							values.operations.includes("dp") &&
+							values.data_type === "medical"
+						) {
+							dispatch(incrementByAmount(8));
 							dispatch(runPipeline(mergedValues));
 						} else if (values.operations.includes("k_anonymize")) {
+							dispatch(incrementByAmount(7));
 							dispatch(runPipeline(mergedValues));
 						}
 					}}

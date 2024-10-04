@@ -7,7 +7,7 @@ interface EpsilonSliderState {
 }
 
 const initialState: EpsilonSliderState = {
-	value: 0.01,
+	value: 0.1,
 };
 
 export const epsilonSliderSlice = createSlice({
