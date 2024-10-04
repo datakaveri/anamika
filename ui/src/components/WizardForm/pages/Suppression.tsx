@@ -2,7 +2,7 @@
 //
 
 import { Box, Chip, FormLabel, MenuItem, Typography } from "@mui/material";
-import { suppressionDropdownOptions } from "@/constants/dropdownOptions";
+import { medicalSuppressionDropdownOptions, spatioTemporalSuppressionDropdownOptions } from "@/constants/dropdownOptions";
 import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "..";
@@ -12,13 +12,21 @@ export const Suppression = () => {
 	const values = useContext(FormValuesContext);
 	const checkboxData: CheckboxData[] = [];
 
-	suppressionDropdownOptions.map((el) => {
-		checkboxData.push({
+	values.data_type === "medical"
+		? medicalSuppressionDropdownOptions.map((el) => {
+				checkboxData.push({
 			label: el,
 			value: el,
 		});
-		return null;
-	});
+				return null;
+			})
+		: spatioTemporalSuppressionDropdownOptions.map((el) => {
+				checkboxData.push({
+					label: el,
+					value: el,
+				});
+				return null;
+			});
 
 	return (
 		<div className="formComponent">

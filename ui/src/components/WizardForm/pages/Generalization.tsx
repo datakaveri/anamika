@@ -15,12 +15,20 @@ const Generalization = () => {
 
 	const checkboxData: any = {};
 
-	let generalizationOptions: string[] = [
-		"Height",
-		"Weight",
-		"Age",
-		"PIN Code",
-	];
+
+		let medicalGeneralizationOptions = [
+			"Height",
+			"Weight",
+			"Age",
+			"PIN Code",
+		]
+
+		let spatioTemporalGeneralizationOptions = [
+		"last_stop_id",
+		"trip_delay",
+		"trip_id",
+		"speed",
+		];
 
 	// generalizationOptions =
 	// 	values.medical && values.medical.suppress && values.medical.pseudonymize
@@ -62,11 +70,19 @@ const Generalization = () => {
 							</Box>
 						)}
 					>
-						{generalizationOptions.map((el, index) => (
-							<MenuItem value={el} key={index}>
-								{el}
-							</MenuItem>
-						))}
+						{values.data_type === "medical" ? (
+							medicalGeneralizationOptions.map((el, index) => (
+								<MenuItem value={el} key={index}>
+										{el}
+								</MenuItem>
+							))
+						) : values.data_type === "spatioTemporal" ? (
+							spatioTemporalGeneralizationOptions.map((el, index) => (
+								<MenuItem value={el} key={index}>
+									{el}
+								</MenuItem>
+							))
+						) : null}
 					</Select>
 				</InfoIconContainer>
 

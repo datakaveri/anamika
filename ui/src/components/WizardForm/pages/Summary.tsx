@@ -13,7 +13,7 @@ import {
 	runTeePipeline,
 } from "@/store/teePipeline/teePipelineSlice";
 import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
-import { suppressionDropdownOptions } from "@/constants/dropdownOptions";
+import { medicalSuppressionDropdownOptions, spatioTemporalSuppressionDropdownOptions } from "@/constants/dropdownOptions";
 import CustomButton from "@/components/CustomButton/CustomButton";
 import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
@@ -27,18 +27,35 @@ const Summary = () => {
 
 	let insensitiveColumnOptions = [];
 
-	insensitiveColumnOptions =
-		values.medical &&
-		values.medical.suppress &&
-		values.medical.pseudonymize &&
-		values.medical.generalize
-			? suppressionDropdownOptions.filter(
-					(option) =>
-						!values.medical.suppress.includes(option) &&
-						!values.medical.pseudonymize.includes(option) &&
-						!values.medical.generalize.includes(option),
-			  )
-			: [];
+	if (values.data_type === "medical") {
+		insensitiveColumnOptions =
+			values.medical &&
+			values.medical.suppress &&
+			values.medical.pseudonymize &&
+			values.medical.generalize
+				? medicalSuppressionDropdownOptions.filter(
+						(option) =>
+							!values.medical.suppress.includes(option) &&
+							!values.medical.pseudonymize.includes(option) &&
+							!values.medical.generalize.includes(option)
+				  )
+				: [];
+	} else if (values.data_type === "spatioTemporal") {
+		insensitiveColumnOptions =
+			values.spatioTemporal &&
+			values.spatioTemporal.suppress &&
+			values.spatioTemporal.pseudonymize &&
+			values.spatioTemporal.generalize
+				? spatioTemporalSuppressionDropdownOptions.filter(
+						(option) =>
+							!values.spatioTemporal.suppress.includes(option) &&
+							!values.spatioTemporal.pseudonymize.includes(option) &&
+							!values.spatioTemporal.generalize.includes(option)
+				  )
+				: [];
+	} else {
+		insensitiveColumnOptions = [];
+	}
 
 	const initialValues =
 		values.operations.includes("dp") &&
@@ -72,9 +89,16 @@ const Summary = () => {
 					},
 				},
 			}
-			: values.operations.includes("k_anonymize")
+			: values.operations.includes("k_anonymize") && values.data_type === "medical"
 			? {
 					medical: {
+						insensitive_columns: insensitiveColumnOptions,
+						// allow_record_suppression: false,
+					},
+			  }
+			: values.operations.includes("k_anonymize") && values.data_type === "spatioTemporal"
+			? {
+					spatioTemporal: {
 						insensitive_columns: insensitiveColumnOptions,
 						// allow_record_suppression: false,
 					},
