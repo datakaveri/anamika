@@ -18,16 +18,13 @@ import ReplayIcon from "@mui/icons-material/Replay";
 
 const QueryParameters = () => {
 	const values = useContext(FormValuesContext);
-
 	const timeIntervals: number[] = [15, 30, 60];
-
 	const handleInfoClick = () => {
 		window.open(
 			"https://docs.kepler.gl/docs/user-guides/c-types-of-layers/j-h3",
 			"_blank",
 		);
 	};
-
 	const dispatch = useDispatch();
 	const form = useContext(FormControlContext);
 
@@ -39,143 +36,95 @@ const QueryParameters = () => {
 				className="formComponent"
 				sx={{ "& > *": { marginBottom: "16px" } }}
 			>
-				<FormLabel>Choose the attribute to be aggregated</FormLabel>
-				{values.data_type === "medical" ? (
-					<Select
-						required={true}
-						name={`${values.data_type}.differential_privacy.dp_output_attribute`}
-						formControlProps={{ margin: "normal" }}
-					>
-						<MenuItem value={"Test Result"} key={1}>
-							Test Result
-						</MenuItem>
-						<MenuItem value={"Days To Negative"} key={2}>
-							Days To Negative
-						</MenuItem>
-					</Select>
-				) : values.data_type === "spatioTemporal" ? (
-					<Select
-						required={true}
-						name={`${values.data_type}.differential_privacy.dp_output_attribute`}
-						formControlProps={{ margin: "normal" }}
-					>
-						<MenuItem value={"speed"} key={1}>
-							Speed
-						</MenuItem>
-					</Select>
-				) : null}
-
-				{(values?.[`${values.data_type}`]?.differential_privacy
-					?.dp_output_attribute === "Test Result" ||
-					values?.[`${values.data_type}`]?.differential_privacy
-						?.dp_output_attribute === "Days To Negative") && (
-					<>
-						<FormLabel>
-							Value of{" "}
-							{
-								values?.[`${values.data_type}`]
-									?.differential_privacy?.dp_output_attribute
-							}
-						</FormLabel>
-						<InfoIconContainer
-							tooltipText={`
-									
-						`}
-						>
-							<Select
-								required={true}
-								name={`${values.data_type}.differential_privacy.dp_selected_output`}
-								type="number"
-							>
-								<MenuItem value={"Positive"} key={1}>
-									Positive
-								</MenuItem>
-								<MenuItem value={"Negative"} key={2}>
-									Negative
-								</MenuItem>
-							</Select>
-						</InfoIconContainer>
-					</>
-				)}
-
-				<FormLabel>Choose the type of aggregation</FormLabel>
-				<InfoIconContainer
-					tooltipText={`
-						There are 2 supported queries:
-						The count of sensitive attribute events that meet a certain criteria (threshold)
-						The mean of sensitive attribute values
-					`}
-				>
-					<Select
-						required={true}
-						name={`${values.data_type}.differential_privacy.dp_query`}
-						formControlProps={{ margin: "normal" }}
-					>
-						{values.data_type === "medical" ? (
-							<MenuItem value="count" key={1}>
-								Histogram
-							</MenuItem>
-						) : values.data_type === "spatioTemporal" ? (
-							<MenuItem value="count" key={1}>
-								Count Above Threshold
-							</MenuItem>
-						) : null}
-
-						<MenuItem value="mean" key={2}>
-							Mean
-						</MenuItem>
-					</Select>
-				</InfoIconContainer>
-
-				{values?.[`${values.data_type}`]?.differential_privacy
-					?.dp_query === "count" &&
-					values.data_type === "spatioTemporal" && (
-						<>
-							<FormLabel>Set count threshold</FormLabel>
-							<InfoIconContainer
-								tooltipText={`
-							The threshold value of sensitive attribute above which the events will be counted for the count query		
-						`}
-							>
-								<TextField
-									required={true}
-									name={`${values.data_type}.differential_privacy.dp_query_value_threshold`}
-									type="number"
-								/>
-							</InfoIconContainer>
-						</>
-					)}
-
-				{values.data_type === "spatioTemporal" && (
-					<>
-						<FormLabel>Choose the Binning Strategy:</FormLabel>
-						<InfoIconContainer
-							tooltipText={`
-						HAT refers to a combination of a spatial and temporal generalization.
-						H3 is part of a library developed by Uber used to abstract location coordinates to hexagons with unique identifiers.
-						Timeslot refers to a generalization of a timestamp, where all events in a particular timeslot are aggregated. 
-						HAT is effectively a view into a slice of space and time, allowing the user to evaluate a particular hexagon at a particular timeslot.
-					`}
-						>
-							<Select
-								required={true}
-								name={`${values.data_type}.spatial_generalize.filter_attribute_by`}
-								formControlProps={{ margin: "normal" }}
-							>
-								<MenuItem value={"h"} key={1}>
-									H3 and Timeslot (HAT)
-								</MenuItem>
-							</Select>
-						</InfoIconContainer>
-					</>
-				)}
-
+				{/* Medical Data */}
 				{values.data_type === "medical" && (
 					<>
+						<FormLabel>Choose the type of aggregation</FormLabel>
+						<InfoIconContainer
+							tooltipText={`
+								There are 2 supported queries:
+								The count of sensitive attribute events that meet a certain criteria (threshold)
+								The mean of sensitive attribute values
+							`}
+						>
+							<Select
+								required={true}
+								name={`${values.data_type}.differential_privacy.dp_query`}
+								formControlProps={{ margin: "normal" }}
+							>
+								<MenuItem value="count" key={1}>
+									Histogram
+								</MenuItem>
+								<MenuItem value="mean" key={2}>
+									Mean
+								</MenuItem>
+							</Select>
+						</InfoIconContainer>
+						<FormLabel>
+							Choose the attribute to be aggregated
+						</FormLabel>
+						<Select
+							required={true}
+							name={`${values.data_type}.differential_privacy.dp_output_attribute`}
+							formControlProps={{ margin: "normal" }}
+						>
+							{values?.[`${values.data_type}`]
+								?.differential_privacy?.dp_query === "count" ? (
+								<MenuItem value={"Test Result"} key={1}>
+									Test Result
+								</MenuItem>
+							) : values?.[`${values.data_type}`]
+									?.differential_privacy?.dp_query ===
+							  "mean" ? (
+								<MenuItem value={"Days To Negative"} key={2}>
+									Days To Negative
+								</MenuItem>
+							) : (
+								<MenuItem disabled>
+									No Options Available
+								</MenuItem>
+							)}
+						</Select>
+
+						{(values?.[`${values.data_type}`]?.differential_privacy
+							?.dp_output_attribute === "Test Result" ||
+							values?.[`${values.data_type}`]
+								?.differential_privacy?.dp_output_attribute ===
+								"Days To Negative") && (
+							<>
+								<FormLabel>
+									Value of{" "}
+									{
+										values?.[`${values.data_type}`]
+											?.differential_privacy
+											?.dp_output_attribute
+									}
+								</FormLabel>
+								<InfoIconContainer
+									tooltipText={`
+										
+									`}
+								>
+									<Select
+										required={true}
+										name={`${values.data_type}.differential_privacy.dp_selected_output`}
+										type="number"
+									>
+										<MenuItem value={"Positive"} key={1}>
+											Positive
+										</MenuItem>
+										<MenuItem value={"Negative"} key={2}>
+											Negative
+										</MenuItem>
+									</Select>
+								</InfoIconContainer>
+							</>
+						)}
+
 						<FormLabel>Choose the Binning Strategy:</FormLabel>
 						<InfoIconContainer
 							tooltipText={`Text
-					`}
+						`}
 						>
 							<Select
 								required={true}
@@ -193,8 +142,82 @@ const QueryParameters = () => {
 					</>
 				)}
 
+				{/* Spatio-Temporal Data */}
 				{values.data_type === "spatioTemporal" && (
 					<>
+						<FormLabel>
+							Choose the attribute to be aggregated
+						</FormLabel>
+						<Select
+							required={true}
+							name={`${values.data_type}.differential_privacy.dp_output_attribute`}
+							formControlProps={{ margin: "normal" }}
+						>
+							<MenuItem value={"speed"} key={1}>
+								Speed
+							</MenuItem>
+						</Select>
+
+						<FormLabel>Choose the type of aggregation</FormLabel>
+						<InfoIconContainer
+							tooltipText={`
+								There are 2 supported queries:
+								The count of sensitive attribute events that meet a certain criteria (threshold)
+								The mean of sensitive attribute values
+							`}
+						>
+							<Select
+								required={true}
+								name={`${values.data_type}.differential_privacy.dp_query`}
+								formControlProps={{ margin: "normal" }}
+							>
+								<MenuItem value="count" key={1}>
+									Count Above Threshold
+								</MenuItem>
+								<MenuItem value="mean" key={2}>
+									Mean
+								</MenuItem>
+							</Select>
+						</InfoIconContainer>
+
+						{values?.[`${values.data_type}`]?.differential_privacy
+							?.dp_query === "count" && (
+							<>
+								<FormLabel>Set count threshold</FormLabel>
+								<InfoIconContainer
+									tooltipText={`
+									The threshold value of sensitive attribute above which the events will be counted for the count query		
+								`}
+								>
+									<TextField
+										required={true}
+										name={`${values.data_type}.differential_privacy.dp_query_value_threshold`}
+										type="number"
+									/>
+								</InfoIconContainer>
+							</>
+						)}
+
+						<FormLabel>Choose the Binning Strategy:</FormLabel>
+						<InfoIconContainer
+							tooltipText={`
+							HAT refers to a combination of a spatial and temporal generalization.
+							H3 is part of a library developed by Uber used to abstract location coordinates to hexagons with unique identifiers.
+							Timeslot refers to a generalization of a timestamp, where all events in a particular timeslot are aggregated. 
+							HAT is effectively a view into a slice of space and time, allowing the user to evaluate a particular hexagon at a particular timeslot.
+						`}
+						>
+							<Select
+								required={true}
+								name={`${values.data_type}.spatial_generalize.filter_attribute_by`}
+								formControlProps={{ margin: "normal" }}
+							>
+								<MenuItem value={"h"} key={1}>
+									H3 and Timeslot (HAT)
+								</MenuItem>
+							</Select>
+						</InfoIconContainer>
+
 						<FormLabel>Choose Spatial Resolution:</FormLabel>
 						<InfoIconContainer
 							tooltipText={`
