@@ -39,11 +39,12 @@ const EChartComponentUpdated = () => {
 	}
 
 	function valueLabelFormat(value: number): string {
-		return value.toFixed(2);
+		return value.toFixed(3);
 	}
 
 	const epsilonMarks = [
-		0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100,
+		0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20,
+		50, 100,
 	].map((mark) => {
 		return {
 			value: log10(mark),
@@ -56,7 +57,8 @@ const EChartComponentUpdated = () => {
 	};
 
 	let epsilon;
-	if (epsilonValue < 0.1) epsilon = epsilonValue.toFixed(2);
+	if (epsilonValue < 0.01) epsilon = epsilonValue.toFixed(3);
+	else if (epsilonValue < 0.1) epsilon = epsilonValue.toFixed(2);
 	else epsilon = epsilonValue.toFixed(1);
 	Object.entries(pipelineResponse.anonymised_output).forEach(
 		([attributes, data]: any) => {
@@ -188,7 +190,7 @@ const EChartComponentUpdated = () => {
 			>
 				<Slider
 					value={log10(epsilonValue)}
-					min={log10(0.01)}
+					min={log10(0.001)}
 					max={log10(100)}
 					step={null}
 					marks={epsilonMarks}
