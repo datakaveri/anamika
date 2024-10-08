@@ -37,4 +37,8 @@ export const spatioTemporalSuppressionDropdownOptions: string[] = [
 	"vehicle_label",
 	"license_plate",
 	"location.coordinates",
+	"speed",
+	"last_stop_id",
+	"trip_delay",
+	"trip_id",
 ];

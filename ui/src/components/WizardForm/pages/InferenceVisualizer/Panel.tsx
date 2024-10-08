@@ -79,7 +79,6 @@ const Panel = () => {
 		case [
 			"medical",
 			["suppress", "pseudonymize", "k_anonymize"],
-			"",
 		].toString():
 			return (
 				<>
@@ -90,6 +89,23 @@ const Panel = () => {
 						<Grid item xs={12} md={6}>
 							<KAnonmymisedEChart />
 						</Grid>
+					</Grid>
+				</>
+			);
+
+		case [
+			"spatioTemporal",
+			["suppress", "pseudonymize", "k_anonymize"],
+		].toString():
+			return (
+				<>
+					<Grid container spacing={2} justifyContent="center">
+						<Grid item xs={12} md={6}>
+							<DataTable />
+						</Grid>
+						{/* <Grid item xs={12} md={6}>
+							<KAnonmymisedEChart />
+						</Grid> */}
 					</Grid>
 				</>
 			);
