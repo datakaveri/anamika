@@ -6,9 +6,6 @@ import { useDispatch, useSelector } from "react-redux";
 import { FormValuesContext } from "@/components/WizardForm";
 import { Typography, Slider } from "@mui/material";
 import "./styles.scss";
-import { incrementByAmount } from "@/store/counter/counterSlice";
-import CustomButton from "../CustomButton/CustomButton";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { setEpsilonValue } from "@/store/epsilonSlider/epsilonSliderSlice";
 import { RootState } from "@/store/store";
 
@@ -199,17 +196,6 @@ const EChartComponentUpdated = () => {
 					onChange={handleEpsilonChange}
 					valueLabelDisplay="auto"
 				/>
-			</div>
-
-			<div className="buttons">
-				<CustomButton
-					startIcon={<ArrowBackIcon />}
-					onClick={() => {
-						dispatch(incrementByAmount(5));
-					}}
-				>
-					Previous
-				</CustomButton>
 			</div>
 		</>
 	);

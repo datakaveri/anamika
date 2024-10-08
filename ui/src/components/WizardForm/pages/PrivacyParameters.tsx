@@ -42,27 +42,30 @@ const PrivacyParameters = () => {
 						</Select>
 					</InfoIconContainer>
 				</div>
-
-				<Typography variant="h5">Secondary Parameters</Typography>
-				<div className="kMuiInputContainer">
-					<FormLabel>Minimum number of users per HAT</FormLabel>
-					<InfoIconContainer
-						tooltipText={`
-							Set a filter for minimum no. of users per HAT. All HATs with fewer users than the set value will be discarded
-						`}
-					>
-						<TextField
-							defaultValue={50}
-							required={true}
-							className="finalFormInput"
-							name={`${values?.data_type}.spatial_generalize.filter_event_occurences`}
-							type="number"
-						/>
-					</InfoIconContainer>
-				</div>
-
 				{values.data_type === "spatioTemporal" && (
 					<>
+						<Typography variant="h5">
+							Secondary Parameters
+						</Typography>
+						<div className="kMuiInputContainer">
+							<FormLabel>
+								Minimum number of users per HAT
+							</FormLabel>
+							<InfoIconContainer
+								tooltipText={`
+							Set a filter for minimum no. of users per HAT. All HATs with fewer users than the set value will be discarded
+						`}
+							>
+								<TextField
+									defaultValue={50}
+									required={true}
+									className="finalFormInput"
+									name={`${values?.data_type}.spatial_generalize.filter_event_occurences`}
+									type="number"
+								/>
+							</InfoIconContainer>
+						</div>
+
 						<div className="kMuiInputContainer">
 							<FormLabel>First value of Timeslot</FormLabel>
 							<InfoIconContainer

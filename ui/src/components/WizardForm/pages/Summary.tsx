@@ -13,7 +13,10 @@ import {
 	runTeePipeline,
 } from "@/store/teePipeline/teePipelineSlice";
 import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
-import { medicalSuppressionDropdownOptions, spatioTemporalSuppressionDropdownOptions } from "@/constants/dropdownOptions";
+import {
+	medicalSuppressionDropdownOptions,
+	spatioTemporalSuppressionDropdownOptions,
+} from "@/constants/dropdownOptions";
 import CustomButton from "@/components/CustomButton/CustomButton";
 import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
@@ -25,37 +28,34 @@ const Summary = () => {
 	const pipelineStatus = useSelector(getPipelineStatus);
 	const form = useContext(FormControlContext);
 
-	let insensitiveColumnOptions = [];
+	const getInsensitiveColumnOptions = (dataType, values) => {
+		const options =
+			dataType === "medical"
+				? medicalSuppressionDropdownOptions
+				: spatioTemporalSuppressionDropdownOptions;
+		const dataValues = values[dataType];
 
-	if (values.data_type === "medical") {
-		insensitiveColumnOptions =
-			values.medical &&
-			values.medical.suppress &&
-			values.medical.pseudonymize &&
-			values.medical.generalize
-				? medicalSuppressionDropdownOptions.filter(
-						(option) =>
-							!values.medical.suppress.includes(option) &&
-							!values.medical.pseudonymize.includes(option) &&
-							!values.medical.generalize.includes(option)
-				  )
-				: [];
-	} else if (values.data_type === "spatioTemporal") {
-		insensitiveColumnOptions =
-			values.spatioTemporal &&
-			values.spatioTemporal.suppress &&
-			values.spatioTemporal.pseudonymize &&
-			values.spatioTemporal.generalize
-				? spatioTemporalSuppressionDropdownOptions.filter(
-						(option) =>
-							!values.spatioTemporal.suppress.includes(option) &&
-							!values.spatioTemporal.pseudonymize.includes(option) &&
-							!values.spatioTemporal.generalize.includes(option)
-				  )
-				: [];
-	} else {
-		insensitiveColumnOptions = [];
-	}
+		if (
+			!dataValues ||
+			!dataValues.suppress ||
+			!dataValues.pseudonymize ||
+			!dataValues.generalize
+		) {
+			return [];
+		}
+
+		return options.filter(
+			(option) =>
+				!dataValues.suppress.includes(option) &&
+				!dataValues.pseudonymize.includes(option) &&
+				!dataValues.generalize.includes(option),
+		);
+	};
+
+	const insensitiveColumnOptions =
+		values.data_type === "medical" || values.data_type === "spatioTemporal"
+			? getInsensitiveColumnOptions(values.data_type, values)
+			: [];
 
 	const initialValues =
 		values.operations.includes("dp") &&
@@ -82,21 +82,24 @@ const Summary = () => {
 						},
 					},
 			  }
-			: values.operations.includes("dp") && values.data_type === "medical" ?{
-				medical: {
-					differential_privacy:{
-					dp_max_value_output_attribute: 50,
+			: values.operations.includes("dp") && values.data_type === "medical"
+			? {
+					medical: {
+						differential_privacy: {
+							dp_max_value_output_attribute: 50,
+						},
 					},
-				},
-			}
-			: values.operations.includes("k_anonymize") && values.data_type === "medical"
+			  }
+			: values.operations.includes("k_anonymize") &&
+			  values.data_type === "medical"
 			? {
 					medical: {
 						insensitive_columns: insensitiveColumnOptions,
 						// allow_record_suppression: false,
 					},
 			  }
-			: values.operations.includes("k_anonymize") && values.data_type === "spatioTemporal"
+			: values.operations.includes("k_anonymize") &&
+			  values.data_type === "spatioTemporal"
 			? {
 					spatioTemporal: {
 						insensitive_columns: insensitiveColumnOptions,
@@ -151,42 +154,27 @@ const Summary = () => {
 				<CustomButton
 					endIcon={<PlayCircleOutlineIcon />}
 					onClick={() => {
-						if (
-							values.operations.includes("dp") &&
-							values.data_type === "spatioTemporal"
-						) {
-							dispatch(incrementByAmount(7));
-							dispatch(runPipeline(mergedValues));
-						} else if (
-							values.operations.includes("dp") &&
-							values.data_type === "medical"
-						) {
-							dispatch(incrementByAmount(8));
-							dispatch(runPipeline(mergedValues));
-						} else if (values.operations.includes("k_anonymize")) {
-							dispatch(incrementByAmount(7));
-							dispatch(runPipeline(mergedValues));
-						}
+						dispatch(incrementByAmount(7));
+						dispatch(runPipeline(mergedValues));
 					}}
 					color="#009e5f"
 				>
 					Run
 				</CustomButton>
-				{values.operations.includes("dp") && (
-					<CustomButton
-						endIcon={<WorkspacePremiumIcon />}
-						onClick={() => {
-							localStorage.setItem(
-								"formValues",
-								JSON.stringify(mergedValues),
-							);
-							dispatch(runTeePipeline(mergedValues));
-						}}
-						color="#009e5f"
-					>
-						Run in TEE
-					</CustomButton>
-				)}
+
+				<CustomButton
+					endIcon={<WorkspacePremiumIcon />}
+					onClick={() => {
+						localStorage.setItem(
+							"formValues",
+							JSON.stringify(mergedValues),
+						);
+						dispatch(runTeePipeline(mergedValues));
+					}}
+					color="#009e5f"
+				>
+					Run in TEE
+				</CustomButton>
 			</div>
 		</div>
 	);
