@@ -17,10 +17,6 @@ const EChartComponentUpdated = () => {
 	);
 	const dispatch = useDispatch();
 
-	// Early return to avoid rendering below code without pipelineResponse
-	if (!pipelineResponse) {
-		return <div>Loading...</div>;
-	}
 
 	// Pin codes and count data extraction
 	const pins: string[] = [];
