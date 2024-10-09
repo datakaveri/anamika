@@ -103,9 +103,9 @@ const Panel = () => {
 						<Grid item xs={12} md={6}>
 							<DataTable />
 						</Grid>
-						{/* <Grid item xs={12} md={6}>
+						<Grid item xs={12} md={6}>
 							<KAnonmymisedEChart />
-						</Grid> */}
+						</Grid>
 					</Grid>
 				</>
 			);
