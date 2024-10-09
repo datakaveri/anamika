@@ -16,5 +16,5 @@ export const create_job_env = {
 };
 
 export const inference_visualizer = {
-	url: "https://dp.ppdx.iudx.org.in/inference_visualizer",
+	url: "http://localhost:5173/inference_visualizer",
 };

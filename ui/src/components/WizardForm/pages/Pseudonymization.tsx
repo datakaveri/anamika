@@ -6,7 +6,7 @@ import { Chip, FormLabel, MenuItem, Typography } from "@mui/material";
 import { FormValuesContext } from "..";
 import { useContext } from "react";
 import Box from "@mui/material/Box";
-import { suppressionDropdownOptions } from "@/constants/dropdownOptions";
+import { medicalSuppressionDropdownOptions, spatioTemporalSuppressionDropdownOptions } from "@/constants/dropdownOptions";
 import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
 
 const Pseudonymization = () => {
@@ -15,9 +15,15 @@ const Pseudonymization = () => {
 
 	pseudonymizationOptions =
 		values.medical && values.medical.suppress
-			? suppressionDropdownOptions.filter(
+			? medicalSuppressionDropdownOptions.filter(
 					(option) => !values.medical.suppress.includes(option),
 					// eslint-disable-next-line no-mixed-spaces-and-tabs
+			  )
+			: values.spatioTemporal && values.spatioTemporal.suppress
+				? spatioTemporalSuppressionDropdownOptions.filter(
+						(option) => !values.spatioTemporal.suppress.includes(option),
+						// eslint-disable-next-line no-mixed-spaces-and-tabs
+
 			  )
 			: [];
 

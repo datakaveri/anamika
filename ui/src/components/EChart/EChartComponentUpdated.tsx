@@ -1,45 +1,74 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { useContext } from "react";
 import ReactEcharts from "echarts-for-react";
 import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
-import { useSelector } from "react-redux";
-import { RootState } from "@/store/store";
+import { useDispatch, useSelector } from "react-redux";
 import { FormValuesContext } from "@/components/WizardForm";
-import { useContext } from "react";
+import { Typography, Slider } from "@mui/material";
 import "./styles.scss";
-import { Typography } from "@mui/material";
+import { setEpsilonValue } from "@/store/epsilonSlider/epsilonSliderSlice";
+import { RootState } from "@/store/store";
 
 const EChartComponentUpdated = () => {
 	const pipelineResponse = useSelector(getPipelineResponse);
-	const timeValue = useSelector((state: RootState) => state.timeSlider.value);
 	const values: any = useContext(FormValuesContext);
+	const epsilonValue = useSelector(
+		(state: RootState) => state.epsilonSlider.value,
+	);
+	const dispatch = useDispatch();
 
+
+	// Pin codes and count data extraction
 	const pins: string[] = [];
-	const positivityRatios: number[] = [];
-	const noisyPositivityRatios: number[] = [];
-	const summationBars: number[] = [];
+	const trueCounts: number[] = [];
+	const noisyCounts: number[] = [];
 
-	pipelineResponse.data[timeValue].data.map((el: any) => {
-		pins.push(el[values.dp_aggregate_attribute]);
+	function log10(x: number): number {
+		return Math.log10(x);
+	}
 
-		positivityRatios.push(el[values.dp_output_attribute][0]);
-		noisyPositivityRatios.push(
-			el["Noisy " + `${values.dp_output_attribute}`][0] -
-				el[values.dp_output_attribute][0]
-		);
-		if (
-			el[values.dp_output_attribute][0] +
-				(el["Noisy " + `${values.dp_output_attribute}`][0] -
-					el[values.dp_output_attribute][0]) >
-			0
-		) {
-			summationBars.push(
-				el[values.dp_output_attribute][0] +
-					(el["Noisy " + `${values.dp_output_attribute}`][0] -
-						el[values.dp_output_attribute][0])
-			);
-		} else summationBars.push(0);
+	function pow10(x: number): number {
+		return Math.pow(10, x);
+	}
+
+	function valueLabelFormat(value: number): string {
+		return value.toFixed(3);
+	}
+
+	const epsilonMarks = [
+		0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20,
+		50, 100,
+	].map((mark) => {
+		return {
+			value: log10(mark),
+		};
 	});
 
+	const handleEpsilonChange = (_: Event, newValue: number | number[]) => {
+		const selectedEpsilon = pow10(newValue as number);
+		dispatch(setEpsilonValue(selectedEpsilon));
+	};
+
+	let epsilon;
+	if (epsilonValue < 0.01) epsilon = epsilonValue.toFixed(3);
+	else if (epsilonValue < 0.1) epsilon = epsilonValue.toFixed(2);
+	else epsilon = epsilonValue.toFixed(1);
+	Object.entries(pipelineResponse.anonymised_output).forEach(
+		([attributes, data]: any) => {
+			pins.push(attributes);
+			trueCounts.push(
+				data[
+					`${values.medical.differential_privacy.dp_query} of ${values.medical.differential_privacy.dp_output_attribute}`
+				],
+			);
+
+			noisyCounts.push(
+				pipelineResponse.noise_vector[epsilon.toString()][attributes],
+			);
+		},
+	);
+
+	// Chart options for True Count and Noisy Count vs Pincode
 	const option: echarts.EChartsOption = {
 		toolbox: {
 			left: "right",
@@ -77,32 +106,20 @@ const EChartComponentUpdated = () => {
 		],
 		series: [
 			{
-				name: "True Value",
+				name: "True Count",
 				type: "bar",
-				stack: "Ad",
 				emphasis: {
 					focus: "series",
 				},
-				data: positivityRatios,
+				data: trueCounts,
 			},
 			{
-				name: "Noise",
+				name: "Noisy Count",
 				type: "bar",
-				stack: "Ad",
 				emphasis: {
 					focus: "series",
 				},
-				data: noisyPositivityRatios,
-			},
-			{
-				name: "Differentially Private Value",
-				type: "bar",
-				stack: "sum",
-				barWidth: 5,
-				emphasis: {
-					focus: "series",
-				},
-				data: summationBars,
+				data: noisyCounts,
 			},
 		],
 		graphic: [
@@ -115,7 +132,7 @@ const EChartComponentUpdated = () => {
 					fill: "#333",
 					width: 220,
 					overflow: "break",
-					text: `${values.dp_aggregate_attribute}`,
+					text: `${values.medical.differential_privacy.dp_aggregate_attribute}`,
 					font: "15px Microsoft YaHei",
 				},
 			},
@@ -129,30 +146,52 @@ const EChartComponentUpdated = () => {
 					fill: "#333",
 					width: 220,
 					overflow: "break",
-					text: "Values",
+					text: `${values.medical.differential_privacy.dp_query} of ${values.medical.differential_privacy.dp_output_attribute}`,
 					font: "18px Microsoft YaHei",
 				},
 			},
 		],
 	};
-
 	return (
 		<>
-			<ReactEcharts
-				option={option}
+			<div
 				style={{
-					height: "400px",
-					width: "800px",
+					width: "100%",
+					display: "flex",
+					justifyContent: "center",
 				}}
-				className="echart"
-			/>
-			<div className="kEpsilonValueComponent">
-				<center>
-					<Typography variant="body2">
-						Epsilon:{" "}
-						{pipelineResponse.data[timeValue].epsilon.toFixed(4)}
-					</Typography>
-				</center>
+			>
+				<ReactEcharts
+					option={option}
+					style={{ height: "500px", width: "800px" }}
+				/>
+			</div>
+
+			<Typography
+				variant="h5"
+				style={{ textAlign: "left", marginLeft: "10%" }}
+			>
+				Epsilon
+			</Typography>
+			<div
+				style={{
+					display: "flex",
+					justifyContent: "center",
+					margin: "auto",
+					width: "90%",
+				}}
+			>
+				<Slider
+					value={log10(epsilonValue)}
+					min={log10(0.001)}
+					max={log10(100)}
+					step={null}
+					marks={epsilonMarks}
+					scale={pow10}
+					valueLabelFormat={(value) => valueLabelFormat(value)}
+					onChange={handleEpsilonChange}
+					valueLabelDisplay="auto"
+				/>
 			</div>
 		</>
 	);

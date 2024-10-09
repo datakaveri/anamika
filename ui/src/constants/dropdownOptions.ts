@@ -11,7 +11,7 @@ export const dropdownOptions: string[] = [
 	"Lab Results",
 ];
 
-export const suppressionDropdownOptions: string[] = [
+export const medicalSuppressionDropdownOptions: string[] = [
 	"S.No",
 	"Patient ID",
 	"Name",
@@ -24,4 +24,21 @@ export const suppressionDropdownOptions: string[] = [
 	"PIN Code",
 	"Test Result",
 	"Blood Pressure",
+];
+
+export const spatioTemporalSuppressionDropdownOptions: string[] = [
+	"trip_direction",
+	"last_stop_arrival_time",
+	"actual_trip_start_time",
+	"observationDateTime",
+	"id",
+	"location.type",
+	"route_id",
+	"vehicle_label",
+	"license_plate",
+	"location.coordinates",
+	"speed",
+	"last_stop_id",
+	"trip_delay",
+	"trip_id",
 ];
