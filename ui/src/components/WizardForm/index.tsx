@@ -19,6 +19,12 @@ export const FormComponent = () => {
 	const pipelineStatus = useSelector(getPipelineStatus);
 
 	const onSubmit = async () => {};
+	// const initialValues = {
+	// 	medical : {
+	// 		allow_record_suppression: false,
+	// 	},
+	// 	operations: [],
+	// }
 
 	return (
 		<div
@@ -32,6 +38,7 @@ export const FormComponent = () => {
 			<Card>
 				<Form
 					onSubmit={onSubmit}
+					// initialValues={initialValues}
 					render={({
 						handleSubmit,
 						form,
