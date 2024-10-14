@@ -7,6 +7,7 @@ import { DataTable } from "./DataTable";
 import KAnonmymisedEChart from "./KAnonmymisedEChart";
 import { FormValuesContext } from ".";
 import { useContext } from "react";
+import EChartComponentUpdated from "./EChartComponentUpdated";
 
 const Panel = () => {
 	const values: any = useContext(FormValuesContext);
@@ -34,6 +35,21 @@ const Panel = () => {
 				</>
 			);
 		}
+
+		case ["medical", ["dp"]].toString(): {
+			return (
+				<>
+					{getInferenceStatus === "succeeded" && (
+						<Grid container spacing={2} justifyContent="center">
+							<Grid item xs={12} md={6}>
+								<EChartComponentUpdated />
+							</Grid>
+						</Grid>
+					)}
+				</>
+			);
+		}
+
 
 		case ["medical", ["suppress", "pseudonymize", "k_anonymize"]].toString(): {
 			return (

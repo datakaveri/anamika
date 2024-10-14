@@ -89,27 +89,30 @@ const Generalization = () => {
 				{values?.[`${values.data_type}`]?.generalize?.map(
 					(option: string, index: number) =>
 						option !== "PIN Code" && (
-							<Box key={index} sx={{ mt: 2 }}>
-								<Typography variant="h6">{option}</Typography>
-								<FormLabel>
+							<Box key={index} sx={{ mt: 2, display: "flex", justifyContent: "space-around", width: '90%' }}>
+								<Typography variant="h6" sx={{ flex: 0.5 }}>{option}</Typography>
+								<FormLabel sx={{ flex: 1.3 }}>
 									Level 1 width for {option}
 								</FormLabel>
 								<TextField
 									required={true}
 									name={`${values.data_type}.width.${option}`}
 									type="number"
+									sx={{ flex: 1, mr: 2 }}
 								/>
-								<FormLabel>
+								<FormLabel sx={{ flex: 1, ml: 2 }}>
 									Number of Levels for {option}
 								</FormLabel>
 								<TextField
 									required={true}
 									name={`${values.data_type}.levels.${option}`}
 									type="number"
+									sx={{ flex: 1 }}
 								/>
 							</Box>
 						),
 				)}
+				<br/>
 				<div className="kMuiInputContainer">
 					<FormLabel>K</FormLabel>
 					<InfoIconContainer
