@@ -13,10 +13,7 @@ const Panel = () => {
 	const values: any = useContext(FormValuesContext);
 	const getInferenceStatus = useSelector(getRunInferenceStatus);
 
-	const choices = [
-		values["data_type"],
-		values["operations"],
-	];
+	const choices = [values["data_type"], values["operations"]];
 
 	switch (choices.toString()) {
 		case ["spatioTemporal", ["dp"]].toString(): {
@@ -50,8 +47,30 @@ const Panel = () => {
 			);
 		}
 
+		case [
+			"medical",
+			["suppress", "pseudonymize", "k_anonymize"],
+		].toString(): {
+			return (
+				<>
+					{getInferenceStatus === "succeeded" && (
+						<Grid container spacing={2} justifyContent="center">
+							<Grid item xs={12} md={6}>
+								<DataTable />
+							</Grid>
+							<Grid item xs={12} md={6}>
+								<KAnonmymisedEChart />
+							</Grid>
+						</Grid>
+					)}
+				</>
+			);
+		}
 
-		case ["medical", ["suppress", "pseudonymize", "k_anonymize"]].toString(): {
+		case [
+			"spatioTemporal",
+			["suppress", "pseudonymize", "k_anonymize"],
+		].toString(): {
 			return (
 				<>
 					{getInferenceStatus === "succeeded" && (

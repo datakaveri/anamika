@@ -15,20 +15,14 @@ const Generalization = () => {
 
 	const checkboxData: any = {};
 
+	let medicalGeneralizationOptions = ["Height", "Weight", "Age", "PIN Code"];
 
-		let medicalGeneralizationOptions = [
-			"Height",
-			"Weight",
-			"Age",
-			"PIN Code",
-		]
-
-		let spatioTemporalGeneralizationOptions = [
+	let spatioTemporalGeneralizationOptions = [
 		"last_stop_id",
 		"trip_delay",
 		"trip_id",
 		"speed",
-		];
+	];
 
 	// generalizationOptions =
 	// 	values.medical && values.medical.suppress && values.medical.pseudonymize
@@ -70,27 +64,39 @@ const Generalization = () => {
 							</Box>
 						)}
 					>
-						{values.data_type === "medical" ? (
-							medicalGeneralizationOptions.map((el, index) => (
-								<MenuItem value={el} key={index}>
+						{values.data_type === "medical"
+							? medicalGeneralizationOptions.map((el, index) => (
+									<MenuItem value={el} key={index}>
 										{el}
-								</MenuItem>
-							))
-						) : values.data_type === "spatioTemporal" ? (
-							spatioTemporalGeneralizationOptions.map((el, index) => (
-								<MenuItem value={el} key={index}>
-									{el}
-								</MenuItem>
-							))
-						) : null}
+									</MenuItem>
+							  ))
+							: values.data_type === "spatioTemporal"
+							? spatioTemporalGeneralizationOptions.map(
+									(el, index) => (
+										<MenuItem value={el} key={index}>
+											{el}
+										</MenuItem>
+									),
+							  )
+							: null}
 					</Select>
 				</InfoIconContainer>
 
 				{values?.[`${values.data_type}`]?.generalize?.map(
 					(option: string, index: number) =>
 						option !== "PIN Code" && (
-							<Box key={index} sx={{ mt: 2, display: "flex", justifyContent: "space-around", width: '90%' }}>
-								<Typography variant="h6" sx={{ flex: 0.5 }}>{option}</Typography>
+							<Box
+								key={index}
+								sx={{
+									mt: 2,
+									display: "flex",
+									justifyContent: "space-around",
+									width: "90%",
+								}}
+							>
+								<Typography variant="h6" sx={{ flex: 0.5 }}>
+									{option}
+								</Typography>
 								<FormLabel sx={{ flex: 1.3 }}>
 									Level 1 width for {option}
 								</FormLabel>
@@ -112,7 +118,7 @@ const Generalization = () => {
 							</Box>
 						),
 				)}
-				<br/>
+				<br />
 				<div className="kMuiInputContainer">
 					<FormLabel>K</FormLabel>
 					<InfoIconContainer

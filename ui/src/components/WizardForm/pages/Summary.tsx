@@ -90,20 +90,13 @@ const Summary = () => {
 						},
 					},
 			  }
-			: values.operations.includes("k_anonymize") &&
-			  values.data_type === "medical"
+			: values.operations.includes("k_anonymize")
 			? {
-					medical: {
+					[values.data_type]: {
 						insensitive_columns: insensitiveColumnOptions,
-						// allow_record_suppression: false,
-					},
-			  }
-			: values.operations.includes("k_anonymize") &&
-			  values.data_type === "spatioTemporal"
-			? {
-					spatioTemporal: {
-						insensitive_columns: insensitiveColumnOptions,
-						// allow_record_suppression: false,
+						allow_record_suppression:
+							values[values.data_type]
+								?.allow_record_suppression || false,
 					},
 			  }
 			: {};
