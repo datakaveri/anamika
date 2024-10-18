@@ -15,6 +15,7 @@ import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { useDispatch } from "react-redux";
 import ReplayIcon from "@mui/icons-material/Replay";
+import NumberInput from "@/components/NumberInput/numberInput";
 
 const QueryParameters = () => {
 	const values = useContext(FormValuesContext);
@@ -27,6 +28,13 @@ const QueryParameters = () => {
 	};
 	const dispatch = useDispatch();
 	const form = useContext(FormControlContext);
+
+	const handleH3ResolutionChange = (event, value: any) => {
+		form.change(
+			`${values.data_type}.spatial_generalize.h3_resolution`,
+			value,
+		);
+	};
 
 	return (
 		<>
@@ -224,14 +232,24 @@ const QueryParameters = () => {
 								Choose the effective area of the spatial region. Recommended value between 7-9
 							`}
 						>
-							<TextField
+							<div className="customNumberInput">
+							<NumberInput
+								componentName={`${values.data_type}.spatial_generalize.h3_resolution`}
+								min={7}
+								max={9}
+								defaultValue={7}
+								onChange={handleH3ResolutionChange}
+							/>
+							</div>
+
+							{/* <TextField
 								required={true}
 								name={`${values.data_type}.spatial_generalize.h3_resolution`}
 								type="number"
 								InputLabelProps={{
 									style: { fontSize: 20 },
 								}}
-							/>
+							/> */}
 							<Button
 								variant="outlined"
 								onClick={handleInfoClick}

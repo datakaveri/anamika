@@ -1,6 +1,4 @@
-/* eslint-disable @typescript-eslint/ban-ts-comment */
-//
-
+//@ts-nocheck
 import { Checkboxes, Select } from "mui-rff";
 import { TextField } from "mui-rff";
 import { MenuItem, Typography, Box, Chip, FormLabel } from "@mui/material";
@@ -9,6 +7,11 @@ import { useContext } from "react";
 import { FormValuesContext } from "..";
 import Summary from "./Summary";
 import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
+import {
+	spatioTemporalSuppressionDropdownOptions,
+	medicalSuppressionDropdownOptions,
+} from "@/constants/dropdownOptions";
+import { Field } from "react-final-form";
 
 const Generalization = () => {
 	const values = useContext(FormValuesContext);
@@ -24,21 +27,50 @@ const Generalization = () => {
 		"speed",
 	];
 
-	// generalizationOptions =
-	// 	values.medical && values.medical.suppress && values.medical.pseudonymize
-	// 		? suppressionDropdownOptions.filter(
-	// 				(option) =>
-	// 					!values.medical.suppress.includes(option) &&
-	// 					!values.medical.pseudonymize.includes(option)
-	// 				// eslint-disable-next-line no-mixed-spaces-and-tabs
-	// 		  )
-	// 		: [];
+	const getDeduplicatedOptions = (
+		baseOptions: string[],
+		selectedOptions: string[],
+	) => {
+		//using set data structure so that duplicate values will be stored once
+		const dedupedSet = new Set<string>();
 
+		// Add each option that is not already selected.
+		baseOptions.forEach((option) => {
+			if (!selectedOptions.includes(option)) {
+				dedupedSet.add(option);
+			}
+		});
+
+		return Array.from(dedupedSet);
+	};
+
+	const selectedSuppressionOptions = values[values.data_type]?.suppress || [];
+	const selectedPseudonymizationOptions =
+		values[values.data_type]?.pseudonymize || [];
+	const selectedGeneralizationOptions = values[values.data_type]?.generalize || [];
+
+
+
+	const allSelectedOptions = [
+		...selectedSuppressionOptions,
+		...selectedPseudonymizationOptions,
+		...selectedGeneralizationOptions,
+	];
+
+	const sensitivizationOptions =
+		values.data_type === "medical"
+			? getDeduplicatedOptions(
+					medicalSuppressionDropdownOptions,
+					allSelectedOptions,
+			  )
+			: getDeduplicatedOptions(
+					spatioTemporalSuppressionDropdownOptions,
+					allSelectedOptions,
+			  );
 	return (
 		<>
 			<div className="formComponent">
 				<Typography variant="h5">K-Anonymized Release</Typography>
-
 				<FormLabel>Select Quasi-identifiers :</FormLabel>
 				<InfoIconContainer
 					tooltipText={`
@@ -81,7 +113,6 @@ const Generalization = () => {
 							: null}
 					</Select>
 				</InfoIconContainer>
-
 				{values?.[`${values.data_type}`]?.generalize?.map(
 					(option: string, index: number) =>
 						option !== "PIN Code" && (
@@ -133,7 +164,6 @@ const Generalization = () => {
 						/>
 					</InfoIconContainer>
 				</div>
-
 				<div className="kMuiInputContainer">
 					<InfoIconContainer
 						tooltipText={`
@@ -147,6 +177,99 @@ const Generalization = () => {
 							data={checkboxData}
 						/>
 					</InfoIconContainer>
+				</div>
+				<div className="kMuiInputContainer">
+					<FormLabel>Choose Sensitive Attribute :</FormLabel>
+					{/* <InfoIconContainer
+								tooltipText={`
+									Quasi-identifiers are pieces of information that are not of themselves unique identifiers, but are sufficiently well correlated with an entity that they can be combined with other quasi-identifiers to create a unique identifier.So we generalize them as part of K-anonymization.
+								`}
+							> */}
+					<Field name={`${values.data_type}.sensitive_column`}>
+						{({ input }) => (
+							<Select
+								required={true}
+								formControlProps={{ margin: "normal" }}
+								{...input}
+								onChange={(event) => {
+									const selectedValue = event.target.value;
+									// Update value as an array
+									input.onChange([selectedValue]);
+								}}
+								renderValue={(selected: any) => (
+									<Box
+										sx={{
+											display: "flex",
+											flexWrap: "wrap",
+											gap: 0.5,
+										}}
+									>
+										{Array.isArray(selected) ? (
+											selected.map((value) => (
+												<Chip
+													key={value}
+													label={value}
+												/>
+											))
+										) : (
+											<Chip label={selected} />
+										)}
+									</Box>
+								)}
+							>
+								{(Array.isArray(sensitivizationOptions)
+									? sensitivizationOptions
+									: [sensitivizationOptions]
+								).map((el, index) => (
+									<MenuItem value={el} key={index}>
+										{el}
+									</MenuItem>
+								))}
+							</Select>
+						)}
+					</Field>
+				</div>
+				<div className="kMuiInputContainer">
+					<Checkboxes
+						label="L - Diversity"
+						name={`${values.data_type}.l_diversity.check`}
+						required={true}
+						data={checkboxData}
+					/>
+				</div>
+				<div className="kMuiInputContainer">
+					{values?.[`${values.data_type}`]?.l_diversity?.check ===
+						true && (
+						<>
+							<FormLabel>L</FormLabel>
+							<TextField
+								required={true}
+								name={`${values.data_type}.l_diversity.l`}
+								type="number"
+							/>
+						</>
+					)}
+				</div>
+				<div className="kMuiInputContainer">
+					<Checkboxes
+						label="T - Closeness"
+						name={`${values.data_type}.t_closeness.check`}
+						required={true}
+						data={checkboxData}
+					/>
+				</div>
+				<div className="kMuiInputContainer">
+					{values?.[`${values.data_type}`]?.t_closeness?.check ===
+						true && (
+						<>
+							<FormLabel>T</FormLabel>
+							<TextField
+								required={true}
+								name={`${values.data_type}.t_closeness.t`}
+								type="number"
+							/>
+						</>
+					)}
 				</div>
 			</div>
 			<Summary />

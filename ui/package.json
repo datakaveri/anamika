@@ -29,6 +29,7 @@
     "h3-js": "^4.1.0",
     "lodash": "^4.17.21",
     "mapbox-gl": "^3.7.0",
+    "material-ui-number-input": "^5.0.24",
     "mui-rff": "^7.4.1",
     "node-sass": "^9.0.0",
     "react": "^18.3.1",

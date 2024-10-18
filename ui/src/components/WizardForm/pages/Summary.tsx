@@ -35,27 +35,25 @@ const Summary = () => {
 				: spatioTemporalSuppressionDropdownOptions;
 		const dataValues = values[dataType];
 
-		if (
-			!dataValues ||
-			!dataValues.suppress ||
-			!dataValues.pseudonymize ||
-			!dataValues.generalize
-		) {
-			return [];
+		if (!dataValues) {
+			return options;
 		}
 
-		return options.filter(
-			(option) =>
-				!dataValues.suppress.includes(option) &&
-				!dataValues.pseudonymize.includes(option) &&
-				!dataValues.generalize.includes(option),
-		);
+		const selectedColumns = [
+			...(dataValues.suppress || []),
+			...(dataValues.pseudonymize || []),
+			...(dataValues.generalize || []),
+			...(dataValues.sensitive_column || []),
+		];
+
+		// Return options that are not selected as sensitive columns
+		return options.filter((option) => !selectedColumns.includes(option));
 	};
 
-	const insensitiveColumnOptions =
-		values.data_type === "medical" || values.data_type === "spatioTemporal"
-			? getInsensitiveColumnOptions(values.data_type, values)
-			: [];
+	const insensitiveColumnOptions = getInsensitiveColumnOptions(
+		values.data_type,
+		values,
+	);
 
 	const initialValues =
 		values.operations.includes("dp") &&
@@ -66,6 +64,9 @@ const Summary = () => {
 							spatial_attribute: "location.coordinates",
 							filter_attribute: "license_plate",
 							filter_attribute_by: ["HAT", "Date"],
+							h3_resolution:
+								values[values.data_type]?.spatial_generalize
+									?.h3_resolution || 7,
 						},
 						temporal_generalize: {
 							temporal_attribute: "observationDateTime",
@@ -97,6 +98,20 @@ const Summary = () => {
 						allow_record_suppression:
 							values[values.data_type]
 								?.allow_record_suppression || false,
+						l_diversity: {
+							check:
+								values[values.data_type]?.l_diversity?.check ||
+								false,
+							l: values[values.data_type]?.l_diversity?.l || 1,
+						},
+						t_closeness: {
+							check:
+								values[values.data_type]?.t_closeness?.check ||
+								false,
+							t:
+								values[values.data_type]?.t_closeness?.t ||
+								99999,
+						},
 					},
 			  }
 			: {};
