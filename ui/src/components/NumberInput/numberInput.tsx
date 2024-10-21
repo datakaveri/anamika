@@ -7,14 +7,14 @@ import { styled } from "@mui/system";
 
 interface NumberInputProps {
 	componentName: string;
-	min: number;
-	max: number;
-	defaultValue: number;
+	min?: number;
+	max?: number;
+	value: number;
 	onChange?: (event: any, val: any) => void;
 }
 
 const NumberInput = React.forwardRef<HTMLDivElement, NumberInputProps>(
-	({ componentName, min, max, defaultValue, onChange }, ref) => {
+	({ componentName, min, max, value, onChange }, ref) => {
 		return (
 			<BaseNumberInput
 				slots={{
@@ -34,8 +34,8 @@ const NumberInput = React.forwardRef<HTMLDivElement, NumberInputProps>(
 				componentName={componentName}
 				min={min}
 				max={max}
-				defaultValue={defaultValue}
 				onChange={onChange}
+				value={value}
 				ref={ref}
 			/>
 		);

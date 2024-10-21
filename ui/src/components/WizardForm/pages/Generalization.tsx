@@ -4,7 +4,7 @@ import { TextField } from "mui-rff";
 import { MenuItem, Typography, Box, Chip, FormLabel } from "@mui/material";
 import "./styles.scss";
 import { useContext } from "react";
-import { FormValuesContext } from "..";
+import { FormControlContext, FormValuesContext } from "..";
 import Summary from "./Summary";
 import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
 import {
@@ -12,9 +12,11 @@ import {
 	medicalSuppressionDropdownOptions,
 } from "@/constants/dropdownOptions";
 import { Field } from "react-final-form";
+import NumberInput from "@/components/NumberInput/numberInput";
 
 const Generalization = () => {
 	const values = useContext(FormValuesContext);
+	const form = useContext(FormControlContext);
 
 	const checkboxData: any = {};
 
@@ -26,6 +28,18 @@ const Generalization = () => {
 		"trip_id",
 		"speed",
 	];
+
+	const handleKChange = (event, value: any) => {
+		form.change(`${values.data_type}.k_anonymize.k`, value);
+	};
+
+	const handleLChange = (event, value: any) => {
+		form.change(`${values.data_type}.l_diversity.l`, value);
+	};
+
+	const handleTChange = (event, value: any) => {
+		form.change(`${values.data_type}.t_closeness.t`, value);
+	};
 
 	const getDeduplicatedOptions = (
 		baseOptions: string[],
@@ -47,9 +61,8 @@ const Generalization = () => {
 	const selectedSuppressionOptions = values[values.data_type]?.suppress || [];
 	const selectedPseudonymizationOptions =
 		values[values.data_type]?.pseudonymize || [];
-	const selectedGeneralizationOptions = values[values.data_type]?.generalize || [];
-
-
+	const selectedGeneralizationOptions =
+		values[values.data_type]?.generalize || [];
 
 	const allSelectedOptions = [
 		...selectedSuppressionOptions,
@@ -157,11 +170,22 @@ const Generalization = () => {
 						Privacy parameter for K-anonymization,higher k higher the privacy and lower the utility
 					`}
 					>
-						<TextField
+						<div className="customNumberInput">
+							<NumberInput
+								componentName="{`${values?.data_type}.k_anonymize.k`}"
+								min={1}
+								value={
+									values?.[`${values.data_type}`]?.k_anonymize
+										?.k
+								}
+								onChange={handleKChange}
+							/>
+						</div>
+						{/* <TextField
 							required={true}
 							name={`${values.data_type}.k_anonymize.k`}
 							type="number"
-						/>
+						/> */}
 					</InfoIconContainer>
 				</div>
 				<div className="kMuiInputContainer">
@@ -242,11 +266,26 @@ const Generalization = () => {
 						true && (
 						<>
 							<FormLabel>L</FormLabel>
-							<TextField
+							<div className="customNumberInput">
+								<NumberInput
+									componentName="{`${values?.data_type}.l_diversity.l`}"
+									min={1}
+									max={
+										values?.[`${values.data_type}`]
+											?.k_anonymize?.k
+									}
+									value={
+										values?.[`${values.data_type}`]
+											?.l_diversity?.l
+									}
+									onChange={handleLChange}
+								/>
+							</div>
+							{/* <TextField
 								required={true}
 								name={`${values.data_type}.l_diversity.l`}
 								type="number"
-							/>
+							/> */}
 						</>
 					)}
 				</div>
@@ -263,11 +302,23 @@ const Generalization = () => {
 						true && (
 						<>
 							<FormLabel>T</FormLabel>
-							<TextField
+							<div className="customNumberInput">
+								<NumberInput
+									componentName="{`${values?.data_type}.l_diversity.l`}"
+									min={0}
+									max={1}
+									value={
+										values?.[`${values.data_type}`]
+											?.t_closeness?.t
+									}
+									onChange={handleTChange}
+								/>
+							</div>
+							{/* <TextField
 								required={true}
 								name={`${values.data_type}.t_closeness.t`}
 								type="number"
-							/>
+							/> */}
 						</>
 					)}
 				</div>

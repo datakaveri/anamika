@@ -29,7 +29,7 @@ const QueryParameters = () => {
 	const dispatch = useDispatch();
 	const form = useContext(FormControlContext);
 
-	const handleH3ResolutionChange = (event, value: any) => {
+	const handleH3ResolutionChange = (_event, value: any) => {
 		form.change(
 			`${values.data_type}.spatial_generalize.h3_resolution`,
 			value,
@@ -233,13 +233,17 @@ const QueryParameters = () => {
 							`}
 						>
 							<div className="customNumberInput">
-							<NumberInput
-								componentName={`${values.data_type}.spatial_generalize.h3_resolution`}
-								min={7}
-								max={9}
-								defaultValue={7}
-								onChange={handleH3ResolutionChange}
-							/>
+								<NumberInput
+									componentName={`${values.data_type}.spatial_generalize.h3_resolution`}
+									min={1}
+									max={15}
+									value={
+										values?.[`${values.data_type}`]
+											?.spatial_generalize
+											?.h3_resolution ?? 7
+									}
+									onChange={handleH3ResolutionChange}
+								/>
 							</div>
 
 							{/* <TextField

@@ -7,7 +7,6 @@ import { FormValuesContext } from "../..";
 import { incrementByAmount } from "@/store/counter/counterSlice";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import {
-	getPipelineError,
 	getPipelineResponse,
 	getPipelineStatus,
 } from "@/store/pipeline/pipelineSlice";
@@ -20,7 +19,6 @@ const InferenceVisualizer = () => {
 
 	const pipelineResponse = useSelector(getPipelineResponse);
 	const pipelineStatus = useSelector(getPipelineStatus);
-	const pipelineError = useSelector(getPipelineError);
 
 	return (
 		<Card>
@@ -28,9 +26,8 @@ const InferenceVisualizer = () => {
 			{pipelineStatus === "pending" && <FullScreenLoader />}
 			{pipelineStatus === "succeeded" && (
 				<>
-					{(pipelineResponse.status === "Success" || pipelineResponse.status === "success") && (
-						<Panel />
-					)}
+					{(pipelineResponse.status === "Success" ||
+						pipelineResponse.status === "success") && <Panel />}
 					{pipelineResponse.status === "failed" && (
 						<ErrorComponent
 							message={pipelineResponse.error_message as string}
