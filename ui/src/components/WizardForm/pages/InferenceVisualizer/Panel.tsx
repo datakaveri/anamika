@@ -9,8 +9,8 @@ import {
 } from "@/store/pipeline/pipelineSlice";
 import { useSelector } from "react-redux";
 import { DataTable } from "./medical/kAnonymization/DataTable";
-import KAnonmymisedEChart from "./medical/kAnonymization/KAnonmymisedEChart";
 import TimeSeriesGraph from "@/components/Echarts/TimeSeriesGraph";
+import KAnonmymisedEChart from "@/components/Echarts/K-AnonGraph";
 
 const Panel = () => {
 	const values: any = useContext(FormValuesContext);
@@ -18,10 +18,13 @@ const Panel = () => {
 	const pipelineStatus = useSelector(getPipelineStatus);
 	const pipelineResponse = useSelector(getPipelineResponse);
 
-	const data =
-		pipelineResponse && pipelineResponse.epsilon_vs_averaged_error
+	const data = pipelineResponse
+		? pipelineResponse.epsilon_vs_averaged_error
 			? pipelineResponse.epsilon_vs_averaged_error
-			: null;
+			: pipelineResponse.epsilon_vs_error
+				? pipelineResponse.epsilon_vs_error
+				: null
+		: null;
 
 	const choices = [
 		values["data_type"],
@@ -92,7 +95,13 @@ const Panel = () => {
 							<DataTable />
 						</Grid>
 						<Grid item xs={12} md={6}>
-							<KAnonmymisedEChart />
+							<KAnonmymisedEChart
+								data={
+									pipelineResponse.message[0]
+										.size_distribution
+								}
+								K={values.medical.k_anonymize.k}
+							/>
 						</Grid>
 					</Grid>
 				</>

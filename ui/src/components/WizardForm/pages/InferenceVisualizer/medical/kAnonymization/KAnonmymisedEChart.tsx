@@ -27,10 +27,6 @@ const KAnonmymisedEChart = () => {
 	const pipelineResponse = useSelector(getPipelineResponse);
 
 	if (pipelineStatus === "succeeded") {
-		console.log(pipelineResponse);
-	}
-
-	if (pipelineStatus === "succeeded") {
 		const response = pipelineResponse.message[0].size_distribution;
 		Object.keys(response).map((key) => {
 			keys.push(key);

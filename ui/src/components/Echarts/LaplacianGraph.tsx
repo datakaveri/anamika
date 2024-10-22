@@ -129,7 +129,7 @@ const LaplacianGraph = ({
 				option={option}
 				style={{
 					width: "400px",
-					height: mode === "meanSpeed" ? "300px" : "190px",
+					height: "300px",
 				}}
 			/>
 			<Typography gutterBottom>Epsilon</Typography>
