@@ -2,17 +2,37 @@
 //
 
 import { CardHeader, FormLabel, MenuItem, Typography } from "@mui/material";
-import { Select, TextField } from "mui-rff";
+import { Select } from "mui-rff";
 import { useContext } from "react";
-import { FormValuesContext } from "..";
+import { FormControlContext, FormValuesContext } from "..";
 import "./styles.scss";
 import Summary from "./Summary";
 import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
+import NumberInput from "@/components/NumberInput/numberInput";
 
 const PrivacyParameters = () => {
 	const values = useContext(FormValuesContext);
+	const form = useContext(FormControlContext);
 
 	const intervals = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100];
+
+	const handleMinUsersChange = (_event, value: any) => {
+		form.change(
+			`${values.data_type}.spatial_generalize.filter_event_occurences`,
+			value,
+		);
+	};
+
+	const handleFirstValueChange = (_event, value: any) => {
+		form.change(
+			`${values.data_type}.temporal_generalize.start_time`,
+			value,
+		);
+	};
+
+	const handleLastValueChange = (_event, value: any) => {
+		form.change(`${values.data_type}.temporal_generalize.end_time`, value);
+	};
 
 	return (
 		<>
@@ -42,56 +62,103 @@ const PrivacyParameters = () => {
 						</Select>
 					</InfoIconContainer>
 				</div>
-
-				<Typography variant="h5">Secondary Parameters</Typography>
-				<div className="kMuiInputContainer">
-					<FormLabel>Minimum number of users per HAT</FormLabel>
-					<InfoIconContainer
-						tooltipText={`
+				{values.data_type === "spatioTemporal" && (
+					<>
+						<Typography variant="h5">
+							Secondary Parameters
+						</Typography>
+						<div className="kMuiInputContainer customNumberInput">
+							<FormLabel>
+								Minimum number of users per HAT
+							</FormLabel>
+							<InfoIconContainer
+								tooltipText={`
 							Set a filter for minimum no. of users per HAT. All HATs with fewer users than the set value will be discarded
 						`}
-					>
-						<TextField
-							defaultValue={50}
-							required={true}
-							className="finalFormInput"
-							name={`${values?.data_type}.spatial_generalize.filter_event_occurences`}
-							type="number"
-						/>
-					</InfoIconContainer>
-				</div>
+							>
+								{" "}
+								<div className="customNumberInput">
+									<NumberInput
+										componentName="{`${values?.data_type}.spatial_generalize.filter_event_occurences`}"
+										min={1}
+										max={100}
+										value={
+											values?.[`${values.data_type}`]
+												?.spatial_generalize
+												?.filter_event_occurences
+										}
+										onChange={handleMinUsersChange}
+									/>
+								</div>
+								{/* <TextField
+									defaultValue={50}
+									required={true}
+									className="finalFormInput"
+									name={`${values?.data_type}.spatial_generalize.filter_event_occurences`}
+									type="number"
+								/> */}
+							</InfoIconContainer>
+						</div>
 
-				<div className="kMuiInputContainer">
-					<FormLabel>First value of Timeslot</FormLabel>
-					<InfoIconContainer
-						tooltipText={`
+						<div className="kMuiInputContainer">
+							<FormLabel>First value of Timeslot</FormLabel>
+							<InfoIconContainer
+								tooltipText={`
 							Filter the timeslots by hour
 						`}
-					>
-						<TextField
-							required={true}
-							className="finalFormInput"
-							name={`${values?.data_type}.temporal_generalize.start_time`}
-							type="number"
-						/>
-					</InfoIconContainer>
-				</div>
+							>
+								<div className="customNumberInput">
+									<NumberInput
+										componentName="{`${values?.data_type}.temporal_generalize.start_time`}"
+										min={0}
+										max={24}
+										value={
+											values?.[`${values.data_type}`]
+												?.temporal_generalize
+												?.start_time ?? 5
+										}
+										onChange={handleFirstValueChange}
+									/>
+								</div>
+								{/* // <TextField
+								// 	required={true}
+								// 	className="finalFormInput"
+								// 	name={`${values?.data_type}.temporal_generalize.start_time`}
+								// 	type="number"
+								// /> */}
+							</InfoIconContainer>
+						</div>
 
-				<div className="kMuiInputContainer">
-					<FormLabel>Last value of Timeslot</FormLabel>
-					<InfoIconContainer
-						tooltipText={`
+						<div className="kMuiInputContainer">
+							<FormLabel>Last value of Timeslot</FormLabel>
+							<InfoIconContainer
+								tooltipText={`
 							Filter the timeslots by hour
 						`}
-					>
-						<TextField
-							required={true}
-							className="finalFormInput"
-							name={`${values?.data_type}.temporal_generalize.end_time`}
-							type="number"
-						/>
-					</InfoIconContainer>
-				</div>
+							>
+								<div className="customNumberInput">
+									<NumberInput
+										componentName={`${values?.data_type}.temporal_generalize.end_time`}
+										min={0}
+										max={24}
+										value={
+											values?.[`${values.data_type}`]
+												?.temporal_generalize
+												?.end_time ?? 20
+										}
+										onChange={handleLastValueChange}
+									/>
+								</div>
+								{/* <TextField
+									required={true}
+									className="finalFormInput"
+									name={`${values?.data_type}.temporal_generalize.end_time`}
+									type="number"
+								/> */}
+							</InfoIconContainer>
+						</div>
+					</>
+				)}
 			</div>
 
 			<Summary />

@@ -13,7 +13,10 @@ import {
 	runTeePipeline,
 } from "@/store/teePipeline/teePipelineSlice";
 import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
-import { suppressionDropdownOptions } from "@/constants/dropdownOptions";
+import {
+	medicalSuppressionDropdownOptions,
+	spatioTemporalSuppressionDropdownOptions,
+} from "@/constants/dropdownOptions";
 import CustomButton from "@/components/CustomButton/CustomButton";
 import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
@@ -25,51 +28,93 @@ const Summary = () => {
 	const pipelineStatus = useSelector(getPipelineStatus);
 	const form = useContext(FormControlContext);
 
-	let insensitiveColumnOptions = [];
+	const getInsensitiveColumnOptions = (dataType, values) => {
+		const options =
+			dataType === "medical"
+				? medicalSuppressionDropdownOptions
+				: spatioTemporalSuppressionDropdownOptions;
+		const dataValues = values[dataType];
 
-	insensitiveColumnOptions =
-		values.medical &&
-		values.medical.suppress &&
-		values.medical.pseudonymize &&
-		values.medical.generalize
-			? suppressionDropdownOptions.filter(
-					(option) =>
-						!values.medical.suppress.includes(option) &&
-						!values.medical.pseudonymize.includes(option) &&
-						!values.medical.generalize.includes(option)
-			  )
-			: [];
+		if (!dataValues) {
+			return options;
+		}
 
-	const initialValues = values.operations.includes("dp")
-		? {
-				spatioTemporal: {
-					spatial_generalize: {
-						spatial_attribute: "location.coordinates",
-						filter_attribute: "license_plate",
-						filter_attribute_by: ["HAT", "Date"],
-					},
-					temporal_generalize: {
-						temporal_attribute: "observationDateTime",
-					},
-					differential_privacy: {
-						dp_aggregate_attribute: [
-							"HAT",
-							"Date",
-							"license_plate",
-						],
-						global_max_value: 65,
-						global_min_value: 0,
-						dp_epsilon_step: 0.1,
-					},
-				},
-		  }
-		: {
-				medical: {
-					insensitive_columns: insensitiveColumnOptions,
-					// allow_record_suppression: false,
-				},
-		  };
+		const selectedColumns = [
+			...(dataValues.suppress || []),
+			...(dataValues.pseudonymize || []),
+			...(dataValues.generalize || []),
+			...(dataValues.sensitive_column || []),
+		];
 
+		// Return options that are not selected as sensitive columns
+		return options.filter((option) => !selectedColumns.includes(option));
+	};
+
+	const insensitiveColumnOptions = getInsensitiveColumnOptions(
+		values.data_type,
+		values,
+	);
+
+	const initialValues =
+		values.operations.includes("dp") &&
+		values.data_type === "spatioTemporal"
+			? {
+					spatioTemporal: {
+						spatial_generalize: {
+							spatial_attribute: "location.coordinates",
+							filter_attribute: "license_plate",
+							filter_attribute_by: ["HAT", "Date"],
+							h3_resolution:
+								values[values.data_type]?.spatial_generalize
+									?.h3_resolution || 7,
+						},
+						temporal_generalize: {
+							temporal_attribute: "observationDateTime",
+						},
+						differential_privacy: {
+							dp_aggregate_attribute: [
+								"HAT",
+								"Date",
+								"license_plate",
+							],
+							global_max_value: 65,
+							global_min_value: 0,
+							dp_epsilon_step: 0.1,
+						},
+					},
+			  }
+			: values.operations.includes("dp") && values.data_type === "medical"
+			? {
+					medical: {
+						differential_privacy: {
+							dp_max_value_output_attribute: 50,
+						},
+					},
+			  }
+			: values.operations.includes("k_anonymize")
+			? {
+					[values.data_type]: {
+						insensitive_columns: insensitiveColumnOptions,
+						allow_record_suppression:
+							values[values.data_type]
+								?.allow_record_suppression || false,
+						l_diversity: {
+							check:
+								values[values.data_type]?.l_diversity?.check ||
+								false,
+							l: values[values.data_type]?.l_diversity?.l || 1,
+						},
+						t_closeness: {
+							check:
+								values[values.data_type]?.t_closeness?.check ||
+								false,
+							t:
+								values[values.data_type]?.t_closeness?.t ||
+								99999,
+						},
+					},
+			  }
+			: {};
 	const finalOutput = convertStringsToNumbers(values);
 	const mergedValues = deepMerge(finalOutput, initialValues);
 
@@ -118,31 +163,26 @@ const Summary = () => {
 					endIcon={<PlayCircleOutlineIcon />}
 					onClick={() => {
 						dispatch(incrementByAmount(7));
-						if (values.operations.includes("dp")) {
-							dispatch(runPipeline(mergedValues));
-						} else if (values.operations.includes("k_anonymize")) {
-							dispatch(runPipeline(mergedValues));
-						}
+						dispatch(runPipeline(mergedValues));
 					}}
 					color="#009e5f"
 				>
 					Run
 				</CustomButton>
-				{values.operations.includes("dp") && (
-					<CustomButton
-						endIcon={<WorkspacePremiumIcon />}
-						onClick={() => {
-							localStorage.setItem(
-								"formValues",
-								JSON.stringify(mergedValues),
-							);
-							dispatch(runTeePipeline(mergedValues));
-						}}
-						color="#009e5f"
-					>
-						Run in TEE
-					</CustomButton>
-				)}
+
+				<CustomButton
+					endIcon={<WorkspacePremiumIcon />}
+					onClick={() => {
+						localStorage.setItem(
+							"formValues",
+							JSON.stringify(mergedValues),
+						);
+						dispatch(runTeePipeline(mergedValues));
+					}}
+					color="#009e5f"
+				>
+					Run in TEE
+				</CustomButton>
 			</div>
 		</div>
 	);

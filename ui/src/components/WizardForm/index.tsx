@@ -18,6 +18,13 @@ export const FormComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
 	const pipelineStatus = useSelector(getPipelineStatus);
 
+	// const initialValues = {
+	// 	medical : {
+	// 		allow_record_suppression: false,
+	// 	},
+	// 	operations: [],
+	// }
+
 	const onSubmit = async () => {};
 
 	return (
@@ -32,6 +39,7 @@ export const FormComponent = () => {
 			<Card>
 				<Form
 					onSubmit={onSubmit}
+					// initialValues={initialValues}
 					render={({
 						handleSubmit,
 						form,

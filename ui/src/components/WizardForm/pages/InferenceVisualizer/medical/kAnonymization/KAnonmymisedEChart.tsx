@@ -18,7 +18,7 @@ const KAnonmymisedEChart = () => {
 
 	const formValues = useContext(FormValuesContext);
 
-	for (let i = 0; i < formValues.medical.k_anonymize.k; i++) {
+	for (let i = 0; i < formValues[formValues.data_type].k_anonymize.k; i++) {
 		keys.push(i);
 		values.push(0);
 	}
@@ -109,7 +109,8 @@ const KAnonmymisedEChart = () => {
 								data: [
 									{
 										name: "k",
-										xAxis: formValues.medical.k_anonymize.k,
+										xAxis: formValues[formValues.data_type]
+											.k_anonymize.k,
 										lineStyle: {
 											color: "red",
 										},
