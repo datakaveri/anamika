@@ -2,18 +2,29 @@
 import { useContext } from "react";
 import { FormValuesContext } from "../..";
 import { Grid } from "@mui/material";
-import TimeSeriesComponent from "./spatioTemporal/mean/TimeSeriesComponent";
 import MapboxComponent from "./spatioTemporal/mean/MapboxComponent";
-import { getPipelineStatus } from "@/store/pipeline/pipelineSlice";
+import {
+	getPipelineStatus,
+	getPipelineResponse,
+} from "@/store/pipeline/pipelineSlice";
 import { useSelector } from "react-redux";
 import { DataTable } from "./medical/kAnonymization/DataTable";
-import KAnonmymisedEChart from "./medical/kAnonymization/KAnonmymisedEChart";
-import EChartComponentUpdated from "@/components/EChart/EChartComponentUpdated";
+import TimeSeriesGraph from "@/components/Echarts/TimeSeriesGraph";
+import KAnonmymisedEChart from "@/components/Echarts/K-AnonGraph";
 
 const Panel = () => {
 	const values: any = useContext(FormValuesContext);
 
 	const pipelineStatus = useSelector(getPipelineStatus);
+	const pipelineResponse = useSelector(getPipelineResponse);
+
+	const data = pipelineResponse
+		? pipelineResponse.epsilon_vs_averaged_error
+			? pipelineResponse.epsilon_vs_averaged_error
+			: pipelineResponse.epsilon_vs_error
+				? pipelineResponse.epsilon_vs_error
+				: null
+		: null;
 
 	const choices = [values["data_type"], values["operations"]];
 
@@ -27,13 +38,19 @@ const Panel = () => {
 								<MapboxComponent />
 							</Grid>
 							<Grid item xs={12} md={6}>
-								<TimeSeriesComponent />
+								<TimeSeriesGraph
+									data={data}
+									mode="full"
+									title="Epsilon vs Mean Absolute Error Graph"
+									showToolbox
+								/>
 							</Grid>
 						</Grid>
 					)}
 				</>
 			);
 		}
+
 
 		case ["medical", ["dp"]].toString(): {
 			return (
@@ -77,7 +94,13 @@ const Panel = () => {
 							<DataTable />
 						</Grid>
 						<Grid item xs={12} md={6}>
-							<KAnonmymisedEChart />
+							<KAnonmymisedEChart
+								data={
+									pipelineResponse.message[0]
+										.size_distribution
+								}
+								K={values.medical.k_anonymize.k}
+							/>
 						</Grid>
 					</Grid>
 				</>

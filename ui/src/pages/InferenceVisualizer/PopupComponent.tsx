@@ -18,8 +18,8 @@ import { useSelector } from "react-redux";
 import { RootState } from "@/store/store";
 import { getTimestampMarks } from "@/components/WizardForm/pages/InferenceVisualizer/utils/getMarks";
 import { convertTimeToHM } from "@/components/WizardForm/pages/InferenceVisualizer/utils/reformat";
-import LaplacianGraph from "@/components/WizardForm/pages/InferenceVisualizer/spatioTemporal/mean/LaplacianGraph";
-import LaplacianforCount from "@/components/WizardForm/pages/InferenceVisualizer/spatioTemporal/mean/LaplacianforCount";
+//import LaplacianGraph from "@/components/WizardForm/pages/InferenceVisualizer/spatioTemporal/mean/LaplacianGraph";
+//import LaplacianforCount from "@/components/WizardForm/pages/InferenceVisualizer/spatioTemporal/mean/LaplacianforCount";
 import { FormValuesContext } from ".";
 import TimeSeriesPopupComponent from "./TimeSeriesPopupComponent";
 
