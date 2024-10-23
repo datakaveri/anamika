@@ -8,9 +8,10 @@ import {
 	getPipelineResponse,
 } from "@/store/pipeline/pipelineSlice";
 import { useSelector } from "react-redux";
-import { DataTable } from "./medical/kAnonymization/DataTable";
+import { DataTable } from "@/components/DataTable/DataTable";
 import TimeSeriesGraph from "@/components/Echarts/TimeSeriesGraph";
 import KAnonmymisedEChart from "@/components/Echarts/K-AnonGraph";
+import EChartComponentUpdated from "@/components/Echarts/MedicalDPGraph";
 
 const Panel = () => {
 	const values: any = useContext(FormValuesContext);
@@ -22,8 +23,8 @@ const Panel = () => {
 		? pipelineResponse.epsilon_vs_averaged_error
 			? pipelineResponse.epsilon_vs_averaged_error
 			: pipelineResponse.epsilon_vs_error
-				? pipelineResponse.epsilon_vs_error
-				: null
+			? pipelineResponse.epsilon_vs_error
+			: null
 		: null;
 
 	const choices = [values["data_type"], values["operations"]];
@@ -51,14 +52,18 @@ const Panel = () => {
 			);
 		}
 
-
 		case ["medical", ["dp"]].toString(): {
 			return (
 				<>
 					{pipelineStatus === "succeeded" && (
 						<Grid container spacing={2} justifyContent="center">
 							<Grid item xs={12} md={6}>
-								<EChartComponentUpdated />
+								<EChartComponentUpdated
+									anonymisedOutput={
+										pipelineResponse.anonymised_output
+									}
+									noiseVector={pipelineResponse.noise_vector}
+								/>
 							</Grid>
 						</Grid>
 					)}
@@ -74,10 +79,21 @@ const Panel = () => {
 				<>
 					<Grid container spacing={2} justifyContent="center">
 						<Grid item xs={12} md={6}>
-							<DataTable />
+							<DataTable
+								dataObject={
+									pipelineResponse.message[1]
+										.anonymized_output
+								}
+							/>
 						</Grid>
 						<Grid item xs={12} md={6}>
-							<KAnonmymisedEChart />
+							<KAnonmymisedEChart
+								data={
+									pipelineResponse.message[0]
+										.size_distribution
+								}
+								K={values.medical.k_anonymize.k}
+							/>
 						</Grid>
 					</Grid>
 				</>
@@ -91,7 +107,12 @@ const Panel = () => {
 				<>
 					<Grid container spacing={2} justifyContent="center">
 						<Grid item xs={12} md={6}>
-							<DataTable />
+							<DataTable
+								dataObject={
+									pipelineResponse.message[1]
+										.anonymized_output
+								}
+							/>
 						</Grid>
 						<Grid item xs={12} md={6}>
 							<KAnonmymisedEChart
@@ -99,7 +120,7 @@ const Panel = () => {
 									pipelineResponse.message[0]
 										.size_distribution
 								}
-								K={values.medical.k_anonymize.k}
+								K={values.spatioTemporal.k_anonymize.k}
 							/>
 						</Grid>
 					</Grid>

@@ -70,6 +70,12 @@ const Summary = () => {
 						},
 						temporal_generalize: {
 							temporal_attribute: "observationDateTime",
+							start_time:
+								values[values.data_type]?.temporal_generalize
+									?.start_time || 5,
+							end_time:
+								values[values.data_type]?.temporal_generalize
+									?.start_time || 20,
 						},
 						differential_privacy: {
 							dp_aggregate_attribute: [

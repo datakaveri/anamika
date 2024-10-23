@@ -1,14 +1,15 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 import ReactEcharts from "echarts-for-react";
-import { Slider, Box, Typography } from "@mui/material";
+import { RootState } from "@/store/store";
+import { formatEpsilon } from "@/utils/epsTo2Decimals";
+import { useSelector } from "react-redux";
+import EpsilonSlider from "../EpsilonSlider/oneDecimalEps";
 
 interface LaplacianGraphProps {
 	meanSpeed?: number; // only used for mode "meanSpeed"
 	meanAbsoluteError?: number; // used for mode "meanSpeed"
 	count?: number; // only used for mode "count"
 	mode: "meanSpeed" | "count"; // to differentiate between the two modes
-	epsilon: number;
-	handleEpsilonChange: (_: Event, newValue: number | number[]) => void;
 }
 
 const LaplacianGraph = ({
@@ -16,9 +17,12 @@ const LaplacianGraph = ({
 	meanAbsoluteError,
 	count,
 	mode,
-	epsilon,
-	handleEpsilonChange,
 }: LaplacianGraphProps) => {
+	const epsilonValue = useSelector(
+		(state: RootState) => state.epsilonSlider.value,
+	);
+
+	const epsilon = formatEpsilon(epsilonValue);
 	// Generate laplacian data based on the mode
 	const generateLaplacianData = () => {
 		const xValues = Array.from({ length: 61 }, (_, i) => i); // x from 0 to 60
@@ -38,7 +42,7 @@ const LaplacianGraph = ({
 
 		// For count mode
 		if (mode === "count" && count !== undefined) {
-			const b = 1 / epsilon;
+			const b = 1 / parseFloat(epsilon);
 			return xValues.map((x) => [
 				x,
 				(1 / (2 * b)) * Math.exp(-Math.abs(x - count) / b),
@@ -118,34 +122,17 @@ const LaplacianGraph = ({
 		],
 	};
 
-	// Marks for the Slider
-	const marks = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100].map((mark) => ({
-		value: Math.log10(mark),
-	}));
-
 	return (
-		<Box>
+		<>
 			<ReactEcharts
 				option={option}
 				style={{
-					width: "400px",
+					width: "300px",
 					height: "300px",
 				}}
 			/>
-			<Typography gutterBottom>Epsilon</Typography>
-			<Slider
-				value={Math.log10(epsilon)}
-				onChange={handleEpsilonChange}
-				step={null}
-				marks={marks}
-				min={Math.log10(0.1)}
-				max={Math.log10(100)}
-				scale={(x) => Math.pow(10, x)}
-				valueLabelFormat={(value) => value.toFixed(2)}
-				valueLabelDisplay="auto"
-				style={{ width: "63%" }}
-			/>
-		</Box>
+			<EpsilonSlider />
+		</>
 	);
 };
 

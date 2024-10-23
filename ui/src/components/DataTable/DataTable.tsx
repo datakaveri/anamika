@@ -30,7 +30,7 @@ export const DataTable = ({ dataObject }: Props) => {
 	});
 
 	return (
-		<div style={{ height: 500, width: "100%" }}>
+		<div style={{ height: "80vh", width: "100%" }}>
 			<DataGrid
 				columns={columns}
 				rows={rows}

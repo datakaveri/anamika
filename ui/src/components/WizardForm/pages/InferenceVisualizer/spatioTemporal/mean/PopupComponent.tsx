@@ -151,14 +151,12 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 						] === "mean" && (
 							<LaplacianGraph
 								mode="meanSpeed"
-								epsilon={epsilon}
 								meanSpeed={Number(
 									popupInfo.feature.properties[
 										"query_output"
 									],
 								)}
 								meanAbsoluteError={meanAbsoluteError} // Pass the calculated b value
-								handleEpsilonChange={handleEpsilonChange}
 							/>
 						)}
 						{values["spatioTemporal"]["differential_privacy"][
@@ -166,13 +164,11 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 						] === "count" && (
 							<LaplacianGraph
 								mode="count"
-								epsilon={epsilon}
 								count={Number(
 									popupInfo.feature.properties[
 										"query_output"
 									],
 								)}
-								handleEpsilonChange={handleEpsilonChange}
 							/>
 						)}
 					</>
