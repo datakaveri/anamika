@@ -12,16 +12,16 @@ import {
 	useContext,
 } from "react";
 import { Popup } from "react-map-gl";
-import { CustomTabPanel } from "@/components/WizardForm/pages/InferenceVisualizer/components/CustomTabPanel";
-import { useDispatch, useSelector } from "react-redux";
-import { convertTimeToHM } from "@/components/WizardForm/pages/InferenceVisualizer/utils/reformat";
-import { getTimestampMarks } from "@/components/WizardForm/pages/InferenceVisualizer/utils/getMarks";
+import { CustomTabPanel } from "@/components/components/CustomTabPanel";
+import { useSelector } from "react-redux";
+import { convertTimeToHM } from "@/utils/reformat";
+import { getTimestampMarks } from "@/utils/getMarks";
 import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
 import { FormValuesContext } from "@/components/WizardForm";
 import { RootState } from "@/store/store";
 import LaplacianGraph from "@/components/Echarts/LaplacianGraph";
-import { setEpsilonValue } from "@/store/epsilonSlider/epsilonSliderSlice";
 import TimeSeriesGraph from "@/components/Echarts/TimeSeriesGraph";
+import { formatEpsilon } from "@/utils/epsTo2Decimals";
 
 interface Props {
 	popupInfo: any;
@@ -38,15 +38,10 @@ function a11yProps(index: number) {
 
 const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 	const values = useContext(FormValuesContext);
-	const dispatch = useDispatch();
 	const [value, setValue] = useState(0);
 	const epsilon = useSelector(
 		(state: RootState) => state.epsilonSlider.value,
 	);
-	const handleEpsilonChange = (_: Event, newValue: number | number[]) => {
-		const selectedEpsilon = Math.pow(10, newValue as number);
-		dispatch(setEpsilonValue(selectedEpsilon));
-	};
 	const [meanAbsoluteError, setMeanAbsoluteError] = useState(1);
 
 	const pipelineResponse = useSelector(getPipelineResponse);
@@ -57,12 +52,7 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 
 	useEffect(() => {
 		// Determine the precision of epsilonKey based on its value
-		let epsilonKey;
-		if (epsilon < 0.1) {
-			epsilonKey = epsilon.toFixed(2).toString(); // Use .toFixed(2) for small values
-		} else {
-			epsilonKey = epsilon.toFixed(1).toString(); // Use .toFixed(1) for larger values
-		}
+		let epsilonKey = formatEpsilon(epsilon);
 
 		if (
 			values["spatioTemporal"]["differential_privacy"]["dp_query"] ===

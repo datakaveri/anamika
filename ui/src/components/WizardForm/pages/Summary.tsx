@@ -75,7 +75,7 @@ const Summary = () => {
 									?.start_time || 5,
 							end_time:
 								values[values.data_type]?.temporal_generalize
-									?.start_time || 20,
+									?.end_time || 20,
 						},
 						differential_privacy: {
 							dp_aggregate_attribute: [

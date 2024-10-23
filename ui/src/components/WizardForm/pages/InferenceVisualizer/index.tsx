@@ -10,7 +10,7 @@ import {
 	getPipelineResponse,
 	getPipelineStatus,
 } from "@/store/pipeline/pipelineSlice";
-import ErrorComponent from "./components/ErrorComponent";
+import ErrorComponent from "@/components/components/ErrorComponent";
 import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
 
 const InferenceVisualizer = () => {

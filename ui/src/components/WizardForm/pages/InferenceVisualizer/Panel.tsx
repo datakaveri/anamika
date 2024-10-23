@@ -2,7 +2,6 @@
 import { useContext } from "react";
 import { FormValuesContext } from "../..";
 import { Grid } from "@mui/material";
-import MapboxComponent from "./spatioTemporal/mean/MapboxComponent";
 import {
 	getPipelineStatus,
 	getPipelineResponse,
@@ -12,6 +11,7 @@ import { DataTable } from "@/components/DataTable/DataTable";
 import TimeSeriesGraph from "@/components/Echarts/TimeSeriesGraph";
 import KAnonmymisedEChart from "@/components/Echarts/K-AnonGraph";
 import EChartComponentUpdated from "@/components/Echarts/MedicalDPGraph";
+import MapboxComponent from "@/components/MapComponent/MapboxComponent";
 
 const Panel = () => {
 	const values: any = useContext(FormValuesContext);
@@ -36,7 +36,11 @@ const Panel = () => {
 					{pipelineStatus === "succeeded" && (
 						<Grid container spacing={2} justifyContent="center">
 							<Grid item xs={12} md={6}>
-								<MapboxComponent />
+								<MapboxComponent
+									data={
+										pipelineResponse.anonymised_output
+									}
+								/>
 							</Grid>
 							<Grid item xs={12} md={6}>
 								<TimeSeriesGraph
