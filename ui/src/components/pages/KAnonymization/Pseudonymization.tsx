@@ -1,13 +1,13 @@
-/* eslint-disable @typescript-eslint/ban-ts-comment */
-//
-
 import { Select } from "mui-rff";
 import { Chip, FormLabel, MenuItem, Typography } from "@mui/material";
-import { FormValuesContext } from "..";
+import { FormValuesContext } from "@/components/pages/index";
 import { useContext } from "react";
 import Box from "@mui/material/Box";
-import { medicalSuppressionDropdownOptions, spatioTemporalSuppressionDropdownOptions } from "@/constants/dropdownOptions";
-import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
+import {
+	medicalSuppressionDropdownOptions,
+	spatioTemporalSuppressionDropdownOptions,
+} from "@/constants/dropdownOptions";
+import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
 
 const Pseudonymization = () => {
 	const values = useContext(FormValuesContext);
@@ -20,10 +20,10 @@ const Pseudonymization = () => {
 					// eslint-disable-next-line no-mixed-spaces-and-tabs
 			  )
 			: values.spatioTemporal && values.spatioTemporal.suppress
-				? spatioTemporalSuppressionDropdownOptions.filter(
-						(option) => !values.spatioTemporal.suppress.includes(option),
-						// eslint-disable-next-line no-mixed-spaces-and-tabs
-
+			? spatioTemporalSuppressionDropdownOptions.filter(
+					(option) =>
+						!values.spatioTemporal.suppress.includes(option),
+					// eslint-disable-next-line no-mixed-spaces-and-tabs
 			  )
 			: [];
 

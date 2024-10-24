@@ -1,12 +1,12 @@
 import { useSelector } from "react-redux";
 import { RootState } from "@/store/store";
-import OptionPage from "./pages/OptionPage";
-import DatasetPicker from "./pages/DatasetPicker";
-import Homepage from "./pages/Homepage";
-import QueryParameters from "./pages/QueryParameters";
-import PrivacyParameters from "./pages/PrivacyParameters";
-import InferenceVisualizer from "./pages/InferenceVisualizer";
-import KAnonymization from "./pages/KAnonymization";
+import OptionPage from "@/components/pages/OptionPage/OptionPage";
+import DatasetPicker from "@/components/pages/DatasetPicker/DatasetPicker";
+import Homepage from "@/components/pages/HomePage/Homepage";
+import QueryParameters from "@/components/pages/QueryParameters/QueryParameters";
+import PrivacyParameters from "@/components/pages/PrivacyParameters/PrivacyParameters";
+import InferenceVisualizer from "@/components/pages/InferenceVisualizer";
+import KAnonymization from "@/components/pages/KAnonymization/KAnonymization";
 
 const SwitchComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);

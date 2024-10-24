@@ -1,17 +1,17 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useContext } from "react";
-import { FormValuesContext } from "../..";
+import { FormValuesContext } from "@/components/pages";
 import { Grid } from "@mui/material";
 import {
 	getPipelineStatus,
 	getPipelineResponse,
 } from "@/store/pipeline/pipelineSlice";
 import { useSelector } from "react-redux";
-import { DataTable } from "@/components/DataTable/DataTable";
-import TimeSeriesGraph from "@/components/Echarts/TimeSeriesGraph";
-import KAnonmymisedEChart from "@/components/Echarts/K-AnonGraph";
-import EChartComponentUpdated from "@/components/Echarts/MedicalDPGraph";
-import MapboxComponent from "@/components/MapComponent/MapboxComponent";
+import { DataTable } from "@/components/ReusableComponents/DataTable/DataTable";
+import TimeSeriesGraph from "@/components/ReusableComponents/Echarts/TimeSeriesGraph";
+import KAnonmymisedEChart from "@/components/ReusableComponents/Echarts/K-AnonGraph";
+import EChartComponentUpdated from "@/components/ReusableComponents/Echarts/MedicalDPGraph";
+import MapboxComponent from "@/components/ReusableComponents/MapComponent/MapboxComponent";
 
 const Panel = () => {
 	const values: any = useContext(FormValuesContext);
@@ -37,9 +37,7 @@ const Panel = () => {
 						<Grid container spacing={2} justifyContent="center">
 							<Grid item xs={12} md={6}>
 								<MapboxComponent
-									data={
-										pipelineResponse.anonymised_output
-									}
+									data={pipelineResponse.anonymised_output}
 								/>
 							</Grid>
 							<Grid item xs={12} md={6}>

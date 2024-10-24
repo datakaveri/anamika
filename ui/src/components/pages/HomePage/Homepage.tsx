@@ -1,7 +1,7 @@
 import { Container, Grid, Typography, Paper, Box } from "@mui/material";
 import { incrementByAmount } from "@/store/counter/counterSlice";
 import { useDispatch } from "react-redux";
-import CustomButton from "@/components/CustomButton/CustomButton";
+import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import PlayCircleFilledWhiteIcon from "@mui/icons-material/PlayCircleFilledWhite";
 import homepageImage from "@/assets/images/ScreenRecording2024-09-13at3.57.25PM-ezgif.com-video-to-gif-converter.gif";
 

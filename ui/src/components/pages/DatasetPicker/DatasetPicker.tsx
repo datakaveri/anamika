@@ -9,12 +9,12 @@ import {
 	getRunDatasetListStatus,
 	runGetDatasetList,
 } from "@/store/getDatasetList/getDatasetListSlice";
-import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
-import ErrorComponent from "@/pages/InferenceVisualizer/ErrorComponent";
-import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
-import { FormControlContext, FormValuesContext } from "..";
+import FullScreenLoader from "@/components/ReusableComponents/FullScreenLoader/FullScreenLoader";
+import ErrorComponent from "@/components/ReusableComponents/components/ErrorComponent";
+import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
+import { FormControlContext, FormValuesContext } from "@/components/pages";
 import DatasetPreview from "./DatasetPreview/index";
-import CustomButton from "@/components/CustomButton/CustomButton";
+import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import {
 	decrement,
 	increment,

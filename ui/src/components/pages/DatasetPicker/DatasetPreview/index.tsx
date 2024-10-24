@@ -11,9 +11,9 @@ import { useContext, useEffect } from "react";
 import { Container, Typography } from "@mui/material";
 
 import "./styles.scss";
-import { FormValuesContext } from "../..";
-import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
-import { DataTable } from "@/components/DataTable/DataTable";
+import { FormValuesContext } from "@/components/pages";
+import FullScreenLoader from "@/components/ReusableComponents/FullScreenLoader/FullScreenLoader";
+import { DataTable } from "@/components/ReusableComponents/DataTable/DataTable";
 
 const DatasetPreview = () => {
 	const dispatch = useDispatch();

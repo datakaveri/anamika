@@ -3,7 +3,7 @@ import { useContext } from "react";
 import ReactEcharts from "echarts-for-react";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store/store";
-import { FormValuesContext } from "@/components/WizardForm";
+import { FormValuesContext } from "@/components/pages";
 import { formatEpsilon } from "@/utils/epsTo3Decimals";
 import EpsilonSlider from "../EpsilonSlider/threeDecimalEps";
 

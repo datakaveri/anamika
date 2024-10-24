@@ -1,11 +1,11 @@
-/* eslint-disable @typescript-eslint/ban-ts-comment */
+
 import { Select, TextField } from "mui-rff";
 import { useContext } from "react";
-import { FormControlContext, FormValuesContext } from "..";
+import { FormControlContext, FormValuesContext } from "@/components/pages";
 import { Box, MenuItem, CardHeader, Button, FormLabel } from "@mui/material";
-import "./styles.scss";
-import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
-import CustomButton from "@/components/CustomButton/CustomButton";
+import "@/components/pages/styles.scss";
+import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
+import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import {
 	decrement,
 	increment,
@@ -15,7 +15,7 @@ import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { useDispatch } from "react-redux";
 import ReplayIcon from "@mui/icons-material/Replay";
-import NumberInput from "@/components/NumberInput/numberInput";
+import NumberInput from "@/components/ReusableComponents/NumberInput/numberInput";
 
 const QueryParameters = () => {
 	const values = useContext(FormValuesContext);

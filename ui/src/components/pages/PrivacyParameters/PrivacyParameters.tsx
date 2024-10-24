@@ -4,11 +4,11 @@
 import { CardHeader, FormLabel, MenuItem, Typography } from "@mui/material";
 import { Select } from "mui-rff";
 import { useContext } from "react";
-import { FormControlContext, FormValuesContext } from "..";
-import "./styles.scss";
-import Summary from "./Summary";
-import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
-import NumberInput from "@/components/NumberInput/numberInput";
+import { FormControlContext, FormValuesContext } from "@/components/pages";
+import "../styles.scss";
+import Summary from "@/components/pages/Summary/Summary";
+import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
+import NumberInput from "@/components/ReusableComponents/NumberInput/numberInput";
 
 const PrivacyParameters = () => {
 	const values = useContext(FormValuesContext);

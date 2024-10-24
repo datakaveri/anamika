@@ -12,15 +12,15 @@ import {
 	useContext,
 } from "react";
 import { Popup } from "react-map-gl";
-import { CustomTabPanel } from "@/components/components/CustomTabPanel";
+import { CustomTabPanel } from "@/components/ReusableComponents/components/CustomTabPanel";
 import { useSelector } from "react-redux";
 import { convertTimeToHM } from "@/utils/reformat";
 import { getTimestampMarks } from "@/utils/getMarks";
 import { getPipelineResponse } from "@/store/pipeline/pipelineSlice";
-import { FormValuesContext } from "@/components/WizardForm";
+import { FormValuesContext } from "@/components/pages";
 import { RootState } from "@/store/store";
-import LaplacianGraph from "@/components/Echarts/LaplacianGraph";
-import TimeSeriesGraph from "@/components/Echarts/TimeSeriesGraph";
+import LaplacianGraph from "@/components/ReusableComponents/Echarts/LaplacianGraph";
+import TimeSeriesGraph from "@/components/ReusableComponents/Echarts/TimeSeriesGraph";
 import { formatEpsilon } from "@/utils/epsTo2Decimals";
 
 interface Props {

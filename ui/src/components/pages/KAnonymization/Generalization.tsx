@@ -2,17 +2,17 @@
 import { Checkboxes, Select } from "mui-rff";
 import { TextField } from "mui-rff";
 import { MenuItem, Typography, Box, Chip, FormLabel } from "@mui/material";
-import "./styles.scss";
+import "../styles.scss";
 import { useContext } from "react";
-import { FormControlContext, FormValuesContext } from "..";
-import Summary from "./Summary";
-import InfoIconContainer from "@/components/InfoIcon/InfoIconContainer";
+import { FormControlContext, FormValuesContext } from "@/components/pages/index";
+import Summary from "@/components/pages/Summary/Summary";
+import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
 import {
 	spatioTemporalSuppressionDropdownOptions,
 	medicalSuppressionDropdownOptions,
 } from "@/constants/dropdownOptions";
 import { Field } from "react-final-form";
-import NumberInput from "@/components/NumberInput/numberInput";
+import NumberInput from "@/components/ReusableComponents/NumberInput/numberInput";
 
 const Generalization = () => {
 	const values = useContext(FormValuesContext);
@@ -29,15 +29,15 @@ const Generalization = () => {
 		"speed",
 	];
 
-	const handleKChange = (event, value: any) => {
+	const handleKChange = (_event, value: any) => {
 		form.change(`${values.data_type}.k_anonymize.k`, value);
 	};
 
-	const handleLChange = (event, value: any) => {
+	const handleLChange = (_event, value: any) => {
 		form.change(`${values.data_type}.l_diversity.l`, value);
 	};
 
-	const handleTChange = (event, value: any) => {
+	const handleTChange = (_event, value: any) => {
 		form.change(`${values.data_type}.t_closeness.t`, value);
 	};
 

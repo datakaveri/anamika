@@ -6,7 +6,7 @@ import { createContext } from "react";
 import { Card, Typography } from "@mui/material";
 import "./styles.scss";
 import { getPipelineStatus } from "@/store/pipeline/pipelineSlice";
-import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
+import FullScreenLoader from "@/components/ReusableComponents/FullScreenLoader/FullScreenLoader";
 import { FormApi } from "final-form";
 
 export const FormValuesContext = createContext(null);

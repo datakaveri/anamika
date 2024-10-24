@@ -1,7 +1,7 @@
 /* eslint-disable no-mixed-spaces-and-tabs */
 import { Typography } from "@mui/material";
-import InputValues from "../InputValues/InputValues";
-import { FormControlContext, FormValuesContext } from "..";
+import InputValues from "@/components/ReusableComponents/InputValues/InputValues";
+import { FormControlContext, FormValuesContext } from "@/components/pages";
 import { useContext, useEffect } from "react";
 import { convertStringsToNumbers } from "@/utils/convertStringsToNumbers";
 import { deepMerge } from "@/utils/deepMerge";
@@ -12,12 +12,12 @@ import {
 	getPipelineStatus,
 	runTeePipeline,
 } from "@/store/teePipeline/teePipelineSlice";
-import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
+import FullScreenLoader from "@/components/ReusableComponents/FullScreenLoader/FullScreenLoader";
 import {
 	medicalSuppressionDropdownOptions,
 	spatioTemporalSuppressionDropdownOptions,
 } from "@/constants/dropdownOptions";
-import CustomButton from "@/components/CustomButton/CustomButton";
+import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";

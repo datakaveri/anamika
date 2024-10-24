@@ -26,7 +26,7 @@ import MapResetButton from "./MapResetButton";
 import { onResetCallback } from "./onResetCallback";
 import PopupView from "./PopupComponent";
 import { getTimestampMarks } from "@/utils/getMarks";
-import MapboxLegendComponent from "@/components/WizardForm/pages/InferenceVisualizer/spatioTemporal/mean/MapboxLegendComponent";
+import MapboxLegendComponent from "@/components/ReusableComponents/MapComponent/MapboxLegendComponent";
 import { FormValuesContext } from ".";
 
 interface Coordinate {
