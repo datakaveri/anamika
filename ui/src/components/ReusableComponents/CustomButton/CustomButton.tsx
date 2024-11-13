@@ -19,6 +19,7 @@ const CustomButton = ({
 	endIcon,
 	className,
 	color,
+	...props
 }: Props) => {
 	return (
 		<ThemeProvider theme={theme}>
@@ -39,6 +40,7 @@ const CustomButton = ({
 						outline: `2px solid ${color}`,
 					},
 				}}
+				{...props}
 			>
 				{children}
 			</Button>

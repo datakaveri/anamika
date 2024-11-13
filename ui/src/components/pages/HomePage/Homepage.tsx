@@ -4,32 +4,26 @@ import { useDispatch } from "react-redux";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import PlayCircleFilledWhiteIcon from "@mui/icons-material/PlayCircleFilledWhite";
 import homepageImage from "@/assets/images/ScreenRecording2024-09-13at3.57.25PM-ezgif.com-video-to-gif-converter.gif";
+import "./styles.scss";
 
 function Homepage() {
 	const dispatch = useDispatch();
 	return (
 		<Container
 			maxWidth={false}
-			sx={{
-				backgroundColor: "#f5f5f5", // Light gray
-				minHeight: "100vh", // Full page height
-				padding: 4,
-			}}
+			className="homepage-container"
+			data-testid="homepage-container"
 		>
 			<Grid
 				container
 				spacing={4}
 				alignItems="center"
-				sx={{ minHeight: "100vh" }}
+				className="homepage-grid"
+				data-testid="grid-item"
 			>
 				{/* Left side: Text content */}
 				<Grid item xs={12} md={6}>
-					<Box
-						sx={{
-							textAlign: "center",
-							marginTop: "-12%", // Adjust this value to shift the content downwards
-						}}
-					>
+					<Box className="text-content" data-testid="text-content">
 						<Typography
 							variant="h4"
 							component="h1"
@@ -44,6 +38,7 @@ function Homepage() {
 							Differential Privacy, K-Anonymization
 						</Typography>
 						<CustomButton
+							data-testid="homepage-start-button"
 							endIcon={<PlayCircleFilledWhiteIcon />}
 							onClick={() => {
 								dispatch(incrementByAmount(2));
@@ -59,13 +54,9 @@ function Homepage() {
 					<Paper elevation={3}>
 						<Box
 							component="img"
-							sx={{
-								width: "100%",
-								height: "auto",
-								display: "block",
-							}}
+							className="preview-image"
 							alt="Preview"
-							src={homepageImage} // Replace with actual image or video src
+							src={homepageImage}
 						/>
 					</Paper>
 				</Grid>
