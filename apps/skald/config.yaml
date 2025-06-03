@@ -1,11 +1,11 @@
 # config.yaml
 
-number_of_chunks: 1
+number_of_chunks: 100
 k: 10
-max_number_of_eq_classes: 15000000
-suppression_limit: 0.001
+max_number_of_eq_classes: 62500
+suppression_limit: 0.01
 
-chunk_directory: datachunks
+chunk_directory: small_data
 output_path: generalized_chunk1.csv
 log_file: log.txt
 save_output: true
@@ -13,24 +13,20 @@ save_output: true
 quasi_identifiers:
   numerical:
     - column: Age
-      encode: true
+      encode: false
       type: int
-    - column: BMI
-      encode: true
-      type: float
     - column: PIN Code
       encode: true
       type: int
   categorical: 
     - column : Blood Group
-    - column : Profession
+    - column : Gender
+
 
 bin_width_multiplication_factor:
   Age: 2
-  BMI: 2
   PIN Code: 2
 
 hardcoded_min_max:
   Age: [19, 85]
-  BMI: [12.7, 35.8]
   PIN Code : [560001, 591346]
