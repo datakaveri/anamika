@@ -35,7 +35,7 @@ const OptionPage = () => {
 							"pseudonymize",
 							"k_anonymize",
 						]);
-						dispatch(incrementByAmount(3));
+						dispatch(incrementByAmount(8));
 					}}
 				>
 					K-Anonymized Release

@@ -7,6 +7,7 @@ import QueryParameters from "@/components/pages/QueryParameters/QueryParameters"
 import PrivacyParameters from "@/components/pages/PrivacyParameters/PrivacyParameters";
 import InferenceVisualizer from "@/components/pages/InferenceVisualizer";
 import KAnonymization from "@/components/pages/KAnonymization/KAnonymization";
+import KAnonOption from "@/components/pages/KAnonOption/KAnonOption";
 
 const SwitchComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
@@ -26,6 +27,8 @@ const SwitchComponent = () => {
 			return <KAnonymization />;
 		case 7:
 			return <InferenceVisualizer />;
+		case 8:
+			return <KAnonOption />;
 		default:
 			break;
 	}

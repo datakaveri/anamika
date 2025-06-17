@@ -4,7 +4,10 @@ import { TextField } from "mui-rff";
 import { MenuItem, Typography, Box, Chip, FormLabel } from "@mui/material";
 import "../styles.scss";
 import { useContext } from "react";
-import { FormControlContext, FormValuesContext } from "@/components/pages/index";
+import {
+	FormControlContext,
+	FormValuesContext,
+} from "@/components/pages/index";
 import Summary from "@/components/pages/Summary/Summary";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
 import {
@@ -13,6 +16,7 @@ import {
 } from "@/constants/dropdownOptions";
 import { Field } from "react-final-form";
 import NumberInput from "@/components/ReusableComponents/NumberInput/numberInput";
+import DecimalNumberInput from "@/components/ReusableComponents/NumberInput/DecimalNumberInput";
 
 const Generalization = () => {
 	const values = useContext(FormValuesContext);
@@ -171,14 +175,16 @@ const Generalization = () => {
 					`}
 					>
 						<div className="customNumberInput">
-							<NumberInput
+							<DecimalNumberInput
 								componentName="{`${values?.data_type}.k_anonymize.k`}"
 								min={1}
+								step={0.1}
 								value={
 									values?.[`${values.data_type}`]?.k_anonymize
-										?.k
+										?.k || 1
 								}
 								onChange={handleKChange}
+								decimalPlaces={1}
 							/>
 						</div>
 						{/* <TextField
