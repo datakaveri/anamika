@@ -1,9 +1,8 @@
 import * as React from "react";
-import {
-	Unstable_NumberInput as BaseNumberInput,
-	numberInputClasses,
-} from "@mui/base/Unstable_NumberInput";
 import { styled } from "@mui/system";
+import { IconButton } from "@mui/material";
+import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
+import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 
 interface NumberInputProps {
 	componentName: string;
@@ -15,29 +14,89 @@ interface NumberInputProps {
 
 const NumberInput = React.forwardRef<HTMLDivElement, NumberInputProps>(
 	({ componentName, min, max, value, onChange }, ref) => {
+		const [inputValue, setInputValue] = React.useState<string>(
+			value !== undefined && value !== null ? String(value) : "",
+		);
+
+		// Update input value when prop value changes
+		React.useEffect(() => {
+			if (value !== undefined && value !== null) {
+				setInputValue(String(value));
+			}
+		}, [value]);
+
+		const validateAndNotify = (newValue: string) => {
+			// Allow empty string
+			if (newValue === "") {
+				setInputValue("");
+				onChange?.(null, null);
+				return;
+			}
+
+			// Only allow integers
+			if (!/^-?\d+$/.test(newValue)) {
+				return; // Invalid input, don't update
+			}
+
+			const numValue = parseInt(newValue, 10);
+			if (!isNaN(numValue)) {
+				// Apply min/max constraints
+				let constrainedValue = numValue;
+				if (min !== undefined && constrainedValue < min) {
+					constrainedValue = min;
+				}
+				if (max !== undefined && constrainedValue > max) {
+					constrainedValue = max;
+				}
+
+				setInputValue(String(constrainedValue));
+				onChange?.(null, constrainedValue);
+			}
+		};
+
+		const handleInputChange = (
+			event: React.ChangeEvent<HTMLInputElement>,
+		) => {
+			const newValue = event.target.value;
+			validateAndNotify(newValue);
+		};
+
+		const increment = () => {
+			const currentValue = parseInt(inputValue, 10) || 0;
+			const newValue = currentValue + 1;
+			const constrainedValue =
+				max !== undefined ? Math.min(newValue, max) : newValue;
+			setInputValue(String(constrainedValue));
+			onChange?.(null, constrainedValue);
+		};
+
+		const decrement = () => {
+			const currentValue = parseInt(inputValue, 10) || 0;
+			const newValue = currentValue - 1;
+			const constrainedValue =
+				min !== undefined ? Math.max(newValue, min) : newValue;
+			setInputValue(String(constrainedValue));
+			onChange?.(null, constrainedValue);
+		};
+
 		return (
-			<BaseNumberInput
-				slots={{
-					root: StyledInputRoot,
-					input: StyledInputElement,
-					incrementButton: StyledButton,
-					decrementButton: StyledButton,
-				}}
-				slotProps={{
-					incrementButton: {
-						children: "▴",
-					},
-					decrementButton: {
-						children: "▾",
-					},
-				}}
-				componentName={componentName}
-				min={min}
-				max={max}
-				onChange={onChange}
-				value={value}
-				ref={ref}
-			/>
+			<StyledInputRoot ref={ref}>
+				<StyledInputElement
+					type="text"
+					inputMode="numeric"
+					value={inputValue}
+					onChange={handleInputChange}
+					placeholder="0"
+				/>
+				<StyledButtonContainer>
+					<StyledButton onClick={increment}>
+						▴
+					</StyledButton>
+					<StyledButton onClick={decrement}>
+						▾
+					</StyledButton>
+				</StyledButtonContainer>
+			</StyledInputRoot>
 		);
 	},
 );
@@ -74,27 +133,21 @@ const StyledInputRoot = styled("div")(
   box-shadow: 0px 2px 2px ${
 		theme.palette.mode === "dark" ? grey[900] : grey[50]
   };
-  display: grid;
-  grid-template-columns: 1fr 19px;
-  grid-template-rows: 1fr 1fr;
+  display: flex;
+  align-items: stretch;
   overflow: hidden;
-  column-gap: 8px;
   padding: 4px;
-
-  &.${numberInputClasses.focused} {
-    border-color: ${blue[400]};
-    box-shadow: 0 0 0 3px ${
-		theme.palette.mode === "dark" ? blue[600] : blue[200]
-	};
-  }
+  width: 99%;
 
   &:hover {
     border-color: ${blue[400]};
   }
 
-  // firefox
-  &:focus-visible {
-    outline: 0;
+  &:focus-within {
+    border-color: ${blue[400]};
+    box-shadow: 0 0 0 3px ${
+		theme.palette.mode === "dark" ? blue[600] : blue[200]
+	};
   }
 `,
 );
@@ -105,8 +158,7 @@ const StyledInputElement = styled("input")(
   font-family: inherit;
   font-weight: 400;
   line-height: 1.5;
-  grid-column: 1/2;
-  grid-row: 1/3;
+  flex: 1;
   color: ${theme.palette.mode === "dark" ? grey[300] : grey[900]};
   background: inherit;
   border: none;
@@ -116,69 +168,44 @@ const StyledInputElement = styled("input")(
 `,
 );
 
+const StyledButtonContainer = styled("div")`
+	display: flex;
+	flex-direction: column;
+	width: 24px;
+`;
+
 const StyledButton = styled("button")(
 	({ theme }) => `
   display: flex;
-  flex-flow: row nowrap;
   justify-content: center;
   align-items: center;
+  flex: 1;
   appearance: none;
   padding: 0;
-  width: 19px;
-  height: 19px;
   font-family: system-ui, sans-serif;
-  font-size: 0.875rem;
+  font-size: 0.75rem;
   line-height: 1;
   box-sizing: border-box;
-  background: ${theme.palette.mode === "dark" ? grey[900] : "#fff"};
-  border: 0;
+  background: ${theme.palette.mode === "dark" ? grey[900] : grey[50]};
+  border: 1px solid ${theme.palette.mode === "dark" ? grey[800] : grey[200]};
   color: ${theme.palette.mode === "dark" ? grey[300] : grey[900]};
   transition-property: all;
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   transition-duration: 120ms;
+  cursor: pointer;
 
   &:hover {
-    background: ${theme.palette.mode === "dark" ? grey[800] : grey[50]};
-    border-color: ${theme.palette.mode === "dark" ? grey[600] : grey[300]};
-    cursor: pointer;
+    background: ${blue[400]};
+    color: ${grey[50]};
   }
 
-  &.${numberInputClasses.incrementButton} {
-    grid-column: 2/3;
-    grid-row: 1/2;
-    border-top-left-radius: 4px;
+  &:first-of-type {
+    border-bottom: none;
     border-top-right-radius: 4px;
-    border: 1px solid;
-    border-bottom: 0;
-    &:hover {
-      cursor: pointer;
-      background: ${blue[400]};
-      color: ${grey[50]};
-    }
-
-  border-color: ${theme.palette.mode === "dark" ? grey[800] : grey[200]};
-  background: ${theme.palette.mode === "dark" ? grey[900] : grey[50]};
-  color: ${theme.palette.mode === "dark" ? grey[200] : grey[900]};
   }
 
-  &.${numberInputClasses.decrementButton} {
-    grid-column: 2/3;
-    grid-row: 2/3;
-    border-bottom-left-radius: 4px;
+  &:last-of-type {
     border-bottom-right-radius: 4px;
-    border: 1px solid;
-    &:hover {
-      cursor: pointer;
-      background: ${blue[400]};
-      color: ${grey[50]};
-    }
-
-  border-color: ${theme.palette.mode === "dark" ? grey[800] : grey[200]};
-  background: ${theme.palette.mode === "dark" ? grey[900] : grey[50]};
-  color: ${theme.palette.mode === "dark" ? grey[200] : grey[900]};
-  }
-  & .arrow {
-    transform: translateY(-1px);
   }
 `,
 );

@@ -45,6 +45,10 @@ const Generalization = () => {
 		form.change(`${values.data_type}.t_closeness.t`, value);
 	};
 
+	const handleSuppressionLimitChange = (_event, value: any) => {
+		form.change(`${values.data_type}.suppression_limit`, value);
+	};
+
 	const getDeduplicatedOptions = (
 		baseOptions: string[],
 		selectedOptions: string[],
@@ -84,6 +88,9 @@ const Generalization = () => {
 					spatioTemporalSuppressionDropdownOptions,
 					allSelectedOptions,
 			  );
+
+	const isChunkingSelected = values.operations.includes("chunking");
+
 	return (
 		<>
 			<div className="formComponent">
@@ -130,41 +137,81 @@ const Generalization = () => {
 							: null}
 					</Select>
 				</InfoIconContainer>
-				{values?.[`${values.data_type}`]?.generalize?.map(
-					(option: string, index: number) =>
-						option !== "PIN Code" && (
-							<Box
-								key={index}
-								sx={{
-									mt: 2,
-									display: "flex",
-									justifyContent: "space-around",
-									width: "90%",
-								}}
-							>
-								<Typography variant="h6" sx={{ flex: 0.5 }}>
-									{option}
-								</Typography>
-								<FormLabel sx={{ flex: 1.3 }}>
-									Level 1 width for {option}
-								</FormLabel>
-								<TextField
-									required={true}
-									name={`${values.data_type}.width.${option}`}
-									type="number"
-									sx={{ flex: 1, mr: 2 }}
-								/>
-								<FormLabel sx={{ flex: 1, ml: 2 }}>
-									Number of Levels for {option}
-								</FormLabel>
-								<TextField
-									required={true}
-									name={`${values.data_type}.levels.${option}`}
-									type="number"
-									sx={{ flex: 1 }}
-								/>
-							</Box>
-						),
+				{!isChunkingSelected ? (
+					values?.[`${values.data_type}`]?.generalize?.map(
+						(option: string, index: number) =>
+							option !== "PIN Code" && (
+								<Box
+									key={index}
+									sx={{
+										mt: 2,
+										display: "flex",
+										justifyContent: "space-around",
+										width: "90%",
+									}}
+								>
+									<Typography variant="h6" sx={{ flex: 0.5 }}>
+										{option}
+									</Typography>
+									<FormLabel sx={{ flex: 1.3 }}>
+										Level 1 width for {option}
+									</FormLabel>
+									<TextField
+										required={true}
+										name={`${values.data_type}.width.${option}`}
+										type="number"
+										sx={{ flex: 1, mr: 2 }}
+									/>
+									<FormLabel sx={{ flex: 1, ml: 2 }}>
+										Number of Levels for {option}
+									</FormLabel>
+									<TextField
+										required={true}
+										name={`${values.data_type}.levels.${option}`}
+										type="number"
+										sx={{ flex: 1 }}
+									/>
+								</Box>
+							),
+					)
+				) : (
+					values?.[`${values.data_type}`]?.generalize?.map(
+						(option: string, index: number) =>
+							option !== "PIN Code" && (
+								<Box
+									key={index}
+									sx={{
+										mt: 2,
+										display: "flex",
+										justifyContent: "space-around",
+										alignItems: "center",
+										width: "90%",
+									}}
+								>
+									<Typography variant="h6" sx={{ flex: 0.5 }}>
+										{option}
+									</Typography>
+									<FormLabel sx={{ flex: 1.3 }}>
+										Size for {option}
+									</FormLabel>
+									<TextField
+										required={true}
+										name={`${values.data_type}.size.${option}`}
+										type="number"
+										sx={{ flex: 1, mr: 2 }}
+									/>
+									<FormLabel sx={{ flex: 1, ml: 2 }}>
+										Encode for {option}
+									</FormLabel>
+									<Box sx={{ flex: 1 }}>
+										<Checkboxes
+											name={`${values.data_type}.encode.${option}`}
+											data={[{ label: "", value: true }]}
+										/>
+									</Box>
+								</Box>
+							),
+					)
 				)}
 				<br />
 				<div className="kMuiInputContainer">
@@ -194,6 +241,30 @@ const Generalization = () => {
 						/> */}
 					</InfoIconContainer>
 				</div>
+				{isChunkingSelected && (
+					<div className="kMuiInputContainer">
+						<FormLabel>Suppression Limit</FormLabel>
+						<InfoIconContainer
+							tooltipText={`
+							Maximum percentage of records that can be suppressed during the anonymization process when using chunking.
+						`}
+						>
+							<div className="customNumberInput">
+								<DecimalNumberInput
+									componentName="{`${values?.data_type}.suppression_limit`}"
+									min={0}
+									max={100}
+									step={0.1}
+									value={
+										values?.[`${values.data_type}`]?.suppression_limit || 10
+									}
+									onChange={handleSuppressionLimitChange}
+									decimalPlaces={1}
+								/>
+							</div>
+						</InfoIconContainer>
+					</div>
+				)}
 				<div className="kMuiInputContainer">
 					<InfoIconContainer
 						tooltipText={`
@@ -208,13 +279,11 @@ const Generalization = () => {
 						/>
 					</InfoIconContainer>
 				</div>
+			</div>
+			{/*
 				<div className="kMuiInputContainer">
 					<FormLabel>Choose Sensitive Attribute :</FormLabel>
-					{/* <InfoIconContainer
-								tooltipText={`
-									Quasi-identifiers are pieces of information that are not of themselves unique identifiers, but are sufficiently well correlated with an entity that they can be combined with other quasi-identifiers to create a unique identifier.So we generalize them as part of K-anonymization.
-								`}
-							> */}
+
 					<Field name={`${values.data_type}.sensitive_column`}>
 						{({ input }) => (
 							<Select
@@ -223,23 +292,13 @@ const Generalization = () => {
 								{...input}
 								onChange={(event) => {
 									const selectedValue = event.target.value;
-									// Update value as an array
 									input.onChange([selectedValue]);
 								}}
 								renderValue={(selected: any) => (
-									<Box
-										sx={{
-											display: "flex",
-											flexWrap: "wrap",
-											gap: 0.5,
-										}}
-									>
+									<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
 										{Array.isArray(selected) ? (
 											selected.map((value) => (
-												<Chip
-													key={value}
-													label={value}
-												/>
+												<Chip key={value} label={value} />
 											))
 										) : (
 											<Chip label={selected} />
@@ -259,6 +318,7 @@ const Generalization = () => {
 						)}
 					</Field>
 				</div>
+
 				<div className="kMuiInputContainer">
 					<Checkboxes
 						label="L - Diversity"
@@ -267,34 +327,24 @@ const Generalization = () => {
 						data={checkboxData}
 					/>
 				</div>
+
 				<div className="kMuiInputContainer">
-					{values?.[`${values.data_type}`]?.l_diversity?.check ===
-						true && (
+					{values?.[`${values.data_type}`]?.l_diversity?.check === true && (
 						<>
 							<FormLabel>L</FormLabel>
 							<div className="customNumberInput">
 								<NumberInput
 									componentName="{`${values?.data_type}.l_diversity.l`}"
 									min={1}
-									max={
-										values?.[`${values.data_type}`]
-											?.k_anonymize?.k
-									}
-									value={
-										values?.[`${values.data_type}`]
-											?.l_diversity?.l
-									}
+									max={values?.[`${values.data_type}`]?.k_anonymize?.k}
+									value={values?.[`${values.data_type}`]?.l_diversity?.l}
 									onChange={handleLChange}
 								/>
 							</div>
-							{/* <TextField
-								required={true}
-								name={`${values.data_type}.l_diversity.l`}
-								type="number"
-							/> */}
 						</>
 					)}
 				</div>
+
 				<div className="kMuiInputContainer">
 					<Checkboxes
 						label="T - Closeness"
@@ -303,32 +353,25 @@ const Generalization = () => {
 						data={checkboxData}
 					/>
 				</div>
+
 				<div className="kMuiInputContainer">
-					{values?.[`${values.data_type}`]?.t_closeness?.check ===
-						true && (
+					{values?.[`${values.data_type}`]?.t_closeness?.check === true && (
 						<>
 							<FormLabel>T</FormLabel>
 							<div className="customNumberInput">
 								<NumberInput
-									componentName="{`${values?.data_type}.l_diversity.l`}"
+									componentName="{`${values?.data_type}.t_closeness.t`}"
 									min={0}
 									max={1}
-									value={
-										values?.[`${values.data_type}`]
-											?.t_closeness?.t
-									}
+									value={values?.[`${values.data_type}`]?.t_closeness?.t}
 									onChange={handleTChange}
 								/>
 							</div>
-							{/* <TextField
-								required={true}
-								name={`${values.data_type}.t_closeness.t`}
-								type="number"
-							/> */}
 						</>
 					)}
 				</div>
-			</div>
+			*/}
+
 			<Summary />
 		</>
 	);

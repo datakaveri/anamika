@@ -61,14 +61,16 @@ const KAnonOption = () => {
 					src={optionPagePipelineImage}
 				/>
 			</div>
-			<CustomButton
-				startIcon={<ArrowBackIcon />}
-				onClick={() => {
-					dispatch(incrementByAmount(2));
-				}}
-			>
-				Previous
-			</CustomButton>
+			<div className="buttons">	
+				<CustomButton
+					startIcon={<ArrowBackIcon />}
+					onClick={() => {
+						dispatch(incrementByAmount(2));
+					}}
+				>
+					Previous
+				</CustomButton>
+			</div>
 		</>
 	);
 };

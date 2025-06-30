@@ -17,20 +17,22 @@ const KAnonymization = () => {
 		<>
 			<CardHeader title={"K-Anonymization"} />
 			<br />
-			{values.operations.includes("chunking") && (
-				<>
-					<Typography variant="h5"> Chunking </Typography>
-					<FormLabel>Number of Chunks:</FormLabel>
-					<NumberInput
-						componentName={`${values?.data_type}.chunking.number_of_chunks`}
-						value={
-							values?.[`${values.data_type}`]?.chunking
-								?.number_of_chunks
-						}
-						onChange={handleChunkChange}
-					/>
-				</>
-			)}
+			<div className="formComponent">
+				{values.operations.includes("chunking") && (
+					<>
+						<Typography variant="h5"> Chunking </Typography>
+						<FormLabel>Number of Chunks:</FormLabel>
+						<NumberInput
+							componentName={`${values?.data_type}.chunking.number_of_chunks`}
+							value={
+								values?.[`${values.data_type}`]?.chunking
+									?.number_of_chunks
+							}
+							onChange={handleChunkChange}
+						/>
+					</>
+				)}
+			</div>
 			<Suppression />
 			<Pseudonymization />
 			<Generalization />
