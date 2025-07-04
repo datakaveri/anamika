@@ -9,8 +9,8 @@ import NumberInput from "@/components/ReusableComponents/NumberInput/numberInput
 const KAnonymization = () => {
 	const values = useContext(FormValuesContext);
 	const form = useContext(FormControlContext);
-	const handleChunkChange = (value: any) => {
-		form.change(`${values.data_type}.chunking.number_of_chunks`, value);
+	const handleChunkChange = (_event: any, value: any) => {
+		form.change(`${values.data_type}.number_of_chunks`, value);
 	};
 
 	return (
@@ -23,10 +23,9 @@ const KAnonymization = () => {
 						<Typography variant="h5"> Chunking </Typography>
 						<FormLabel>Number of Chunks:</FormLabel>
 						<NumberInput
-							componentName={`${values?.data_type}.chunking.number_of_chunks`}
+							componentName={`${values?.data_type}.number_of_chunks`}
 							value={
-								values?.[`${values.data_type}`]?.chunking
-									?.number_of_chunks
+								values?.[`${values.data_type}`]?.number_of_chunks
 							}
 							onChange={handleChunkChange}
 						/>

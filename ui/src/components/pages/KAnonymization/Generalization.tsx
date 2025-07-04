@@ -33,6 +33,14 @@ const Generalization = () => {
 		"speed",
 	];
 
+	let chunkingMedicalQuasiIdentifiers = ["Blood Group", "Age", "BMI", "PIN Code"];
+
+	const chunkingTypeMapping = {
+		"Age": "int",
+		"BMI": "float", 
+		"PIN Code": "int"
+	};
+
 	const handleKChange = (_event, value: any) => {
 		form.change(`${values.data_type}.k_anonymize.k`, value);
 	};
@@ -104,7 +112,7 @@ const Generalization = () => {
 					<Select
 						multiple
 						required={true}
-						name={`${values.data_type}.generalize`}
+						name={`${values.data_type}.${isChunkingSelected ? "quasi_identifiers" : "generalize"}`}
 						formControlProps={{ margin: "normal" }}
 						renderValue={(selected: any) => (
 							<Box
@@ -120,7 +128,7 @@ const Generalization = () => {
 							</Box>
 						)}
 					>
-						{values.data_type === "medical"
+						{values.data_type === "medical" && !isChunkingSelected
 							? medicalGeneralizationOptions.map((el, index) => (
 									<MenuItem value={el} key={index}>
 										{el}
@@ -134,6 +142,13 @@ const Generalization = () => {
 										</MenuItem>
 									),
 							  )
+							: 
+							values.data_type === "medical" && isChunkingSelected
+							? chunkingMedicalQuasiIdentifiers.map((el, index) => (
+									<MenuItem value={el} key={index}>
+										{el}
+									</MenuItem>
+							  ))
 							: null}
 					</Select>
 				</InfoIconContainer>
@@ -175,42 +190,46 @@ const Generalization = () => {
 							),
 					)
 				) : (
-					values?.[`${values.data_type}`]?.generalize?.map(
-						(option: string, index: number) =>
-							option !== "PIN Code" && (
-								<Box
-									key={index}
-									sx={{
-										mt: 2,
-										display: "flex",
-										justifyContent: "space-around",
-										alignItems: "center",
-										width: "90%",
-									}}
-								>
-									<Typography variant="h6" sx={{ flex: 0.5 }}>
-										{option}
-									</Typography>
-									<FormLabel sx={{ flex: 1.3 }}>
-										Size for {option}
-									</FormLabel>
-									<TextField
-										required={true}
-										name={`${values.data_type}.size.${option}`}
-										type="number"
-										sx={{ flex: 1, mr: 2 }}
-									/>
-									<FormLabel sx={{ flex: 1, ml: 2 }}>
-										Encode for {option}
-									</FormLabel>
-									<Box sx={{ flex: 1 }}>
-										<Checkboxes
-											name={`${values.data_type}.encode.${option}`}
-											data={[{ label: "", value: true }]}
+					values?.[`${values.data_type}`]?.quasi_identifiers?.map(
+						(option: string, index: number) => {
+							if (option !== "Blood Group") {
+								return (
+									<Box
+										key={index}
+										sx={{
+											mt: 2,
+											display: "flex",
+											justifyContent: "space-around",
+											alignItems: "center",
+											width: "90%",
+										}}
+									>
+										<Typography variant="h6" sx={{ flex: 0.5 }}>
+											{option}
+										</Typography>
+										<FormLabel sx={{ flex: 1.3 }}>
+											Size for {option}
+										</FormLabel>
+										<TextField
+											required={true}
+											name={`${values.data_type}.numerical.${option}.size`}
+											type="number"
+											sx={{ flex: 1, mr: 2 }}
 										/>
+										<FormLabel sx={{ flex: 1, ml: 2 }}>
+											Encode for {option}
+										</FormLabel>
+										<Box sx={{ flex: 1 }}>
+											<Checkboxes
+												name={`${values.data_type}.numerical.${option}.encode`}
+												data={[{ label: "", value: true }]}
+											/>
+										</Box>
 									</Box>
-								</Box>
-							),
+								);
+							}
+							return null;
+						}
 					)
 				)}
 				<br />
@@ -280,97 +299,6 @@ const Generalization = () => {
 					</InfoIconContainer>
 				</div>
 			</div>
-			{/*
-				<div className="kMuiInputContainer">
-					<FormLabel>Choose Sensitive Attribute :</FormLabel>
-
-					<Field name={`${values.data_type}.sensitive_column`}>
-						{({ input }) => (
-							<Select
-								required={true}
-								formControlProps={{ margin: "normal" }}
-								{...input}
-								onChange={(event) => {
-									const selectedValue = event.target.value;
-									input.onChange([selectedValue]);
-								}}
-								renderValue={(selected: any) => (
-									<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-										{Array.isArray(selected) ? (
-											selected.map((value) => (
-												<Chip key={value} label={value} />
-											))
-										) : (
-											<Chip label={selected} />
-										)}
-									</Box>
-								)}
-							>
-								{(Array.isArray(sensitivizationOptions)
-									? sensitivizationOptions
-									: [sensitivizationOptions]
-								).map((el, index) => (
-									<MenuItem value={el} key={index}>
-										{el}
-									</MenuItem>
-								))}
-							</Select>
-						)}
-					</Field>
-				</div>
-
-				<div className="kMuiInputContainer">
-					<Checkboxes
-						label="L - Diversity"
-						name={`${values.data_type}.l_diversity.check`}
-						required={true}
-						data={checkboxData}
-					/>
-				</div>
-
-				<div className="kMuiInputContainer">
-					{values?.[`${values.data_type}`]?.l_diversity?.check === true && (
-						<>
-							<FormLabel>L</FormLabel>
-							<div className="customNumberInput">
-								<NumberInput
-									componentName="{`${values?.data_type}.l_diversity.l`}"
-									min={1}
-									max={values?.[`${values.data_type}`]?.k_anonymize?.k}
-									value={values?.[`${values.data_type}`]?.l_diversity?.l}
-									onChange={handleLChange}
-								/>
-							</div>
-						</>
-					)}
-				</div>
-
-				<div className="kMuiInputContainer">
-					<Checkboxes
-						label="T - Closeness"
-						name={`${values.data_type}.t_closeness.check`}
-						required={true}
-						data={checkboxData}
-					/>
-				</div>
-
-				<div className="kMuiInputContainer">
-					{values?.[`${values.data_type}`]?.t_closeness?.check === true && (
-						<>
-							<FormLabel>T</FormLabel>
-							<div className="customNumberInput">
-								<NumberInput
-									componentName="{`${values?.data_type}.t_closeness.t`}"
-									min={0}
-									max={1}
-									value={values?.[`${values.data_type}`]?.t_closeness?.t}
-									onChange={handleTChange}
-								/>
-							</div>
-						</>
-					)}
-				</div>
-			*/}
 
 			<Summary />
 		</>
