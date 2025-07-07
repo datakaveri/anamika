@@ -1,5 +1,5 @@
 import axios from "axios";
-import { env} from "@/environments/environments";
+import { env } from "@/environments/environments";
 
 export const runPipelineApi = async (requestBody: object) => {
 	const headers = {
@@ -14,6 +14,15 @@ export const runPipelineApi = async (requestBody: object) => {
 			data: requestBody,
 		});
 		return res.data;
+	} else if (requestBody["operations"].includes("chunking")) {
+		const res = await axios({
+			url: `${env.url}/run_chunkanon_pipeline`,
+			method: "post",
+			headers: headers,
+			data: requestBody,
+		});
+
+		return res.data;
 	} else {
 		const res = await axios({
 			url: `${env.url}/run_k_anon_pipeline`,
@@ -21,7 +30,6 @@ export const runPipelineApi = async (requestBody: object) => {
 			headers: headers,
 			data: requestBody,
 		});
-
 		return res.data;
 	}
 };
