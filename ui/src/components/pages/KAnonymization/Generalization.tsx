@@ -45,6 +45,10 @@ const Generalization = () => {
 		form.change(`${values.data_type}.k_anonymize.k`, value);
 	};
 
+	const handleKChunkingChange = (_event, value: any) => {
+		form.change(`${values.data_type}.k`, value);
+	};
+
 	const handleLChange = (_event, value: any) => {
 		form.change(`${values.data_type}.l_diversity.l`, value);
 	};
@@ -240,6 +244,7 @@ const Generalization = () => {
 						Privacy parameter for K-anonymization,higher k higher the privacy and lower the utility
 					`}
 					>
+					{!isChunkingSelected ? (
 						<div className="customNumberInput">
 							<DecimalNumberInput
 								componentName="{`${values?.data_type}.k_anonymize.k`}"
@@ -253,6 +258,20 @@ const Generalization = () => {
 								decimalPlaces={1}
 							/>
 						</div>
+					) : (
+						<div className="customNumberInput">
+							<DecimalNumberInput
+								componentName="{`${values?.data_type}.k`}"
+								min={1}
+								step={0.1}
+								value={
+									values?.[`${values.data_type}`]?.k || 1
+								}
+								onChange={handleKChange}
+								decimalPlaces={1}
+							/>
+						</div>
+					)}
 						{/* <TextField
 							required={true}
 							name={`${values.data_type}.k_anonymize.k`}

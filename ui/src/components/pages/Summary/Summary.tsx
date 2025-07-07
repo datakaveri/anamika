@@ -97,74 +97,87 @@ const Summary = () => {
 						},
 					},
 			  }
-			: values.operations.includes("k_anonymize") && values.operations.includes("chunking")
+			: values.operations.includes("k_anonymize") &&
+			  values.operations.includes("chunking")
 			? {
-					
-						chunk_directory: "SKALD/test_chunk_small1.csv",
-						hardcoded_min_max: {
-							Age: [19, 85],
-							BMI: [12.7, 35.8],
-							"PIN Code": [560001, 591346],
-						
+					chunk_directory: "SKALD/test_chunk_small1.csv",
+					hardcoded_min_max: {
+						Age: [19, 85],
+						BMI: [12.7, 35.8],
+						"PIN Code": [560001, 591346],
 					},
 			  }
-			: values.operations.includes("k_anonymize") && !values.operations.includes("chunking")
+			: values.operations.includes("k_anonymize") &&
+			  !values.operations.includes("chunking")
 			? {
 					[values.data_type]: {
 						insensitive_columns: insensitiveColumnOptions,
 						allow_record_suppression:
-							values[values.data_type]?.allow_record_suppression || false,
+							values[values.data_type]
+								?.allow_record_suppression || false,
 						l_diversity: {
-							check: values[values.data_type]?.l_diversity?.check || false,
+							check:
+								values[values.data_type]?.l_diversity?.check ||
+								false,
 							l: values[values.data_type]?.l_diversity?.l || 1,
 						},
 						t_closeness: {
-							check: values[values.data_type]?.t_closeness?.check || false,
-							t: values[values.data_type]?.t_closeness?.t || 99999,
+							check:
+								values[values.data_type]?.t_closeness?.check ||
+								false,
+							t:
+								values[values.data_type]?.t_closeness?.t ||
+								99999,
 						},
 					},
 			  }
 			: {};
 	const finalOutput = convertStringsToNumbers(values);
-	
+
 	if (values.operations?.includes("chunking")) {
 		delete finalOutput.dataset_name;
-		
+
 		if (finalOutput[values.data_type]?.quasi_identifiers) {
-			const selectedQuasiIdentifiers = finalOutput[values.data_type].quasi_identifiers;
+			const selectedQuasiIdentifiers =
+				finalOutput[values.data_type].quasi_identifiers;
 			const transformedQuasiIdentifiers = {
 				categorical: [],
-				numerical: []
+				numerical: [],
 			};
-			
+
 			const chunkingTypeMapping = {
-				"Age": "int",
-				"BMI": "float", 
-				"PIN Code": "int"
+				Age: "int",
+				BMI: "float",
+				"PIN Code": "int",
 			};
-			
-			selectedQuasiIdentifiers.forEach(option => {
+
+			selectedQuasiIdentifiers.forEach((option) => {
 				if (option === "Blood Group") {
 					transformedQuasiIdentifiers.categorical.push({
-						column: option
+						column: option,
 					});
 				} else {
 					const numericalConfig = {
 						column: option,
-						encode: finalOutput[values.data_type]?.numerical?.[option]?.encode?.includes(true) || false,
+						encode:
+							finalOutput[values.data_type]?.numerical?.[
+								option
+							]?.encode?.includes(true) || false,
 						type: chunkingTypeMapping[option] || "int",
-						size: finalOutput[values.data_type]?.numerical?.[option]?.size || 2
+						size:
+							finalOutput[values.data_type]?.numerical?.[option]
+								?.size || 2,
 					};
 					transformedQuasiIdentifiers.numerical.push(numericalConfig);
 				}
 			});
-			
-			finalOutput[values.data_type].quasi_identifiers = transformedQuasiIdentifiers;
-		}
-		
 
+			finalOutput[values.data_type].quasi_identifiers =
+				transformedQuasiIdentifiers;
+			delete finalOutput[values.data_type].numerical;
+		}
 	}
-	
+
 	const mergedValues = deepMerge(finalOutput, initialValues);
 
 	const dispatch = useDispatch();
