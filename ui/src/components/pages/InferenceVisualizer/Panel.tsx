@@ -6,6 +6,7 @@ import {
 	getPipelineStatus,
 	getPipelineResponse,
 } from "@/store/pipeline/pipelineSlice";
+import { getRunDatasetResponse } from "@/store/getDataset/getDatasetSlice";
 import { useSelector } from "react-redux";
 import { DataTable } from "@/components/ReusableComponents/DataTable/DataTable";
 import TimeSeriesGraph from "@/components/ReusableComponents/Echarts/TimeSeriesGraph";
@@ -18,6 +19,7 @@ const Panel = () => {
 
 	const pipelineStatus = useSelector(getPipelineStatus);
 	const pipelineResponse = useSelector(getPipelineResponse);
+	const datasetResponse = useSelector(getRunDatasetResponse);
 
 	const data = pipelineResponse
 		? pipelineResponse.epsilon_vs_averaged_error
@@ -128,6 +130,28 @@ const Panel = () => {
 					</Grid>
 				</>
 			);
+
+		case ["medical", ["chunking"]].toString(): {
+			return (
+				<>
+					<Grid container spacing={2} justifyContent="center">
+						<Grid item xs={12} md={6}>
+							<DataTable dataObject={datasetResponse} />
+						</Grid>
+					</Grid>
+					<Grid container spacing={2} justifyContent="center">
+						<Grid item xs={12} md={6}>
+							<DataTable
+								dataObject={
+									pipelineResponse.message[1]
+										.anonymized_output
+								}
+							/>
+						</Grid>
+					</Grid>
+				</>
+			);
+		}
 
 		default: {
 			return <></>;

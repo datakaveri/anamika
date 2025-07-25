@@ -128,7 +128,6 @@ const DecimalNumberInput = React.forwardRef<
 					onChange={handleInputChange}
 					onBlur={handleBlur}
 					disabled={disabled}
-					placeholder="0"
 				/>
 				<StyledButtonContainer>
 					<StyledButton onClick={increment} disabled={disabled}>

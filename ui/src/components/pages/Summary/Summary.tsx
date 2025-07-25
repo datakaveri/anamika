@@ -106,6 +106,7 @@ const Summary = () => {
 						BMI: [12.7, 35.8],
 						"PIN Code": [560001, 591346],
 					},
+					sensitive_parameter: "Health Condition",
 			  }
 			: values.operations.includes("k_anonymize") &&
 			  !values.operations.includes("chunking")

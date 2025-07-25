@@ -33,12 +33,17 @@ const Generalization = () => {
 		"speed",
 	];
 
-	let chunkingMedicalQuasiIdentifiers = ["Blood Group", "Age", "BMI", "PIN Code"];
+	let chunkingMedicalQuasiIdentifiers = [
+		"Blood Group",
+		"Age",
+		"BMI",
+		"PIN Code",
+	];
 
 	const chunkingTypeMapping = {
-		"Age": "int",
-		"BMI": "float", 
-		"PIN Code": "int"
+		Age: "int",
+		BMI: "float",
+		"PIN Code": "int",
 	};
 
 	const handleKChange = (_event, value: any) => {
@@ -116,7 +121,11 @@ const Generalization = () => {
 					<Select
 						multiple
 						required={true}
-						name={`${values.data_type}.${isChunkingSelected ? "quasi_identifiers" : "generalize"}`}
+						name={`${values.data_type}.${
+							isChunkingSelected
+								? "quasi_identifiers"
+								: "generalize"
+						}`}
 						formControlProps={{ margin: "normal" }}
 						renderValue={(selected: any) => (
 							<Box
@@ -146,96 +155,107 @@ const Generalization = () => {
 										</MenuItem>
 									),
 							  )
-							: 
-							values.data_type === "medical" && isChunkingSelected
-							? chunkingMedicalQuasiIdentifiers.map((el, index) => (
-									<MenuItem value={el} key={index}>
-										{el}
-									</MenuItem>
-							  ))
+							: values.data_type === "medical" &&
+							  isChunkingSelected
+							? chunkingMedicalQuasiIdentifiers.map(
+									(el, index) => (
+										<MenuItem value={el} key={index}>
+											{el}
+										</MenuItem>
+									),
+							  )
 							: null}
 					</Select>
 				</InfoIconContainer>
-				{!isChunkingSelected ? (
-					values?.[`${values.data_type}`]?.generalize?.map(
-						(option: string, index: number) =>
-							option !== "PIN Code" && (
-								<Box
-									key={index}
-									sx={{
-										mt: 2,
-										display: "flex",
-										justifyContent: "space-around",
-										width: "90%",
-									}}
-								>
-									<Typography variant="h6" sx={{ flex: 0.5 }}>
-										{option}
-									</Typography>
-									<FormLabel sx={{ flex: 1.3 }}>
-										Level 1 width for {option}
-									</FormLabel>
-									<TextField
-										required={true}
-										name={`${values.data_type}.width.${option}`}
-										type="number"
-										sx={{ flex: 1, mr: 2 }}
-									/>
-									<FormLabel sx={{ flex: 1, ml: 2 }}>
-										Number of Levels for {option}
-									</FormLabel>
-									<TextField
-										required={true}
-										name={`${values.data_type}.levels.${option}`}
-										type="number"
-										sx={{ flex: 1 }}
-									/>
-								</Box>
-							),
-					)
-				) : (
-					values?.[`${values.data_type}`]?.quasi_identifiers?.map(
-						(option: string, index: number) => {
-							if (option !== "Blood Group") {
-								return (
+				{!isChunkingSelected
+					? values?.[`${values.data_type}`]?.generalize?.map(
+							(option: string, index: number) =>
+								option !== "PIN Code" && (
 									<Box
 										key={index}
 										sx={{
 											mt: 2,
 											display: "flex",
 											justifyContent: "space-around",
-											alignItems: "center",
 											width: "90%",
 										}}
 									>
-										<Typography variant="h6" sx={{ flex: 0.5 }}>
+										<Typography
+											variant="h6"
+											sx={{ flex: 0.5 }}
+										>
 											{option}
 										</Typography>
 										<FormLabel sx={{ flex: 1.3 }}>
-											Size for {option}
+											Level 1 width for {option}
 										</FormLabel>
 										<TextField
 											required={true}
-											name={`${values.data_type}.numerical.${option}.size`}
+											name={`${values.data_type}.width.${option}`}
 											type="number"
 											sx={{ flex: 1, mr: 2 }}
 										/>
 										<FormLabel sx={{ flex: 1, ml: 2 }}>
-											Encode for {option}
+											Number of Levels for {option}
 										</FormLabel>
-										<Box sx={{ flex: 1 }}>
-											<Checkboxes
-												name={`${values.data_type}.numerical.${option}.encode`}
-												data={[{ label: "", value: true }]}
-											/>
-										</Box>
+										<TextField
+											required={true}
+											name={`${values.data_type}.levels.${option}`}
+											type="number"
+											sx={{ flex: 1 }}
+										/>
 									</Box>
-								);
-							}
-							return null;
-						}
-					)
-				)}
+								),
+					  )
+					: values?.[`${values.data_type}`]?.quasi_identifiers?.map(
+							(option: string, index: number) => {
+								if (option !== "Blood Group") {
+									return (
+										<Box
+											key={index}
+											sx={{
+												mt: 2,
+												display: "flex",
+												justifyContent: "space-around",
+												alignItems: "center",
+												width: "90%",
+											}}
+										>
+											<Typography
+												variant="h6"
+												sx={{ flex: 0.5 }}
+											>
+												{option}
+											</Typography>
+											<FormLabel sx={{ flex: 1.3 }}>
+												Size for {option}
+											</FormLabel>
+											<TextField
+												required={true}
+												name={`${values.data_type}.numerical.${option}.size`}
+												type="number"
+												sx={{ flex: 1, mr: 2 }}
+											/>
+											<FormLabel sx={{ flex: 1, ml: 2 }}>
+												Encode for {option}
+											</FormLabel>
+											<Box sx={{ flex: 1 }}>
+												<Checkboxes
+													name={`${values.data_type}.numerical.${option}.encode`}
+													data={[
+														{
+															label: "",
+															value: true,
+														},
+													]}
+												/>
+											</Box>
+										</Box>
+									);
+								}
+								return null;
+							},
+					  )}
 				<br />
 				<div className="kMuiInputContainer">
 					<FormLabel>K</FormLabel>
@@ -244,34 +264,34 @@ const Generalization = () => {
 						Privacy parameter for K-anonymization,higher k higher the privacy and lower the utility
 					`}
 					>
-					{!isChunkingSelected ? (
-						<div className="customNumberInput">
-							<DecimalNumberInput
-								componentName="{`${values?.data_type}.k_anonymize.k`}"
-								min={1}
-								step={0.1}
-								value={
-									values?.[`${values.data_type}`]?.k_anonymize
-										?.k || 1
-								}
-								onChange={handleKChange}
-								decimalPlaces={1}
-							/>
-						</div>
-					) : (
-						<div className="customNumberInput">
-							<DecimalNumberInput
-								componentName="{`${values?.data_type}.k`}"
-								min={1}
-								step={0.1}
-								value={
-									values?.[`${values.data_type}`]?.k || 1
-								}
-								onChange={handleKChange}
-								decimalPlaces={1}
-							/>
-						</div>
-					)}
+						{!isChunkingSelected ? (
+							<div className="customNumberInput">
+								<DecimalNumberInput
+									componentName="{`${values?.data_type}.k_anonymize.k`}"
+									min={1}
+									step={0.1}
+									value={
+										values?.[`${values.data_type}`]
+											?.k_anonymize?.k || 1
+									}
+									onChange={handleKChange}
+									decimalPlaces={1}
+								/>
+							</div>
+						) : (
+							<div className="customNumberInput">
+								<DecimalNumberInput
+									componentName="{`${values?.data_type}.k`}"
+									min={1}
+									step={0.1}
+									value={
+										values?.[`${values.data_type}`]?.k || 1
+									}
+									onChange={handleKChange}
+									decimalPlaces={1}
+								/>
+							</div>
+						)}
 						{/* <TextField
 							required={true}
 							name={`${values.data_type}.k_anonymize.k`}
@@ -281,6 +301,27 @@ const Generalization = () => {
 				</div>
 				{isChunkingSelected && (
 					<div className="kMuiInputContainer">
+						<FormLabel>L-Diversity</FormLabel>
+						<InfoIconContainer
+							tooltipText={`
+							L-Diversity is a measure of the diversity of the data. It is the minimum number of distinct values for any attribute in the dataset that must be present in any equivalence class.
+						`}
+						>
+							<div className="customNumberInput">
+								<DecimalNumberInput
+									componentName="{`${values?.data_type}.l_diversity.l`}"
+									min={1}
+									step={0.1}
+									value={
+										values?.[`${values.data_type}`]
+											?.l_diversity?.l
+									}
+									onChange={handleLChange}
+									decimalPlaces={1}
+								/>
+							</div>
+						</InfoIconContainer>
+						<br />
 						<FormLabel>Suppression Limit</FormLabel>
 						<InfoIconContainer
 							tooltipText={`
@@ -294,7 +335,8 @@ const Generalization = () => {
 									max={100}
 									step={0.1}
 									value={
-										values?.[`${values.data_type}`]?.suppression_limit || 10
+										values?.[`${values.data_type}`]
+											?.suppression_limit
 									}
 									onChange={handleSuppressionLimitChange}
 									decimalPlaces={1}
