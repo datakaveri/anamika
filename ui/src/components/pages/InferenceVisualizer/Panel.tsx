@@ -1,13 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useContext } from "react";
+import { useContext, useEffect } from "react";
 import { FormValuesContext } from "@/components/pages";
-import { Grid } from "@mui/material";
+import { Grid, Typography } from "@mui/material";
 import {
 	getPipelineStatus,
 	getPipelineResponse,
 } from "@/store/pipeline/pipelineSlice";
-import { getRunDatasetResponse } from "@/store/getDataset/getDatasetSlice";
-import { useSelector } from "react-redux";
+import { getRunDatasetResponse, runGetDataset } from "@/store/getDataset/getDatasetSlice";
+import { useDispatch, useSelector } from "react-redux";
 import { DataTable } from "@/components/ReusableComponents/DataTable/DataTable";
 import TimeSeriesGraph from "@/components/ReusableComponents/Echarts/TimeSeriesGraph";
 import KAnonmymisedEChart from "@/components/ReusableComponents/Echarts/K-AnonGraph";
@@ -30,6 +30,12 @@ const Panel = () => {
 		: null;
 
 	const choices = [values["data_type"], values["operations"]];
+
+	const dispatch = useDispatch();
+
+	useEffect(() => {
+		dispatch(runGetDataset(values.dataset_name));
+	}, [dispatch, values.dataset_name]);
 
 	switch (choices.toString()) {
 		case ["spatioTemporal", ["dp"]].toString(): {
@@ -131,20 +137,17 @@ const Panel = () => {
 				</>
 			);
 
-		case ["medical", ["chunking"]].toString(): {
+		case ["medical", ["suppress", "pseudonymize", "k_anonymize", "chunking"]].toString(): {
 			return (
 				<>
-					<Grid container spacing={2} justifyContent="center">
+					<Grid container spacing={4}>
 						<Grid item xs={12} md={6}>
 							<DataTable dataObject={datasetResponse} />
 						</Grid>
-					</Grid>
-					<Grid container spacing={2} justifyContent="center">
 						<Grid item xs={12} md={6}>
 							<DataTable
 								dataObject={
-									pipelineResponse.message[1]
-										.anonymized_output
+									pipelineResponse.anonymised_output
 								}
 							/>
 						</Grid>

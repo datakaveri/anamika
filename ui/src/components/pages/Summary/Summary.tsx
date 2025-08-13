@@ -136,7 +136,7 @@ const Summary = () => {
 	const finalOutput = convertStringsToNumbers(values);
 
 	if (values.operations?.includes("chunking")) {
-		delete finalOutput.dataset_name;
+		//delete finalOutput.dataset_name;
 
 		if (finalOutput[values.data_type]?.quasi_identifiers) {
 			const selectedQuasiIdentifiers =

@@ -299,6 +299,25 @@ const Generalization = () => {
 						/> */}
 					</InfoIconContainer>
 				</div>
+				{/* {isChunkingSelected && (
+					<div className="kMuiInputContainer">
+						<FormLabel>Sensitive Parameter</FormLabel>
+						<InfoIconContainer
+							tooltipText={`
+							Select the sensitive parameter for the dataset.
+						`}
+						>
+							<Select
+								multiple
+								required={true}
+								name={`${values.data_type}.sensitive_parameter`}
+								formControlProps={{ margin: "normal" }}
+							>
+								<MenuItem value="Health Condition">Health Condition</MenuItem>
+							</Select>
+						</InfoIconContainer>
+					</div>
+				)} */}
 				{isChunkingSelected && (
 					<div className="kMuiInputContainer">
 						<FormLabel>L-Diversity</FormLabel>
@@ -308,16 +327,16 @@ const Generalization = () => {
 						`}
 						>
 							<div className="customNumberInput">
-								<DecimalNumberInput
+								<NumberInput
 									componentName="{`${values?.data_type}.l_diversity.l`}"
 									min={1}
-									step={0.1}
+									max={values?.[`${values.data_type}`]?.k_anonymize?.k}	
+									step={1}
 									value={
 										values?.[`${values.data_type}`]
 											?.l_diversity?.l
 									}
 									onChange={handleLChange}
-									decimalPlaces={1}
 								/>
 							</div>
 						</InfoIconContainer>
@@ -332,14 +351,14 @@ const Generalization = () => {
 								<DecimalNumberInput
 									componentName="{`${values?.data_type}.suppression_limit`}"
 									min={0}
-									max={100}
-									step={0.1}
+									max={1}
+									step={0.01}
 									value={
 										values?.[`${values.data_type}`]
 											?.suppression_limit
 									}
 									onChange={handleSuppressionLimitChange}
-									decimalPlaces={1}
+									decimalPlaces={10}
 								/>
 							</div>
 						</InfoIconContainer>
