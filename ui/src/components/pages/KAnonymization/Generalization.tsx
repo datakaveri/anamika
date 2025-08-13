@@ -38,6 +38,7 @@ const Generalization = () => {
 		"Age",
 		"BMI",
 		"PIN Code",
+		"Gender",
 	];
 
 	const chunkingTypeMapping = {
@@ -266,29 +267,25 @@ const Generalization = () => {
 					>
 						{!isChunkingSelected ? (
 							<div className="customNumberInput">
-								<DecimalNumberInput
+								<NumberInput
 									componentName="{`${values?.data_type}.k_anonymize.k`}"
 									min={1}
-									step={0.1}
+									step={1}
 									value={
 										values?.[`${values.data_type}`]
 											?.k_anonymize?.k || 1
 									}
 									onChange={handleKChange}
-									decimalPlaces={1}
 								/>
 							</div>
 						) : (
 							<div className="customNumberInput">
-								<DecimalNumberInput
+								<NumberInput
 									componentName="{`${values?.data_type}.k`}"
 									min={1}
-									step={0.1}
-									value={
-										values?.[`${values.data_type}`]?.k || 1
-									}
+									step={1}
+									value={values?.[`${values.data_type}`]?.k}
 									onChange={handleKChange}
-									decimalPlaces={1}
 								/>
 							</div>
 						)}
@@ -330,7 +327,10 @@ const Generalization = () => {
 								<NumberInput
 									componentName="{`${values?.data_type}.l_diversity.l`}"
 									min={1}
-									max={values?.[`${values.data_type}`]?.k_anonymize?.k}	
+									max={
+										values?.[`${values.data_type}`]
+											?.k_anonymize?.k
+									}
 									step={1}
 									value={
 										values?.[`${values.data_type}`]
@@ -358,26 +358,28 @@ const Generalization = () => {
 											?.suppression_limit
 									}
 									onChange={handleSuppressionLimitChange}
-									decimalPlaces={10}
+									decimalPlaces={5}
 								/>
 							</div>
 						</InfoIconContainer>
 					</div>
 				)}
-				<div className="kMuiInputContainer">
-					<InfoIconContainer
-						tooltipText={`
+				{!isChunkingSelected && (
+					<div className="kMuiInputContainer">
+						<InfoIconContainer
+							tooltipText={`
 						If a record is too unique after applying generalization (e.g., a person with a rare combination of attributes like a unique age range and location), it may be suppressed, meaning that quasi-idenntifiers of this  record are marked as * in the output dataset. to decrease the level of generalization,choosing this sets allowed suppression limit to 100%.
 					`}
-					>
-						<Checkboxes
-							label="	Allow Record Suppression"
-							name={`${values.data_type}.allow_record_suppression`}
-							required={true}
-							data={checkboxData}
-						/>
-					</InfoIconContainer>
-				</div>
+						>
+							<Checkboxes
+								label="	Allow Record Suppression"
+								name={`${values.data_type}.allow_record_suppression`}
+								required={true}
+								data={checkboxData}
+							/>
+						</InfoIconContainer>
+					</div>
+				)}
 			</div>
 
 			<Summary />

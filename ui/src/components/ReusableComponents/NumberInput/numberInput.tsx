@@ -86,15 +86,10 @@ const NumberInput = React.forwardRef<HTMLDivElement, NumberInputProps>(
 					inputMode="numeric"
 					value={inputValue}
 					onChange={handleInputChange}
-					placeholder="0"
 				/>
 				<StyledButtonContainer>
-					<StyledButton onClick={increment}>
-						▴
-					</StyledButton>
-					<StyledButton onClick={decrement}>
-						▾
-					</StyledButton>
+					<StyledButton onClick={increment}>▴</StyledButton>
+					<StyledButton onClick={decrement}>▾</StyledButton>
 				</StyledButtonContainer>
 			</StyledInputRoot>
 		);

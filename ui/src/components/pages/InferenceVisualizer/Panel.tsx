@@ -1,18 +1,22 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useContext, useEffect } from "react";
 import { FormValuesContext } from "@/components/pages";
-import { Grid, Typography } from "@mui/material";
+import { Grid } from "@mui/material";
 import {
 	getPipelineStatus,
 	getPipelineResponse,
 } from "@/store/pipeline/pipelineSlice";
-import { getRunDatasetResponse, runGetDataset } from "@/store/getDataset/getDatasetSlice";
+import {
+	getRunDatasetResponse,
+	runGetDataset,
+} from "@/store/getDataset/getDatasetSlice";
 import { useDispatch, useSelector } from "react-redux";
 import { DataTable } from "@/components/ReusableComponents/DataTable/DataTable";
 import TimeSeriesGraph from "@/components/ReusableComponents/Echarts/TimeSeriesGraph";
 import KAnonmymisedEChart from "@/components/ReusableComponents/Echarts/K-AnonGraph";
 import EChartComponentUpdated from "@/components/ReusableComponents/Echarts/MedicalDPGraph";
 import MapboxComponent from "@/components/ReusableComponents/MapComponent/MapboxComponent";
+import ChunkingVisualizer from "@/components/ReusableComponents/Chunking/ChunkingVisualizer";
 
 const Panel = () => {
 	const values: any = useContext(FormValuesContext);
@@ -137,22 +141,16 @@ const Panel = () => {
 				</>
 			);
 
-		case ["medical", ["suppress", "pseudonymize", "k_anonymize", "chunking"]].toString(): {
+		case [
+			"medical",
+			["suppress", "pseudonymize", "k_anonymize", "chunking"],
+		].toString(): {
 			return (
-				<>
-					<Grid container spacing={4}>
-						<Grid item xs={12} md={6}>
-							<DataTable dataObject={datasetResponse} />
-						</Grid>
-						<Grid item xs={12} md={6}>
-							<DataTable
-								dataObject={
-									pipelineResponse.anonymised_output
-								}
-							/>
-						</Grid>
-					</Grid>
-				</>
+				<ChunkingVisualizer
+					values={values}
+					pipelineResponse={pipelineResponse}
+					datasetResponse={datasetResponse}
+				/>
 			);
 		}
 

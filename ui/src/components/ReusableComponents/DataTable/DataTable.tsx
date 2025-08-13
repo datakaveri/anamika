@@ -3,9 +3,10 @@ import { DataGrid, GridColDef, GridToolbar } from "@mui/x-data-grid";
 
 interface Props {
 	dataObject: object[];
+	numberOfRows?: number;
 }
 
-export const DataTable = ({ dataObject }: Props) => {
+export const DataTable = ({ dataObject, numberOfRows }: Props) => {
 	const columns: GridColDef<any>[] = [];
 	const rows: any[] = [];
 
@@ -22,7 +23,7 @@ export const DataTable = ({ dataObject }: Props) => {
 		}
 	});
 
-	dataObject.map((el: any, index: number) => {
+	dataObject.slice(0, numberOfRows).map((el: any, index: number) => {
 		rows.push({
 			...el,
 			id: index,
