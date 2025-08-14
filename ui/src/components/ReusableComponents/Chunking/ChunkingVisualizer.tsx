@@ -9,29 +9,17 @@ import SKALDGraph from "@/components/ReusableComponents/Echarts/SKALDGraph";
 interface Props {
 	values: any;
 	pipelineResponse: any;
-	datasetResponse: any;
 }
 
-const ChunkingVisualizer = ({
-	values,
-	pipelineResponse,
-	datasetResponse,
-}: Props) => {
+const ChunkingVisualizer = ({ values, pipelineResponse }: Props) => {
 	const [tab, setTab] = useState(0);
-
-	const anonymised = pipelineResponse?.anonymised_output ?? {};
-	const sizeDistribution =
-		pipelineResponse?.message?.[0]?.size_distribution ||
-		anonymised?.size_distribution ||
-		{};
-
 	const isNonEmptyObjectArray = (x: any) =>
 		Array.isArray(x) && x.length > 0 && typeof x[0] === "object";
 
 	const tableDataSets = [
-		datasetResponse,
-		pipelineResponse?.chunked_output,
-		pipelineResponse?.message?.[1]?.anonymized_output,
+		pipelineResponse?.anonymised_output,
+		pipelineResponse?.arx_output_json,
+		pipelineResponse?.first_chunk_data,
 	].filter(isNonEmptyObjectArray);
 
 	return (
@@ -57,8 +45,8 @@ const ChunkingVisualizer = ({
 				<Grid container spacing={2} justifyContent="center">
 					<Grid item xs={12} md={6}>
 						<KAnonmymisedEChart
-							data={sizeDistribution}
-							K={values?.medical?.k_anonymize?.k ?? 0}
+							data={pipelineResponse?.eq_class_stats}
+							K={values?.medical?.k_anonymize?.k}
 						/>
 					</Grid>
 					<Grid item xs={12} md={6}>
@@ -66,8 +54,8 @@ const ChunkingVisualizer = ({
 							<Grid item xs={12}>
 								<SKALDGraph
 									values={[
-										anonymised?.lowest_dm_star ?? 0,
-										anonymised?.arx_dm_star ?? 0,
+										pipelineResponse?.lowest_dm_star,
+										pipelineResponse?.arx_dm_star,
 									]}
 									labels={["lowest_dm_star", "arx_dm_star"]}
 									title="DM* Cost Comparison"
@@ -76,8 +64,8 @@ const ChunkingVisualizer = ({
 							<Grid item xs={12}>
 								<SKALDGraph
 									values={[
-										anonymised?.num_eq_classes ?? 0,
-										anonymised?.arx_eq_classes ?? 0,
+										pipelineResponse?.num_eq_classes,
+										pipelineResponse?.arx_eq_classes,
 									]}
 									labels={[
 										"num_eq_classes",

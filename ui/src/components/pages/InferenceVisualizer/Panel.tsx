@@ -6,10 +6,7 @@ import {
 	getPipelineStatus,
 	getPipelineResponse,
 } from "@/store/pipeline/pipelineSlice";
-import {
-	getRunDatasetResponse,
-	runGetDataset,
-} from "@/store/getDataset/getDatasetSlice";
+import { runGetDataset } from "@/store/getDataset/getDatasetSlice";
 import { useDispatch, useSelector } from "react-redux";
 import { DataTable } from "@/components/ReusableComponents/DataTable/DataTable";
 import TimeSeriesGraph from "@/components/ReusableComponents/Echarts/TimeSeriesGraph";
@@ -23,7 +20,6 @@ const Panel = () => {
 
 	const pipelineStatus = useSelector(getPipelineStatus);
 	const pipelineResponse = useSelector(getPipelineResponse);
-	const datasetResponse = useSelector(getRunDatasetResponse);
 
 	const data = pipelineResponse
 		? pipelineResponse.epsilon_vs_averaged_error
@@ -149,7 +145,6 @@ const Panel = () => {
 				<ChunkingVisualizer
 					values={values}
 					pipelineResponse={pipelineResponse}
-					datasetResponse={datasetResponse}
 				/>
 			);
 		}
