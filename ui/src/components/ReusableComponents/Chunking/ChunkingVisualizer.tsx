@@ -18,7 +18,7 @@ const ChunkingVisualizer = ({ values, pipelineResponse }: Props) => {
 
 	const tableDataSets = [
 		pipelineResponse?.anonymised_output,
-		pipelineResponse?.arx_output_json,
+		pipelineResponse?.arx_output_json?.message,
 		pipelineResponse?.first_chunk_data,
 	].filter(isNonEmptyObjectArray);
 
@@ -35,7 +35,10 @@ const ChunkingVisualizer = ({ values, pipelineResponse }: Props) => {
 				<Grid container spacing={2} direction="column">
 					{tableDataSets.map((section: any, idx: number) => (
 						<Grid item xs={12} key={idx}>
-							<DataTable dataObject={section} />
+							<DataTable dataObject={section}
+							numberOfRows ={2}
+
+							 />
 						</Grid>
 					))}
 				</Grid>
