@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState } from "react";
-import { Box, Grid, Tabs, Tab } from "@mui/material";
+import { Box, Grid, Tabs, Tab, Typography } from "@mui/material";
 import { CustomTabPanel } from "@/components/ReusableComponents/components/CustomTabPanel";
 import { DataTable } from "@/components/ReusableComponents/DataTable/DataTable";
 import KAnonmymisedEChart from "@/components/ReusableComponents/Echarts/K-AnonGraph";
@@ -17,9 +17,9 @@ const ChunkingVisualizer = ({ values, pipelineResponse }: Props) => {
 		Array.isArray(x) && x.length > 0 && typeof x[0] === "object";
 
 	const tableDataSets = [
-		pipelineResponse?.anonymised_output,
-		pipelineResponse?.arx_output_json?.message,
-		pipelineResponse?.first_chunk_data,
+		{title: "SKALD Output", data: pipelineResponse?.anonymised_output},
+		{title: "ARX Output", data: pipelineResponse?.arx_output_json?.message},
+		{title: "Actual Data", data: pipelineResponse?.first_chunk_data},
 	].filter(isNonEmptyObjectArray);
 
 	return (
@@ -35,9 +35,10 @@ const ChunkingVisualizer = ({ values, pipelineResponse }: Props) => {
 				<Grid container spacing={2} direction="column">
 					{tableDataSets.map((section: any, idx: number) => (
 						<Grid item xs={12} key={idx}>
-							<DataTable dataObject={section}
-							numberOfRows ={2}
-
+							<Typography variant="h6">{section.title}</Typography>
+							<DataTable
+								dataObject={section.data}
+								numberOfRows={2}
 							 />
 						</Grid>
 					))}
@@ -60,8 +61,8 @@ const ChunkingVisualizer = ({ values, pipelineResponse }: Props) => {
 										pipelineResponse?.lowest_dm_star,
 										pipelineResponse?.arx_dm_star,
 									]}
-									labels={["lowest_dm_star", "arx_dm_star"]}
-									title="DM* Cost Comparison"
+									labels={["SKALD DM*", "ARX DM*"]}
+									title="DM* Comparison"
 								/>
 							</Grid>
 							<Grid item xs={12}>
@@ -71,8 +72,8 @@ const ChunkingVisualizer = ({ values, pipelineResponse }: Props) => {
 										pipelineResponse?.arx_eq_classes,
 									]}
 									labels={[
-										"num_eq_classes",
-										"arx_eq_classes",
+										"SKALD Equivalence Classes",
+										"ARX Equivalence Classes",
 									]}
 									title="Equivalence Classes Comparison"
 								/>
