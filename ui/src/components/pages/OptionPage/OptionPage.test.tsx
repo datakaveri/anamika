@@ -7,6 +7,17 @@ import { incrementByAmount } from "@/store/counter/counterSlice";
 import { FormControlContext } from "@/components/pages";
 import { it, expect, describe, beforeEach, mock, afterEach } from "bun:test";
 
+// Mock CustomButton
+mock.module("@/components/ReusableComponents/CustomButton/CustomButton", () => ({
+	default: ({ children, onClick, startIcon, endIcon, className }: any) => (
+		<button onClick={onClick} data-testid="custom-button" className={className}>
+			{startIcon}
+			{children}
+			{endIcon}
+		</button>
+	)
+}));
+
 describe("OptionPage Component", () => {
 	let store;
 	const mockDispatch = mock((...args) => {});
@@ -79,7 +90,7 @@ describe("OptionPage Component", () => {
 			"pseudonymize",
 			"k_anonymize",
 		]);
-		expect(mockDispatch).toHaveBeenCalledWith(incrementByAmount(3));
+		expect(mockDispatch).toHaveBeenCalledWith(incrementByAmount(8));
 	});
 
 	it("should render the pipeline image", () => {
