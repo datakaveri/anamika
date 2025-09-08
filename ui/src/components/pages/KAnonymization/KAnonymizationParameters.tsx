@@ -1,10 +1,11 @@
-import { Checkboxes } from "mui-rff";
-import { FormLabel } from "@mui/material";
+import { Checkboxes, Select } from "mui-rff";
+import { FormLabel, MenuItem} from "@mui/material";
 import { useContext } from "react";
 import { FormValuesContext, FormControlContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
 import NumberInput from "@/components/ReusableComponents/NumberInput/numberInput";
 import DecimalNumberInput from "@/components/ReusableComponents/NumberInput/DecimalNumberInput";
+import { SENSITIVE_PARAMETER_OPTIONS } from "./constants";
 
 interface KAnonymizationParametersProps {
 	isChunkingSelected: boolean;
@@ -63,6 +64,24 @@ const KAnonymizationParameters = ({ isChunkingSelected }: KAnonymizationParamete
 
 			{isChunkingSelected && (
 				<div className="kMuiInputContainer">
+					<FormLabel>Select Sensitive Parameter</FormLabel>
+					<InfoIconContainer
+						tooltipText={`
+							Sensitive parameter is the attribute that is used to identify the sensitive data.
+						`}
+					>
+					<Select
+						required={true}
+						name={`${values.data_type}.sensitive_parameter`}
+						formControlProps={{ margin: "normal" }}
+					>
+						{SENSITIVE_PARAMETER_OPTIONS.map((el: any, index) => (
+							<MenuItem value={el} key={index}>
+								{el}
+							</MenuItem>
+						))}
+					</Select>
+					</InfoIconContainer>
 					<FormLabel>L-Diversity</FormLabel>
 					<InfoIconContainer
 						tooltipText={`
