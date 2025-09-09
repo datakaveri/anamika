@@ -47,6 +47,8 @@ const ChunkingParameters = () => {
 											value: true,
 										},
 									]}
+									checked={option === "BMI"}
+									disabled={option === "BMI"}
 								/>
 							</Box>
 						</Box>
