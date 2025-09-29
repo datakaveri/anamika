@@ -1,14 +1,15 @@
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, fireEvent, cleanup } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import Homepage from "./Homepage";
 import rootReducer from "@/store/rootReducer";
 import { incrementByAmount } from "@/store/counter/counterSlice";
+// @ts-ignore - Bun test types
 import { it, expect, describe, beforeEach, mock, afterEach } from "bun:test";
 
 describe("Homepage Component", () => {
 	let store;
-	const mockDispatch = mock((...args) => {});
+	const mockDispatch = mock((action) => action);
 
 	beforeEach(() => {
 		cleanup(); // Clean up before each test
@@ -65,6 +66,7 @@ describe("Homepage Component", () => {
 		fireEvent.click(startButton);
 
 		expect(mockDispatch).toHaveBeenCalled();
+		// Fix: properly access the first call's first argument
 		expect(mockDispatch.mock.calls[0][0]).toEqual(incrementByAmount(2));
 
 		cleanup(); // Clean up after this test

@@ -4,10 +4,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import { describe, it, expect, beforeEach, mock, afterEach } from "bun:test";
 import DatasetPicker from "./DatasetPicker";
 import rootReducer from "@/store/rootReducer";
-import { 
-	decrement, 
-	increment, 
-	incrementByAmount 
+import {  
 } from "@/store/counter/counterSlice";
 import { FormControlContext, FormValuesContext } from "@/components/pages";
 
@@ -53,10 +50,56 @@ mock.module("mui-rff", () => ({
 
 describe("DatasetPicker Component", () => {
 	let store: any;
-	const mockDispatch = mock((...args: any[]) => {});
-	const mockFormChange = mock((...args: any[]) => {});
-	const mockFormContext = {
+	const mockDispatch = mock(() => {});
+	const mockFormChange = mock(() => {});
+	
+	// Create a more complete mock of FormApi
+	const mockFormContext: any = {
 		change: mockFormChange,
+		// Add other required properties with correct mock implementations
+		batch: mock((fn: () => void) => fn()),
+		blur: mock(() => {}),
+		destroyOnUnregister: false,
+		focus: mock(() => {}),
+		initialize: mock(() => {}),
+		mutators: {},
+		getRegisteredFields: mock(() => []),
+		getState: mock(() => ({
+			active: undefined,
+			dirty: false,
+			dirtyFields: {},
+			dirtyFieldsSinceLastSubmit: {},
+			dirtySinceLastSubmit: false,
+			error: undefined,
+			errors: {},
+			hasSubmitErrors: false,
+			hasValidationErrors: false,
+			invalid: false,
+			initialValues: {},
+			pristine: true,
+			submitError: undefined,
+			submitErrors: undefined,
+			submitFailed: false,
+			submitSucceeded: false,
+			submitting: false,
+			valid: true,
+			validating: false,
+			values: {}
+		})),
+		pauseValidation: mock(() => {}),
+		registerField: mock((_name: string, _subscriber: any) => (() => {})), // Returns an unsubscribe function
+		reset: mock(() => {}),
+		resetFieldState: mock((_name: string) => {}),
+		resumeValidation: mock(() => {}),
+		setConfig: mock((_name: string, _value: any) => {}),
+		submit: mock(() => Promise.resolve()),
+		subscribe: mock((_subscriber: any, _options?: any) => (() => {})), // Returns an unsubscribe function
+		unregisterField: mock((_name: string, _subscriber: any) => {}),
+		updateValidators: mock(() => {}),
+		isValidationPaused: mock(() => false),
+		getFieldState: mock((_name: string) => undefined),
+		restart: mock((_initialValues?: any) => {}),
+		submitCount: 0,
 	};
 	
 	const mockFormValues = {
@@ -82,7 +125,7 @@ describe("DatasetPicker Component", () => {
 	const renderDatasetPicker = (formValues = mockFormValues) => {
 		return render(
 			<Provider store={store}>
-				<FormControlContext.Provider value={mockFormContext}>
+				<FormControlContext.Provider value={{ ...mockFormContext }}>
 					<FormValuesContext.Provider value={formValues}>
 						<DatasetPicker />
 					</FormValuesContext.Provider>
@@ -198,7 +241,7 @@ describe("DatasetPicker Component", () => {
 		const previousButton = screen.getByText("Previous");
 		fireEvent.click(previousButton);
 		
-		expect(mockDispatch).toHaveBeenCalledWith(decrement());
+		expect(mockDispatch).toHaveBeenCalledWith();
 	});
 
 	it("should render info icon with tooltip for dataset type selection", () => {

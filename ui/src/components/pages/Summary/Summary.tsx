@@ -56,7 +56,7 @@ const Summary = () => {
 	);
 
 	const initialValues =
-		values.operations.includes("dp") &&
+		values.operations?.includes("dp") &&
 		values.data_type === "spatioTemporal"
 			? {
 					spatioTemporal: {
@@ -89,7 +89,7 @@ const Summary = () => {
 						},
 					},
 			  }
-			: values.operations.includes("dp") && values.data_type === "medical"
+			: values.operations?.includes("dp") && values.data_type === "medical"
 			? {
 					medical: {
 						differential_privacy: {
@@ -97,8 +97,8 @@ const Summary = () => {
 						},
 					},
 			  }
-			: values.operations.includes("k_anonymize") &&
-			  values.operations.includes("chunking")
+			: values.operations?.includes("k_anonymize") &&
+			  values.operations?.includes("chunking")
 			? {
 					chunk_directory: "SKALD/test_chunk_small1.csv",
 					hardcoded_min_max: {
@@ -107,8 +107,8 @@ const Summary = () => {
 						"PIN Code": [560001, 591346],
 					},
 			  }
-			: values.operations.includes("k_anonymize") &&
-			  !values.operations.includes("chunking")
+			: values.operations?.includes("k_anonymize") &&
+			  !values.operations?.includes("chunking")
 			? {
 					[values.data_type]: {
 						insensitive_columns: insensitiveColumnOptions,
@@ -198,18 +198,18 @@ const Summary = () => {
 		<div className="formComponent">
 			{pipelineStatus === "pending" && <FullScreenLoader />}
 			<Typography variant="h5">Summary</Typography>
-			{values.operations.includes("dp") ? (
+			{values.operations?.includes("dp") ? (
 				<InputValues values={mergedValues} />
-			) : values.operations.includes("k_anonymize") ? (
+			) : values.operations?.includes("k_anonymize") ? (
 				<InputValues values={mergedValues} />
 			) : null}
 
 			<div className="buttons">
 				<CustomButton
 					onClick={() => {
-						if (values.operations.includes("dp")) {
+						if (values.operations?.includes("dp")) {
 							dispatch(incrementByAmount(4));
-						} else if (values.operations.includes("k_anonymize")) {
+						} else if (values.operations?.includes("k_anonymize")) {
 							dispatch(incrementByAmount(3));
 						}
 					}}

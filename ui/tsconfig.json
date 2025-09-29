@@ -6,10 +6,10 @@
 		"module": "ESNext",
 		"skipLibCheck": true,
 		"types": [
-			"bun-types", // add Bun global
 			"@testing-library/react", // if with react
 			"@testing-library/jest-dom",
-			"web"
+			"web",
+			"bun-types"
 		],
 
 		"ignoreDeprecations": "5.0",
@@ -26,7 +26,7 @@
 
 		// ! Skip errors during build
 		"strict": false,
-		"suppressImplicitAnyIndexErrors": true,
+
 
 		"noUnusedLocals": true,
 		"noUnusedParameters": true,

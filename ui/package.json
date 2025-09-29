@@ -7,7 +7,12 @@
 		"dev": "vite",
 		"build": "tsc && vite build",
 		"lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
-		"preview": "vite preview"
+		"preview": "vite preview",
+		"test": "bun test",
+		"test:unit": "bun test --testNamePattern=\"^(?!.*Integration).*\"",
+		"test:integration": "bun test --testNamePattern=\"Integration\"",
+		"test:watch": "bun test --watch",
+		"test:coverage": "bun test --coverage"
 	},
 	"dependencies": {
 		"@emotion/react": "^11.13.3",
@@ -53,6 +58,7 @@
 		"@typescript-eslint/parser": "^7.18.0",
 		"@vitejs/plugin-react": "^4.3.2",
 		"bun-types": "^1.2.20",
+		"cypress": "^15.1.0",
 		"eslint": "^8.57.1",
 		"eslint-plugin-react-hooks": "^4.6.2",
 		"eslint-plugin-react-refresh": "^0.4.12",

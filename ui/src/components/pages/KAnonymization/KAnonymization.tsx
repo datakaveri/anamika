@@ -26,7 +26,7 @@ const KAnonymization = () => {
 			<br />
 
 			<div className="formComponent">
-				{values.operations.includes("chunking") && (
+				{values.operations?.includes("chunking") && (
 					<>
 						<Typography variant="h5"> Chunking </Typography>
 						<FormLabel>Number of Chunks:</FormLabel>
