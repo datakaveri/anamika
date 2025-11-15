@@ -1,75 +1,249 @@
-import { Box, CardHeader } from "@mui/material";
+import {
+	Box,
+	Card,
+	CardContent,
+	CardHeader,
+	FormGroup,
+	FormControlLabel,
+	Checkbox,
+	Typography,
+	Divider,
+	Paper,
+} from "@mui/material";
 import { useDispatch } from "react-redux";
 import { incrementByAmount } from "@/store/counter/counterSlice";
 import { useContext } from "react";
-import { FormControlContext } from "@/components/pages";
+import { FormControlContext, FormValuesContext } from "@/components/pages";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
-import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
-import NoAccountsIcon from "@mui/icons-material/NoAccounts";
-import optionPagePipelineImage from "@/assets/images/DP_Pipeline.png";
+import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import "../styles.scss";
+import "./styles.scss";
 
 const KAnonOption = () => {
 	const dispatch = useDispatch();
 	const form = useContext(FormControlContext);
+	const values = useContext(FormValuesContext);
+
+	const operations = values?.operations || [];
+
+	const handleKAnonChange = (operation: "k_anonymize" | "chunking") => {
+		// Remove both k-anon operations first to ensure mutual exclusivity
+		const otherOps = operations.filter(
+			(op) => op !== "k_anonymize" && op !== "chunking"
+		);
+
+		// If the operation is already selected, uncheck it (allow deselection)
+		if (operations.includes(operation)) {
+			form.change("operations", otherOps);
+		} else {
+			// Add the new operation
+			form.change("operations", [...otherOps, operation]);
+		}
+	};
+
+	const handleOperationToggle = (operation: string) => {
+		if (operations.includes(operation)) {
+			form.change("operations", operations.filter((op) => op !== operation));
+		} else {
+			form.change("operations", [...operations, operation]);
+		}
+	};
 
 	return (
 		<>
-			<CardHeader title={"Choose an Option"} />
-			<div className="buttons" style={{ marginBottom: "90px" }}>
-				<CustomButton
-					startIcon={<AdminPanelSettingsIcon />}
-					className="optionButtons"
-					onClick={() => {
-						form.change("operations", ["suppress", "pseudonymize", "k_anonymize"]);
-						dispatch(incrementByAmount(3));
-					}}
-				>
-					K - Anonymization
-				</CustomButton>
-				<CustomButton
-					startIcon={<NoAccountsIcon />}
-					className="optionButtons"
-					onClick={() => {
-						form.change("operations", [
-							"suppress",
-							"pseudonymize",
-							"k_anonymize",
-							"chunking",
-						]);
-						dispatch(incrementByAmount(3));
-					}}
-				>
-					K-Anonymization with chunking
-				</CustomButton>
-			</div>
+			<CardHeader title={"Choose K-Anonymization Operations"} />
 
-			{/* // ? Placeholder image */}
-			<div
-				style={{
-					padding: "20px",
-				}}
-			>
-				<Box
-					component="img"
-					sx={{
-						width: "100%",
-						height: "auto",
-						display: "block",
-					}}
-					alt="DP_Pipeline Flow"
-					src={optionPagePipelineImage}
-				/>
-			</div>
-			<div className="buttons">	
-				<CustomButton
-					startIcon={<ArrowBackIcon />}
-					onClick={() => {
-						dispatch(incrementByAmount(2));
-					}}
-				>
-					Previous
-				</CustomButton>
+			<div className="formComponent">
+				<Box className="kanon-option-container">
+					<Typography variant="h6" className="kanon-header">
+						Configure Your Privacy Operations
+					</Typography>
+
+					{/* K-Anonymization Method Card */}
+					<Card elevation={2} className="kanon-section-card">
+						<CardContent>
+							<Box className="kanon-section-header">
+								<Typography variant="subtitle1" className="kanon-section-title">
+									K-Anonymization Method
+								</Typography>
+							</Box>
+							<Divider className="kanon-divider" />
+							<FormGroup>
+								<Paper 
+									elevation={0}
+									className={`kanon-option-paper ${operations.includes("k_anonymize") ? "selected" : ""}`}
+								>
+									<FormControlLabel
+										className="kanon-option-label"
+										control={
+											<Checkbox
+												checked={operations.includes("k_anonymize")}
+												onChange={() => handleKAnonChange("k_anonymize")}
+												color="primary"
+											/>
+										}
+										label={
+											<Box>
+												<Typography variant="body1" className="option-title">
+													K-Anonymization (ARX)
+												</Typography>
+												<Typography variant="caption" className="option-description">
+													Standard k-anonymization using ARX library
+												</Typography>
+											</Box>
+										}
+									/>
+								</Paper>
+								<Paper 
+									elevation={0}
+									className={`kanon-option-paper ${operations.includes("chunking") ? "selected" : ""}`}
+								>
+									<FormControlLabel
+										className="kanon-option-label"
+										control={
+											<Checkbox
+												checked={operations.includes("chunking")}
+												onChange={() => handleKAnonChange("chunking")}
+												color="primary"
+											/>
+										}
+										label={
+											<Box>
+												<Typography variant="body1" className="option-title">
+													K-Anonymization (SKALD)
+												</Typography>
+												<Typography variant="caption" className="option-description">
+													SKALD method with chunking support
+												</Typography>
+											</Box>
+										}
+									/>
+								</Paper>
+							</FormGroup>
+						</CardContent>
+					</Card>
+
+					{/* Additional Operations Card */}
+					<Card elevation={2} className="kanon-section-card">
+						<CardContent>
+							<Box className="kanon-section-header">
+								<Typography variant="subtitle1" className="kanon-section-title">
+									Additional Operations
+								</Typography>
+							</Box>
+							<Divider className="kanon-divider" />
+							<FormGroup>
+								<Paper 
+									elevation={0}
+									className={`kanon-option-paper ${operations.includes("suppress") ? "selected" : ""}`}
+								>
+									<FormControlLabel
+										className="kanon-option-label"
+										control={
+											<Checkbox
+												checked={operations.includes("suppress")}
+												onChange={() => handleOperationToggle("suppress")}
+												color="primary"
+											/>
+										}
+										label={
+											<Box>
+												<Typography variant="body1" className="option-title">
+													Suppression
+												</Typography>
+												<Typography variant="caption" className="option-description">
+													Remove or suppress sensitive data records
+												</Typography>
+											</Box>
+										}
+									/>
+								</Paper>
+								<Paper 
+									elevation={0}
+									className={`kanon-option-paper ${operations.includes("pseudonymize") ? "selected" : ""}`}
+								>
+									<FormControlLabel
+										className="kanon-option-label"
+										control={
+											<Checkbox
+												checked={operations.includes("pseudonymize")}
+												onChange={() => handleOperationToggle("pseudonymize")}
+												color="primary"
+											/>
+										}
+										label={
+											<Box>
+												<Typography variant="body1" className="option-title">
+													Pseudonymization
+												</Typography>
+												<Typography variant="caption" className="option-description">
+													Replace identifiable data with pseudonyms
+												</Typography>
+											</Box>
+										}
+									/>
+								</Paper>
+								<Paper 
+									elevation={0}
+									className={`kanon-option-paper ${operations.includes("encrypt") ? "selected" : ""}`}
+								>
+									<FormControlLabel
+										className="kanon-option-label"
+										control={
+											<Checkbox
+												checked={operations.includes("encrypt")}
+												onChange={() => handleOperationToggle("encrypt")}
+												color="primary"
+											/>
+										}
+										label={
+											<Box>
+												<Typography variant="body1" className="option-title">
+													Encryption
+												</Typography>
+												<Typography variant="caption" className="option-description">
+													Encrypt data for additional security
+												</Typography>
+											</Box>
+										}
+									/>
+								</Paper>
+							</FormGroup>
+						</CardContent>
+					</Card>
+
+					{/* Error Message */}
+					{operations.length === 0 && (
+						<Paper elevation={0} className="kanon-error-paper">
+							<Typography className="kanon-error-text">
+								Please select at least one operation to proceed
+							</Typography>
+						</Paper>
+					)}
+				</Box>
+
+				{/* Navigation Buttons */}
+				<div className="buttons">
+					<CustomButton
+						startIcon={<ArrowBackIcon />}
+						onClick={() => {
+							dispatch(incrementByAmount(2));
+						}}
+					>
+						Previous
+					</CustomButton>
+
+					<CustomButton
+						onClick={() => {
+							dispatch(incrementByAmount(3));
+						}}
+						endIcon={<ArrowForwardIcon />}
+						disabled={operations.length === 0}
+					>
+						Next
+					</CustomButton>
+				</div>
 			</div>
 		</>
 	);

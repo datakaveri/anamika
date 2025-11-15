@@ -1,17 +1,27 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useContext, useEffect } from "react";
-import { CardHeader, FormLabel, MenuItem } from "@mui/material";
+import { useContext } from "react";
+import {
+	CardHeader,
+	FormLabel,
+	MenuItem,
+	TextField,
+	Select as MuiSelect,
+	FormControl,
+	Card,
+	CardContent,
+	Typography,
+	Box,
+} from "@mui/material";
 import { Select } from "mui-rff";
 import { useDispatch, useSelector } from "react-redux";
 import {
-	getRunDatasetList,
-	getRunDatasetListError,
-	getRunDatasetListStatus,
-	runGetDatasetList,
-} from "@/store/getDatasetList/getDatasetListSlice";
+	getCustomDatasetList,
+	getCustomDatasetListStatus,
+	getCustomDatasetListError,
+	runGetCustomDatasetList,
+} from "@/store/customDatasetList/customDatasetListSlice";
 import FullScreenLoader from "@/components/ReusableComponents/FullScreenLoader/FullScreenLoader";
 import ErrorComponent from "@/components/ReusableComponents/components/ErrorComponent";
-import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
 import { FormControlContext, FormValuesContext } from "@/components/pages";
 import DatasetPreview from "./DatasetPreview/index";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
@@ -22,77 +32,146 @@ import {
 } from "@/store/counter/counterSlice";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import "./styles.scss";
 
 const DatasetPicker = () => {
 	const dispatch = useDispatch();
-	const datasetsStatus = useSelector(getRunDatasetListStatus);
-	const datasetsError = useSelector(getRunDatasetListError);
-	const datasets = useSelector(getRunDatasetList);
+	const datasetsStatus = useSelector(getCustomDatasetListStatus);
+	const datasetsError = useSelector(getCustomDatasetListError);
+	const datasets = useSelector(getCustomDatasetList);
 	const values: any = useContext(FormValuesContext);
 	const form = useContext(FormControlContext);
 
-	useEffect(() => {
-		dispatch(runGetDatasetList());
-	}, [dispatch]);
+
+	const handleFetchDatasets = () => {
+		if (values.fetch_url && values.dataset_type) {
+			dispatch(
+				runGetCustomDatasetList({
+					url: values.fetch_url,
+				})
+			);
+		}
+	};
 
 	return (
 		<>
-			{datasetsStatus === "pending" && <FullScreenLoader />}
-			{datasetsStatus === "succeeded" && (
-				<>
-					<CardHeader title={"Select a dataset"} />
-					<div className="formComponent">
-						<FormLabel>Select a dataset</FormLabel>
-						<Select
-							required={true}
-							name="dataset_name"
-							formControlProps={{ margin: "normal" }}
-							onClick={(event: any) => {
-								if (
-									event.target.innerText.includes("Medical")
-								) {
-									form.change("data_type", "medical");
-								} else if (
-									event.target.innerText.includes("ITMS")
-								) {
-									form.change("data_type", "spatioTemporal");
-								}
-							}}
-						>
-							{datasets.map((dataset: any, index) => (
-								<MenuItem value={dataset.real_name} key={index}>
-									{dataset.nice_name}
-								</MenuItem>
-							))}
-						</Select>
-						<FormLabel>Select a dataset type</FormLabel>
-						<InfoIconContainer
-							tooltipText={`There are 2 types of suported datasets: 
-									Spatio-Temporal data which contains attributes such as the location of a sensor (positional coordinates), and the timestamp of a record.
-									Medical data which contains health-related records of individuals, along with direct identifiers and quasi identifiers 
-								`}
-						>
-							<Select
-								required={true}
-								name="data_type"
-								formControlProps={{ margin: "normal" }}
-							>
-								<MenuItem value="spatioTemporal" key={1}>
-									Spatio-temporal
-								</MenuItem>
-								<MenuItem value="medical" key={2}>
-									Medical
-								</MenuItem>
-							</Select>
-						</InfoIconContainer>
-					</div>
-				</>
-			)}
-			{datasetsError === "failed" && (
-				<ErrorComponent message={datasetsError as string} />
-			)}
-			{values.data_type ? <DatasetPreview /> : null}
+			<CardHeader title={"Configure Dataset Source"} />
 
+			<div className="formComponent">
+				<Box className="dataset-picker-container">
+					{/* Dataset URL and Type Configuration */}
+					<Card elevation={2} className="dataset-input-card">
+						<CardContent>
+							<Typography variant="h6" gutterBottom>
+								Step 1: Configure Dataset Source
+							</Typography>
+
+							{/* Dataset URL Input */}
+							<FormLabel className="dataset-form-label">
+								Dataset Fetch URL
+							</FormLabel>
+						<TextField
+							fullWidth
+							variant="outlined"
+							placeholder="Enter dataset fetch URL (e.g., https://example.com/api)"
+							value={values.fetch_url || ""}
+							onChange={(e) => form.change("fetch_url", e.target.value)}
+							className="dataset-text-field"
+						/>
+
+						{/* Dataset Type Selector */}
+						<FormLabel className="dataset-form-label">
+							Dataset Type
+						</FormLabel>
+						<FormControl fullWidth className="dataset-type-selector">
+							<MuiSelect
+								value={values.dataset_type || ""}
+								onChange={(e) => form.change("dataset_type", e.target.value)}
+								displayEmpty
+							>
+								<MenuItem value="" disabled>
+									Select dataset type
+								</MenuItem>
+								<MenuItem value="csv">CSV</MenuItem>
+								<MenuItem value="sqlite">SQLite</MenuItem>
+							</MuiSelect>
+						</FormControl>
+
+							{/* Fetch Button */}
+							<Box sx={{ width: "100%" }}>
+							<CustomButton
+								onClick={handleFetchDatasets}
+								disabled={!values.fetch_url || !values.dataset_type}
+								className="fetch-datasets-button"
+							>
+								Fetch Dataset
+							</CustomButton>
+							</Box>
+						</CardContent>
+					</Card>
+
+					{/* Dataset List Section */}
+					{values.fetch_url && (
+						<>
+							{datasetsStatus === "pending" && <FullScreenLoader />}
+							
+							{datasetsStatus === "succeeded" && datasets && datasets.length > 0 && (values.dataset_type === "csv" || values.dataset_type === "sqlite") && (
+								<Card elevation={2} className="dataset-input-card">
+									<CardContent>
+										<Typography variant="h6" gutterBottom>
+											Step 2: Select Dataset
+										</Typography>
+
+										<FormLabel className="dataset-form-label">
+											Available Datasets
+										</FormLabel>
+										<Select
+											required={true}
+											name="dataset_name"
+											formControlProps={{ margin: "normal" }}
+											onClick={(event: any) => {
+												if (
+													event.target.innerText.includes("demo")
+												) {
+													form.change("data_type", "medical");
+												} else if (
+													event.target.innerText.includes("ITMS")
+												) {
+													form.change("data_type", "spatioTemporal");
+												}
+											}}
+										>
+											{datasets.map((dataset: string, index: number) => (
+												<MenuItem value={dataset} key={index}>
+													{dataset}
+												</MenuItem>
+											))}
+										</Select>
+
+									</CardContent>
+								</Card>
+							)}
+
+							{datasetsStatus === "succeeded" && datasets && datasets.length === 0 && (
+								<Box className="no-datasets-message">
+									<Typography variant="body1">
+										No datasets found for the specified URL and type.
+									</Typography>
+								</Box>
+							)}
+
+							{datasetsStatus === "failed" && (
+								<ErrorComponent message={datasetsError as string} />
+							)}
+						</>
+					)}
+
+					{/* Dataset Preview */}
+					{values.dataset_name ? <DatasetPreview /> : null}
+				</Box>
+			</div>
+
+			{/* Navigation Buttons */}
 			<div className="buttons">
 				<CustomButton
 					startIcon={<ArrowBackIcon />}
@@ -102,14 +181,12 @@ const DatasetPicker = () => {
 				>
 					Previous
 				</CustomButton>
-				{values.data_type ? (
+				{values.dataset_name ? (
 					<CustomButton
 						onClick={() => {
-							if (values.operations.includes("dp")) {
+							if (values.operations && values.operations.includes("dp")) {
 								dispatch(increment());
-							} else if (
-								values.operations.includes("k_anonymize")
-							) {
+							} else {
 								dispatch(incrementByAmount(6));
 							}
 						}}

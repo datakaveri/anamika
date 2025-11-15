@@ -8,6 +8,7 @@ import getInferenceSlice from "./getInference/getInferenceSlice";
 import getDatasetListSlice from "./getDatasetList/getDatasetListSlice";
 import epsilonSliderSlice from "./epsilonSlider/epsilonSliderSlice";
 import teePipelineSlice from "./teePipeline/teePipelineSlice";
+import customDatasetListSlice from "./customDatasetList/customDatasetListSlice";
 
 const rootReducer = combineReducers({
 	counter: counterReducer,
@@ -19,6 +20,7 @@ const rootReducer = combineReducers({
 	getDatasetList: getDatasetListSlice,
 	epsilonSlider: epsilonSliderSlice,
 	teePipeline: teePipelineSlice,
+	customDatasetList: customDatasetListSlice,
 });
 
 export default rootReducer;

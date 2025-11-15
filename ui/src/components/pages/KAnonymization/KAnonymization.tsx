@@ -40,10 +40,14 @@ const KAnonymization = () => {
 					</>
 				)}
 			</div>
-
+			
+			{values.operations?.includes("suppress") && (
 			<Suppression />
+			)}
 
-			<Pseudonymization />
+			{values.operations?.includes("pseudonymize") && (
+				<Pseudonymization />
+			)}
 
 			{/* Generalization and Chunking */}
 			<div className="formComponent">

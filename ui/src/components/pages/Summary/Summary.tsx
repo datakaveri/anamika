@@ -32,7 +32,9 @@ const Summary = () => {
 		const options =
 			dataType === "medical"
 				? medicalSuppressionDropdownOptions
-				: spatioTemporalSuppressionDropdownOptions;
+				: dataType === "spatioTemporal"
+				? spatioTemporalSuppressionDropdownOptions
+				: [];
 		const dataValues = values[dataType];
 
 		if (!dataValues) {

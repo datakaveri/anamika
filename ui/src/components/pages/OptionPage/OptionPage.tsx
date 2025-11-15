@@ -30,11 +30,7 @@ const OptionPage = () => {
 					startIcon={<NoAccountsIcon />}
 					className="optionButtons"
 					onClick={() => {
-						form.change("operations", [
-							"suppress",
-							"pseudonymize",
-							"k_anonymize",
-						]);
+						form.change("operations", []);
 						dispatch(incrementByAmount(8));
 					}}
 				>

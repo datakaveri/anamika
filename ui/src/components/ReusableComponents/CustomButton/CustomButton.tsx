@@ -10,6 +10,7 @@ interface Props {
 	endIcon?: ReactNode;
 	className?: string;
 	color?: string;
+	disabled?: boolean;
 }
 
 const CustomButton = ({
@@ -19,6 +20,7 @@ const CustomButton = ({
 	endIcon,
 	className,
 	color,
+	disabled,
 	...props
 }: Props) => {
 	return (
@@ -31,6 +33,7 @@ const CustomButton = ({
 				onClick={onClick}
 				startIcon={startIcon}
 				endIcon={endIcon}
+				disabled={disabled}
 				sx={{
 					mt: 2,
 					backgroundColor: color,
