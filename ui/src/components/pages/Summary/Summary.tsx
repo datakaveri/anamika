@@ -33,8 +33,8 @@ const Summary = () => {
 			dataType === "medical"
 				? medicalSuppressionDropdownOptions
 				: dataType === "spatioTemporal"
-				? spatioTemporalSuppressionDropdownOptions
-				: [];
+					? spatioTemporalSuppressionDropdownOptions
+					: [];
 		const dataValues = values[dataType];
 
 		if (!dataValues) {
@@ -90,50 +90,54 @@ const Summary = () => {
 							dp_epsilon_step: 0.1,
 						},
 					},
-			  }
-			: values.operations?.includes("dp") && values.data_type === "medical"
-			? {
-					medical: {
-						differential_privacy: {
-							dp_max_value_output_attribute: 50,
+				}
+			: values.operations?.includes("dp") &&
+				  values.data_type === "medical"
+				? {
+						medical: {
+							differential_privacy: {
+								dp_max_value_output_attribute: 50,
+							},
 						},
-					},
-			  }
-			: values.operations?.includes("k_anonymize") &&
-			  values.operations?.includes("chunking")
-			? {
-					chunk_directory: "SKALD/test_chunk_small1.csv",
-					hardcoded_min_max: {
-						Age: [19, 85],
-						BMI: [12.7, 35.8],
-						"PIN Code": [560001, 591346],
-					},
-			  }
-			: values.operations?.includes("k_anonymize") &&
-			  !values.operations?.includes("chunking")
-			? {
-					[values.data_type]: {
-						insensitive_columns: insensitiveColumnOptions,
-						allow_record_suppression:
-							values[values.data_type]
-								?.allow_record_suppression || false,
-						l_diversity: {
-							check:
-								values[values.data_type]?.l_diversity?.check ||
-								false,
-							l: values[values.data_type]?.l_diversity?.l || 1,
-						},
-						t_closeness: {
-							check:
-								values[values.data_type]?.t_closeness?.check ||
-								false,
-							t:
-								values[values.data_type]?.t_closeness?.t ||
-								99999,
-						},
-					},
-			  }
-			: {};
+					}
+				: values.operations?.includes("k_anonymize") &&
+					  values.operations?.includes("chunking")
+					? {
+							chunk_directory: "SKALD/test_chunk_small1.csv",
+							hardcoded_min_max: {
+								Age: [19, 85],
+								BMI: [12.7, 35.8],
+								"PIN Code": [560001, 591346],
+							},
+						}
+					: values.operations?.includes("k_anonymize") &&
+						  !values.operations?.includes("chunking")
+						? {
+								[values.data_type]: {
+									insensitive_columns:
+										insensitiveColumnOptions,
+									allow_record_suppression:
+										values[values.data_type]
+											?.allow_record_suppression || false,
+									l_diversity: {
+										check:
+											values[values.data_type]
+												?.l_diversity?.check || false,
+										l:
+											values[values.data_type]
+												?.l_diversity?.l || 1,
+									},
+									t_closeness: {
+										check:
+											values[values.data_type]
+												?.t_closeness?.check || false,
+										t:
+											values[values.data_type]
+												?.t_closeness?.t || 99999,
+									},
+								},
+							}
+						: {};
 	const finalOutput = convertStringsToNumbers(values);
 
 	if (values.operations?.includes("chunking")) {
@@ -163,8 +167,9 @@ const Summary = () => {
 						column: option,
 						encode: true,
 						type: "float",
-						size: finalOutput[values.data_type]?.numerical?.[option]
-							?.size || 2,
+						size:
+							finalOutput[values.data_type]?.numerical?.[option]
+								?.size || 2,
 					});
 				} else {
 					const numericalConfig = {
@@ -202,7 +207,8 @@ const Summary = () => {
 			<Typography variant="h5">Summary</Typography>
 			{values.operations?.includes("dp") ? (
 				<InputValues values={mergedValues} />
-			) : values.operations?.includes("k_anonymize") ? (
+			) : values.operations?.includes("k_anonymize") ||
+			  values.operations?.includes("chunking") ? (
 				<InputValues values={mergedValues} />
 			) : null}
 
@@ -211,7 +217,10 @@ const Summary = () => {
 					onClick={() => {
 						if (values.operations?.includes("dp")) {
 							dispatch(incrementByAmount(4));
-						} else if (values.operations?.includes("k_anonymize")) {
+						} else if (
+							values.operations?.includes("k_anonymize") ||
+							values.operations?.includes("chunking")
+						) {
 							dispatch(incrementByAmount(3));
 						}
 					}}

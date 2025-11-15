@@ -42,13 +42,19 @@ const DatasetPicker = () => {
 	const values: any = useContext(FormValuesContext);
 	const form = useContext(FormControlContext);
 
+	// Extract data_type from filename by removing all extensions
+	const extractDataType = (filename: string): string => {
+		// Remove all extensions like .csv, .sqlite, .enc, etc.
+		// Example: "abc.csv" -> "abc", "abc.csv.enc" -> "abc"
+		return filename.split(".")[0];
+	};
 
 	const handleFetchDatasets = () => {
 		if (values.fetch_url && values.dataset_type) {
 			dispatch(
 				runGetCustomDatasetList({
 					url: values.fetch_url,
-				})
+				}),
 			);
 		}
 	};
@@ -70,42 +76,55 @@ const DatasetPicker = () => {
 							<FormLabel className="dataset-form-label">
 								Dataset Fetch URL
 							</FormLabel>
-						<TextField
-							fullWidth
-							variant="outlined"
-							placeholder="Enter dataset fetch URL (e.g., https://example.com/api)"
-							value={values.fetch_url || ""}
-							onChange={(e) => form.change("fetch_url", e.target.value)}
-							className="dataset-text-field"
-						/>
+							<TextField
+								fullWidth
+								variant="outlined"
+								placeholder="Enter dataset fetch URL (e.g., https://example.com/api)"
+								value={values.fetch_url || ""}
+								onChange={(e) =>
+									form.change("fetch_url", e.target.value)
+								}
+								className="dataset-text-field"
+							/>
 
-						{/* Dataset Type Selector */}
-						<FormLabel className="dataset-form-label">
-							Dataset Type
-						</FormLabel>
-						<FormControl fullWidth className="dataset-type-selector">
-							<MuiSelect
-								value={values.dataset_type || ""}
-								onChange={(e) => form.change("dataset_type", e.target.value)}
-								displayEmpty
+							{/* Dataset Type Selector */}
+							<FormLabel className="dataset-form-label">
+								Dataset Type
+							</FormLabel>
+							<FormControl
+								fullWidth
+								className="dataset-type-selector"
 							>
-								<MenuItem value="" disabled>
-									Select dataset type
-								</MenuItem>
-								<MenuItem value="csv">CSV</MenuItem>
-								<MenuItem value="sqlite">SQLite</MenuItem>
-							</MuiSelect>
-						</FormControl>
+								<MuiSelect
+									value={values.dataset_type || ""}
+									onChange={(e) =>
+										form.change(
+											"dataset_type",
+											e.target.value,
+										)
+									}
+									displayEmpty
+								>
+									<MenuItem value="" disabled>
+										Select dataset type
+									</MenuItem>
+									<MenuItem value="csv">CSV</MenuItem>
+									<MenuItem value="sqlite">SQLite</MenuItem>
+								</MuiSelect>
+							</FormControl>
 
 							{/* Fetch Button */}
 							<Box sx={{ width: "100%" }}>
-							<CustomButton
-								onClick={handleFetchDatasets}
-								disabled={!values.fetch_url || !values.dataset_type}
-								className="fetch-datasets-button"
-							>
-								Fetch Dataset
-							</CustomButton>
+								<CustomButton
+									onClick={handleFetchDatasets}
+									disabled={
+										!values.fetch_url ||
+										!values.dataset_type
+									}
+									className="fetch-datasets-button"
+								>
+									Fetch Dataset
+								</CustomButton>
 							</Box>
 						</CardContent>
 					</Card>
@@ -113,55 +132,81 @@ const DatasetPicker = () => {
 					{/* Dataset List Section */}
 					{values.fetch_url && (
 						<>
-							{datasetsStatus === "pending" && <FullScreenLoader />}
-							
-							{datasetsStatus === "succeeded" && datasets && datasets.length > 0 && (values.dataset_type === "csv" || values.dataset_type === "sqlite") && (
-								<Card elevation={2} className="dataset-input-card">
-									<CardContent>
-										<Typography variant="h6" gutterBottom>
-											Step 2: Select Dataset
+							{datasetsStatus === "pending" && (
+								<FullScreenLoader />
+							)}
+
+							{datasetsStatus === "succeeded" &&
+								datasets &&
+								datasets.length > 0 &&
+								(values.dataset_type === "csv" ||
+									values.dataset_type === "sqlite") && (
+									<Card
+										elevation={2}
+										className="dataset-input-card"
+									>
+										<CardContent>
+											<Typography
+												variant="h6"
+												gutterBottom
+											>
+												Step 2: Select Dataset
+											</Typography>
+
+											<FormLabel className="dataset-form-label">
+												Available Datasets
+											</FormLabel>
+											<Select
+												required={true}
+												name="dataset_name"
+												formControlProps={{
+													margin: "normal",
+												}}
+											>
+												{datasets.map(
+													(
+														dataset: string,
+														index: number,
+													) => (
+														<MenuItem
+															value={dataset}
+															key={index}
+															onClick={() => {
+																// Extract data_type from filename (e.g., "abc.csv" -> "abc", "abc.csv.enc" -> "abc")
+																const dataType =
+																	extractDataType(
+																		dataset,
+																	);
+																form.change(
+																	"data_type",
+																	dataType,
+																);
+															}}
+														>
+															{dataset}
+														</MenuItem>
+													),
+												)}
+											</Select>
+										</CardContent>
+									</Card>
+								)}
+
+							{datasetsStatus === "succeeded" &&
+								datasets &&
+								datasets.length === 0 && (
+									<Box className="no-datasets-message">
+										<Typography variant="body1">
+											No datasets found for the specified
+											URL and type.
 										</Typography>
-
-										<FormLabel className="dataset-form-label">
-											Available Datasets
-										</FormLabel>
-										<Select
-											required={true}
-											name="dataset_name"
-											formControlProps={{ margin: "normal" }}
-											onClick={(event: any) => {
-												if (
-													event.target.innerText.includes("demo")
-												) {
-													form.change("data_type", "medical");
-												} else if (
-													event.target.innerText.includes("ITMS")
-												) {
-													form.change("data_type", "spatioTemporal");
-												}
-											}}
-										>
-											{datasets.map((dataset: string, index: number) => (
-												<MenuItem value={dataset} key={index}>
-													{dataset}
-												</MenuItem>
-											))}
-										</Select>
-
-									</CardContent>
-								</Card>
-							)}
-
-							{datasetsStatus === "succeeded" && datasets && datasets.length === 0 && (
-								<Box className="no-datasets-message">
-									<Typography variant="body1">
-										No datasets found for the specified URL and type.
-									</Typography>
-								</Box>
-							)}
+									</Box>
+								)}
 
 							{datasetsStatus === "failed" && (
-								<ErrorComponent message={datasetsError as string} />
+								<ErrorComponent
+									message={datasetsError as string}
+								/>
 							)}
 						</>
 					)}
@@ -184,7 +229,10 @@ const DatasetPicker = () => {
 				{values.dataset_name ? (
 					<CustomButton
 						onClick={() => {
-							if (values.operations && values.operations.includes("dp")) {
+							if (
+								values.operations &&
+								values.operations.includes("dp")
+							) {
 								dispatch(increment());
 							} else {
 								dispatch(incrementByAmount(6));

@@ -6,7 +6,8 @@ import { FormValuesContext } from "@/components/pages/index";
 const ChunkingParameters = () => {
 	const values = useContext(FormValuesContext);
 
-	const selectedQuasiIdentifiers = values[values.data_type]?.quasi_identifiers || [];
+	const selectedQuasiIdentifiers =
+		values[values.data_type]?.quasi_identifiers || [];
 
 	return (
 		<>
