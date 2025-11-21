@@ -3,25 +3,20 @@ import { MenuItem, Box, Chip, FormLabel } from "@mui/material";
 import { useContext } from "react";
 import { FormValuesContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
-import {
-	MEDICAL_GENERALIZATION_OPTIONS,
-	SPATIO_TEMPORAL_GENERALIZATION_OPTIONS,
-} from "../constants";
+import { useSelector } from "react-redux";
+import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+import { getAvailableColumnsForGeneralization } from "@/utils/getAvailableColumns";
 
 const QuasiIdentifierSelector = () => {
 	const values = useContext(FormValuesContext);
+	const datasetColumns = useSelector(getDatasetColumns);
 
-	const getOptions = () => {
-		if (values.data_type === "medical") {
-			return MEDICAL_GENERALIZATION_OPTIONS;
-		}
-		if (values.data_type === "spatioTemporal") {
-			return SPATIO_TEMPORAL_GENERALIZATION_OPTIONS;
-		}
-		return [];
-	};
-
-	const options = getOptions();
+	// Get available columns (excluding suppressed, pseudonymized, and encrypted)
+	const options = getAvailableColumnsForGeneralization(
+		datasetColumns,
+		values,
+		values.data_type
+	);
 
 	return (
 		<>

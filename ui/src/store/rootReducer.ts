@@ -9,6 +9,8 @@ import getDatasetListSlice from "./getDatasetList/getDatasetListSlice";
 import epsilonSliderSlice from "./epsilonSlider/epsilonSliderSlice";
 import teePipelineSlice from "./teePipeline/teePipelineSlice";
 import customDatasetListSlice from "./customDatasetList/customDatasetListSlice";
+import datasetColumnsSlice from "./datasetColumns/datasetColumnsSlice";
+import datasetColumnTypesSlice from "./datasetColumnTypes/datasetColumnTypesSlice";
 
 const rootReducer = combineReducers({
 	counter: counterReducer,
@@ -21,6 +23,8 @@ const rootReducer = combineReducers({
 	epsilonSlider: epsilonSliderSlice,
 	teePipeline: teePipelineSlice,
 	customDatasetList: customDatasetListSlice,
+	datasetColumns: datasetColumnsSlice,
+	datasetColumnTypes: datasetColumnTypesSlice,
 });
 
 export default rootReducer;

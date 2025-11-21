@@ -66,7 +66,7 @@ describe("KAnonOption Component", () => {
 
 		// Test second button
 		fireEvent.click(buttons[1]);
-		expect(mockFormChange).toHaveBeenCalledWith("operations", ["suppress", "pseudonymize", "k_anonymize", "chunking"]);
+		expect(mockFormChange).toHaveBeenCalledWith("operations", ["suppress", "pseudonymize", "k_anonymize", "SKALD"]);
 		expect(mockDispatch).toHaveBeenCalledWith(incrementByAmount(3));
 	});
 

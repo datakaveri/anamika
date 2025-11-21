@@ -12,8 +12,8 @@ import SKALD from "./SKALD/SKALD";
 const KAnonymization = () => {
 	const values = useContext(FormValuesContext);
 
-	const isChunkingSelected = values.operations?.includes("chunking");
-	const isKAnonymizeSelected = values.operations?.includes("k_anonymize");
+	const isSKALDSelected = values.operations?.includes("SKALD");
+	const isARXSelected = values.operations?.includes("k_anonymize");
 
 	return (
 		<>
@@ -33,10 +33,10 @@ const KAnonymization = () => {
 			{values.operations?.includes("encrypt") && <Encryption />}
 
 			{/* ARX - K-Anonymization with Generalization */}
-			{isKAnonymizeSelected && !isChunkingSelected && <ARX />}
+			{isARXSelected && <ARX />}
 
 			{/* SKALD - K-Anonymization with Chunking */}
-			{isChunkingSelected && <SKALD />}
+			{isSKALDSelected && <SKALD />}
 
 			<Summary />
 		</>

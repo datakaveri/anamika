@@ -3,10 +3,20 @@ import { MenuItem, Box, Chip, FormLabel } from "@mui/material";
 import { useContext } from "react";
 import { FormValuesContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
-import { CHUNKING_MEDICAL_QUASI_IDENTIFIERS } from "../constants";
+import { useSelector } from "react-redux";
+import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+import { getAvailableColumnsForGeneralization } from "@/utils/getAvailableColumns";
 
 const QuasiIdentifierSelector = () => {
 	const values = useContext(FormValuesContext);
+	const datasetColumns = useSelector(getDatasetColumns);
+
+	// Get available columns (excluding suppressed, pseudonymized, and encrypted)
+	const options = getAvailableColumnsForGeneralization(
+		datasetColumns,
+		values,
+		values.data_type
+	);
 
 	return (
 		<>
@@ -35,7 +45,7 @@ const QuasiIdentifierSelector = () => {
 						</Box>
 					)}
 				>
-					{CHUNKING_MEDICAL_QUASI_IDENTIFIERS.map((option, index) => (
+					{options.map((option, index) => (
 						<MenuItem value={option} key={index}>
 							{option}
 						</MenuItem>

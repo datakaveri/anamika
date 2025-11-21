@@ -2,6 +2,7 @@ import { Typography } from "@mui/material";
 import QuasiIdentifierSelector from "./QuasiIdentifierSelector";
 import GeneralizationParameters from "./GeneralizationParameters";
 import KAnonymizationParameters from "./KAnonymizationParameters";
+import SensitiveParameters from "./SensitiveParameters";
 
 const ARX = () => {
 	return (
@@ -11,6 +12,8 @@ const ARX = () => {
 			<QuasiIdentifierSelector />
 
 			<GeneralizationParameters />
+
+			<SensitiveParameters />
 
 			<br />
 

@@ -14,7 +14,7 @@ export const runPipelineApi = async (requestBody: object) => {
 			data: requestBody,
 		});
 		return res.data;
-	} else if (requestBody["operations"].includes("chunking")) {
+	} else if (requestBody["operations"].includes("SKALD")) {
 		const res = await axios({
 			url: `${env.url}/run_chunkanon_pipeline`,
 			method: "post",

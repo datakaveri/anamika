@@ -20,6 +20,7 @@ import {
 	getCustomDatasetListError,
 	runGetCustomDatasetList,
 } from "@/store/customDatasetList/customDatasetListSlice";
+import { DatasetFile } from "@/store/customDatasetList/thunks/customDatasetListThunk";
 import FullScreenLoader from "@/components/ReusableComponents/FullScreenLoader/FullScreenLoader";
 import ErrorComponent from "@/components/ReusableComponents/components/ErrorComponent";
 import { FormControlContext, FormValuesContext } from "@/components/pages";
@@ -47,6 +48,11 @@ const DatasetPicker = () => {
 		// Remove all extensions like .csv, .sqlite, .enc, etc.
 		// Example: "abc.csv" -> "abc", "abc.csv.enc" -> "abc"
 		return filename.split(".")[0];
+	};
+
+	// Get display name for dataset (nice_name if available, otherwise real_name)
+	const getDatasetDisplayName = (dataset: DatasetFile): string => {
+		return dataset.nice_name || dataset.real_name;
 	};
 
 	const handleFetchDatasets = () => {
@@ -165,17 +171,17 @@ const DatasetPicker = () => {
 											>
 												{datasets.map(
 													(
-														dataset: string,
+														dataset: DatasetFile,
 														index: number,
 													) => (
 														<MenuItem
-															value={dataset}
+															value={dataset.real_name}
 															key={index}
 															onClick={() => {
-																// Extract data_type from filename (e.g., "abc.csv" -> "abc", "abc.csv.enc" -> "abc")
+																// Extract data_type from real_name (e.g., "abc.csv" -> "abc", "abc.csv.enc" -> "abc")
 																const dataType =
 																	extractDataType(
-																		dataset,
+																		dataset.real_name,
 																	);
 																form.change(
 																	"data_type",
@@ -183,7 +189,7 @@ const DatasetPicker = () => {
 																);
 															}}
 														>
-															{dataset}
+															{getDatasetDisplayName(dataset)}
 														</MenuItem>
 													),
 												)}

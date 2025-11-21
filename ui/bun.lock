@@ -1,5 +1,6 @@
 {
   "lockfileVersion": 1,
+  "configVersion": 0,
   "workspaces": {
     "": {
       "name": "iudx-dp-pipeline-ui-v2",
@@ -32,7 +33,7 @@
         "recharts": "^2.12.7",
         "redux": "^5.0.1",
         "styled-components": "^6.1.13",
-        "vite-tsconfig-paths": "^5.0.1"
+        "vite-tsconfig-paths": "^5.0.1",
       },
       "devDependencies": {
         "@happy-dom/global-registrator": "^18.0.1",
@@ -55,9 +56,9 @@
         "prettier": "^3.6.2",
         "sass": "^1.89.1",
         "typescript": "^5.6.2",
-        "vite": "^5.4.8"
-      }
-    }
+        "vite": "^5.4.8",
+      },
+    },
   },
   "packages": {
     "@adobe/css-tools": ["@adobe/css-tools@4.4.4", "", {}, "sha512-Elp+iwUx5rN5+Y8xLt5/GRoG20WGoDCQ/1Fb+1LiGtvwbDavuSk0jhD/eZdckHAuzcDzccnkv+rEjyWfRx18gg=="],
@@ -1232,6 +1233,6 @@
 
     "split-string/extend-shallow/is-extendable": ["is-extendable@1.0.1", "", { "dependencies": { "is-plain-object": "^2.0.4" } }, ""],
 
-    "styled-components/@emotion/is-prop-valid/@emotion/memoize": ["@emotion/memoize@0.8.1", "", {}, ""]
+    "styled-components/@emotion/is-prop-valid/@emotion/memoize": ["@emotion/memoize@0.8.1", "", {}, ""],
   }
 }

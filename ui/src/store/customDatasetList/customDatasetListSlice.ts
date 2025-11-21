@@ -4,10 +4,11 @@ import { RootState } from "../store";
 import {
 	getCustomDatasetListApi,
 	FetchDatasetsParams,
+	DatasetFile,
 } from "./thunks/customDatasetListThunk";
 
 export interface CustomDatasetListState {
-	customDatasetList: any[];
+	customDatasetList: DatasetFile[];
 	loading: "idle" | "pending" | "succeeded" | "failed";
 	error: string | undefined;
 	fetchUrl: string;

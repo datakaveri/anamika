@@ -14,6 +14,10 @@ import "./styles.scss";
 import { FormValuesContext } from "@/components/pages";
 import FullScreenLoader from "@/components/ReusableComponents/FullScreenLoader/FullScreenLoader";
 import { DataTable } from "@/components/ReusableComponents/DataTable/DataTable";
+import { extractColumnNames } from "@/utils/extractColumnNames";
+import { setDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+import { setDatasetColumnTypes } from "@/store/datasetColumnTypes/datasetColumnTypesSlice";
+import { detectAllColumnTypes } from "@/utils/detectColumnTypes";
 
 const DatasetPreview = () => {
 	const dispatch = useDispatch();
@@ -25,6 +29,22 @@ const DatasetPreview = () => {
 
 	const getDatasetResponse = useSelector(getRunDatasetResponse);
 	const getDatasetResponseStatus = useSelector(getRunDatasetResponseStatus);
+
+	// Extract and store column names and types when dataset is loaded
+	useEffect(() => {
+		if (
+			getDatasetResponseStatus === "succeeded" &&
+			getDatasetResponse &&
+			getDatasetResponse.length > 0
+		) {
+			const columns = extractColumnNames(getDatasetResponse);
+			dispatch(setDatasetColumns(columns));
+
+			// Detect and store column types
+			const columnTypes = detectAllColumnTypes(getDatasetResponse);
+			dispatch(setDatasetColumnTypes(columnTypes));
+		}
+	}, [getDatasetResponse, getDatasetResponseStatus, dispatch]);
 
 	return (
 		<>

@@ -7,6 +7,7 @@ import {
 } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
 import NumberInput from "@/components/ReusableComponents/NumberInput/numberInput";
+import DecimalNumberInput from "@/components/ReusableComponents/NumberInput/DecimalNumberInput";
 
 const KAnonymizationParameters = () => {
 	const values = useContext(FormValuesContext);
@@ -16,6 +17,14 @@ const KAnonymizationParameters = () => {
 
 	const handleKChange = (_event: any, value: any) => {
 		form.change(`${values.data_type}.k_anonymize.k`, value);
+	};
+
+	const handleLChange = (_event: any, value: any) => {
+		form.change(`${values.data_type}.k_anonymize.l`, value);
+	};
+
+	const handleSuppressionLimitChange = (_event: any, value: any) => {
+		form.change(`${values.data_type}.suppression_limit`, value);
 	};
 
 	return (
@@ -32,10 +41,29 @@ const KAnonymizationParameters = () => {
 							componentName={`${values?.data_type}.k_anonymize.k`}
 							min={1}
 							value={
-								values?.[`${values.data_type}`]?.k_anonymize
-									?.k || 1
+								values?.[`${values.data_type}`]?.k_anonymize?.k
 							}
 							onChange={handleKChange}
+						/>
+					</div>
+				</InfoIconContainer>
+			</div>
+
+			<div className="kMuiInputContainer">
+				<FormLabel>L-Diversity</FormLabel>
+				<InfoIconContainer
+					tooltipText={`
+						L-Diversity is a measure of the diversity of the data. It is the minimum number of distinct values for any attribute in the dataset that must be present in any equivalence class.
+					`}
+				>
+					<div className="customNumberInput">
+						<NumberInput
+							componentName={`${values?.data_type}.k_anonymize.l`}
+							min={1}
+							value={
+								values?.[`${values.data_type}`]?.k_anonymize?.l
+							}
+							onChange={handleLChange}
 						/>
 					</div>
 				</InfoIconContainer>
@@ -55,6 +83,31 @@ const KAnonymizationParameters = () => {
 					/>
 				</InfoIconContainer>
 			</div>
+
+			{values?.[`${values.data_type}`]?.allow_record_suppression && (
+				<div className="kMuiInputContainer">
+					<FormLabel>Suppression Limit</FormLabel>
+					<InfoIconContainer
+						tooltipText={`
+							Maximum percentage of records that can be suppressed during the anonymization process when using chunking.
+						`}
+					>
+						<div className="customNumberInput">
+							<DecimalNumberInput
+								componentName={`${values?.data_type}.suppression_limit`}
+								min={0}
+								max={1}
+								step={0.01}
+								value={
+									values?.[`${values.data_type}`]?.suppression_limit
+								}
+								onChange={handleSuppressionLimitChange}
+								decimalPlaces={5}
+							/>
+						</div>
+					</InfoIconContainer>
+				</div>
+			)}
 		</>
 	);
 };

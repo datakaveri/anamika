@@ -137,17 +137,17 @@ const Panel = () => {
 				</>
 			);
 
-		case [
-			"medical",
-			["suppress", "pseudonymize", "k_anonymize", "chunking"],
-		].toString(): {
-			return (
-				<ChunkingVisualizer
-					values={values}
-					pipelineResponse={pipelineResponse}
-				/>
-			);
-		}
+	case [
+		"medical",
+		["suppress", "pseudonymize", "SKALD", "k-anonymity"],
+	].toString(): {
+		return (
+			<ChunkingVisualizer
+				values={values}
+				pipelineResponse={pipelineResponse}
+			/>
+		);
+	}
 
 		default: {
 			return <></>;

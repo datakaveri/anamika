@@ -1,4 +1,4 @@
-import { Select } from "mui-rff";
+import { Checkboxes, Select } from "mui-rff";
 import { FormLabel, MenuItem } from "@mui/material";
 import { useContext } from "react";
 import {
@@ -8,14 +8,25 @@ import {
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
 import NumberInput from "@/components/ReusableComponents/NumberInput/numberInput";
 import DecimalNumberInput from "@/components/ReusableComponents/NumberInput/DecimalNumberInput";
-import { SENSITIVE_PARAMETER_OPTIONS } from "../constants";
+import { getAvailableColumnsForSensitive } from "@/utils/getAvailableColumns";
+import { useSelector } from "react-redux";
+import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 
 const SKALDAnonymizationParameters = () => {
 	const values = useContext(FormValuesContext);
 	const form = useContext(FormControlContext);
+	const datasetColumns = useSelector(getDatasetColumns);
+
+	const options = getAvailableColumnsForSensitive(
+		datasetColumns,
+		values,
+		values.data_type
+	);
+
+	const checkboxData: any = {};
 
 	const handleKChange = (_event: any, value: any) => {
-		form.change(`${values.data_type}.k`, value);
+		form.change(`${values.data_type}.k_anonymize.k`, value);
 	};
 
 	const handleLChange = (_event: any, value: any) => {
@@ -37,9 +48,9 @@ const SKALDAnonymizationParameters = () => {
 				>
 					<div className="customNumberInput">
 						<NumberInput
-							componentName={`${values?.data_type}.k`}
+							componentName={`${values?.data_type}.k_anonymize.k`}
 							min={1}
-							value={values?.[`${values.data_type}`]?.k}
+							value={values?.[`${values.data_type}`]?.k_anonymize?.k}
 							onChange={handleKChange}
 						/>
 					</div>
@@ -47,46 +58,67 @@ const SKALDAnonymizationParameters = () => {
 			</div>
 
 			<div className="kMuiInputContainer">
-				<FormLabel>Select Sensitive Parameter</FormLabel>
 				<InfoIconContainer
 					tooltipText={`
-						Sensitive parameter is the attribute that is used to identify the sensitive data.
+						If a record is too unique after applying generalization (e.g., a person with a rare combination of attributes like a unique age range and location), it may be suppressed, meaning that quasi-identifiers of this record are marked as * in the output dataset. To decrease the level of generalization, choosing this sets allowed suppression limit to 100%.
 					`}
 				>
-					<Select
+					<Checkboxes
+						label="Enable L - Diversity"
+						name={`${values.data_type}.enable_l_diversity`}
 						required={true}
-						name={`${values.data_type}.sensitive_parameter`}
-						formControlProps={{ margin: "normal" }}
-					>
-						{SENSITIVE_PARAMETER_OPTIONS.map((el: any, index) => (
-							<MenuItem value={el} key={index}>
-								{el}
-							</MenuItem>
-						))}
-					</Select>
+						data={checkboxData}
+					/>
 				</InfoIconContainer>
+			</div>
 
-				<FormLabel>L-Diversity</FormLabel>
-				<InfoIconContainer
-					tooltipText={`
-						L-Diversity is a measure of the diversity of the data. It is the minimum number of distinct values for any attribute in the dataset that must be present in any equivalence class.
-					`}
-				>
-					<div className="customNumberInput">
-						<NumberInput
-							componentName={`${values?.data_type}.l_diversity.l`}
-							min={1}
-							max={values?.[`${values.data_type}`]?.k}
-							value={
-								values?.[`${values.data_type}`]?.l_diversity?.l
-							}
-							onChange={handleLChange}
-						/>
+			{values?.[`${values.data_type}`]?.enable_l_diversity && (
+				<>
+					<div className="kMuiInputContainer">
+						<FormLabel>L-Diversity</FormLabel>
+						<InfoIconContainer
+							tooltipText={`
+								L-Diversity is a measure of the diversity of the data. It is the minimum number of distinct values for any attribute in the dataset that must be present in any equivalence class.
+							`}
+						>
+							<div className="customNumberInput">
+								<NumberInput
+									componentName={`${values?.data_type}.l_diversity.l`}
+									min={1}
+									max={values?.[`${values.data_type}`]?.k}
+									value={
+										values?.[`${values.data_type}`]?.l_diversity?.l
+									}
+									onChange={handleLChange}
+								/>
+							</div>
+						</InfoIconContainer>
 					</div>
-				</InfoIconContainer>
 
-				<br />
+					<div className="kMuiInputContainer">
+						<FormLabel>Select Sensitive Parameter</FormLabel>
+						<InfoIconContainer
+							tooltipText={`
+								Sensitive parameter is the attribute that is used to identify the sensitive data.
+							`}
+						>
+							<Select
+								required={true}
+								name={`${values.data_type}.sensitive_parameter`}
+								formControlProps={{ margin: "normal" }}
+							>
+								{options.map((el: any, index) => (
+									<MenuItem value={el} key={index}>
+										{el}
+									</MenuItem>
+								))}
+							</Select>
+						</InfoIconContainer>
+					</div>
+				</>
+			)}
 
+			<div className="kMuiInputContainer">
 				<FormLabel>Suppression Limit</FormLabel>
 				<InfoIconContainer
 					tooltipText={`
@@ -100,8 +132,7 @@ const SKALDAnonymizationParameters = () => {
 							max={1}
 							step={0.01}
 							value={
-								values?.[`${values.data_type}`]
-									?.suppression_limit
+								values?.[`${values.data_type}`]?.suppression_limit
 							}
 							onChange={handleSuppressionLimitChange}
 							decimalPlaces={5}

@@ -3,29 +3,21 @@ import { Chip, FormLabel, MenuItem, Typography } from "@mui/material";
 import { FormValuesContext } from "@/components/pages/index";
 import { useContext } from "react";
 import Box from "@mui/material/Box";
-import {
-	medicalSuppressionDropdownOptions,
-	spatioTemporalSuppressionDropdownOptions,
-} from "@/constants/dropdownOptions";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
+import { useSelector } from "react-redux";
+import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+import { getAvailableColumnsForPseudonymization } from "@/utils/getAvailableColumns";
 
 const Pseudonymization = () => {
 	const values = useContext(FormValuesContext);
-	let pseudonymizationOptions: string[] = [];
+	const datasetColumns = useSelector(getDatasetColumns);
 
-	pseudonymizationOptions =
-		values.medical && values.medical.suppress
-			? medicalSuppressionDropdownOptions.filter(
-					(option) => !values.medical.suppress.includes(option),
-					// eslint-disable-next-line no-mixed-spaces-and-tabs
-			  )
-			: values.spatioTemporal && values.spatioTemporal.suppress
-			? spatioTemporalSuppressionDropdownOptions.filter(
-					(option) =>
-						!values.spatioTemporal.suppress.includes(option),
-					// eslint-disable-next-line no-mixed-spaces-and-tabs
-			  )
-			: [];
+	// Get available columns (excluding suppressed)
+	const pseudonymizationOptions = getAvailableColumnsForPseudonymization(
+		datasetColumns,
+		values,
+		values.data_type
+	);
 
 	return (
 		<div className="formComponent">

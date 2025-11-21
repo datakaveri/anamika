@@ -1,32 +1,23 @@
 import { Box, Chip, FormLabel, MenuItem, Typography } from "@mui/material";
-import {
-	medicalSuppressionDropdownOptions,
-	spatioTemporalSuppressionDropdownOptions,
-} from "@/constants/dropdownOptions";
 import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
+import { useSelector } from "react-redux";
+import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 
 export const Suppression = () => {
 	const values = useContext(FormValuesContext);
+	const datasetColumns = useSelector(getDatasetColumns);
 	const checkboxData: CheckboxData[] = [];
 
-	values.data_type === "medical"
-		? medicalSuppressionDropdownOptions.map((el) => {
-				checkboxData.push({
-					label: el,
-					value: el,
-				});
-				return null;
-		  })
-		: spatioTemporalSuppressionDropdownOptions.map((el) => {
-				checkboxData.push({
-					label: el,
-					value: el,
-				});
-				return null;
-		  });
+	// Use dynamic columns from the dataset
+	datasetColumns.forEach((col) => {
+		checkboxData.push({
+			label: col,
+			value: col,
+		});
+	});
 
 	return (
 		<div className="formComponent">

@@ -25,10 +25,10 @@ const KAnonOption = () => {
 	const form = useContext(FormControlContext);
 	const values = useContext(FormValuesContext);
 	const operations = values?.operations || [];
-	const handleKAnonChange = (operation: "k_anonymize" | "chunking") => {
+	const handleKAnonChange = (operation: "k_anonymize" | "SKALD") => {
 		// Remove both k-anon operations first to ensure mutual exclusivity
 		const otherOps = operations.filter(
-			(op) => op !== "k_anonymize" && op !== "chunking",
+			(op) => op !== "k_anonymize" && op !== "SKALD" && op !== "k-anonymity",
 		);
 
 		// If the operation is already selected, uncheck it (allow deselection)
@@ -36,7 +36,13 @@ const KAnonOption = () => {
 			form.change("operations", otherOps);
 		} else {
 			// Add the new operation
-			form.change("operations", [...otherOps, operation]);
+			if (operation === "SKALD") {
+				// SKALD requires both SKALD and k-anonymity
+				form.change("operations", [...otherOps, "SKALD", "k-anonymity"]);
+			} else {
+				// Just k_anonymize (ARX)
+				form.change("operations", [...otherOps, operation]);
+			}
 		}
 	};
 
@@ -114,18 +120,18 @@ const KAnonOption = () => {
 								</Paper>
 								<Paper
 									elevation={0}
-									className={`kanon-option-paper ${operations.includes("chunking") ? "selected" : ""}`}
+									className={`kanon-option-paper ${operations.includes("SKALD") ? "selected" : ""}`}
 								>
 									<FormControlLabel
 										className="kanon-option-label"
 										control={
 											<Checkbox
 												checked={operations.includes(
-													"chunking",
+													"SKALD",
 												)}
 												onChange={() =>
 													handleKAnonChange(
-														"chunking",
+														"SKALD",
 													)
 												}
 												color="primary"

@@ -13,179 +13,97 @@ import {
 	runTeePipeline,
 } from "@/store/teePipeline/teePipelineSlice";
 import FullScreenLoader from "@/components/ReusableComponents/FullScreenLoader/FullScreenLoader";
-import {
-	medicalSuppressionDropdownOptions,
-	spatioTemporalSuppressionDropdownOptions,
-} from "@/constants/dropdownOptions";
+import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ReplayIcon from "@mui/icons-material/Replay";
+import {
+	getDPDefaults,
+	getARXDefaults,
+	getSKALDDefaults,
+} from "./summaryDefaults";
+import {
+	transformQuasiIdentifiersForSKALD,
+	needsTransformation,
+} from "../KAnonymization/SKALD/transform";
+import { getDatasetColumnTypes } from "@/store/datasetColumnTypes/datasetColumnTypesSlice";
 
 const Summary = () => {
 	const values = useContext(FormValuesContext);
 	const pipelineStatus = useSelector(getPipelineStatus);
 	const form = useContext(FormControlContext);
+	const datasetColumns = useSelector(getDatasetColumns);
+	const columnTypes = useSelector(getDatasetColumnTypes);
 
-	const getInsensitiveColumnOptions = (dataType, values) => {
-		const options =
-			dataType === "medical"
-				? medicalSuppressionDropdownOptions
-				: dataType === "spatioTemporal"
-					? spatioTemporalSuppressionDropdownOptions
-					: [];
+	const getInsensitiveColumnOptions = (dataType, values, allColumns) => {
 		const dataValues = values[dataType];
 
-		if (!dataValues) {
-			return options;
+		if (!dataValues || !allColumns || allColumns.length === 0) {
+			return allColumns || [];
 		}
 
 		const selectedColumns = [
 			...(dataValues.suppress || []),
 			...(dataValues.pseudonymize || []),
+			...(dataValues.encrypt || []),
 			...(dataValues.generalize || []),
 			...(dataValues.sensitive_column || []),
 		];
 
-		// Return options that are not selected as sensitive columns
-		return options.filter((option) => !selectedColumns.includes(option));
+		// Return options that are not selected in any operation
+		return allColumns.filter((option) => !selectedColumns.includes(option));
 	};
 
 	const insensitiveColumnOptions = getInsensitiveColumnOptions(
 		values.data_type,
 		values,
+		datasetColumns,
 	);
 
-	const initialValues =
-		values.operations?.includes("dp") &&
-		values.data_type === "spatioTemporal"
-			? {
-					spatioTemporal: {
-						spatial_generalize: {
-							spatial_attribute: "location.coordinates",
-							filter_attribute: "license_plate",
-							filter_attribute_by: ["HAT", "Date"],
-							h3_resolution:
-								values[values.data_type]?.spatial_generalize
-									?.h3_resolution || 7,
-						},
-						temporal_generalize: {
-							temporal_attribute: "observationDateTime",
-							start_time:
-								values[values.data_type]?.temporal_generalize
-									?.start_time || 5,
-							end_time:
-								values[values.data_type]?.temporal_generalize
-									?.end_time || 20,
-						},
-						differential_privacy: {
-							dp_aggregate_attribute: [
-								"HAT",
-								"Date",
-								"license_plate",
-							],
-							global_max_value: 65,
-							global_min_value: 0,
-							dp_epsilon_step: 0.1,
-						},
-					},
-				}
-			: values.operations?.includes("dp") &&
-				  values.data_type === "medical"
-				? {
-						medical: {
-							differential_privacy: {
-								dp_max_value_output_attribute: 50,
-							},
-						},
-					}
-				: values.operations?.includes("k_anonymize") &&
-					  values.operations?.includes("chunking")
-					? {
-							chunk_directory: "SKALD/test_chunk_small1.csv",
-							hardcoded_min_max: {
-								Age: [19, 85],
-								BMI: [12.7, 35.8],
-								"PIN Code": [560001, 591346],
-							},
-						}
-					: values.operations?.includes("k_anonymize") &&
-						  !values.operations?.includes("chunking")
-						? {
-								[values.data_type]: {
-									insensitive_columns:
-										insensitiveColumnOptions,
-									allow_record_suppression:
-										values[values.data_type]
-											?.allow_record_suppression || false,
-									l_diversity: {
-										check:
-											values[values.data_type]
-												?.l_diversity?.check || false,
-										l:
-											values[values.data_type]
-												?.l_diversity?.l || 1,
-									},
-									t_closeness: {
-										check:
-											values[values.data_type]
-												?.t_closeness?.check || false,
-										t:
-											values[values.data_type]
-												?.t_closeness?.t || 99999,
-									},
-								},
-							}
-						: {};
+	// Determine initial values based on operations
+	const getInitialValues = () => {
+		const operations = values.operations || [];
+		const dataType = values.data_type;
+
+		// DP (Differential Privacy) defaults
+		if (operations.includes("dp")) {
+			return getDPDefaults(dataType, values);
+		}
+
+		// SKALD (Chunking + K-Anonymization) defaults
+		if (operations.includes("SKALD")) {
+			return getSKALDDefaults(dataType, values);
+		}
+
+		// ARX (K-Anonymization only) defaults
+		if (operations.includes("k_anonymize")) {
+			return getARXDefaults(dataType, values, insensitiveColumnOptions);
+		}
+
+		return {};
+	};
+
+	const initialValues = getInitialValues();
 	const finalOutput = convertStringsToNumbers(values);
 
-	if (values.operations?.includes("chunking")) {
-		//delete finalOutput.dataset_name;
+	// Transform SKALD quasi_identifiers before merging
+	if (
+		values.operations?.includes("SKALD") &&
+		finalOutput[values.data_type]?.quasi_identifiers
+	) {
+		const selectedQuasiIdentifiers =
+			finalOutput[values.data_type].quasi_identifiers;
 
-		if (finalOutput[values.data_type]?.quasi_identifiers) {
-			const selectedQuasiIdentifiers =
-				finalOutput[values.data_type].quasi_identifiers;
-			const transformedQuasiIdentifiers = {
-				categorical: [],
-				numerical: [],
-			};
-
-			const chunkingTypeMapping = {
-				Age: "int",
-				BMI: "float",
-				"PIN Code": "int",
-			};
-
-			selectedQuasiIdentifiers.forEach((option) => {
-				if (option === "Blood Group") {
-					transformedQuasiIdentifiers.categorical.push({
-						column: option,
-					});
-				} else if (option === "BMI") {
-					transformedQuasiIdentifiers.numerical.push({
-						column: option,
-						encode: true,
-						type: "float",
-						size:
-							finalOutput[values.data_type]?.numerical?.[option]
-								?.size || 2,
-					});
-				} else {
-					const numericalConfig = {
-						column: option,
-						encode:
-							finalOutput[values.data_type]?.numerical?.[
-								option
-							]?.encode?.includes(true) || false,
-						type: chunkingTypeMapping[option] || "int",
-						size:
-							finalOutput[values.data_type]?.numerical?.[option]
-								?.size || 2,
-					};
-					transformedQuasiIdentifiers.numerical.push(numericalConfig);
-				}
-			});
+		if (needsTransformation(selectedQuasiIdentifiers)) {
+			const numericalValues = finalOutput[values.data_type]?.numerical;
+			const transformedQuasiIdentifiers =
+				transformQuasiIdentifiersForSKALD(
+					selectedQuasiIdentifiers,
+					numericalValues,
+					columnTypes
+				);
 
 			finalOutput[values.data_type].quasi_identifiers =
 				transformedQuasiIdentifiers;
@@ -204,13 +122,16 @@ const Summary = () => {
 	return (
 		<div className="formComponent">
 			{pipelineStatus === "pending" && <FullScreenLoader />}
-			<Typography variant="h5">Summary</Typography>
-			{values.operations?.includes("dp") ? (
-				<InputValues values={mergedValues} />
-			) : values.operations?.includes("k_anonymize") ||
-			  values.operations?.includes("chunking") ? (
-				<InputValues values={mergedValues} />
-			) : null}
+		<Typography variant="h5">Summary</Typography>
+		{values.operations?.includes("dp") ? (
+			<InputValues values={mergedValues} />
+		) : values.operations?.includes("k_anonymize") ||
+		  values.operations?.includes("SKALD") ? (
+			<InputValues values={mergedValues} />
+		) : (
+			<InputValues values={mergedValues} />
+		)}
+			
 
 			<div className="buttons">
 				<CustomButton
@@ -219,7 +140,7 @@ const Summary = () => {
 							dispatch(incrementByAmount(4));
 						} else if (
 							values.operations?.includes("k_anonymize") ||
-							values.operations?.includes("chunking")
+							values.operations?.includes("SKALD")
 						) {
 							dispatch(incrementByAmount(3));
 						}
