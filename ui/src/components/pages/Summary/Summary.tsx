@@ -88,6 +88,10 @@ const Summary = () => {
 	const initialValues = getInitialValues();
 	const finalOutput = convertStringsToNumbers(values);
 
+	delete finalOutput.fetch_url;
+	delete finalOutput.dataset_type;
+	delete finalOutput.dataset_name;
+
 	// Transform SKALD quasi_identifiers before merging
 	if (
 		values.operations?.includes("SKALD") &&
