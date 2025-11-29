@@ -11,6 +11,7 @@ import teePipelineSlice from "./teePipeline/teePipelineSlice";
 import customDatasetListSlice from "./customDatasetList/customDatasetListSlice";
 import datasetColumnsSlice from "./datasetColumns/datasetColumnsSlice";
 import datasetColumnTypesSlice from "./datasetColumnTypes/datasetColumnTypesSlice";
+import localDatasetSlice from "./localDataset/localDatasetSlice";
 
 const rootReducer = combineReducers({
 	counter: counterReducer,
@@ -25,6 +26,7 @@ const rootReducer = combineReducers({
 	customDatasetList: customDatasetListSlice,
 	datasetColumns: datasetColumnsSlice,
 	datasetColumnTypes: datasetColumnTypesSlice,
+	localDataset: localDatasetSlice,
 });
 
 export default rootReducer;
