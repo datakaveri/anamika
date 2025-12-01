@@ -12,6 +12,7 @@ import customDatasetListSlice from "./customDatasetList/customDatasetListSlice";
 import datasetColumnsSlice from "./datasetColumns/datasetColumnsSlice";
 import datasetColumnTypesSlice from "./datasetColumnTypes/datasetColumnTypesSlice";
 import localDatasetSlice from "./localDataset/localDatasetSlice";
+import localFileSelectorSlice from "./localFileSelector/localFileSelectorSlice";
 
 const rootReducer = combineReducers({
 	counter: counterReducer,
@@ -27,6 +28,7 @@ const rootReducer = combineReducers({
 	datasetColumns: datasetColumnsSlice,
 	datasetColumnTypes: datasetColumnTypesSlice,
 	localDataset: localDatasetSlice,
+	localFileSelector: localFileSelectorSlice,
 });
 
 export default rootReducer;

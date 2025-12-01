@@ -68,7 +68,7 @@ const LocalDataSelector = () => {
 	};
 
 	const handleNext = () => {
-		dispatch(incrementByAmount(2));
+		dispatch(incrementByAmount(6));
 	};
 
 	const handlePrevious = () => {
