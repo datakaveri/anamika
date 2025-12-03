@@ -1,0 +1,87 @@
+.local-encryption {
+	&__container {
+		max-width: 900px;
+		margin: 0 auto;
+		padding: 24px;
+	}
+
+	&__paper {
+		padding: 32px;
+	}
+
+	&__header {
+		display: flex;
+		align-items: center;
+		margin-bottom: 24px;
+	}
+
+	&__description {
+		margin-bottom: 32px;
+	}
+
+	&__divider {
+		margin-bottom: 32px;
+	}
+
+	&__files-card {
+		margin-bottom: 32px;
+		background-color: rgba(0, 0, 0, 0.02);
+	}
+
+	&__files-list {
+		padding-left: 16px;
+	}
+
+	&__file-item {
+		margin-bottom: 8px;
+
+		&:last-child {
+			margin-bottom: 0;
+		}
+	}
+
+	&__tee-key-section {
+		margin-bottom: 32px;
+	}
+
+	&__tee-key-description {
+		margin-bottom: 16px;
+	}
+
+	&__tee-key-input {
+		font-family: monospace;
+		font-size: 0.875rem;
+	}
+
+	&__error-alert {
+		margin-bottom: 24px;
+	}
+
+	&__success-card {
+		margin-bottom: 24px;
+		background-color: rgba(46, 125, 50, 0.08);
+	}
+
+	&__success-title {
+		color: #2e7d32;
+	}
+
+	&__actions {
+		display: flex;
+		gap: 16px;
+		justify-content: center;
+	}
+
+	&__encrypt-button {
+		min-width: 200px;
+	}
+
+	&__download-button {
+		min-width: 200px;
+	}
+
+	&__reset-button {
+		min-width: 150px;
+	}
+}
+

@@ -10,6 +10,7 @@ import {
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import DeleteIcon from "@mui/icons-material/Delete";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import "./FileSelector.scss";
 
 interface FileSelectorProps {
 	label: string;
@@ -38,10 +39,8 @@ const FileSelector = ({
 			// Read file as ArrayBuffer
 			const arrayBuffer = await file.arrayBuffer();
 
-			// Call the callback with ArrayBuffer and filename
 			onFileLoad(arrayBuffer, file.name);
 
-			// Update UI state
 			setSelectedFile(file.name);
 		} catch (err) {
 			setError(`Failed to read file: ${err instanceof Error ? err.message : "Unknown error"}`);
@@ -87,19 +86,25 @@ const FileSelector = ({
 		fileInputRef.current?.click();
 	};
 
+	const dropZoneClasses = [
+		"file-selector__drop-zone",
+		isDragging && "file-selector__drop-zone--dragging",
+		selectedFile && "file-selector__drop-zone--selected",
+	].filter(Boolean).join(" ");
+
 	return (
-		<Box sx={{ mb: 3 }}>
-			<Typography variant="subtitle1" sx={{ mb: 1, fontWeight: 500 }}>
+		<Box className="file-selector__container">
+			<Typography variant="subtitle1" className="file-selector__label">
 				{label}
 				{required && (
-					<Typography component="span" color="error" sx={{ ml: 0.5 }}>
+					<Typography component="span" color="error" className="file-selector__required-mark">
 						*
 					</Typography>
 				)}
 			</Typography>
 
 			{description && (
-				<Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+				<Typography variant="body2" color="text.secondary" className="file-selector__description">
 					{description}
 				</Typography>
 			)}
@@ -109,40 +114,20 @@ const FileSelector = ({
 				onDragOver={handleDragOver}
 				onDragLeave={handleDragLeave}
 				onDrop={handleDrop}
-				sx={{
-					p: 3,
-					border: "2px dashed",
-					borderColor: isDragging
-						? "primary.main"
-						: selectedFile
-							? "success.main"
-							: "grey.300",
-					backgroundColor: isDragging
-						? "action.hover"
-						: selectedFile
-							? "success.50"
-							: "background.paper",
-					textAlign: "center",
-					cursor: "pointer",
-					transition: "all 0.3s ease",
-					"&:hover": {
-						borderColor: selectedFile ? "success.main" : "primary.main",
-						backgroundColor: selectedFile ? "success.50" : "action.hover",
-					},
-				}}
+				className={dropZoneClasses}
 			>
 				<input
 					ref={fileInputRef}
 					type="file"
 					accept={accept}
 					onChange={handleFileChange}
-					style={{ display: "none" }}
+					className="file-selector__file-input"
 				/>
 
 				{selectedFile ? (
-					<Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 2 }}>
+					<Box className="file-selector__file-info">
 						<CheckCircleIcon color="success" />
-						<Typography variant="body1" sx={{ fontWeight: 500 }}>
+						<Typography variant="body1" className="file-selector__file-name">
 							{selectedFile}
 						</Typography>
 						<IconButton
@@ -151,15 +136,15 @@ const FileSelector = ({
 								e.stopPropagation();
 								handleClearFile();
 							}}
-							sx={{ ml: 1 }}
+							className="file-selector__delete-button"
 						>
 							<DeleteIcon />
 						</IconButton>
 					</Box>
 				) : (
-					<Box onClick={handleButtonClick}>
-						<CloudUploadIcon sx={{ fontSize: 48, color: "text.secondary", mb: 1 }} />
-						<Typography variant="body1" sx={{ mb: 1 }}>
+					<Box onClick={handleButtonClick} className="file-selector__upload-area">
+						<CloudUploadIcon className="file-selector__upload-icon" />
+						<Typography variant="body1" className="file-selector__upload-text">
 							Drag and drop your file here, or click to browse
 						</Typography>
 						<Button variant="contained" component="span" startIcon={<CloudUploadIcon />}>
@@ -170,7 +155,7 @@ const FileSelector = ({
 			</Paper>
 
 			{error && (
-				<Alert severity="error" sx={{ mt: 2 }}>
+				<Alert severity="error" className="file-selector__error-alert">
 					{error}
 				</Alert>
 			)}

@@ -1,0 +1,57 @@
+.local-file-selector {
+	&__container {
+		margin-top: 16px;
+	}
+
+	&__description {
+		margin-bottom: 32px;
+	}
+
+	&__divider {
+		margin: 32px 0;
+	}
+
+	&__config-section {
+		margin-bottom: 24px;
+	}
+
+	&__config-title {
+		margin-bottom: 16px;
+	}
+
+	&__config-paper {
+		padding: 24px;
+		margin-bottom: 16px;
+		background-color: rgba(33, 150, 243, 0.08);
+	}
+
+	&__config-header {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		margin-bottom: 16px;
+	}
+
+	&__config-description {
+		margin-bottom: 16px;
+	}
+
+	&__config-alert {
+		margin-top: 16px;
+	}
+
+	&__selected-files-paper {
+		padding: 16px;
+		background-color: rgba(0, 0, 0, 0.02);
+		margin-bottom: 24px;
+	}
+
+	&__selected-files-title {
+		margin-bottom: 8px;
+	}
+
+	&__validation-alert {
+		margin-bottom: 16px;
+	}
+}
+

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
 	CardHeader,
@@ -13,17 +13,6 @@ import {
 	Divider,
 } from "@mui/material";
 import FileSelector from "@/components/ReusableComponents/FileSelector/FileSelector";
-import {
-	setSSHKey,
-	setSymmetricKey,
-	setConfigFile,
-	toggleConfigSource,
-	getSSHKey,
-	getSymmetricKey,
-	getConfigMetadata,
-	getUseGeneratedConfig,
-	getFileSelectorError,
-} from "@/store/localFileSelector/localFileSelectorSlice";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -31,41 +20,59 @@ import DownloadIcon from "@mui/icons-material/Download";
 import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import { getFormValues } from "@/store/pipeline/pipelineSlice";
 import "../styles.scss";
+import LocalEncryption from "../LocalEncryption/LocalEncryption";
+import type { FileMetadata } from "@/types/fileTypes";
+import { formatFileSize, downloadFile, getErrorMessage } from "@/utils/fileUtils";
+import "./LocalFileSelector.scss";
 
 const LocalFileSelector = () => {
 	const dispatch = useDispatch();
+	const formValues = useSelector(getFormValues);
 
-	// Get state from Redux
-	const sshKey = useSelector(getSSHKey);
-	const symmetricKey = useSelector(getSymmetricKey);
-	const configMetadata = useSelector(getConfigMetadata);
-	const useGeneratedConfig = useSelector(getUseGeneratedConfig);
-	const error = useSelector(getFileSelectorError);
-	const formValues = useSelector(getFormValues); // Get generated config from pipeline
-
+	// Store file data in component state
+	const [sshKey, setSSHKey] = useState<FileMetadata | null>(null);
+	const [symmetricKey, setSymmetricKey] = useState<FileMetadata | null>(null);
+	const [configMetadata, setConfigMetadata] = useState<FileMetadata | null>(null);
+	const [configData, setConfigData] = useState<any>(null);
+	const [useGeneratedConfig, setUseGeneratedConfig] = useState<boolean>(true);
 	const [validationError, setValidationError] = useState<string | null>(null);
 
+	// Cleanup: Zero out buffers on unmount for security
+	useEffect(() => {
+		return () => {
+			try {
+				if (sshKey?.arrayBuffer) {
+					new Uint8Array(sshKey.arrayBuffer).fill(0);
+				}
+				if (symmetricKey?.arrayBuffer) {
+					new Uint8Array(symmetricKey.arrayBuffer).fill(0);
+				}
+				if (configMetadata?.arrayBuffer) {
+					new Uint8Array(configMetadata.arrayBuffer).fill(0);
+				}
+			} catch (e) {
+				console.warn('Buffer cleanup failed:', e);
+			}
+		};
+	}, [sshKey, symmetricKey, configMetadata]);
+
 	const handleSSHKeyLoad = (arrayBuffer: ArrayBuffer, fileName: string) => {
-		dispatch(
-			setSSHKey({
-				fileName,
-				fileSize: arrayBuffer.byteLength,
-				arrayBuffer,
-			})
-		);
+		setSSHKey({
+			fileName,
+			fileSize: arrayBuffer.byteLength,
+			arrayBuffer,
+		});
 	};
 
 	const handleSymmetricKeyLoad = (
 		arrayBuffer: ArrayBuffer,
 		fileName: string
 	) => {
-		dispatch(
-			setSymmetricKey({
-				fileName,
-				fileSize: arrayBuffer.byteLength,
-				arrayBuffer,
-			})
-		);
+		setSymmetricKey({
+			fileName,
+			fileSize: arrayBuffer.byteLength,
+			arrayBuffer,
+		});
 	};
 
 	const handleConfigLoad = async (
@@ -73,25 +80,18 @@ const LocalFileSelector = () => {
 		fileName: string
 	) => {
 		try {
-			// Convert ArrayBuffer to string to parse JSON
 			const decoder = new TextDecoder();
 			const jsonString = decoder.decode(arrayBuffer);
-			const configData = JSON.parse(jsonString);
+			const parsedConfigData = JSON.parse(jsonString);
 
-			dispatch(
-				setConfigFile({
-					metadata: {
-						fileName,
-						fileSize: arrayBuffer.byteLength,
-						arrayBuffer,
-					},
-					configData,
-				})
-			);
+			setConfigMetadata({
+				fileName,
+				fileSize: arrayBuffer.byteLength,
+				arrayBuffer,
+			});
+			setConfigData(parsedConfigData);
 		} catch (err) {
-			setValidationError(
-				`Failed to parse config file: ${err instanceof Error ? err.message : "Invalid JSON"}`
-			);
+			setValidationError(`Failed to parse config file: ${getErrorMessage(err) || "Invalid JSON"}`);
 		}
 	};
 
@@ -102,37 +102,21 @@ const LocalFileSelector = () => {
 		}
 
 		try {
-			// Create blob from config JSON
 			const configJson = JSON.stringify(formValues, null, 2);
-			const blob = new Blob([configJson], { type: "application/json" });
-
-			// Create download link
-			const url = URL.createObjectURL(blob);
-			const link = document.createElement("a");
-			link.href = url;
-			link.download = `pipeline-config-${Date.now()}.json`;
-			document.body.appendChild(link);
-			link.click();
-
-			// Cleanup
-			document.body.removeChild(link);
-			URL.revokeObjectURL(url);
+			downloadFile(configJson, `pipeline-config-${Date.now()}.json`);
 		} catch (err) {
-			setValidationError(
-				`Failed to download config: ${err instanceof Error ? err.message : "Unknown error"}`
-			);
+			setValidationError(`Failed to download config: ${getErrorMessage(err)}`);
 		}
 	};
 
 	const handleConfigSourceToggle = (
 		event: React.ChangeEvent<HTMLInputElement>
 	) => {
-		dispatch(toggleConfigSource(event.target.checked));
+		setUseGeneratedConfig(event.target.checked);
 		setValidationError(null);
 	};
 
 	const handleNext = () => {
-		// Validate required files
 		if (!sshKey) {
 			setValidationError("Please select an SSH key file");
 			return;
@@ -147,20 +131,19 @@ const LocalFileSelector = () => {
 		}
 
 		setValidationError(null);
-		// Proceed to next step
 		dispatch(incrementByAmount(1));
 	};
 
 	return (
+		<>
 		<div className="formComponent">
 			<CardHeader title="Secure File Selection" />
 
-			<Container maxWidth="md" sx={{ mt: 2 }}>
-				<Typography variant="body1" sx={{ mb: 4 }}>
+			<Container maxWidth="md" className="local-file-selector__container">
+				<Typography variant="body1" className="local-file-selector__description">
 					Select the required files for secure data processing.
 				</Typography>
 
-				{/* SSH Key Selection */}
 				<FileSelector
 					label="SSH Key"
 					description="Select your SSH private key file to connect with the cloud server"
@@ -169,7 +152,6 @@ const LocalFileSelector = () => {
 					required
 				/>
 
-				{/* Symmetric Key Selection */}
 				<FileSelector
 					label="Symmetric Encryption Key"
 					description="Select the symmetric key file used to encrypt the dataset"
@@ -178,23 +160,15 @@ const LocalFileSelector = () => {
 					required
 				/>
 
-				<Divider sx={{ my: 4 }} />
+				<Divider className="local-file-selector__divider" />
 
-				{/* Config Selection/Generation */}
-				<Box sx={{ mb: 3 }}>
-					<Typography variant="h6" sx={{ mb: 2 }}>
+				<Box className="local-file-selector__config-section">
+					<Typography variant="h6" className="local-file-selector__config-title">
 						Pipeline Configuration
 					</Typography>
 
-					<Paper elevation={1} sx={{ p: 3, mb: 2, backgroundColor: "info.50" }}>
-						<Box
-							sx={{
-								display: "flex",
-								justifyContent: "space-between",
-								alignItems: "center",
-								mb: 2,
-							}}
-						>
+					<Paper elevation={1} className="local-file-selector__config-paper">
+						<Box className="local-file-selector__config-header">
 							<Typography variant="subtitle1">
 								Configuration Source
 							</Typography>
@@ -215,7 +189,7 @@ const LocalFileSelector = () => {
 
 						{useGeneratedConfig ? (
 							<Box>
-								<Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+								<Typography variant="body2" color="text.secondary" className="local-file-selector__config-description">
 									Using the configuration generated from your pipeline settings
 									in the Summary step.
 								</Typography>
@@ -239,50 +213,37 @@ const LocalFileSelector = () => {
 						)}
 					</Paper>
 
-					{/* Display config info */}
-					{useGeneratedConfig && formValues && (
-						<Alert severity="info" sx={{ mt: 2 }}>
-							Generated config contains{" "}
-							{Object.keys(formValues).length} top-level keys
-						</Alert>
-					)}
 					{!useGeneratedConfig && configMetadata && (
-						<Alert severity="success" sx={{ mt: 2 }}>
-							Config file loaded: {configMetadata.fileName} (
-							{(configMetadata.fileSize / 1024).toFixed(2)} KB)
+						<Alert severity="success" className="local-file-selector__config-alert">
+							Config file loaded: {configMetadata.fileName} ({formatFileSize(configMetadata.fileSize)})
 						</Alert>
 					)}
 				</Box>
 
-				{/* Validation Errors */}
-				{(validationError || error) && (
-					<Alert severity="error" sx={{ mb: 2 }}>
-						{validationError || error}
+				{validationError && (
+					<Alert severity="error" className="local-file-selector__validation-alert">
+						{validationError}
 					</Alert>
 				)}
 
-				{/* File Summary */}
 				{(sshKey || symmetricKey) && (
-					<Paper elevation={0} sx={{ p: 2, backgroundColor: "grey.50", mb: 3 }}>
-						<Typography variant="subtitle2" sx={{ mb: 1 }}>
+					<Paper elevation={0} className="local-file-selector__selected-files-paper">
+						<Typography variant="subtitle2" className="local-file-selector__selected-files-title">
 							Selected Files:
 						</Typography>
 						{sshKey && (
 							<Typography variant="body2" color="text.secondary">
-								• SSH Key: {sshKey.fileName} (
-								{(sshKey.fileSize / 1024).toFixed(2)} KB)
+								• SSH Key: {sshKey.fileName} ({formatFileSize(sshKey.fileSize)})
 							</Typography>
 						)}
 						{symmetricKey && (
 							<Typography variant="body2" color="text.secondary">
-								• Symmetric Key: {symmetricKey.fileName} (
-								{(symmetricKey.fileSize / 1024).toFixed(2)} KB)
+								• Symmetric Key: {symmetricKey.fileName} ({formatFileSize(symmetricKey.fileSize)})
 							</Typography>
 						)}
 					</Paper>
 				)}
 
-				{/* Navigation Buttons */}
 				<div className="buttons">
 					<CustomButton
 						onClick={() => dispatch(decrement())}
@@ -301,6 +262,23 @@ const LocalFileSelector = () => {
 				</div>
 			</Container>
 		</div>
+		{sshKey && symmetricKey && (useGeneratedConfig ? formValues : configMetadata) && (
+			<LocalEncryption 
+				files={{
+					sshKey,
+					symmetricKey,
+					config: useGeneratedConfig 
+						? {
+							fileName: 'generated-config.json',
+							fileSize: new TextEncoder().encode(JSON.stringify(formValues)).byteLength,
+							arrayBuffer: new TextEncoder().encode(JSON.stringify(formValues)).buffer
+						}
+						: configMetadata!,
+					configData: useGeneratedConfig ? formValues : configData,
+				}} 
+			/>
+		)}
+		</>
 	);
 };
 
