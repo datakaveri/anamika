@@ -12,6 +12,10 @@ import customDatasetListSlice from "./customDatasetList/customDatasetListSlice";
 import datasetColumnsSlice from "./datasetColumns/datasetColumnsSlice";
 import datasetColumnTypesSlice from "./datasetColumnTypes/datasetColumnTypesSlice";
 import localDatasetSlice from "./localDataset/localDatasetSlice";
+import jwtReducer from "./fetchJWT/fetchJWTSlice";
+import attestationStatusReducer from "./attestationStatus/attestationStatusSlice";
+import sendBundleToTeeReducer from "./sendBundleToTee/sendBundleToTeeSlice";
+import deployEnclaveReducer from "./runTEE/deployEnclaveSlice";
 
 const rootReducer = combineReducers({
 	counter: counterReducer,
@@ -27,6 +31,10 @@ const rootReducer = combineReducers({
 	datasetColumns: datasetColumnsSlice,
 	datasetColumnTypes: datasetColumnTypesSlice,
 	localDataset: localDatasetSlice,
+	jwt: jwtReducer,
+	attestationStatus: attestationStatusReducer,
+	sendBundleToTee: sendBundleToTeeReducer,
+	deployEnclave: deployEnclaveReducer,
 });
 
 export default rootReducer;

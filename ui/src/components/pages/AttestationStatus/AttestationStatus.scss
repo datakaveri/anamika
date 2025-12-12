@@ -1,0 +1,94 @@
+.attestation-status__container {
+	width: 100%;
+	max-width: 800px;
+	margin: 0 auto;
+	padding: 24px;
+}
+
+.attestation-status__paper {
+	padding: 32px;
+	border-radius: 12px;
+}
+
+.attestation-status__header {
+	margin-bottom: 24px;
+	text-align: center;
+}
+
+.attestation-status__divider {
+	margin-bottom: 32px;
+}
+
+.attestation-status__status-section {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 16px;
+	margin-bottom: 32px;
+	padding: 24px;
+	background-color: rgba(0, 0, 0, 0.02);
+	border-radius: 8px;
+}
+
+.attestation-status__icon-container {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.attestation-status__status-text {
+	font-weight: 600;
+	text-align: center;
+}
+
+.attestation-status__status-chip {
+	font-weight: 600;
+	font-size: 0.875rem;
+}
+
+.attestation-status__error-alert {
+	margin-bottom: 24px;
+}
+
+.attestation-status__info-alert {
+	margin-top: 24px;
+}
+
+.attestation-status__details-card {
+	margin-top: 24px;
+}
+
+.attestation-status__details-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+	gap: 16px;
+	margin-bottom: 16px;
+}
+
+.attestation-status__detail-item {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.attestation-status__claims-section {
+	margin-top: 16px;
+	padding-top: 16px;
+	border-top: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.attestation-status__claims-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.attestation-status__claim-item {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px;
+	background-color: rgba(0, 0, 0, 0.02);
+	border-radius: 4px;
+}
+
