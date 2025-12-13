@@ -31,7 +31,7 @@ const OptionPage = () => {
 					className="optionButtons"
 					onClick={() => {
 						form.change("operations", []);
-						dispatch(incrementByAmount(8));
+						dispatch(incrementByAmount(3));
 					}}
 				>
 					K-Anonymized Release

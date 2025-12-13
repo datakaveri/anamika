@@ -6,19 +6,18 @@ import { useContext, useEffect } from "react";
 import { convertStringsToNumbers } from "@/utils/convertStringsToNumbers";
 import { deepMerge } from "@/utils/deepMerge";
 import { useDispatch, useSelector } from "react-redux";
-import { runPipeline, updateFormValues } from "@/store/pipeline/pipelineSlice";
-import { incrementByAmount } from "@/store/counter/counterSlice";
-import {
-	getPipelineStatus,
-	runTeePipeline,
-} from "@/store/teePipeline/teePipelineSlice";
-import FullScreenLoader from "@/components/ReusableComponents/FullScreenLoader/FullScreenLoader";
+import { AppDispatch, RootState } from "@/store/store";
+import { updateFormValues } from "@/store/pipeline/pipelineSlice";
+import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+import { deployEnclave } from "@/store/runTEE/deployEnclaveSlice";
+import { clearJwt } from "@/store/fetchJWT/fetchJWTSlice";
+import { resetAttestation } from "@/store/attestationStatus/attestationStatusSlice";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
-import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
-import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
+import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ReplayIcon from "@mui/icons-material/Replay";
+import { Alert, CircularProgress } from "@mui/material";
 import {
 	getDPDefaults,
 	getARXDefaults,
@@ -32,7 +31,6 @@ import { getDatasetColumnTypes } from "@/store/datasetColumnTypes/datasetColumnT
 
 const Summary = () => {
 	const values = useContext(FormValuesContext);
-	const pipelineStatus = useSelector(getPipelineStatus);
 	const form = useContext(FormControlContext);
 	const datasetColumns = useSelector(getDatasetColumns);
 	const columnTypes = useSelector(getDatasetColumnTypes);
@@ -117,15 +115,34 @@ const Summary = () => {
 
 	const mergedValues = deepMerge(finalOutput, initialValues);
 
-	const dispatch = useDispatch();
+	const dispatch = useDispatch<AppDispatch>();
+	const deployStatus = useSelector((state: RootState) => state.deployEnclave.status);
+	const deployError = useSelector((state: RootState) => state.deployEnclave.error);
+	const deployMessage = useSelector((state: RootState) => state.deployEnclave.message);
 
 	useEffect(() => {
 		dispatch(updateFormValues(mergedValues));
 	}, [dispatch, mergedValues]);
 
+	const handleRunApplication = async () => {
+		try {
+			localStorage.setItem(
+				"formValues",
+				JSON.stringify(mergedValues),
+			);
+			
+			dispatch(clearJwt());
+			dispatch(resetAttestation());
+			
+			await dispatch(deployEnclave()).unwrap();
+			
+			dispatch(incrementByAmount(6));
+		} catch (error) {
+		}
+	};
+
 	return (
 		<div className="formComponent">
-			{pipelineStatus === "pending" && <FullScreenLoader />}
 		<Typography variant="h5">Summary</Typography>
 		{values.operations?.includes("dp") ? (
 			<InputValues values={mergedValues} />
@@ -137,6 +154,18 @@ const Summary = () => {
 		)}
 			
 
+			{deployError && (
+				<Alert severity="error" sx={{ mt: 2, mb: 2 }}>
+					{deployError}
+				</Alert>
+			)}
+
+			{deployMessage && (
+				<Alert severity="success" sx={{ mt: 2, mb: 2 }}>
+					{deployMessage}
+				</Alert>
+			)}
+
 			<div className="buttons">
 				<CustomButton
 					onClick={() => {
@@ -146,10 +175,11 @@ const Summary = () => {
 							values.operations?.includes("k_anonymize") ||
 							values.operations?.includes("SKALD")
 						) {
-							dispatch(incrementByAmount(3));
+							dispatch(decrement());
 						}
 					}}
 					startIcon={<ArrowBackIcon />}
+					disabled={deployStatus === 'loading'}
 				>
 					Previous
 				</CustomButton>
@@ -161,33 +191,18 @@ const Summary = () => {
 						dispatch(incrementByAmount(2));
 					}}
 					color="#c77d00"
+					disabled={deployStatus === 'loading'}
 				>
 					Reset
 				</CustomButton>
 
 				<CustomButton
-					endIcon={<PlayCircleOutlineIcon />}
-					onClick={() => {
-						dispatch(incrementByAmount(7));
-						dispatch(runPipeline(mergedValues));
-					}}
+					endIcon={deployStatus === 'loading' ? <CircularProgress size={20} color="inherit" /> : <PlayArrowIcon />}
+					onClick={handleRunApplication}
 					color="#009e5f"
+					disabled={deployStatus === 'loading'}
 				>
-					Run
-				</CustomButton>
-
-				<CustomButton
-					endIcon={<WorkspacePremiumIcon />}
-					onClick={() => {
-						localStorage.setItem(
-							"formValues",
-							JSON.stringify(mergedValues),
-						);
-						dispatch(runTeePipeline(mergedValues));
-					}}
-					color="#009e5f"
-				>
-					Run in TEE
+					{deployStatus === 'loading' ? 'Deploying...' : 'Run the Application'}
 				</CustomButton>
 			</div>
 		</div>

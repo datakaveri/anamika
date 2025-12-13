@@ -314,7 +314,7 @@ const KAnonOption = () => {
 
 					<CustomButton
 						onClick={() => {
-							dispatch(incrementByAmount(3));
+							dispatch(incrementByAmount(4));
 						}}
 						endIcon={<ArrowForwardIcon />}
 						disabled={operations.length === 0}

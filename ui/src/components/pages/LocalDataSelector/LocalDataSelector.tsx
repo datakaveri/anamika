@@ -63,12 +63,11 @@ const LocalDataSelector = () => {
 	};
 
 	const handleError = (errorMsg: string) => {
-		console.error("CSV Upload Error:", errorMsg);
 		dispatch(setLocalDatasetError(errorMsg));
 	};
 
 	const handleNext = () => {
-		dispatch(incrementByAmount(6));
+		dispatch(incrementByAmount(5));
 	};
 
 	const handlePrevious = () => {
