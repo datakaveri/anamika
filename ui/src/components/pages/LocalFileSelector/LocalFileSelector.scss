@@ -1,14 +1,30 @@
 .local-file-selector {
+	&__wrapper {
+		padding: 24px;
+	}
+
 	&__container {
-		margin-top: 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 24px;
+		margin-top:-30px;
+	}
+
+	&__section {
+		padding: 24px;
+	}
+
+	&__content {
+		padding-top: 16px;
 	}
 
 	&__description {
-		margin-bottom: 32px;
+		margin-bottom: 24px;
+		color: rgba(0, 0, 0, 0.6);
 	}
 
 	&__divider {
-		margin: 32px 0;
+		margin: 24px 0;
 	}
 
 	&__config-section {
@@ -44,14 +60,60 @@
 		padding: 16px;
 		background-color: rgba(0, 0, 0, 0.02);
 		margin-bottom: 24px;
+		border-radius: 4px;
 	}
 
 	&__selected-files-title {
 		margin-bottom: 8px;
+		font-weight: 600;
 	}
 
 	&__validation-alert {
 		margin-bottom: 16px;
+	}
+
+	&__attestation-warning {
+		margin-bottom: 16px;
+	}
+
+	&__encrypt-section {
+		margin-top: 24px;
+		margin-bottom: 16px;
+	}
+
+	&__encrypt-button {
+		margin-top: 16px;
+	}
+
+	&__encryption-success {
+		margin-bottom: 16px;
+	}
+
+	&__bundle-sent {
+		margin-bottom: 16px;
+	}
+
+	&__navigation {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 16px;
+		padding-top: 24px;
+		border-top: 1px solid rgba(0, 0, 0, 0.12);
+		margin-top: 24px;
+		flex-wrap: wrap;
+	}
+
+	&__navigation-right {
+		display: flex;
+		gap: 16px;
+		align-items: center;
+		flex-wrap: wrap;
+	}
+
+	&__download-button,
+	&__send-button {
+		min-width: 180px;
 	}
 }
 

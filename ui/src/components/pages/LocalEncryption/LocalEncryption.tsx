@@ -1,23 +1,27 @@
 //Encryption Service with Direct State Management
 
-import { useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { AppDispatch, RootState } from '@/store/store';
+import { encryptFilesThunk } from '@/store/encryption/thunks/encryptFilesThunk';
+import { useTeePublicKey } from '@/hooks/useTeePublicKey';
 import {
 	Box,
 	Paper,
 	Typography,
-	TextField,
 	Button,
 	Alert,
 	CircularProgress,
 	Card,
 	CardContent,
 	Divider,
+	Chip,
+	Stack,
 } from '@mui/material';
 import LockIcon from '@mui/icons-material/Lock';
-import DownloadIcon from '@mui/icons-material/Download';
-import type { EncryptionResponse } from '@/types/encryptionTypes';
+import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import type { FileMetadata } from '@/types/fileTypes';
-import { formatFileSize, downloadFile, getErrorMessage } from '@/utils/fileUtils';
+import { formatFileSize } from '@/utils/fileUtils';
 import './LocalEncryption.scss';
 
 interface EncryptionServiceProps {
@@ -27,232 +31,177 @@ interface EncryptionServiceProps {
 		config: FileMetadata;
 		configData?: any; // Optional
 	};
+	onBundleCreated?: (bundle: string, bundleObject: object) => void;
 }
 
-export const LocalEncryption = ({ files }: EncryptionServiceProps) => {
-	const [teePublicKey, setTeePublicKey] = useState<string>('');
-	const [isEncrypting, setIsEncrypting] = useState(false);
-	const [encryptedBundle, setEncryptedBundle] = useState<string | null>(null);
-	const [error, setError] = useState<string | null>(null);
+export const LocalEncryption = ({ files, onBundleCreated }: EncryptionServiceProps) => {
+	const dispatch = useDispatch<AppDispatch>();
+	const attestationState = useSelector((state: RootState) => state.attestationStatus);
+	const bundleStatus = useSelector((state: RootState) => state.sendBundleToTee.status);
+	const bundleError = useSelector((state: RootState) => state.sendBundleToTee.error);
+	const encryptionState = useSelector((state: RootState) => state.encryption);
+
+	const isAttestationVerified = attestationState.status === 'verified';
+	const isBundleSent = bundleStatus === 'succeeded';
+
+	useTeePublicKey();
 
 	const handleEncrypt = async () => {
-		setIsEncrypting(true);
-
 		try {
-			let worker: Worker;
-			try {
-				worker = new Worker(
-					new URL('../../ReusableComponents/EncryptionWorker/encryptionWorker.ts', import.meta.url),
-					{ type: 'module' }
-				);
-			} catch (workerError) {
-				throw new Error(`Failed to create encryption worker: ${getErrorMessage(workerError)}`);
-			}
+			const result = await dispatch(encryptFilesThunk({
+				sshKey: files.sshKey,
+				symmetricKey: files.symmetricKey,
+				config: files.config,
+				teePublicKey: encryptionState.teePublicKey,
+			})).unwrap();
 
-			const encryptionPromise = new Promise<EncryptionResponse>(
-				(resolve, reject) => {
-					const timeout = setTimeout(() => {
-						worker.terminate();
-						reject(new Error('Encryption timeout (30s)'));
-					}, 30000);
-
-					worker.onmessage = (event: MessageEvent<EncryptionResponse>) => {
-						clearTimeout(timeout);
-						resolve(event.data);
-					};
-
-					worker.onerror = (error) => {
-						clearTimeout(timeout);
-						reject(new Error(`Worker error: ${error.message || 'Unknown worker error'}`));
-					};
-
-					worker.onmessageerror = () => {
-						clearTimeout(timeout);
-						reject(new Error('Worker message error - data could not be serialized'));
-					};
-
-					worker.postMessage(
-						{
-							type: 'encrypt',
-							sshKey: files.sshKey.arrayBuffer,
-							symmetricKey: files.symmetricKey.arrayBuffer,
-							config: files.config.arrayBuffer,
-							teePublicKey: teePublicKey.trim(),
-						},
-						[
-							files.sshKey.arrayBuffer,
-							files.symmetricKey.arrayBuffer,
-							files.config.arrayBuffer,
-						]
-					);
-				}
-			);
-
-			const result = await encryptionPromise;
-
-			if (result.type === 'success' && result.bundle) {
-				const finalBundle = {
-					version: '1.0',
-					timestamp: new Date().toISOString(),
-					encryption: {
-						algorithm: 'Fernet',
-						keyWrapping: 'RSA-OAEP-SHA256',
-						description: 'Files encrypted with Fernet, key wrapped with RSA',
-					},
-					payload: {
-						encryptedFiles: {
-							sshKey: result.bundle.encryptedFiles.sshKey,
-							symmetricKey: result.bundle.encryptedFiles.symmetricKey,
-							config: result.bundle.encryptedFiles.config,
-						},
-						wrappedKey: result.bundle.encryptedFernetKey,
-					},
-					metadata: {
-						fileNames: {
-							sshKey: files.sshKey.fileName,
-							symmetricKey: files.symmetricKey.fileName,
-							config: files.config.fileName,
-						},
-						originalSizes: {
-							sshKey: files.sshKey.fileSize,
-							symmetricKey: files.symmetricKey.fileSize,
-							config: files.config.fileSize,
-						},
-					},
-				};
-
-				const bundleJson = JSON.stringify(finalBundle, null, 2);
-				setEncryptedBundle(bundleJson);
-			} else {
-				throw new Error(result.error || 'Encryption failed');
-			}
+			onBundleCreated?.(result.bundle, result.bundleObject);
 		} catch (err) {
-			setError(getErrorMessage(err) || 'Encryption failed');
-		} finally {
-			setIsEncrypting(false);
+			// Error is handled by Redux
 		}
 	};
 
-	const handleDownload = () => {
-		if (encryptedBundle) {
-			const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-			downloadFile(encryptedBundle, `encrypted-bundle-${timestamp}.json`);
-		}
-	};
-
-	const handleReset = () => {
-		setEncryptedBundle(null);
-		setError(null);
-	};
 
 	return (
 		<Box className="local-encryption__container">
 			<Paper elevation={3} className="local-encryption__paper">
 				<Box className="local-encryption__header">
-					<Typography variant="h4" component="h1">
+					<Typography variant="h4" component="h1" gutterBottom>
 						Secure File Encryption
 					</Typography>
+					<Typography variant="body2" color="text.secondary">
+						Encrypt your SSH key, symmetric key, and configuration file
+					</Typography>
 				</Box>
-
-				<Typography variant="body1" color="text.secondary" className="local-encryption__description">
-					Encrypt your SSH key, symmetric key, and configuration file
-				</Typography>
 
 				<Divider className="local-encryption__divider" />
 
-				<Card variant="outlined" className="local-encryption__files-card">
-					<CardContent>
-						<Typography variant="h6" gutterBottom>
-							Files to Encrypt
+				{!isAttestationVerified && (
+					<Alert 
+						severity="warning" 
+						icon={<VerifiedUserIcon />}
+						className="local-encryption__attestation-alert"
+					>
+						<Typography variant="body2">
+							MAA Attestation must be verified before encryption can proceed.
 						</Typography>
-						<Box className="local-encryption__files-list">
-							<Typography variant="body2" className="local-encryption__file-item">
-								✓ SSH Key: {files.sshKey.fileName} ({formatFileSize(files.sshKey.fileSize)})
-							</Typography>
-							<Typography variant="body2" className="local-encryption__file-item">
-								✓ Symmetric Key: {files.symmetricKey.fileName} ({formatFileSize(files.symmetricKey.fileSize)})
-							</Typography>
-							<Typography variant="body2" className="local-encryption__file-item">
-								✓ Config: {files.config.fileName} ({formatFileSize(files.config.fileSize)})
-							</Typography>
-						</Box>
-					</CardContent>
-				</Card>
-
-				<Box className="local-encryption__tee-key-section">
-					<Typography variant="h6" gutterBottom>
-						TEE Public Key (RSA-OAEP)
-					</Typography>
-					<Typography variant="body2" color="text.secondary" className="local-encryption__tee-key-description">
-						Paste the TEE's RSA public key in PEM format. 
-					</Typography>
-					<TextField
-						fullWidth
-						multiline
-						rows={6}
-						value={teePublicKey}
-						onChange={(e) => setTeePublicKey(e.target.value)}
-						disabled={isEncrypting || !!encryptedBundle}
-						variant="outlined"
-						placeholder="-----BEGIN PUBLIC KEY-----&#10;...&#10;-----END PUBLIC KEY-----"
-						className="local-encryption__tee-key-input"
-					/>
-				</Box>
-
-				{error && (
-					<Alert severity="error" className="local-encryption__error-alert">
-						{error}
 					</Alert>
 				)}
 
-				{encryptedBundle && (
-					<Card variant="outlined" className="local-encryption__success-card">
-						<CardContent>
-							<Typography variant="h6" gutterBottom className="local-encryption__success-title">
-								Encryption Successful!
-							</Typography>
-							<Typography variant="body2" color="text.secondary">
-								Bundle size: {formatFileSize(encryptedBundle.length)}
-							</Typography>
-						</CardContent>
-					</Card>
+				{isAttestationVerified && (
+					<Alert 
+						severity="success" 
+						icon={<VerifiedUserIcon />}
+						className="local-encryption__attestation-alert"
+					>
+						<Typography variant="body2">
+							MAA Attestation verified. Encryption is enabled.
+						</Typography>
+					</Alert>
 				)}
 
-				<Box className="local-encryption__actions">
-					{!encryptedBundle ? (
+				{encryptionState.keyExtractionError && (
+					<Alert severity="error" className="local-encryption__key-error-alert">
+						<Typography variant="body2">{encryptionState.keyExtractionError}</Typography>
+					</Alert>
+				)}
+
+				<Card variant="outlined" className="local-encryption__files-card">
+					<CardContent className="local-encryption__files-card-content">
+						<Typography variant="subtitle1" fontWeight="medium" gutterBottom>
+							Files to Encrypt
+						</Typography>
+						<Stack spacing={1}>
+							<Box className="local-encryption__file-row">
+								<Typography variant="body2" color="text.secondary">
+									SSH Key
+								</Typography>
+								<Box className="local-encryption__file-info">
+									<Typography variant="body2" fontWeight="medium">
+										{files.sshKey.fileName}
+									</Typography>
+									<Chip label={formatFileSize(files.sshKey.fileSize)} size="small" variant="outlined" />
+								</Box>
+							</Box>
+							<Box className="local-encryption__file-row">
+								<Typography variant="body2" color="text.secondary">
+									Symmetric Key
+								</Typography>
+								<Box className="local-encryption__file-info">
+									<Typography variant="body2" fontWeight="medium">
+										{files.symmetricKey.fileName}
+									</Typography>
+									<Chip label={formatFileSize(files.symmetricKey.fileSize)} size="small" variant="outlined" />
+								</Box>
+							</Box>
+							<Box className="local-encryption__file-row">
+								<Typography variant="body2" color="text.secondary">
+									Config
+								</Typography>
+								<Box className="local-encryption__file-info">
+									<Typography variant="body2" fontWeight="medium">
+										{files.config.fileName}
+									</Typography>
+									<Chip label={formatFileSize(files.config.fileSize)} size="small" variant="outlined" />
+								</Box>
+							</Box>
+						</Stack>
+					</CardContent>
+				</Card>
+
+				{encryptionState.encryptionError && (
+					<Alert severity="error" className="local-encryption__error-alert">
+						{encryptionState.encryptionError}
+					</Alert>
+				)}
+
+				{bundleError && (
+					<Alert severity="error" className="local-encryption__error-alert">
+						{bundleError}
+					</Alert>
+				)}
+
+				{encryptionState.encryptedBundle && (
+					<Alert 
+						severity="success" 
+						icon={<CheckCircleIcon />}
+						className="local-encryption__success-alert"
+					>
+						<Typography variant="body2" fontWeight="medium" gutterBottom>
+							Encryption Successful!
+						</Typography>
+						<Typography variant="body2" color="text.secondary">
+							Bundle size: {formatFileSize(encryptionState.bundleSize || 0)}
+						</Typography>
+					</Alert>
+				)}
+
+				{isBundleSent && (
+					<Alert severity="success" className="local-encryption__bundle-sent-alert">
+						<Box className="local-encryption__bundle-sent-content">
+							<CheckCircleIcon />
+							<Typography variant="body2">
+								Bundle successfully sent to TEE
+							</Typography>
+						</Box>
+					</Alert>
+				)}
+
+				{!encryptionState.encryptedBundle ? (
+					<Box className="local-encryption__encrypt-button-container">
 						<Button
 							variant="contained"
 							size="large"
-							startIcon={isEncrypting ? <CircularProgress size={20} /> : <LockIcon />}
+							startIcon={encryptionState.isEncrypting ? <CircularProgress size={20} /> : <LockIcon />}
 							onClick={handleEncrypt}
-							disabled={isEncrypting || !teePublicKey.trim()}
+							disabled={encryptionState.isEncrypting || !encryptionState.teePublicKey.trim() || !isAttestationVerified}
 							className="local-encryption__encrypt-button"
 						>
-							{isEncrypting ? 'Encrypting...' : 'Encrypt Files'}
+							{encryptionState.isEncrypting ? 'Encrypting...' : 'Encrypt Files'}
 						</Button>
-					) : (
-						<>
-							<Button
-								variant="contained"
-								size="large"
-								startIcon={<DownloadIcon />}
-								onClick={handleDownload}
-								color="success"
-								className="local-encryption__download-button"
-							>
-								Download Bundle
-							</Button>
-							<Button
-								variant="outlined"
-								size="large"
-								onClick={handleReset}
-								className="local-encryption__reset-button"
-							>
-								Encrypt Again
-							</Button>
-						</>
-					)}
-				</Box>
+					</Box>
+				) : null}
+
 			</Paper>
 		</Box>
 	);

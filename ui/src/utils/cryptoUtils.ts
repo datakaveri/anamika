@@ -26,6 +26,13 @@ export async function encryptWithFernet(
 	data: ArrayBuffer,
 	fernetKeyBytes: Uint8Array
 ): Promise<string> {
+	if (!data || data.byteLength === 0) {
+		throw new Error('Data ArrayBuffer is empty or invalid');
+	}
+	if (!fernetKeyBytes || fernetKeyBytes.length !== 32) {
+		throw new Error('Fernet key must be exactly 32 bytes');
+	}
+
 	const encryptionKey = fernetKeyBytes.slice(0, 16);  // First 16 bytes
 	const signingKey = fernetKeyBytes.slice(16, 32);    // Last 16 bytes
 
@@ -165,4 +172,41 @@ export async function encryptWithRSA(
 export function zeroArrayBuffer(buffer: ArrayBuffer): void {
 	const view = new Uint8Array(buffer);
 	view.fill(0);
+}
+
+export function extractPublicKeyFromJwtClaims(claims: Record<string, any>): string {
+	try {
+		const runtime = claims['x-ms-runtime'];
+		if (!runtime || typeof runtime !== 'object') {
+			throw new Error('x-ms-runtime claim not found or invalid');
+		}
+
+		const clientPayload = runtime['client-payload'];
+		if (!clientPayload || typeof clientPayload !== 'object') {
+			throw new Error('client-payload not found or invalid in x-ms-runtime');
+		}
+
+		const base64PublicKey = clientPayload['public key'];
+		if (!base64PublicKey || typeof base64PublicKey !== 'string') {
+			throw new Error('public key not found or invalid in client-payload');
+		}
+
+		// Decode base64 to get the PEM key
+		let pemKey: string;
+		try {
+			pemKey = atob(base64PublicKey);
+		} catch (e) {
+			throw new Error(`Failed to decode base64 public key: ${e instanceof Error ? e.message : 'Unknown error'}`);
+		}
+
+		if (!pemKey || pemKey.length === 0) {
+			throw new Error('Decoded public key is empty');
+		}
+
+		const formattedPemKey = pemKey.match(/.{1,64}/g)?.join('\n') || pemKey;
+		
+		return `-----BEGIN PUBLIC KEY-----\n${formattedPemKey}\n-----END PUBLIC KEY-----`;
+	} catch (error) {
+		throw new Error(`Failed to extract public key from JWT claims: ${error instanceof Error ? error.message : 'Unknown error'}`);
+	}
 }

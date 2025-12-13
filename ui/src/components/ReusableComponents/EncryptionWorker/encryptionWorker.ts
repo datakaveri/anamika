@@ -8,7 +8,13 @@ import {
 	arrayBufferToBase64,
 	zeroArrayBuffer,
 } from '@/utils/cryptoUtils';
+import { validateArrayBufferNotEmpty, validateArrayBufferNotAllNulls } from '@/utils/fileUtils';
 import type { EncryptionRequest, EncryptionResponse } from '@/types/encryptionTypes';
+
+function validateBuffer(buffer: ArrayBuffer | null | undefined, name: string): void {
+	validateArrayBufferNotEmpty(buffer, name);
+	validateArrayBufferNotAllNulls(buffer!, name);
+}
 
 async function performEncryption(
 	request: EncryptionRequest
@@ -16,6 +22,10 @@ async function performEncryption(
 	let fernetKeyBytes: Uint8Array | null = null;
 	
 	try {
+		validateBuffer(request.sshKey, 'SSH key');
+		validateBuffer(request.symmetricKey, 'Symmetric key');
+		validateBuffer(request.config, 'Config');
+
 		// Step 1: Generate a symmetric Key
 		fernetKeyBytes = generateFernetKey();
 
@@ -31,7 +41,10 @@ async function performEncryption(
 		const rsaPublicKey = await importRSAPublicKey(request.teePublicKey);
 
 		// Step 4: Encrypt the Fernet key with public key
-		const fernetKeyBuffer = fernetKeyBytes.buffer as ArrayBuffer;
+		const fernetKeyBuffer = fernetKeyBytes.buffer.slice(
+			fernetKeyBytes.byteOffset,
+			fernetKeyBytes.byteOffset + fernetKeyBytes.byteLength
+		) as ArrayBuffer;
 		const encryptedFernetKey = await encryptWithRSA(
 			fernetKeyBuffer,
 			rsaPublicKey
@@ -76,6 +89,7 @@ self.onmessage = async (event: MessageEvent<EncryptionRequest>) => {
 			type: 'error',
 			error: 'Unknown message type',
 		});
+		self.close();
 		return;
 	}
 
