@@ -95,9 +95,9 @@
 
 	&__navigation {
 		display: flex;
-		justify-content: space-between;
+		justify-content: center;
 		align-items: center;
-		gap: 16px;
+		gap: 100px;
 		padding-top: 24px;
 		border-top: 1px solid rgba(0, 0, 0, 0.12);
 		margin-top: 24px;
@@ -106,14 +106,15 @@
 
 	&__navigation-right {
 		display: flex;
-		gap: 16px;
+		justify-content: center;
+		gap: 100px;
 		align-items: center;
 		flex-wrap: wrap;
 	}
 
 	&__download-button,
 	&__send-button {
-		min-width: 180px;
+		min-width: 200px;
 	}
 }
 
