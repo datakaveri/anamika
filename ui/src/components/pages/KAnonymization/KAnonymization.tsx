@@ -1,6 +1,9 @@
 import { Suppression } from "./Suppression/Suppression";
 import Pseudonymization from "./Psuedonymization/Pseudonymization";
 import Encryption from "./Encryption/Encryption";
+import HashingWithoutSalt from "./HashingWithoutSalt/HashingWithoutSalt";
+import HashingWithSalt from "./HashingWithSalt/HashingWithSalt";
+import Masking from "./Masking/Masking";
 import { CardHeader } from "@mui/material";
 import { FormValuesContext } from "@/components/pages";
 import { useContext } from "react";
@@ -20,22 +23,26 @@ const KAnonymization = () => {
 			<CardHeader title={"K-Anonymization"} />
 
 			<br />
-
-			{/* Suppression */}
 			{values.operations?.includes("suppress") && <Suppression />}
 
-			{/* Pseudonymization */}
 			{values.operations?.includes("pseudonymize") && (
 				<Pseudonymization />
 			)}
 
-			{/* Encryption */}
 			{values.operations?.includes("encrypt") && <Encryption />}
 
-			{/* ARX - K-Anonymization with Generalization */}
+			{values.operations?.includes("hashing_without_salt") && (
+				<HashingWithoutSalt />
+			)}
+
+			{values.operations?.includes("hashing_with_salt") && (
+				<HashingWithSalt />
+			)}
+
+			{values.operations?.includes("masking") && <Masking />}
+
 			{isARXSelected && <ARX />}
 
-			{/* SKALD - K-Anonymization with Chunking */}
 			{isSKALDSelected && <SKALD />}
 
 			<Summary />

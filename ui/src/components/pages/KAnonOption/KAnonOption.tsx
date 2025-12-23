@@ -26,21 +26,16 @@ const KAnonOption = () => {
 	const values = useContext(FormValuesContext);
 	const operations = values?.operations || [];
 	const handleKAnonChange = (operation: "k_anonymize" | "SKALD") => {
-		// Remove both k-anon operations first to ensure mutual exclusivity
 		const otherOps = operations.filter(
 			(op) => op !== "k_anonymize" && op !== "SKALD" && op !== "k-anonymity",
 		);
 
-		// If the operation is already selected, uncheck it (allow deselection)
 		if (operations.includes(operation)) {
 			form.change("operations", otherOps);
 		} else {
-			// Add the new operation
 			if (operation === "SKALD") {
-				// SKALD requires both SKALD and k-anonymity
 				form.change("operations", [...otherOps, "SKALD", "k-anonymity"]);
 			} else {
-				// Just k_anonymize (ARX)
 				form.change("operations", [...otherOps, operation]);
 			}
 		}
@@ -282,6 +277,122 @@ const KAnonOption = () => {
 												>
 													Encrypt data for additional
 													security
+												</Typography>
+											</Box>
+										}
+									/>
+								</Paper>
+								<Paper
+									elevation={0}
+									className={`kanon-option-paper ${operations.includes("hashing_without_salt") ? "selected" : ""}`}
+								>
+									<FormControlLabel
+										className="kanon-option-label"
+										control={
+											<Checkbox
+												checked={operations.includes(
+													"hashing_without_salt",
+												)}
+												onChange={() =>
+													handleOperationToggle(
+														"hashing_without_salt",
+													)
+												}
+												color="primary"
+											/>
+										}
+										label={
+											<Box>
+												<Typography
+													variant="body1"
+													className="option-title"
+												>
+													Hashing (Without Salt)
+												</Typography>
+												<Typography
+													variant="caption"
+													className="option-description"
+												>
+													Hash data values without
+													salt for one-way
+													transformation
+												</Typography>
+											</Box>
+										}
+									/>
+								</Paper>
+								<Paper
+									elevation={0}
+									className={`kanon-option-paper ${operations.includes("hashing_with_salt") ? "selected" : ""}`}
+								>
+									<FormControlLabel
+										className="kanon-option-label"
+										control={
+											<Checkbox
+												checked={operations.includes(
+													"hashing_with_salt",
+												)}
+												onChange={() =>
+													handleOperationToggle(
+														"hashing_with_salt",
+													)
+												}
+												color="primary"
+											/>
+										}
+										label={
+											<Box>
+												<Typography
+													variant="body1"
+													className="option-title"
+												>
+													Hashing (With Salt)
+												</Typography>
+												<Typography
+													variant="caption"
+													className="option-description"
+												>
+													Hash data values with salt
+													for enhanced security
+												</Typography>
+											</Box>
+										}
+									/>
+								</Paper>
+								<Paper
+									elevation={0}
+									className={`kanon-option-paper ${operations.includes("masking") ? "selected" : ""}`}
+								>
+									<FormControlLabel
+										className="kanon-option-label"
+										control={
+											<Checkbox
+												checked={operations.includes(
+													"masking",
+												)}
+												onChange={() =>
+													handleOperationToggle(
+														"masking",
+													)
+												}
+												color="primary"
+											/>
+										}
+										label={
+											<Box>
+												<Typography
+													variant="body1"
+													className="option-title"
+												>
+													Masking
+												</Typography>
+												<Typography
+													variant="caption"
+													className="option-description"
+												>
+													Mask sensitive data by
+													replacing characters with
+													symbols
 												</Typography>
 											</Box>
 										}

@@ -26,6 +26,8 @@ import {
 import {
 	transformQuasiIdentifiersForSKALD,
 	needsTransformation,
+	transformMaskingForConfig,
+	needsMaskingTransformation,
 } from "../KAnonymization/SKALD/transform";
 import { getDatasetColumnTypes } from "@/store/datasetColumnTypes/datasetColumnTypesSlice";
 
@@ -48,6 +50,9 @@ const Summary = () => {
 			...(dataValues.encrypt || []),
 			...(dataValues.generalize || []),
 			...(dataValues.sensitive_column || []),
+			...(dataValues.hashing_without_salt || []),
+			...(dataValues.hashing_with_salt || []),
+			...(dataValues.masking || []),
 		];
 
 		// Return options that are not selected in any operation
@@ -110,6 +115,26 @@ const Summary = () => {
 			finalOutput[values.data_type].quasi_identifiers =
 				transformedQuasiIdentifiers;
 			delete finalOutput[values.data_type].numerical;
+		}
+	}
+
+	// Transform masking data before merging
+	if (
+		values.operations?.includes("masking") &&
+		finalOutput[values.data_type]?.masking
+	) {
+		const selectedMaskingColumns =
+			finalOutput[values.data_type].masking;
+
+		if (needsMaskingTransformation(selectedMaskingColumns)) {
+			const maskingParams = finalOutput[values.data_type]?.masking_params || {};
+			const transformedMasking = transformMaskingForConfig(
+				selectedMaskingColumns,
+				maskingParams
+			);
+
+			finalOutput[values.data_type].masking = transformedMasking;
+			delete finalOutput[values.data_type].masking_params;
 		}
 	}
 

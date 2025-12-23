@@ -1,10 +1,3 @@
-/**
- * Transforms quasi_identifiers from array format to SKALD format
- * @param selectedQuasiIdentifiers - Array of selected quasi identifier column names
- * @param numericalValues - Object containing numerical configuration for each column
- * @param columnTypes - Object containing detected types for each column
- * @returns Transformed quasi_identifiers object with categorical and numerical arrays
- */
 export const transformQuasiIdentifiersForSKALD = (
 	selectedQuasiIdentifiers: string[],
 	numericalValues: any = {},
@@ -52,12 +45,40 @@ export const transformQuasiIdentifiersForSKALD = (
 	return transformedQuasiIdentifiers;
 };
 
-/**
- * Checks if quasi_identifiers need transformation
- * @param quasiIdentifiers - The quasi_identifiers value to check
- * @returns true if it's an array (needs transformation), false otherwise
- */
+
 export const needsTransformation = (quasiIdentifiers: any): boolean => {
 	return Array.isArray(quasiIdentifiers);
 };
 
+export const transformMaskingForConfig = (
+	selectedMaskingColumns: string[],
+	maskingParams: Record<string, {
+		start_digits?: number | string;
+		end_digits?: number | string;
+		masking_character?: string;
+	}> = {}
+): Array<{
+	column: string;
+	start_digits: number;
+	end_digits: number;
+	masking_character: string;
+}> => {
+	return selectedMaskingColumns.map((column) => {
+		const params = maskingParams[column] || {};
+		
+		return {
+			column,
+			start_digits: typeof params.start_digits === 'string' 
+				? parseInt(params.start_digits, 10) || 0 
+				: params.start_digits || 0,
+			end_digits: typeof params.end_digits === 'string' 
+				? parseInt(params.end_digits, 10) || 0 
+				: params.end_digits || 0,
+			masking_character: params.masking_character || '*',
+		};
+	});
+};
+
+export const needsMaskingTransformation = (masking: any): boolean => {
+	return Array.isArray(masking);
+};
