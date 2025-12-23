@@ -6,7 +6,7 @@ import { it, expect, describe, beforeEach, mock } from "bun:test";
 
 describe("E2E User Journey", () => {
   beforeEach(() => {
-    global.fetch = mock(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) }));
+    global.fetch = mock(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) })) as unknown as typeof fetch;
   });
 
   it("completes basic user journey workflow", async () => {

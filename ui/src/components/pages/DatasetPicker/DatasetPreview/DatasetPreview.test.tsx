@@ -4,10 +4,6 @@ import { configureStore } from "@reduxjs/toolkit";
 import { describe, it, expect, beforeEach, mock, afterEach } from "bun:test";
 import DatasetPreview from "./index";
 import rootReducer from "@/store/rootReducer";
-import { 
-	getRunDatasetResponse, 
-	getRunDatasetResponseStatus 
-} from "@/store/getDataset/getDatasetSlice";
 import { FormValuesContext } from "@/components/pages";
 
 // Mock FullScreenLoader
@@ -26,7 +22,7 @@ mock.module("@/components/ReusableComponents/DataTable/DataTable", () => ({
 
 describe("DatasetPreview Component", () => {
 	let store: any;
-	const mockDispatch = mock((...args: any[]) => {});
+	const mockDispatch = mock(() => {});
 	
 	const mockFormValues = {
 		dataset_name: "test_dataset",

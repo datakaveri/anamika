@@ -6,7 +6,7 @@ import { it, expect, describe, beforeEach, mock } from "bun:test";
 
 describe("E2E Comprehensive Workflow Summary Tests", () => {
   beforeEach(() => {
-    global.fetch = mock(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) }));
+    global.fetch = mock(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) })) as unknown as typeof fetch;
   });
 
   it("validates complete DP workflow state management", async () => {

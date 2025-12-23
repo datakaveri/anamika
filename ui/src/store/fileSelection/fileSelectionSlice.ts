@@ -24,7 +24,7 @@ export const fileSelectionSlice = createSlice({
 		clearValidationError(state) {
 			state.validationError = null;
 		},
-		resetFileSelectionState(state) {
+		resetFileSelectionState(_state) {
 			return initialState;
 		},
 	},

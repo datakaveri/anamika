@@ -15,7 +15,7 @@ export const getLayerProps = () => {
 		paint: {
 			"fill-color": {
 				property: "noisy_output",
-				stops: mapboxStops,
+				stops: mapboxStops as [number, string][],
 			},
 			"fill-opacity": 0.7,
 			"fill-outline-color": "black",

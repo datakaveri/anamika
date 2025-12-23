@@ -1,4 +1,4 @@
-import type { EncryptionRequest, EncryptionResponse } from '@/types/encryptionTypes';
+import type { EncryptionResponse } from '@/types/encryptionTypes';
 import type { FileMetadata } from '@/types/fileTypes';
 import { validateFileBuffer } from '@/utils/fileUtils';
 import { getErrorMessage } from '@/utils/fileUtils';

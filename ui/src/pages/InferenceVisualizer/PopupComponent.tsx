@@ -44,7 +44,7 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 	const epsilon = useSelector(
 		(state: RootState) => state.epsilonSlider.value,
 	);
-	const [meanAbsoluteError, setMeanAbsoluteError] = useState(1);
+	const [_meanAbsoluteError, setMeanAbsoluteError] = useState(1);
 
 	const formValues = useContext(FormValuesContext);
 
@@ -150,28 +150,33 @@ const PopupView = ({ popupInfo, setPopupInfo, timeValue }: Props) => {
 							}
 						</Typography>
 
+						{/* LaplacianGraph and LaplacianforCount components are commented out */}
 						{formValues["spatioTemporal"]["differential_privacy"][
 							"dp_query"
 						] === "mean" && (
-							<LaplacianGraph
-								meanSpeed={Number(
-									popupInfo.feature.properties[
-										"query_output"
-									],
-								)}
-								meanAbsoluteError={meanAbsoluteError} // Pass the calculated b value
-							/>
+							<div>
+								{/* <LaplacianGraph
+									meanSpeed={Number(
+										popupInfo.feature.properties[
+											"query_output"
+										],
+									)}
+									meanAbsoluteError={_meanAbsoluteError}
+								/> */}
+							</div>
 						)}
 						{formValues["spatioTemporal"]["differential_privacy"][
 							"dp_query"
 						] === "count" && (
-							<LaplacianforCount
-								count={Number(
-									popupInfo.feature.properties[
-										"query_output"
-									],
-								)}
-							/>
+							<div>
+								{/* <LaplacianforCount
+									count={Number(
+										popupInfo.feature.properties[
+											"query_output"
+										],
+									)}
+								/> */}
+							</div>
 						)}
 					</>
 				</CustomTabPanel>

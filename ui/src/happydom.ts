@@ -10,7 +10,7 @@ import { expect } from "bun:test";
 // Extend the expect object with custom matchers
 expect.extend({
 	...matchers,
-	toBeInTheDocument: (received) => {
+	toBeInTheDocument: (received: any) => {
 		const pass = received && received.ownerDocument && received.ownerDocument.body.contains(received);
 		return {
 			pass,

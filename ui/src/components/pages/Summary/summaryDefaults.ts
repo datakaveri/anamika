@@ -54,7 +54,7 @@ export const getARXDefaults = (
 	};
 };
 
-export const getSKALDDefaults = (dataType: string, values: any) => {
+export const getSKALDDefaults = (_dataType: string, _values: any) => {
 	return {
 		
 	};

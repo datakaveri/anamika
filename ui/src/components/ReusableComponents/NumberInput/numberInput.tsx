@@ -1,11 +1,8 @@
 import * as React from "react";
 import { styled } from "@mui/system";
-import { IconButton } from "@mui/material";
-import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
-import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 
 interface NumberInputProps {
-	componentName: string;
+	componentName?: string;
 	min?: number;
 	max?: number;
 	value: number;
@@ -13,7 +10,7 @@ interface NumberInputProps {
 }
 
 const NumberInput = React.forwardRef<HTMLDivElement, NumberInputProps>(
-	({ componentName, min, max, value, onChange }, ref) => {
+	({ min, max, value, onChange }, ref) => {
 		const [inputValue, setInputValue] = React.useState<string>(
 			value !== undefined && value !== null ? String(value) : "",
 		);

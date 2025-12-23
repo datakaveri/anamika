@@ -1,11 +1,10 @@
 import * as React from "react";
 import { styled } from "@mui/system";
-import { IconButton } from "@mui/material";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 
 interface DecimalNumberInputProps {
-	componentName: string;
+	componentName?: string;
 	min?: number;
 	max?: number;
 	step?: number;
@@ -21,7 +20,6 @@ const DecimalNumberInput = React.forwardRef<
 >(
 	(
 		{
-			componentName,
 			min = 0,
 			max,
 			step = 0.1,
