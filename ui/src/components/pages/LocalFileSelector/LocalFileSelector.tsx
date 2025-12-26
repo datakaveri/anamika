@@ -20,7 +20,7 @@ import DownloadIcon from "@mui/icons-material/Download";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import LockIcon from "@mui/icons-material/Lock";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import { decrement } from "@/store/counter/counterSlice";
+import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import { getFormValues } from "@/store/pipeline/pipelineSlice";
 import { sendBundleToTee } from "@/store/sendBundleToTee/sendBundleToTeeSlice";
 import { AppDispatch, RootState } from "@/store/store";
@@ -36,7 +36,6 @@ const LocalFileSelector = () => {
 	const dispatch = useDispatch<AppDispatch>();
 	const formValues = useSelector(getFormValues);
 	const attestationState = useSelector((state: RootState) => state.attestationStatus);
-	const bundleStatus = useSelector((state: RootState) => state.sendBundleToTee.status);
 	const bundleError = useSelector((state: RootState) => state.sendBundleToTee.error);
 	
 	const encryptionState = useSelector((state: RootState) => state.encryption);
@@ -171,24 +170,21 @@ const LocalFileSelector = () => {
 	};
 
 	const handleSendToTee = async () => {
-		if (encryptionState.encryptedBundleObject) {
-			try {
+		try {
+			if (encryptionState.encryptedBundleObject) {
 				await dispatch(sendBundleToTee(encryptionState.encryptedBundleObject)).unwrap();
-			} catch (err) {
-			}
-		} else if (encryptionState.encryptedBundle) {
-			try {
+			} else if (encryptionState.encryptedBundle) {
 				const parsedBundle = JSON.parse(encryptionState.encryptedBundle);
 				await dispatch(sendBundleToTee(parsedBundle)).unwrap();
-			} catch (err) {
 			}
+			dispatch(incrementByAmount(8));
+		} catch (err) {
+			// Error handling is done by the slice
 		}
 	};
 
 	const allFilesReady = sshKey && symmetricKey && (fileSelectionState.useGeneratedConfig ? formValues : configMetadata);
 	const isAttestationVerified = attestationState.status === 'verified';
-	const isBundleSent = bundleStatus === 'succeeded';
-	const isSendingBundle = bundleStatus === 'loading';
 	const currentConfig = fileSelectionState.useGeneratedConfig 
 		? {
 			fileName: 'generated-config.json',
@@ -355,11 +351,6 @@ const LocalFileSelector = () => {
 							</Alert>
 						)}
 
-						{isBundleSent && (
-							<Alert severity="success" className="local-file-selector__bundle-sent">
-								Bundle successfully sent to TEE
-							</Alert>
-						)}
 					</Box>
 				</Paper>
 
@@ -392,13 +383,12 @@ const LocalFileSelector = () => {
 								<Button
 									variant="contained"
 									size="large"
-									startIcon={isSendingBundle ? <CircularProgress size={20} /> : <CloudUploadIcon />}
+									startIcon={<CloudUploadIcon />}
 									onClick={handleSendToTee}
-									disabled={isSendingBundle || isBundleSent}
 									color="primary"
 									className="local-file-selector__send-button"
 								>
-									{isSendingBundle ? 'Sending...' : isBundleSent ? 'Sent to TEE' : 'Send to TEE'}
+									Send to TEE
 								</Button>
 							</>
 						)}

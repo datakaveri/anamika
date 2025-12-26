@@ -7,6 +7,7 @@ import KAnonOption from "@/components/pages/KAnonOption/KAnonOption";
 import LocalDataSelector from "@/components/pages/LocalDataSelector/LocalDataSelector";
 import AttestationStatus from "./AttestationStatus/AttestationStatus";
 import LocalFileSelector from "./LocalFileSelector/LocalFileSelector";
+import OutputPage from "./OutputPage/outputPage";
 
 const SwitchComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
@@ -26,6 +27,8 @@ const SwitchComponent = () => {
 			return <AttestationStatus />;
 		case 7:
 			return <LocalFileSelector />;
+		case 8:
+			return <OutputPage />;
 		default:
 			break;
 	}
