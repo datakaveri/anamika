@@ -19,6 +19,7 @@ import deployEnclaveReducer from "./runTEE/deployEnclaveSlice";
 import encryptionReducer from "./encryption/encryptionSlice";
 import fileSelectionReducer from "./fileSelection/fileSelectionSlice";
 import outputReducer from "./output/outputSlice";
+import jwtManagementReducer from "./jwtManagement/jwtManagementSlice";
 
 const rootReducer = combineReducers({
 	counter: counterReducer,
@@ -37,10 +38,11 @@ const rootReducer = combineReducers({
 	jwt: jwtReducer,
 	attestationStatus: attestationStatusReducer,
 	sendBundleToTee: sendBundleToTeeReducer,
-		deployEnclave: deployEnclaveReducer,
-		encryption: encryptionReducer,
-		fileSelection: fileSelectionReducer,
-		output: outputReducer,
-	});
+	deployEnclave: deployEnclaveReducer,
+	encryption: encryptionReducer,
+	fileSelection: fileSelectionReducer,
+	output: outputReducer,
+	jwtManagement: jwtManagementReducer,
+});
 
 export default rootReducer;

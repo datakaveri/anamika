@@ -1,6 +1,7 @@
 import { jwtVerify, importJWK } from 'jose';
 import axios from 'axios';
 import { issuer } from '@/environments/environments';
+import { decodeBase64Url } from '@/utils/jwtUtils';
 
 export interface VerificationResult {
 	verified: boolean;
@@ -16,7 +17,7 @@ export const verifyJwtWithMAA = async (jwtToken: string): Promise<VerificationRe
 		throw new Error('Invalid JWT format');
 	}
 
-	const header = JSON.parse(atob(parts[0].replace(/-/g, '+').replace(/_/g, '/')));
+	const header = JSON.parse(decodeBase64Url(parts[0]));
 	const kid = header.kid;
 	const jku = header.jku;
 	
