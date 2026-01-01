@@ -6,19 +6,21 @@ interface EncryptFilesParams {
 	sshKey: FileMetadata;
 	symmetricKey: FileMetadata;
 	config: FileMetadata;
+	sshConfig: FileMetadata;
 	teePublicKey: string;
 }
 
 export const encryptFilesThunk = createAsyncThunk(
 	'encryption/encryptFiles',
-	async ({ sshKey, symmetricKey, config, teePublicKey }: EncryptFilesParams) => {
-		const result = await encryptFiles(sshKey, symmetricKey, config, teePublicKey);
+	async ({ sshKey, symmetricKey, config, sshConfig, teePublicKey }: EncryptFilesParams) => {
+		const result = await encryptFiles(sshKey, symmetricKey, config, sshConfig, teePublicKey);
 
 		if (result.type === 'success' && result.bundle) {
 			const finalBundle = createEncryptedBundle(result.bundle, {
 				sshKey,
 				symmetricKey,
 				config,
+				sshConfig,
 			});
 
 			const bundleJson = JSON.stringify(finalBundle, null, 2);

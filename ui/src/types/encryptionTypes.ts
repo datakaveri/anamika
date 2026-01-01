@@ -3,6 +3,7 @@ export interface EncryptionRequest {
 	sshKey: ArrayBuffer;
 	symmetricKey: ArrayBuffer;
 	config: ArrayBuffer;
+	sshConfig: ArrayBuffer;
 	teePublicKey: string;
 }
 
@@ -13,6 +14,7 @@ export interface EncryptionResponse {
 			sshKey: string;
 			symmetricKey: string;
 			config: string;
+			sshConfig: string;
 		};
 		encryptedFernetKey: string;
 	};

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
 	CardHeader,
@@ -29,6 +29,9 @@ import { setUseGeneratedConfig, setValidationError } from "@/store/fileSelection
 import { useTeePublicKey } from "@/hooks/useTeePublicKey";
 import type { FileMetadata } from "@/types/fileTypes";
 import { formatFileSize, downloadFile, getErrorMessage, validateFileBuffer } from "@/utils/fileUtils";
+import SshConfigForm from "@/components/ReusableComponents/SshConfigForm/SshConfigForm";
+import type { SshConfig } from "@/types/sshConfigTypes";
+import { validateSshConfig, createSshConfigFile } from "@/types/sshConfigTypes";
 import "../styles.scss";
 import "./LocalFileSelector.scss";
 
@@ -46,6 +49,13 @@ const LocalFileSelector = () => {
 	const [sshKey, setSSHKey] = useState<FileMetadata | null>(null);
 	const [symmetricKey, setSymmetricKey] = useState<FileMetadata | null>(null);
 	const [configMetadata, setConfigMetadata] = useState<FileMetadata | null>(null);
+	const [sshConfig, setSshConfig] = useState<Partial<SshConfig>>({
+		ssh_host: '',
+		ssh_user: '',
+		remote_data_dir: '',
+		remote_output_dir: '',
+	});
+	const [sshConfigErrors, setSshConfigErrors] = useState<string[]>([]);
 
 	const sshKeyBufferRef = useRef<ArrayBuffer | null>(null);
 	const symmetricKeyBufferRef = useRef<ArrayBuffer | null>(null);
@@ -137,9 +147,39 @@ const LocalFileSelector = () => {
 		dispatch(setValidationError(null));
 	};
 
+	const handleSshConfigChange = (field: keyof SshConfig, value: string) => {
+		setSshConfig((prev) => ({ ...prev, [field]: value }));
+		setSshConfigErrors([]);
+		dispatch(setValidationError(null));
+	};
+
+	const sshConfigFile = useMemo((): FileMetadata | null => {
+		const validation = validateSshConfig(sshConfig);
+		if (!validation.isValid) {
+			return null;
+		}
+
+		const { arrayBuffer } = createSshConfigFile(sshConfig as SshConfig);
+		return {
+			fileName: 'ssh-config.json',
+			fileSize: arrayBuffer.byteLength,
+			arrayBuffer,
+		};
+	}, [sshConfig]);
+
+	useEffect(() => {
+		const validation = validateSshConfig(sshConfig);
+		setSshConfigErrors(validation.isValid ? [] : validation.errors);
+	}, [sshConfig]);
+
 	const handleEncrypt = async () => {
 		if (!sshKey || !symmetricKey || !(fileSelectionState.useGeneratedConfig ? formValues : configMetadata)) {
 			dispatch(setValidationError("Please select all required files before encrypting"));
+			return;
+		}
+
+		if (!sshConfigFile) {
+			dispatch(setValidationError("Please fill in all SSH configuration fields correctly"));
 			return;
 		}
 
@@ -156,6 +196,7 @@ const LocalFileSelector = () => {
 				sshKey,
 				symmetricKey,
 				config: configFile,
+				sshConfig: sshConfigFile,
 				teePublicKey: encryptionState.teePublicKey,
 			})).unwrap();
 		} catch (err) {
@@ -183,7 +224,7 @@ const LocalFileSelector = () => {
 		}
 	};
 
-	const allFilesReady = sshKey && symmetricKey && (fileSelectionState.useGeneratedConfig ? formValues : configMetadata);
+	const allFilesReady = sshKey && symmetricKey && (fileSelectionState.useGeneratedConfig ? formValues : configMetadata) && sshConfigFile;
 	const isAttestationVerified = attestationState.status === 'verified';
 	const currentConfig = fileSelectionState.useGeneratedConfig 
 		? {
@@ -278,6 +319,13 @@ const LocalFileSelector = () => {
 							)}
 						</Box>
 
+						<Divider className="local-file-selector__divider" />
+
+						<SshConfigForm
+							config={sshConfig}
+							onChange={handleSshConfigChange}
+						/>
+
 						{fileSelectionState.validationError && (
 							<Alert severity="error" className="local-file-selector__validation-alert">
 								{fileSelectionState.validationError}
@@ -296,7 +344,7 @@ const LocalFileSelector = () => {
 							</Alert>
 						)}
 
-						{(sshKey || symmetricKey || currentConfig) && (
+						{(sshKey || symmetricKey || currentConfig || sshConfigFile) && (
 							<Paper elevation={0} className="local-file-selector__selected-files-paper">
 								<Typography variant="subtitle2" className="local-file-selector__selected-files-title">
 									Selected Files:
@@ -314,6 +362,11 @@ const LocalFileSelector = () => {
 								{currentConfig && (
 									<Typography variant="body2" color="text.secondary">
 										• Config: {currentConfig.fileName} ({formatFileSize(currentConfig.fileSize)})
+									</Typography>
+								)}
+								{sshConfigFile && (
+									<Typography variant="body2" color="text.secondary">
+										• SSH Config: {sshConfigFile.fileName} ({formatFileSize(sshConfigFile.fileSize)})
 									</Typography>
 								)}
 							</Paper>

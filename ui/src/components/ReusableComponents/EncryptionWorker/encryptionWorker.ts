@@ -25,17 +25,19 @@ async function performEncryption(
 		validateBuffer(request.sshKey, 'SSH key');
 		validateBuffer(request.symmetricKey, 'Symmetric key');
 		validateBuffer(request.config, 'Config');
+		validateBuffer(request.sshConfig, 'SSH config');
 
 		// Step 1: Generate a symmetric Key
 		fernetKeyBytes = generateFernetKey();
 
-		// Step 2: Encrypt all three files with the symmetric key
+		// Step 2: Encrypt all four files with the symmetric key
 		const encryptedSSH = await encryptWithFernet(request.sshKey, fernetKeyBytes);
 		const encryptedSymmetric = await encryptWithFernet(
 			request.symmetricKey,
 			fernetKeyBytes
 		);
 		const encryptedConfig = await encryptWithFernet(request.config, fernetKeyBytes);
+		const encryptedSshConfig = await encryptWithFernet(request.sshConfig, fernetKeyBytes);
 
 		// Step 3: Import TEE's RSA public key
 		const rsaPublicKey = await importRSAPublicKey(request.teePublicKey);
@@ -58,6 +60,7 @@ async function performEncryption(
 					sshKey: encryptedSSH,
 					symmetricKey: encryptedSymmetric,
 					config: encryptedConfig,
+					sshConfig: encryptedSshConfig,
 				},
 				encryptedFernetKey: arrayBufferToBase64(encryptedFernetKey),
 			},
@@ -74,6 +77,7 @@ async function performEncryption(
 			zeroArrayBuffer(request.sshKey);
 			zeroArrayBuffer(request.symmetricKey);
 			zeroArrayBuffer(request.config);
+			zeroArrayBuffer(request.sshConfig);
 			if (fernetKeyBytes) {
 				fernetKeyBytes.fill(0);
 			}

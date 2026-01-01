@@ -20,7 +20,8 @@ function createEncryptionWorker(): Worker {
 export function validateEncryptionFiles(
 	sshKey: FileMetadata | null,
 	symmetricKey: FileMetadata | null,
-	config: FileMetadata | null
+	config: FileMetadata | null,
+	sshConfig: FileMetadata | null
 ): void {
 	if (!sshKey?.arrayBuffer) {
 		throw new Error('SSH key file is empty or invalid');
@@ -31,19 +32,24 @@ export function validateEncryptionFiles(
 	if (!config?.arrayBuffer) {
 		throw new Error('Config file is empty or invalid');
 	}
+	if (!sshConfig?.arrayBuffer) {
+		throw new Error('SSH config file is empty or invalid');
+	}
 
 	validateFileBuffer(sshKey.arrayBuffer, sshKey.fileName, 'SSH key');
 	validateFileBuffer(symmetricKey.arrayBuffer, symmetricKey.fileName, 'Symmetric key');
 	validateFileBuffer(config.arrayBuffer, config.fileName, 'Config');
+	validateFileBuffer(sshConfig.arrayBuffer, sshConfig.fileName, 'SSH config');
 }
 
 export async function encryptFiles(
 	sshKey: FileMetadata,
 	symmetricKey: FileMetadata,
 	config: FileMetadata,
+	sshConfig: FileMetadata,
 	teePublicKey: string
 ): Promise<EncryptionResponse> {
-	validateEncryptionFiles(sshKey, symmetricKey, config);
+	validateEncryptionFiles(sshKey, symmetricKey, config, sshConfig);
 
 	const worker = createEncryptionWorker();
 
@@ -74,12 +80,14 @@ export async function encryptFiles(
 				sshKey: sshKey.arrayBuffer!,
 				symmetricKey: symmetricKey.arrayBuffer!,
 				config: config.arrayBuffer!,
+				sshConfig: sshConfig.arrayBuffer!,
 				teePublicKey: teePublicKey.trim(),
 			},
 			[
 				sshKey.arrayBuffer!,
 				symmetricKey.arrayBuffer!,
 				config.arrayBuffer!,
+				sshConfig.arrayBuffer!,
 			]
 		);
 	});
@@ -91,6 +99,7 @@ export function createEncryptedBundle(
 		sshKey: FileMetadata;
 		symmetricKey: FileMetadata;
 		config: FileMetadata;
+		sshConfig: FileMetadata;
 	}
 ) {
 	if (!result) {
@@ -110,6 +119,7 @@ export function createEncryptedBundle(
 				sshKey: result.encryptedFiles.sshKey,
 				symmetricKey: result.encryptedFiles.symmetricKey,
 				config: result.encryptedFiles.config,
+				sshConfig: result.encryptedFiles.sshConfig,
 			},
 			wrappedKey: result.encryptedFernetKey,
 		},
@@ -118,11 +128,13 @@ export function createEncryptedBundle(
 				sshKey: files.sshKey.fileName,
 				symmetricKey: files.symmetricKey.fileName,
 				config: files.config.fileName,
+				sshConfig: files.sshConfig.fileName,
 			},
 			originalSizes: {
 				sshKey: files.sshKey.fileSize,
 				symmetricKey: files.symmetricKey.fileSize,
 				config: files.config.fileSize,
+				sshConfig: files.sshConfig.fileSize,
 			},
 		},
 	};
