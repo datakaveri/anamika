@@ -1,0 +1,95 @@
+.local-encryption {
+	&__container {
+		max-width: 900px;
+		margin: 0 auto;
+		padding: 24px;
+	}
+
+	&__paper {
+		padding: 24px;
+	}
+
+	&__header {
+		margin-bottom: 16px;
+	}
+
+	&__divider {
+		margin-bottom: 16px;
+	}
+
+	&__attestation-alert {
+		margin-bottom: 16px;
+	}
+
+	&__key-error-alert {
+		margin-bottom: 16px;
+	}
+
+	&__files-card {
+		margin-bottom: 16px;
+	}
+
+	&__files-card-content {
+		padding: 16px;
+
+		&:last-child {
+			padding-bottom: 16px;
+		}
+	}
+
+	&__file-row {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+	}
+
+	&__file-info {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	&__error-alert {
+		margin-bottom: 16px;
+	}
+
+	&__success-alert {
+		margin-bottom: 16px;
+	}
+
+	&__bundle-sent-alert {
+		margin-bottom: 16px;
+	}
+
+	&__bundle-sent-content {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	&__encrypt-button-container {
+		display: flex;
+		justify-content: center;
+		margin-top: 24px;
+	}
+
+	&__encrypt-button {
+		min-width: 200px;
+	}
+
+	&__action-buttons {
+		display: flex;
+		justify-content: center;
+		gap: 16px;
+		margin-top: 24px;
+	}
+
+	&__download-button {
+		min-width: 200px;
+	}
+
+	&__send-button {
+		min-width: 200px;
+	}
+}
+

@@ -18,3 +18,11 @@ export const create_job_env = {
 export const inference_visualizer = {
 	url: "https://dp.ppdx.iudx.org.in/inference_visualizer",
 };
+
+export const tee_url={
+	url:"http://20.40.47.131:4000",
+}
+
+export const issuer = {
+	url: "https://sharedeus2.eus2.attest.azure.net"
+}

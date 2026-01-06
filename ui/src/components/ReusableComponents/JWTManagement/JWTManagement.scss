@@ -1,0 +1,58 @@
+.jwt-management {
+	&-dialog-paper {
+		min-height: 500px;
+	}
+
+	&-title-container {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+	}
+
+	&-content-container {
+		margin-bottom: 24px;
+	}
+
+	&-fetch-button {
+		margin-bottom: 16px;
+	}
+
+	&-error-alert {
+		margin-bottom: 16px;
+	}
+
+	&-empty-state {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		min-height: 200px;
+		flex-direction: column;
+	}
+
+	&-empty-state-text {
+		margin-top: 8px;
+	}
+
+	&-actions-container {
+		display: flex;
+		justify-content: flex-end;
+		gap: 8px;
+	}
+
+	&-view-dialog-title {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+	}
+
+	&-view-dialog-content {
+		margin-bottom: 16px;
+	}
+
+	&-jwt-token-field {
+		.MuiInputBase-root {
+			font-family: monospace;
+			font-size: 0.875rem;
+		}
+	}
+}

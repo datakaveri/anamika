@@ -42,3 +42,4 @@ export const spatioTemporalSuppressionDropdownOptions: string[] = [
 	"trip_delay",
 	"trip_id",
 ];
+

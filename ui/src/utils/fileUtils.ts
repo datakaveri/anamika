@@ -1,0 +1,39 @@
+export function formatFileSize(bytes: number): string {
+	return `${(bytes / 1024).toFixed(2)} KB`;
+}
+
+export function downloadFile(content: string, filename: string, mimeType: string = 'application/json'): void {
+	const blob = new Blob([content], { type: mimeType });
+	const url = URL.createObjectURL(blob);
+	const link = document.createElement('a');
+	link.href = url;
+	link.download = filename;
+	document.body.appendChild(link);
+	link.click();
+	document.body.removeChild(link);
+	URL.revokeObjectURL(url);
+}
+
+export function getErrorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : 'Unknown error';
+}
+
+export function validateArrayBufferNotEmpty(buffer: ArrayBuffer | null | undefined, name: string): void {
+	if (!buffer || buffer.byteLength === 0) {
+		throw new Error(`${name} ArrayBuffer is empty or invalid`);
+	}
+}
+
+export function validateArrayBufferNotAllNulls(buffer: ArrayBuffer, name: string): void {
+	const view = new Uint8Array(buffer);
+	const nonZeroCount = view.filter(b => b !== 0).length;
+	if (nonZeroCount === 0 && buffer.byteLength > 0) {
+		throw new Error(`${name} ArrayBuffer contains only null bytes (${buffer.byteLength} bytes) - file may not have been loaded correctly`);
+	}
+}
+
+export function validateFileBuffer(buffer: ArrayBuffer | null | undefined, fileName: string, fileType: string): void {
+	validateArrayBufferNotEmpty(buffer, `${fileType} file "${fileName}"`);
+	validateArrayBufferNotAllNulls(buffer!, `${fileType} file "${fileName}"`);
+}
+

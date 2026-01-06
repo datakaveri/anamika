@@ -1,6 +1,6 @@
 import { Route, Routes } from "react-router-dom";
-import { FormComponent } from "@/components/WizardForm";
-import Navbar from "@/components/Navbar/Navbar";
+import { FormComponent } from "@/components/pages";
+import Navbar from "@/components/ReusableComponents/Navbar/Navbar";
 import InferenceVisualizer from "@/pages/InferenceVisualizer";
 
 const Router = () => {

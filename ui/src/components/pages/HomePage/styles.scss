@@ -1,0 +1,25 @@
+$light-gray: #f5f5f5;
+
+.homepage-container {
+  background-color: $light-gray; // Light gray
+  min-height: 100vh; // Full page height
+  padding: 16px; // Equivalent to `padding: 4` in MUI (4 * 4px)
+}
+
+.homepage-grid {
+  min-height: 100vh;
+  margin-top: -12%; // Adjust this value to shift the content downwards
+  display: flex;
+  align-items: center;
+}
+
+.text-content {
+  text-align: center;
+  margin-top: -12%; // Adjust this value to shift the content downwards
+}
+
+.preview-image {
+  width: 100%;
+  height: auto;
+  display: block;
+}

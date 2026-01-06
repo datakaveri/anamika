@@ -1,4 +1,4 @@
-import FullScreenLoader from "@/components/FullScreenLoader/FullScreenLoader";
+import FullScreenLoader from "@/components/ReusableComponents/FullScreenLoader/FullScreenLoader";
 import {
 	getRunInferenceError,
 	getRunInferenceStatus,
