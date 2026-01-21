@@ -1,5 +1,4 @@
 import { Suppression } from "./Suppression/Suppression";
-import Pseudonymization from "./Psuedonymization/Pseudonymization";
 import Encryption from "./Encryption/Encryption";
 import HashingWithoutSalt from "./HashingWithoutSalt/HashingWithoutSalt";
 import HashingWithSalt from "./HashingWithSalt/HashingWithSalt";
@@ -24,10 +23,6 @@ const KAnonymization = () => {
 
 			<br />
 			{values.operations?.includes("suppress") && <Suppression />}
-
-			{values.operations?.includes("pseudonymize") && (
-				<Pseudonymization />
-			)}
 
 			{values.operations?.includes("encrypt") && <Encryption />}
 
