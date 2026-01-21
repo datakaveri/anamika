@@ -6,12 +6,12 @@ import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIcon
 import { useSelector } from "react-redux";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 import { getAvailableColumnsForGeneralization } from "@/utils/getAvailableColumns";
+import "./SKALD.scss";
 
 const QuasiIdentifierSelector = () => {
 	const values = useContext(FormValuesContext);
 	const datasetColumns = useSelector(getDatasetColumns);
 
-	// Get available columns (excluding suppressed, pseudonymized, and encrypted)
 	const options = getAvailableColumnsForGeneralization(
 		datasetColumns,
 		values,

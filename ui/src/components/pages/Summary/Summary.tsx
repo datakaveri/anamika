@@ -46,7 +46,6 @@ const Summary = () => {
 
 		const selectedColumns = [
 			...(dataValues.suppress || []),
-			...(dataValues.pseudonymize || []),
 			...(dataValues.encrypt || []),
 			...(dataValues.generalize || []),
 			...(dataValues.sensitive_column || []),
@@ -105,11 +104,13 @@ const Summary = () => {
 
 		if (needsTransformation(selectedQuasiIdentifiers)) {
 			const numericalValues = finalOutput[values.data_type]?.numerical;
+			const sizeValues = finalOutput[values.data_type]?.size || {};
 			const transformedQuasiIdentifiers =
 				transformQuasiIdentifiersForSKALD(
 					selectedQuasiIdentifiers,
 					numericalValues,
-					columnTypes
+					columnTypes,
+					sizeValues
 				);
 
 			finalOutput[values.data_type].quasi_identifiers =
