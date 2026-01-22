@@ -20,7 +20,7 @@ export const inference_visualizer = {
 };
 
 export const tee_url={
-	url:"http://20.40.47.131:4000",
+	url:"https://core.tee.iudx.org.in",
 }
 
 export const issuer = {

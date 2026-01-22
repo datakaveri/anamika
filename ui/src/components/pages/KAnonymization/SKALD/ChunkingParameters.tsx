@@ -79,7 +79,7 @@ const ChunkingParameters = () => {
 							<Box className="skald-chunking-size-input-wrapper">
 								<NumberInput
 									componentName={`${values.data_type}.size.${option}`}
-									value={sizeValue ?? 2}
+									value={sizeValue}
 									min={1}
 									onChange={handleSizeChange(option)}
 								/>
