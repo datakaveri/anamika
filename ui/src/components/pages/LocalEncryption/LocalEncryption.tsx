@@ -29,6 +29,7 @@ interface EncryptionServiceProps {
 		sshKey: FileMetadata;
 		symmetricKey: FileMetadata;
 		config: FileMetadata;
+		sshConfig: FileMetadata;
 		configData?: any; // Optional
 	};
 	onBundleCreated?: (bundle: string, bundleObject: object) => void;
@@ -52,6 +53,7 @@ export const LocalEncryption = ({ files, onBundleCreated }: EncryptionServicePro
 				sshKey: files.sshKey,
 				symmetricKey: files.symmetricKey,
 				config: files.config,
+				sshConfig: files.sshConfig,
 				teePublicKey: encryptionState.teePublicKey,
 			})).unwrap();
 

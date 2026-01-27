@@ -55,7 +55,6 @@ const LocalFileSelector = () => {
 		remote_data_dir: '',
 		remote_output_dir: '',
 	});
-	const [sshConfigErrors, setSshConfigErrors] = useState<string[]>([]);
 
 	const sshKeyBufferRef = useRef<ArrayBuffer | null>(null);
 	const symmetricKeyBufferRef = useRef<ArrayBuffer | null>(null);
@@ -149,7 +148,6 @@ const LocalFileSelector = () => {
 
 	const handleSshConfigChange = (field: keyof SshConfig, value: string) => {
 		setSshConfig((prev) => ({ ...prev, [field]: value }));
-		setSshConfigErrors([]);
 		dispatch(setValidationError(null));
 	};
 
@@ -167,10 +165,6 @@ const LocalFileSelector = () => {
 		};
 	}, [sshConfig]);
 
-	useEffect(() => {
-		const validation = validateSshConfig(sshConfig);
-		setSshConfigErrors(validation.isValid ? [] : validation.errors);
-	}, [sshConfig]);
 
 	const handleEncrypt = async () => {
 		if (!sshKey || !symmetricKey || !(fileSelectionState.useGeneratedConfig ? formValues : configMetadata)) {

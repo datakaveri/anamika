@@ -1,7 +1,8 @@
 export const transformQuasiIdentifiersForSKALD = (
 	selectedQuasiIdentifiers: string[],
 	numericalValues: any = {},
-	columnTypes: Record<string, "int" | "float" | "string"> = {}
+	columnTypes: Record<string, "int" | "float" | "string"> = {},
+	sizeValues: Record<string, number> = {}
 ) => {
 	const transformedQuasiIdentifiers = {
 		categorical: [] as Array<{ column: string }>,
@@ -10,6 +11,8 @@ export const transformQuasiIdentifiersForSKALD = (
 			encode: boolean;
 			type: string;
 			size: number;
+			scale?: boolean;
+			s?: number;
 		}>,
 	};
 
@@ -23,21 +26,51 @@ export const transformQuasiIdentifiersForSKALD = (
 			});
 		} else if (columnType === "float") {
 			// Float columns are always encoded
-			transformedQuasiIdentifiers.numerical.push({
+			const floatConfig: {
+				column: string;
+				encode: boolean;
+				type: string;
+				size: number;
+				scale?: boolean;
+				s?: number;
+			} = {
 				column: option,
 				encode: true,
 				type: "float",
-				size: numericalValues?.[option]?.size || 2,
-			});
+				size: numericalValues?.[option]?.size || sizeValues[option] || 2,
+			};
+			
+			if (numericalValues?.[option]?.scale === true) {
+				floatConfig.scale = true;
+				if (numericalValues[option].s !== undefined && numericalValues[option].s !== null) {
+					floatConfig.s = numericalValues[option].s;
+				}
+			}
+			
+			transformedQuasiIdentifiers.numerical.push(floatConfig);
 		} else if (columnType === "int") {
-			// Int columns - user can choose to encode or not
 			const encodeValue = numericalValues?.[option]?.encode;
-			const numericalConfig = {
+			const numericalConfig: {
+				column: string;
+				encode: boolean;
+				type: string;
+				size: number;
+				scale?: boolean;
+				s?: number;
+			} = {
 				column: option,
 				encode: typeof encodeValue === 'boolean' ? encodeValue : false,
 				type: "int",
-				size: numericalValues?.[option]?.size || 2,
+				size: numericalValues?.[option]?.size || sizeValues[option] || 2,
 			};
+			
+			if (numericalValues?.[option]?.scale === true) {
+				numericalConfig.scale = true;
+				if (numericalValues[option].s !== undefined && numericalValues[option].s !== null) {
+					numericalConfig.s = numericalValues[option].s;
+				}
+			}
+			
 			transformedQuasiIdentifiers.numerical.push(numericalConfig);
 		}
 	});

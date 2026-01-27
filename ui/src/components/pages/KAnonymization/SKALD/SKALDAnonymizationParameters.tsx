@@ -11,6 +11,7 @@ import DecimalNumberInput from "@/components/ReusableComponents/NumberInput/Deci
 import { getAvailableColumnsForSensitive } from "@/utils/getAvailableColumns";
 import { useSelector } from "react-redux";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+import "./SKALD.scss";
 
 const SKALDAnonymizationParameters = () => {
 	const values = useContext(FormValuesContext);

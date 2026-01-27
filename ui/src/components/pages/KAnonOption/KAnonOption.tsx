@@ -208,44 +208,6 @@ const KAnonOption = () => {
 								</Paper>
 								<Paper
 									elevation={0}
-									className={`kanon-option-paper ${operations.includes("pseudonymize") ? "selected" : ""}`}
-								>
-									<FormControlLabel
-										className="kanon-option-label"
-										control={
-											<Checkbox
-												checked={operations.includes(
-													"pseudonymize",
-												)}
-												onChange={() =>
-													handleOperationToggle(
-														"pseudonymize",
-													)
-												}
-												color="primary"
-											/>
-										}
-										label={
-											<Box>
-												<Typography
-													variant="body1"
-													className="option-title"
-												>
-													Pseudonymization
-												</Typography>
-												<Typography
-													variant="caption"
-													className="option-description"
-												>
-													Replace identifiable data
-													with pseudonyms
-												</Typography>
-											</Box>
-										}
-									/>
-								</Paper>
-								<Paper
-									elevation={0}
 									className={`kanon-option-paper ${operations.includes("encrypt") ? "selected" : ""}`}
 								>
 									<FormControlLabel

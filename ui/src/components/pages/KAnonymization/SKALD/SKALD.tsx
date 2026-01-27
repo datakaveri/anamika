@@ -2,6 +2,7 @@ import { Typography } from "@mui/material";
 import QuasiIdentifierSelector from "./QuasiIdentifierSelector";
 import ChunkingParameters from "./ChunkingParameters";
 import SKALDAnonymizationParameters from "./SKALDAnonymizationParameters";
+import "./SKALD.scss";
 
 const SKALD = () => {
 
