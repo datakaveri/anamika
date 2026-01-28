@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
 	CardHeader,
@@ -12,6 +12,7 @@ import {
 	Button,
 	Divider,
 	CircularProgress,
+	TextField,
 } from "@mui/material";
 import FileSelector from "@/components/ReusableComponents/FileSelector/FileSelector";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
@@ -28,10 +29,7 @@ import { encryptFilesThunk } from "@/store/encryption/thunks/encryptFilesThunk";
 import { setUseGeneratedConfig, setValidationError } from "@/store/fileSelection/fileSelectionSlice";
 import { useTeePublicKey } from "@/hooks/useTeePublicKey";
 import type { FileMetadata } from "@/types/fileTypes";
-import { formatFileSize, downloadFile, getErrorMessage, validateFileBuffer } from "@/utils/fileUtils";
-import SshConfigForm from "@/components/ReusableComponents/SshConfigForm/SshConfigForm";
-import type { SshConfig } from "@/types/sshConfigTypes";
-import { validateSshConfig, createSshConfigFile } from "@/types/sshConfigTypes";
+import { formatFileSize, downloadFile, getErrorMessage, validateUrl } from "@/utils/fileUtils";
 import "../styles.scss";
 import "./LocalFileSelector.scss";
 
@@ -46,62 +44,42 @@ const LocalFileSelector = () => {
 	
 	useTeePublicKey();
 
-	const [sshKey, setSSHKey] = useState<FileMetadata | null>(null);
-	const [symmetricKey, setSymmetricKey] = useState<FileMetadata | null>(null);
 	const [configMetadata, setConfigMetadata] = useState<FileMetadata | null>(null);
-	const [sshConfig, setSshConfig] = useState<Partial<SshConfig>>({
-		ssh_host: '',
-		ssh_user: '',
-		remote_data_dir: '',
-		remote_output_dir: '',
-	});
+	const [blobUrl, setBlobUrl] = useState<string>('');
+	const [keyVaultUrl, setKeyVaultUrl] = useState<string>('');
 
-	const sshKeyBufferRef = useRef<ArrayBuffer | null>(null);
-	const symmetricKeyBufferRef = useRef<ArrayBuffer | null>(null);
 	const configBufferRef = useRef<ArrayBuffer | null>(null);
 
 	useEffect(() => {
 		return () => {
-			const buffers = [
-				sshKeyBufferRef.current,
-				symmetricKeyBufferRef.current,
-				configBufferRef.current,
-			];
-
-			buffers.forEach((buffer) => {
-				if (buffer) {
-					try {
-						new Uint8Array(buffer).fill(0);
-					} catch {
-					}
+			if (configBufferRef.current) {
+				try {
+					new Uint8Array(configBufferRef.current).fill(0);
+				} catch {
 				}
-			});
+			}
 		};
 	}, []);
 
-	const createFileLoadHandler = (
-		setFile: (file: FileMetadata) => void,
-		bufferRef: React.MutableRefObject<ArrayBuffer | null>,
-		fileType: string
+
+	// Generic URL change handler factory
+	const createUrlHandler = (
+		setUrl: (url: string) => void,
+		errorMessage: string
 	) => {
-		return (arrayBuffer: ArrayBuffer, fileName: string) => {
-			try {
-				validateFileBuffer(arrayBuffer, fileName, fileType);
-				bufferRef.current = arrayBuffer;
-				setFile({
-					fileName,
-					fileSize: arrayBuffer.byteLength,
-					arrayBuffer,
-				});
+		return (event: React.ChangeEvent<HTMLInputElement>) => {
+			const url = event.target.value;
+			setUrl(url);
+			if (url && !validateUrl(url)) {
+				dispatch(setValidationError(errorMessage));
+			} else {
 				dispatch(setValidationError(null));
-			} catch (err) {
-				dispatch(setValidationError(getErrorMessage(err)));
 			}
 		};
 	};
 
-	const handleSSHKeyLoad = createFileLoadHandler(setSSHKey, sshKeyBufferRef, 'SSH key');
-	const handleSymmetricKeyLoad = createFileLoadHandler(setSymmetricKey, symmetricKeyBufferRef, 'Symmetric key');
+	const handleBlobUrlChange = createUrlHandler(setBlobUrl, 'Invalid blob URL format');
+	const handleKeyVaultUrlChange = createUrlHandler(setKeyVaultUrl, 'Invalid key vault URL format');
 
 	const handleConfigLoad = async (
 		arrayBuffer: ArrayBuffer,
@@ -146,34 +124,31 @@ const LocalFileSelector = () => {
 		dispatch(setValidationError(null));
 	};
 
-	const handleSshConfigChange = (field: keyof SshConfig, value: string) => {
-		setSshConfig((prev) => ({ ...prev, [field]: value }));
-		dispatch(setValidationError(null));
-	};
-
-	const sshConfigFile = useMemo((): FileMetadata | null => {
-		const validation = validateSshConfig(sshConfig);
-		if (!validation.isValid) {
-			return null;
-		}
-
-		const { arrayBuffer } = createSshConfigFile(sshConfig as SshConfig);
-		return {
-			fileName: 'ssh-config.json',
-			fileSize: arrayBuffer.byteLength,
-			arrayBuffer,
-		};
-	}, [sshConfig]);
 
 
 	const handleEncrypt = async () => {
-		if (!sshKey || !symmetricKey || !(fileSelectionState.useGeneratedConfig ? formValues : configMetadata)) {
-			dispatch(setValidationError("Please select all required files before encrypting"));
+		if (!(fileSelectionState.useGeneratedConfig ? formValues : configMetadata)) {
+			dispatch(setValidationError("Please provide configuration before encrypting"));
 			return;
 		}
 
-		if (!sshConfigFile) {
-			dispatch(setValidationError("Please fill in all SSH configuration fields correctly"));
+		if (!blobUrl.trim()) {
+			dispatch(setValidationError("Please provide blob URL"));
+			return;
+		}
+
+		if (!keyVaultUrl.trim()) {
+			dispatch(setValidationError("Please provide key vault URL"));
+			return;
+		}
+
+		if (!validateUrl(blobUrl)) {
+			dispatch(setValidationError("Invalid blob URL format"));
+			return;
+		}
+
+		if (!validateUrl(keyVaultUrl)) {
+			dispatch(setValidationError("Invalid key vault URL format"));
 			return;
 		}
 
@@ -187,13 +162,13 @@ const LocalFileSelector = () => {
 
 		try {
 			await dispatch(encryptFilesThunk({
-				sshKey,
-				symmetricKey,
 				config: configFile,
-				sshConfig: sshConfigFile,
+				blobUrl: blobUrl.trim(),
+				keyVaultUrl: keyVaultUrl.trim(),
 				teePublicKey: encryptionState.teePublicKey,
 			})).unwrap();
 		} catch (err) {
+			// Error handling is done by Redux
 		}
 	};
 
@@ -218,14 +193,22 @@ const LocalFileSelector = () => {
 		}
 	};
 
-	const allFilesReady = sshKey && symmetricKey && (fileSelectionState.useGeneratedConfig ? formValues : configMetadata) && sshConfigFile;
 	const isAttestationVerified = attestationState.status === 'verified';
-	const currentConfig = fileSelectionState.useGeneratedConfig 
+	const currentConfig: { fileName: string; fileSize: number } | null = fileSelectionState.useGeneratedConfig 
 		? {
 			fileName: 'generated-config.json',
 			fileSize: formValues ? new TextEncoder().encode(JSON.stringify(formValues)).byteLength : 0,
 		}
-		: configMetadata;
+		: configMetadata ? { fileName: configMetadata.fileName, fileSize: configMetadata.fileSize } : null;
+
+	// Check if all required inputs are ready
+	const allInputsReady = Boolean(
+		(fileSelectionState.useGeneratedConfig ? formValues : configMetadata) &&
+		blobUrl.trim() &&
+		keyVaultUrl.trim() &&
+		validateUrl(blobUrl) &&
+		validateUrl(keyVaultUrl)
+	);
 
 	return (
 		<div className="formComponent local-file-selector__wrapper">
@@ -234,24 +217,34 @@ const LocalFileSelector = () => {
 					<CardHeader title="Secure File Encryption" />
 					<Box className="local-file-selector__content">
 						<Typography variant="body1" className="local-file-selector__description">
-							Select the required files for secure file encryption.
+							Provide the required URLs and configuration for secure encryption.
 						</Typography>
 
-						<FileSelector
-							label="SSH Key"
-							description="Select your SSH private key file to connect with the cloud server"
-							accept=".pem,.key,.ppk,*"
-							onFileLoad={handleSSHKeyLoad}
-							required
-						/>
+						<Box className="local-file-selector__url-section">
+							<TextField
+								fullWidth
+								label="Blob URL"
+								value={blobUrl}
+								onChange={handleBlobUrlChange}
+								required
+								margin="normal"
+								variant="outlined"
+								helperText="URL to the blob storage location"
+								error={blobUrl !== '' && !validateUrl(blobUrl)}
+							/>
 
-						<FileSelector
-							label="Symmetric Encryption Key"
-							description="Select the symmetric key file used to encrypt the dataset"
-							accept=".key,.bin,*"
-							onFileLoad={handleSymmetricKeyLoad}
-							required
-						/>
+							<TextField
+								fullWidth
+								label="Key Vault URL"
+								value={keyVaultUrl}
+								onChange={handleKeyVaultUrlChange}
+								required
+								margin="normal"
+								variant="outlined"
+								helperText="URL to the key vault service"
+								error={keyVaultUrl !== '' && !validateUrl(keyVaultUrl)}
+							/>
+						</Box>
 
 						<Divider className="local-file-selector__divider" />
 
@@ -313,13 +306,6 @@ const LocalFileSelector = () => {
 							)}
 						</Box>
 
-						<Divider className="local-file-selector__divider" />
-
-						<SshConfigForm
-							config={sshConfig}
-							onChange={handleSshConfigChange}
-						/>
-
 						{fileSelectionState.validationError && (
 							<Alert severity="error" className="local-file-selector__validation-alert">
 								{fileSelectionState.validationError}
@@ -338,35 +324,30 @@ const LocalFileSelector = () => {
 							</Alert>
 						)}
 
-						{(sshKey || symmetricKey || currentConfig || sshConfigFile) && (
+						{(currentConfig || blobUrl || keyVaultUrl) && (
 							<Paper elevation={0} className="local-file-selector__selected-files-paper">
 								<Typography variant="subtitle2" className="local-file-selector__selected-files-title">
-									Selected Files:
+									Configuration Summary:
 								</Typography>
-								{sshKey && (
-									<Typography variant="body2" color="text.secondary">
-										• SSH Key: {sshKey.fileName} ({formatFileSize(sshKey.fileSize)})
-									</Typography>
-								)}
-								{symmetricKey && (
-									<Typography variant="body2" color="text.secondary">
-										• Symmetric Key: {symmetricKey.fileName} ({formatFileSize(symmetricKey.fileSize)})
-									</Typography>
-								)}
 								{currentConfig && (
 									<Typography variant="body2" color="text.secondary">
 										• Config: {currentConfig.fileName} ({formatFileSize(currentConfig.fileSize)})
 									</Typography>
 								)}
-								{sshConfigFile && (
+								{blobUrl && (
 									<Typography variant="body2" color="text.secondary">
-										• SSH Config: {sshConfigFile.fileName} ({formatFileSize(sshConfigFile.fileSize)})
+										• Blob URL: {blobUrl}
+									</Typography>
+								)}
+								{keyVaultUrl && (
+									<Typography variant="body2" color="text.secondary">
+										• Key Vault URL: {keyVaultUrl}
 									</Typography>
 								)}
 							</Paper>
 						)}
 
-						{allFilesReady && !encryptionState.encryptedBundle && (
+						{allInputsReady && !encryptionState.encryptedBundle && (
 							<Box className="local-file-selector__encrypt-section">
 								{!isAttestationVerified && (
 									<Alert severity="warning" className="local-file-selector__attestation-warning">

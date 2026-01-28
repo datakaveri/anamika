@@ -37,3 +37,13 @@ export function validateFileBuffer(buffer: ArrayBuffer | null | undefined, fileN
 	validateArrayBufferNotAllNulls(buffer!, `${fileType} file "${fileName}"`);
 }
 
+export function validateUrl(url: string): boolean {
+	if (!url.trim()) return false;
+	try {
+		new URL(url);
+		return true;
+	} catch {
+		return false;
+	}
+}
+

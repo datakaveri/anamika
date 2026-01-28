@@ -20,29 +20,31 @@ async function performEncryption(
 	request: EncryptionRequest
 ): Promise<EncryptionResponse> {
 	let fernetKeyBytes: Uint8Array | null = null;
+	let blobUrlBuffer: Uint8Array | null = null;
+	let keyVaultUrlBuffer: Uint8Array | null = null;
 	
 	try {
-		validateBuffer(request.sshKey, 'SSH key');
-		validateBuffer(request.symmetricKey, 'Symmetric key');
 		validateBuffer(request.config, 'Config');
-		validateBuffer(request.sshConfig, 'SSH config');
 
-		// Step 1: Generate a symmetric Key
+		if (!request.blobUrl || !request.blobUrl.trim()) {
+			throw new Error('Blob URL is required');
+		}
+		if (!request.keyVaultUrl || !request.keyVaultUrl.trim()) {
+			throw new Error('Key Vault URL is required');
+		}
+
 		fernetKeyBytes = generateFernetKey();
 
-		// Step 2: Encrypt all four files with the symmetric key
-		const encryptedSSH = await encryptWithFernet(request.sshKey, fernetKeyBytes);
-		const encryptedSymmetric = await encryptWithFernet(
-			request.symmetricKey,
-			fernetKeyBytes
-		);
 		const encryptedConfig = await encryptWithFernet(request.config, fernetKeyBytes);
-		const encryptedSshConfig = await encryptWithFernet(request.sshConfig, fernetKeyBytes);
 
-		// Step 3: Import TEE's RSA public key
+		blobUrlBuffer = new TextEncoder().encode(request.blobUrl.trim());
+		const encryptedBlobUrl = await encryptWithFernet(blobUrlBuffer.buffer as ArrayBuffer, fernetKeyBytes);
+		
+		keyVaultUrlBuffer = new TextEncoder().encode(request.keyVaultUrl.trim());
+		const encryptedKeyVaultUrl = await encryptWithFernet(keyVaultUrlBuffer.buffer as ArrayBuffer, fernetKeyBytes);
+
 		const rsaPublicKey = await importRSAPublicKey(request.teePublicKey);
 
-		// Step 4: Encrypt the Fernet key with public key
 		const fernetKeyBuffer = fernetKeyBytes.buffer.slice(
 			fernetKeyBytes.byteOffset,
 			fernetKeyBytes.byteOffset + fernetKeyBytes.byteLength
@@ -52,15 +54,15 @@ async function performEncryption(
 			rsaPublicKey
 		);
 
-		// Step 5: Prepare final response
 		const response: EncryptionResponse = {
 			type: 'success',
 			bundle: {
 				encryptedFiles: {
-					sshKey: encryptedSSH,
-					symmetricKey: encryptedSymmetric,
 					config: encryptedConfig,
-					sshConfig: encryptedSshConfig,
+				},
+				encryptedUrls: {
+					blobUrl: encryptedBlobUrl,
+					keyVaultUrl: encryptedKeyVaultUrl,
 				},
 				encryptedFernetKey: arrayBufferToBase64(encryptedFernetKey),
 			},
@@ -74,10 +76,15 @@ async function performEncryption(
 		};
 	} finally {
 		try {
-			zeroArrayBuffer(request.sshKey);
-			zeroArrayBuffer(request.symmetricKey);
 			zeroArrayBuffer(request.config);
-			zeroArrayBuffer(request.sshConfig);
+			if (blobUrlBuffer) {
+				blobUrlBuffer.fill(0);
+				zeroArrayBuffer(blobUrlBuffer.buffer as ArrayBuffer);
+			}
+			if (keyVaultUrlBuffer) {
+				keyVaultUrlBuffer.fill(0);
+				zeroArrayBuffer(keyVaultUrlBuffer.buffer as ArrayBuffer);
+			}
 			if (fernetKeyBytes) {
 				fernetKeyBytes.fill(0);
 			}

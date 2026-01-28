@@ -1,55 +1,64 @@
 import type { EncryptionResponse } from '@/types/encryptionTypes';
 import type { FileMetadata } from '@/types/fileTypes';
-import { validateFileBuffer } from '@/utils/fileUtils';
+import { validateFileBuffer, validateUrl } from '@/utils/fileUtils';
 import { getErrorMessage } from '@/utils/fileUtils';
 
 const ENCRYPTION_TIMEOUT_MS = 30000;
-const WORKER_PATH = './encryptionWorker.ts';
+
+// Use Vite's worker import syntax with ?worker suffix for proper bundling
+import EncryptionWorker from './encryptionWorker.ts?worker';
 
 function createEncryptionWorker(): Worker {
 	try {
-		return new Worker(
-			new URL(WORKER_PATH, import.meta.url),
-			{ type: 'module' }
-		);
+		return new EncryptionWorker();
 	} catch (workerError) {
-		throw new Error(`Failed to create encryption worker: ${getErrorMessage(workerError)}`);
+		try {
+			const workerUrl = new URL('./encryptionWorker.ts', import.meta.url);
+			return new Worker(workerUrl, { type: 'module' });
+		} catch (fallbackError) {
+			throw new Error(`Failed to create encryption worker: ${getErrorMessage(workerError)}`);
+		}
 	}
 }
 
 export function validateEncryptionFiles(
-	sshKey: FileMetadata | null,
-	symmetricKey: FileMetadata | null,
-	config: FileMetadata | null,
-	sshConfig: FileMetadata | null
+	config: FileMetadata | null
 ): void {
-	if (!sshKey?.arrayBuffer) {
-		throw new Error('SSH key file is empty or invalid');
-	}
-	if (!symmetricKey?.arrayBuffer) {
-		throw new Error('Symmetric key file is empty or invalid');
-	}
 	if (!config?.arrayBuffer) {
 		throw new Error('Config file is empty or invalid');
 	}
-	if (!sshConfig?.arrayBuffer) {
-		throw new Error('SSH config file is empty or invalid');
+
+	validateFileBuffer(config.arrayBuffer, config.fileName, 'Config');
+}
+
+export function validateUrls(
+	blobUrl: string | null,
+	keyVaultUrl: string | null
+): void {
+	if (!blobUrl || !blobUrl.trim()) {
+		throw new Error('Blob URL is required');
+	}
+	if (!keyVaultUrl || !keyVaultUrl.trim()) {
+		throw new Error('Key Vault URL is required');
 	}
 
-	validateFileBuffer(sshKey.arrayBuffer, sshKey.fileName, 'SSH key');
-	validateFileBuffer(symmetricKey.arrayBuffer, symmetricKey.fileName, 'Symmetric key');
-	validateFileBuffer(config.arrayBuffer, config.fileName, 'Config');
-	validateFileBuffer(sshConfig.arrayBuffer, sshConfig.fileName, 'SSH config');
+	if (!validateUrl(blobUrl)) {
+		throw new Error('Invalid blob URL format');
+	}
+
+	if (!validateUrl(keyVaultUrl)) {
+		throw new Error('Invalid key vault URL format');
+	}
 }
 
 export async function encryptFiles(
-	sshKey: FileMetadata,
-	symmetricKey: FileMetadata,
 	config: FileMetadata,
-	sshConfig: FileMetadata,
+	blobUrl: string,
+	keyVaultUrl: string,
 	teePublicKey: string
 ): Promise<EncryptionResponse> {
-	validateEncryptionFiles(sshKey, symmetricKey, config, sshConfig);
+	validateEncryptionFiles(config);
+	validateUrls(blobUrl, keyVaultUrl);
 
 	const worker = createEncryptionWorker();
 
@@ -77,30 +86,19 @@ export async function encryptFiles(
 		worker.postMessage(
 			{
 				type: 'encrypt',
-				sshKey: sshKey.arrayBuffer!,
-				symmetricKey: symmetricKey.arrayBuffer!,
 				config: config.arrayBuffer!,
-				sshConfig: sshConfig.arrayBuffer!,
+				blobUrl: blobUrl.trim(),
+				keyVaultUrl: keyVaultUrl.trim(),
 				teePublicKey: teePublicKey.trim(),
 			},
-			[
-				sshKey.arrayBuffer!,
-				symmetricKey.arrayBuffer!,
-				config.arrayBuffer!,
-				sshConfig.arrayBuffer!,
-			]
+			[config.arrayBuffer!]
 		);
 	});
 }
 
 export function createEncryptedBundle(
 	result: EncryptionResponse['bundle'],
-	files: {
-		sshKey: FileMetadata;
-		symmetricKey: FileMetadata;
-		config: FileMetadata;
-		sshConfig: FileMetadata;
-	}
+	config: FileMetadata
 ) {
 	if (!result) {
 		throw new Error('Encryption result is missing');
@@ -112,29 +110,24 @@ export function createEncryptedBundle(
 		encryption: {
 			algorithm: 'Fernet',
 			keyWrapping: 'RSA-OAEP-SHA256',
-			description: 'Files encrypted with Fernet, key wrapped with RSA',
+			description: 'Config and URLs encrypted with Fernet, key wrapped with RSA',
 		},
 		payload: {
 			encryptedFiles: {
-				sshKey: result.encryptedFiles.sshKey,
-				symmetricKey: result.encryptedFiles.symmetricKey,
 				config: result.encryptedFiles.config,
-				sshConfig: result.encryptedFiles.sshConfig,
+			},
+			encryptedUrls: {
+				blobUrl: result.encryptedUrls.blobUrl,
+				keyVaultUrl: result.encryptedUrls.keyVaultUrl,
 			},
 			wrappedKey: result.encryptedFernetKey,
 		},
 		metadata: {
 			fileNames: {
-				sshKey: files.sshKey.fileName,
-				symmetricKey: files.symmetricKey.fileName,
-				config: files.config.fileName,
-				sshConfig: files.sshConfig.fileName,
+				config: config.fileName,
 			},
 			originalSizes: {
-				sshKey: files.sshKey.fileSize,
-				symmetricKey: files.symmetricKey.fileSize,
-				config: files.config.fileSize,
-				sshConfig: files.sshConfig.fileSize,
+				config: config.fileSize,
 			},
 		},
 	};
