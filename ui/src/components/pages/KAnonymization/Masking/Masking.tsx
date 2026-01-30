@@ -1,17 +1,20 @@
 import { Box, Chip, FormLabel, MenuItem, Typography } from "@mui/material";
-import { Select, TextField } from "mui-rff";
+import { Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext, FormControlContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
 import { useSelector } from "react-redux";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 import { getAvailableColumnsForMasking } from "@/utils/getAvailableColumns";
-import NumberInput from "@/components/ReusableComponents/NumberInput/numberInput";
+import { getLocalDatasetPreviewRows } from "@/store/localDataset/localDatasetSlice";
+import { CharacterSelector } from "./CharacterSelector";
+import "./Masking.scss";
 
 export const Masking = () => {
 	const values = useContext(FormValuesContext);
 	const form = useContext(FormControlContext);
 	const datasetColumns = useSelector(getDatasetColumns);
+	const localDatasetPreviewRows = useSelector(getLocalDatasetPreviewRows);
 	const checkboxData: any[] = [];
 
 	const availableColumns = getAvailableColumnsForMasking(
@@ -30,12 +33,20 @@ export const Masking = () => {
 	const selectedMaskingColumns =
 		values[values.data_type]?.masking || [];
 
-	const handleStartDigitsChange = (column: string) => (_event: any, value: any) => {
-		form.change(`${values.data_type}.masking_params.${column}.start_digits`, value);
+
+	// Extract sample values for a column
+	const getSampleValues = (column: string): string[] => {
+		if (localDatasetPreviewRows.length === 0) return [];
+		const samples = localDatasetPreviewRows.map((row: any) => row[column]);
+		return Array.from(new Set(samples));
 	};
 
-	const handleEndDigitsChange = (column: string) => (_event: any, value: any) => {
-		form.change(`${values.data_type}.masking_params.${column}.end_digits`, value);
+	const handleCharacterToggle = (column: string, indices: number[]) => {
+		form.change(`${values.data_type}.masking_params.${column}.characters_to_mask`, indices);
+	};
+
+	const handleMaskingCharChange = (column: string, char: string) => {
+		form.change(`${values.data_type}.masking_params.${column}.masking_char`, char);
 	};
 
 	return (
@@ -73,63 +84,26 @@ export const Masking = () => {
 
 			{selectedMaskingColumns.length > 0 && (
 				<Box sx={{ mt: 3 }}>
-					{selectedMaskingColumns.map((column: string, index: number) => (
-						<Box
-							key={index}
-							sx={{
-								mt: 2,
-								display: "flex",
-								alignItems: "center",
-								width: "100%",
-								gap: 2,
-							}}
-						>
-							<Typography 
-								variant="h6" 
-								sx={{ 
-									minWidth: "250px",
-									maxWidth: "250px",
-									textAlign: "left",
-									overflow: "hidden",
-									textOverflow: "ellipsis",
-								}}
-							>
-								{column}
-							</Typography>
-							<FormLabel sx={{ minWidth: "130px", textAlign: "right" }}>
-								Start Digits:
-							</FormLabel>
-							<Box sx={{ width: "130px" }}>
-								<NumberInput
-									componentName={`${values.data_type}.masking_params.${column}.start_digits`}
-									value={values[values.data_type]?.masking_params?.[column]?.start_digits}
-									min={0}
-									onChange={handleStartDigitsChange(column)}
-								/>
-							</Box>
-							<FormLabel sx={{ minWidth: "130px", textAlign: "right", ml: 1 }}>
-								End Digits:
-							</FormLabel>
-							<Box sx={{ width: "130px" }}>
-								<NumberInput
-									componentName={`${values.data_type}.masking_params.${column}.end_digits`}
-									value={values[values.data_type]?.masking_params?.[column]?.end_digits}
-									min={0}
-									onChange={handleEndDigitsChange(column)}
-								/>
-							</Box>
-							<FormLabel sx={{ minWidth: "130px", textAlign: "right", ml: 1 }}>
-								Masking Character:
-							</FormLabel>
-							<TextField
-								required={true}
-								name={`${values.data_type}.masking_params.${column}.masking_character`}
-								type="text"
-								inputProps={{ maxLength: 1 }}
-								sx={{ width: "130px" }}
+					{selectedMaskingColumns.map((column: string, index: number) => {
+						const sampleValues = getSampleValues(column);
+						const maskingParams = values[values.data_type]?.masking_params?.[column] || {};
+						const selectedIndices = Array.isArray(maskingParams.characters_to_mask) 
+							? maskingParams.characters_to_mask 
+							: [];
+						const maskingChar = maskingParams.masking_char || "*";
+
+						return (
+							<CharacterSelector
+								key={index}
+								column={column}
+								sampleValues={sampleValues}
+								selectedIndices={selectedIndices}
+								maskingChar={maskingChar}
+								onIndicesChange={(indices) => handleCharacterToggle(column, indices)}
+								onMaskingCharChange={(char) => handleMaskingCharChange(column, char)}
 							/>
-						</Box>
-					))}
+						);
+					})}
 				</Box>
 			)}
 		</div>

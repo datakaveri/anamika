@@ -8,11 +8,8 @@ export const transformQuasiIdentifiersForSKALD = (
 		categorical: [] as Array<{ column: string }>,
 		numerical: [] as Array<{
 			column: string;
-			encode: boolean;
 			type: string;
 			size: number;
-			scale?: boolean;
-			s?: number;
 		}>,
 	};
 
@@ -25,53 +22,17 @@ export const transformQuasiIdentifiersForSKALD = (
 				column: option,
 			});
 		} else if (columnType === "float") {
-			// Float columns are always encoded
-			const floatConfig: {
-				column: string;
-				encode: boolean;
-				type: string;
-				size: number;
-				scale?: boolean;
-				s?: number;
-			} = {
+			transformedQuasiIdentifiers.numerical.push({
 				column: option,
-				encode: true,
 				type: "float",
 				size: numericalValues?.[option]?.size || sizeValues[option] || 2,
-			};
-			
-			if (numericalValues?.[option]?.scale === true) {
-				floatConfig.scale = true;
-				if (numericalValues[option].s !== undefined && numericalValues[option].s !== null) {
-					floatConfig.s = numericalValues[option].s;
-				}
-			}
-			
-			transformedQuasiIdentifiers.numerical.push(floatConfig);
+			});
 		} else if (columnType === "int") {
-			const encodeValue = numericalValues?.[option]?.encode;
-			const numericalConfig: {
-				column: string;
-				encode: boolean;
-				type: string;
-				size: number;
-				scale?: boolean;
-				s?: number;
-			} = {
+			transformedQuasiIdentifiers.numerical.push({
 				column: option,
-				encode: typeof encodeValue === 'boolean' ? encodeValue : false,
 				type: "int",
 				size: numericalValues?.[option]?.size || sizeValues[option] || 2,
-			};
-			
-			if (numericalValues?.[option]?.scale === true) {
-				numericalConfig.scale = true;
-				if (numericalValues[option].s !== undefined && numericalValues[option].s !== null) {
-					numericalConfig.s = numericalValues[option].s;
-				}
-			}
-			
-			transformedQuasiIdentifiers.numerical.push(numericalConfig);
+			});
 		}
 	});
 
@@ -86,28 +47,30 @@ export const needsTransformation = (quasiIdentifiers: any): boolean => {
 export const transformMaskingForConfig = (
 	selectedMaskingColumns: string[],
 	maskingParams: Record<string, {
-		start_digits?: number | string;
-		end_digits?: number | string;
-		masking_character?: string;
+		characters_to_mask?: number[];
+		masking_char?: string;
 	}> = {}
 ): Array<{
 	column: string;
-	start_digits: number;
-	end_digits: number;
-	masking_character: string;
+	masking_char: string;
+	characters_to_mask: number[];
 }> => {
 	return selectedMaskingColumns.map((column) => {
 		const params = maskingParams[column] || {};
 		
+		const maskingChar = params.masking_char ||'*';
+		
+		let charactersToMask: number[] = [];
+		if (Array.isArray(params.characters_to_mask)) {
+			charactersToMask = params.characters_to_mask.filter(
+				(index): index is number => typeof index === 'number' && index >= 0
+			).sort((a, b) => a - b);
+		}
+		
 		return {
 			column,
-			start_digits: typeof params.start_digits === 'string' 
-				? parseInt(params.start_digits, 10) || 0 
-				: params.start_digits || 0,
-			end_digits: typeof params.end_digits === 'string' 
-				? parseInt(params.end_digits, 10) || 0 
-				: params.end_digits || 0,
-			masking_character: params.masking_character || '*',
+			masking_char: maskingChar,
+			characters_to_mask: charactersToMask,
 		};
 	});
 };
