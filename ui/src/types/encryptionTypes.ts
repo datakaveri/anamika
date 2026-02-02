@@ -1,9 +1,8 @@
 export interface EncryptionRequest {
 	type: 'encrypt';
-	sshKey: ArrayBuffer;
-	symmetricKey: ArrayBuffer;
 	config: ArrayBuffer;
-	sshConfig: ArrayBuffer;
+	blobUrl: string;
+	keyVaultUrl: string;
 	teePublicKey: string;
 }
 
@@ -11,10 +10,11 @@ export interface EncryptionResponse {
 	type: 'success' | 'error';
 	bundle?: {
 		encryptedFiles: {
-			sshKey: string;
-			symmetricKey: string;
 			config: string;
-			sshConfig: string;
+		};
+		encryptedUrls: {
+			blobUrl: string;
+			keyVaultUrl: string;
 		};
 		encryptedFernetKey: string;
 	};

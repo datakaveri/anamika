@@ -26,10 +26,9 @@ import './LocalEncryption.scss';
 
 interface EncryptionServiceProps {
 	files: {
-		sshKey: FileMetadata;
-		symmetricKey: FileMetadata;
 		config: FileMetadata;
-		sshConfig: FileMetadata;
+		blobUrl: string;
+		keyVaultUrl: string;
 		configData?: any; // Optional
 	};
 	onBundleCreated?: (bundle: string, bundleObject: object) => void;
@@ -50,10 +49,9 @@ export const LocalEncryption = ({ files, onBundleCreated }: EncryptionServicePro
 	const handleEncrypt = async () => {
 		try {
 			const result = await dispatch(encryptFilesThunk({
-				sshKey: files.sshKey,
-				symmetricKey: files.symmetricKey,
 				config: files.config,
-				sshConfig: files.sshConfig,
+				blobUrl: files.blobUrl,
+				keyVaultUrl: files.keyVaultUrl,
 				teePublicKey: encryptionState.teePublicKey,
 			})).unwrap();
 
@@ -72,7 +70,7 @@ export const LocalEncryption = ({ files, onBundleCreated }: EncryptionServicePro
 						Secure File Encryption
 					</Typography>
 					<Typography variant="body2" color="text.secondary">
-						Encrypt your SSH key, symmetric key, and configuration file
+						Encrypt your configuration file with blob and key vault URLs
 					</Typography>
 				</Box>
 
@@ -111,31 +109,9 @@ export const LocalEncryption = ({ files, onBundleCreated }: EncryptionServicePro
 				<Card variant="outlined" className="local-encryption__files-card">
 					<CardContent className="local-encryption__files-card-content">
 						<Typography variant="subtitle1" fontWeight="medium" gutterBottom>
-							Files to Encrypt
+							Configuration Details
 						</Typography>
 						<Stack spacing={1}>
-							<Box className="local-encryption__file-row">
-								<Typography variant="body2" color="text.secondary">
-									SSH Key
-								</Typography>
-								<Box className="local-encryption__file-info">
-									<Typography variant="body2" fontWeight="medium">
-										{files.sshKey.fileName}
-									</Typography>
-									<Chip label={formatFileSize(files.sshKey.fileSize)} size="small" variant="outlined" />
-								</Box>
-							</Box>
-							<Box className="local-encryption__file-row">
-								<Typography variant="body2" color="text.secondary">
-									Symmetric Key
-								</Typography>
-								<Box className="local-encryption__file-info">
-									<Typography variant="body2" fontWeight="medium">
-										{files.symmetricKey.fileName}
-									</Typography>
-									<Chip label={formatFileSize(files.symmetricKey.fileSize)} size="small" variant="outlined" />
-								</Box>
-							</Box>
 							<Box className="local-encryption__file-row">
 								<Typography variant="body2" color="text.secondary">
 									Config
@@ -145,6 +121,26 @@ export const LocalEncryption = ({ files, onBundleCreated }: EncryptionServicePro
 										{files.config.fileName}
 									</Typography>
 									<Chip label={formatFileSize(files.config.fileSize)} size="small" variant="outlined" />
+								</Box>
+							</Box>
+							<Box className="local-encryption__file-row">
+								<Typography variant="body2" color="text.secondary">
+									Blob URL
+								</Typography>
+								<Box className="local-encryption__file-info">
+									<Typography variant="body2" fontWeight="medium" sx={{ wordBreak: 'break-all' }}>
+										{files.blobUrl}
+									</Typography>
+								</Box>
+							</Box>
+							<Box className="local-encryption__file-row">
+								<Typography variant="body2" color="text.secondary">
+									Key Vault URL
+								</Typography>
+								<Box className="local-encryption__file-info">
+									<Typography variant="body2" fontWeight="medium" sx={{ wordBreak: 'break-all' }}>
+										{files.keyVaultUrl}
+									</Typography>
 								</Box>
 							</Box>
 						</Stack>

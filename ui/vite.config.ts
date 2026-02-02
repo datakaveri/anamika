@@ -37,10 +37,21 @@ export default defineConfig({
 		jsxFactory: "React.createElement",
 		jsxFragment: "React.Fragment",
 		legalComments: "none",
-		tsconfigRaw: {
-			compilerOptions: {
-				checkJs: false,
+	},
+	build: {
+		rollupOptions: {
+			output: {
+				// Ensure worker files are properly chunked
+				manualChunks: undefined,
 			},
 		},
+	},
+	worker: {
+		// Ensure workers are properly formatted and have correct MIME types
+		format: 'es',
+		plugins: () => [
+			react(),
+			tsconfigPaths(),
+		],
 	},
 });

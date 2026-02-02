@@ -1,27 +1,21 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
-import { encryptFiles, createEncryptedBundle } from '@/components/ReusableComponents/EncryptionWorker/encryptionUtils';
+import { encryptFiles, createEncryptedBundle} from '@/components/ReusableComponents/EncryptionWorker/encryptionUtils';
 import type { FileMetadata } from '@/types/fileTypes';
 
 interface EncryptFilesParams {
-	sshKey: FileMetadata;
-	symmetricKey: FileMetadata;
 	config: FileMetadata;
-	sshConfig: FileMetadata;
+	blobUrl: string;
+	keyVaultUrl: string;
 	teePublicKey: string;
 }
 
 export const encryptFilesThunk = createAsyncThunk(
 	'encryption/encryptFiles',
-	async ({ sshKey, symmetricKey, config, sshConfig, teePublicKey }: EncryptFilesParams) => {
-		const result = await encryptFiles(sshKey, symmetricKey, config, sshConfig, teePublicKey);
+	async ({ config, blobUrl, keyVaultUrl, teePublicKey }: EncryptFilesParams) => {
+		const result = await encryptFiles(config, blobUrl, keyVaultUrl, teePublicKey);
 
 		if (result.type === 'success' && result.bundle) {
-			const finalBundle = createEncryptedBundle(result.bundle, {
-				sshKey,
-				symmetricKey,
-				config,
-				sshConfig,
-			});
+			const finalBundle = createEncryptedBundle(result.bundle, config);
 
 			const bundleJson = JSON.stringify(finalBundle, null, 2);
 			return {

@@ -15,11 +15,50 @@ const initialState: JwtState = {
   waitingMessage: null,
 };
 
-export const fetchJwtFromTee: any = createAsyncThunk(
+const POLLING_INTERVAL_MS = 3000;
+
+export const fetchJwtFromTee = createAsyncThunk<JwtFetchResult, void>(
 	'fetchJwtFromTee',
-	async (): Promise<JwtFetchResult> => {
-		const response = await getJwtFromTeeApi();
-		return response;
+	async (_, { signal, dispatch }): Promise<JwtFetchResult> => {
+		const result = await getJwtFromTeeApi();
+		
+		if (result.isReady && result.jwt) {
+			return result;
+		}
+		
+		dispatch(setWaiting(result.message || null));
+		
+		return new Promise<JwtFetchResult>((resolve, reject) => {
+			if (signal.aborted) {
+				reject(new Error('JWT fetch aborted'));
+				return;
+			}
+			
+			const pollInterval = setInterval(async () => {
+				if (signal.aborted) {
+					clearInterval(pollInterval);
+					reject(new Error('JWT fetch aborted'));
+					return;
+				}
+				
+				try {
+					const pollResult = await getJwtFromTeeApi();
+					
+					if (pollResult.isReady && pollResult.jwt) {
+						clearInterval(pollInterval);
+						resolve(pollResult);
+					}
+				} catch (error) {
+					clearInterval(pollInterval);
+					reject(error);
+				}
+			}, POLLING_INTERVAL_MS);
+			
+			signal.addEventListener('abort', () => {
+				clearInterval(pollInterval);
+				reject(new Error('JWT fetch aborted'));
+			});
+		});
 	}
 );
 
@@ -32,6 +71,12 @@ export const jwtSlice = createSlice({
       state.status = 'idle';
       state.error = null;
       state.waitingMessage = null;
+    },
+    setWaiting(state, action: PayloadAction<string | null>) {
+      state.status = 'waiting';
+      state.token = null;
+      state.error = null;
+      state.waitingMessage = action.payload;
     },
   },
   extraReducers: (builder) => {
@@ -62,5 +107,5 @@ export const jwtSlice = createSlice({
   },
 });
 
-export const { clearJwt } = jwtSlice.actions;
+export const { clearJwt, setWaiting } = jwtSlice.actions;
 export default jwtSlice.reducer;

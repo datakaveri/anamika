@@ -53,7 +53,6 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 	const attestationError = useSelector((state: RootState) => state.attestationStatus.error);
 	const verificationDetails = useSelector((state: RootState) => state.attestationStatus.verificationDetails);
 	const abortControllerRef = useRef<AbortController | null>(null);
-	const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
 	const isVerified = attestationStatus === 'verified';
 	const isWaitingForJwt = jwtStatus === 'waiting' || jwtStatus === 'loading';
@@ -88,29 +87,10 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 		}
 	}, [dispatch]);
 
-	// Poll for JWT token until it's available
 	useEffect(() => {
-		if (pollingIntervalRef.current) {
-			clearInterval(pollingIntervalRef.current);
-			pollingIntervalRef.current = null;
-		}
-
-		if ((jwtStatus === 'idle' && !jwtToken) || jwtStatus === 'waiting') {
+		if (jwtStatus === 'idle' && !jwtToken) {
 			dispatch(fetchJwtFromTee());
 		}
-
-		if (jwtStatus === 'waiting' && !jwtToken) {
-			pollingIntervalRef.current = setInterval(() => {
-				dispatch(fetchJwtFromTee());
-			}, 3000);
-		}
-
-		return () => {
-			if (pollingIntervalRef.current) {
-				clearInterval(pollingIntervalRef.current);
-				pollingIntervalRef.current = null;
-			}
-		};
 	}, [dispatch, jwtStatus, jwtToken]);
 
 	useEffect(() => {
