@@ -1,0 +1,11 @@
+[Unit]
+Description=AMD enclave manager systemd service
+
+[Service]
+User=azureuser
+WorkingDirectory=/home/azureuser/P3DX-SE-manager
+ExecStart=/home/azureuser/.env/enclaveManager/bin/gunicorn --workers 4 --timeout 300 --access-logfile - --error-logfile - -b 0.0.0.0:4000 enclave_manager:app
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
