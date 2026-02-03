@@ -1,6 +1,5 @@
 import { Suppression } from "./Suppression/Suppression";
 import Encryption from "./Encryption/Encryption";
-import HashingWithoutSalt from "./HashingWithoutSalt/HashingWithoutSalt";
 import HashingWithSalt from "./HashingWithSalt/HashingWithSalt";
 import Masking from "./Masking/Masking";
 import { CardHeader } from "@mui/material";
@@ -25,10 +24,6 @@ const KAnonymization = () => {
 			{values.operations?.includes("suppress") && <Suppression />}
 
 			{values.operations?.includes("encrypt") && <Encryption />}
-
-			{values.operations?.includes("hashing_without_salt") && (
-				<HashingWithoutSalt />
-			)}
 
 			{values.operations?.includes("hashing_with_salt") && (
 				<HashingWithSalt />

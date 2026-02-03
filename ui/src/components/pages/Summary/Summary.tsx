@@ -49,7 +49,6 @@ const Summary = () => {
 			...(dataValues.encrypt || []),
 			...(dataValues.generalize || []),
 			...(dataValues.sensitive_column || []),
-			...(dataValues.hashing_without_salt || []),
 			...(dataValues.hashing_with_salt || []),
 			...(dataValues.masking || []),
 		];

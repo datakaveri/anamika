@@ -27,13 +27,13 @@ export const HashingWithSalt = () => {
 
 	return (
 		<div className="formComponent">
-			<Typography variant="h5">Hashing (With Salt)</Typography>
+			<Typography variant="h5">Hashing</Typography>
 			<FormLabel>
-				What attributes should be hashed with salt?
+				What attributes should be hashed?
 			</FormLabel>
 			<InfoIconContainer
 				tooltipText={`
-					Hashing with salt adds a random value to the data before hashing, providing enhanced security against rainbow table attacks. Selected columns will be hashed using a cryptographic hash function with salt.
+					Hashing is a one-way transformation of data values. Selected columns will be hashed using a cryptographic hash function.
 				`}
 			>
 				<Select

@@ -49,6 +49,12 @@ const DecimalNumberInput = React.forwardRef<
 				return;
 			}
 
+			// Prevent multiple decimal points
+			const decimalCount = (newValue.match(/\./g) || []).length;
+			if (decimalCount > 1) {
+				return; // Don't update if multiple decimal points
+			}
+
 			// Allow decimal point and numbers
 			if (!/^-?\d*\.?\d*$/.test(newValue)) {
 				return; // Invalid input, don't update
@@ -66,17 +72,32 @@ const DecimalNumberInput = React.forwardRef<
 				let constrainedValue = numValue;
 				if (min !== undefined && constrainedValue < min) {
 					constrainedValue = min;
+					// If value was constrained, format it
+					const formattedValue = Number(constrainedValue.toFixed(decimalPlaces));
+					setInputValue(String(formattedValue));
+					onChange?.(null, formattedValue);
+					return;
 				}
 				if (max !== undefined && constrainedValue > max) {
 					constrainedValue = max;
+					// If value was constrained, format it
+					const formattedValue = Number(constrainedValue.toFixed(decimalPlaces));
+					setInputValue(String(formattedValue));
+					onChange?.(null, formattedValue);
+					return;
 				}
 
-				// Format to specified decimal places
-				const formattedValue = Number(
-					constrainedValue.toFixed(decimalPlaces),
-				);
-				setInputValue(String(constrainedValue)); // Keep user input
-				onChange?.(null, formattedValue);
+				// If input contains a decimal point, preserve the string representation
+				if (newValue.includes(".")) {
+					setInputValue(newValue); // Preserve user's input string
+					const formattedValue = Number(numValue.toFixed(decimalPlaces));
+					onChange?.(null, formattedValue);
+				} else {
+					// For integer values, format normally
+					const formattedValue = Number(constrainedValue.toFixed(decimalPlaces));
+					setInputValue(String(constrainedValue));
+					onChange?.(null, formattedValue);
+				}
 			}
 		};
 

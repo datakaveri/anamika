@@ -59,28 +59,6 @@ export const getAvailableColumnsForSensitive = (
 	return allColumns.filter((col) => !usedColumns.includes(col));
 };
 
-export const getAvailableColumnsForHashingWithoutSalt = (
-	allColumns: string[],
-	formValues: any,
-	dataType: string
-): string[] => {
-	const suppressedColumns = formValues[dataType]?.suppress || [];
-	const pseudonymizedColumns = formValues[dataType]?.pseudonymize || [];
-	const encryptedColumns = formValues[dataType]?.encrypt || [];
-	const generalizeColumns = formValues[dataType]?.generalize || [];
-	const hashingWithSaltColumns = formValues[dataType]?.hashing_with_salt || [];
-	const maskingColumns = formValues[dataType]?.masking || [];
-	const usedColumns = [
-		...suppressedColumns,
-		...pseudonymizedColumns,
-		...encryptedColumns,
-		...generalizeColumns,
-		...hashingWithSaltColumns,
-		...maskingColumns,
-	];
-	return allColumns.filter((col) => !usedColumns.includes(col));
-};
-
 export const getAvailableColumnsForHashingWithSalt = (
 	allColumns: string[],
 	formValues: any,
@@ -90,14 +68,12 @@ export const getAvailableColumnsForHashingWithSalt = (
 	const pseudonymizedColumns = formValues[dataType]?.pseudonymize || [];
 	const encryptedColumns = formValues[dataType]?.encrypt || [];
 	const generalizeColumns = formValues[dataType]?.generalize || [];
-	const hashingWithoutSaltColumns = formValues[dataType]?.hashing_without_salt || [];
 	const maskingColumns = formValues[dataType]?.masking || [];
 	const usedColumns = [
 		...suppressedColumns,
 		...pseudonymizedColumns,
 		...encryptedColumns,
 		...generalizeColumns,
-		...hashingWithoutSaltColumns,
 		...maskingColumns,
 	];
 	return allColumns.filter((col) => !usedColumns.includes(col));
@@ -112,14 +88,12 @@ export const getAvailableColumnsForMasking = (
 	const pseudonymizedColumns = formValues[dataType]?.pseudonymize || [];
 	const encryptedColumns = formValues[dataType]?.encrypt || [];
 	const generalizeColumns = formValues[dataType]?.generalize || [];
-	const hashingWithoutSaltColumns = formValues[dataType]?.hashing_without_salt || [];
 	const hashingWithSaltColumns = formValues[dataType]?.hashing_with_salt || [];
 	const usedColumns = [
 		...suppressedColumns,
 		...pseudonymizedColumns,
 		...encryptedColumns,
 		...generalizeColumns,
-		...hashingWithoutSaltColumns,
 		...hashingWithSaltColumns,
 	];
 	return allColumns.filter((col) => !usedColumns.includes(col));

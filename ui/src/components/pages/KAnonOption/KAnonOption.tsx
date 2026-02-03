@@ -75,7 +75,7 @@ const KAnonOption = () => {
 							</Box>
 							<Divider className="kanon-divider" />
 							<FormGroup>
-								<Paper
+								{/* <Paper
 									elevation={0}
 									className={`kanon-option-paper ${operations.includes("k_anonymize") ? "selected" : ""}`}
 								>
@@ -112,7 +112,7 @@ const KAnonOption = () => {
 											</Box>
 										}
 									/>
-								</Paper>
+								</Paper> */}
 								<Paper
 									elevation={0}
 									className={`kanon-option-paper ${operations.includes("SKALD") ? "selected" : ""}`}
@@ -246,45 +246,6 @@ const KAnonOption = () => {
 								</Paper>
 								<Paper
 									elevation={0}
-									className={`kanon-option-paper ${operations.includes("hashing_without_salt") ? "selected" : ""}`}
-								>
-									<FormControlLabel
-										className="kanon-option-label"
-										control={
-											<Checkbox
-												checked={operations.includes(
-													"hashing_without_salt",
-												)}
-												onChange={() =>
-													handleOperationToggle(
-														"hashing_without_salt",
-													)
-												}
-												color="primary"
-											/>
-										}
-										label={
-											<Box>
-												<Typography
-													variant="body1"
-													className="option-title"
-												>
-													Hashing (Without Salt)
-												</Typography>
-												<Typography
-													variant="caption"
-													className="option-description"
-												>
-													Hash data values without
-													salt for one-way
-													transformation
-												</Typography>
-											</Box>
-										}
-									/>
-								</Paper>
-								<Paper
-									elevation={0}
 									className={`kanon-option-paper ${operations.includes("hashing_with_salt") ? "selected" : ""}`}
 								>
 									<FormControlLabel
@@ -308,7 +269,7 @@ const KAnonOption = () => {
 													variant="body1"
 													className="option-title"
 												>
-													Hashing (With Salt)
+													Hashing
 												</Typography>
 												<Typography
 													variant="caption"

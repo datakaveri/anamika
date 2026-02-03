@@ -1,5 +1,6 @@
-import { Checkboxes, Select } from "mui-rff";
-import { FormLabel, MenuItem } from "@mui/material";
+//import { Checkboxes, Select } from "mui-rff";
+import { FormLabel } from "@mui/material";
+//import {MenuItem} from "@mui/material";
 import { useContext } from "react";
 import {
 	FormValuesContext,
@@ -8,31 +9,31 @@ import {
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
 import NumberInput from "@/components/ReusableComponents/NumberInput/numberInput";
 import DecimalNumberInput from "@/components/ReusableComponents/NumberInput/DecimalNumberInput";
-import { getAvailableColumnsForSensitive } from "@/utils/getAvailableColumns";
-import { useSelector } from "react-redux";
-import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+// import { getAvailableColumnsForSensitive } from "@/utils/getAvailableColumns";
+// import { useSelector } from "react-redux";
+// import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 import "./SKALD.scss";
 
 const SKALDAnonymizationParameters = () => {
 	const values = useContext(FormValuesContext);
 	const form = useContext(FormControlContext);
-	const datasetColumns = useSelector(getDatasetColumns);
+	// const datasetColumns = useSelector(getDatasetColumns);
 
-	const options = getAvailableColumnsForSensitive(
-		datasetColumns,
-		values,
-		values.data_type
-	);
+	// const options = getAvailableColumnsForSensitive(
+	// 	datasetColumns,
+	// 	values,
+	// 	values.data_type
+	// );
 
-	const checkboxData: any = {};
+	// const checkboxData: any = {};
 
 	const handleKChange = (_event: any, value: any) => {
 		form.change(`${values.data_type}.k_anonymize.k`, value);
 	};
 
-	const handleLChange = (_event: any, value: any) => {
-		form.change(`${values.data_type}.l_diversity.l`, value);
-	};
+	// const handleLChange = (_event: any, value: any) => {
+	// 	form.change(`${values.data_type}.l_diversity.l`, value);
+	// };
 
 	const handleSuppressionLimitChange = (_event: any, value: any) => {
 		form.change(`${values.data_type}.suppression_limit`, value);
@@ -58,7 +59,7 @@ const SKALDAnonymizationParameters = () => {
 				</InfoIconContainer>
 			</div>
 
-			<div className="kMuiInputContainer">
+			{/* <div className="kMuiInputContainer">
 				<InfoIconContainer
 					tooltipText={`
 						If a record is too unique after applying generalization (e.g., a person with a rare combination of attributes like a unique age range and location), it may be suppressed, meaning that quasi-identifiers of this record are marked as * in the output dataset. To decrease the level of generalization, choosing this sets allowed suppression limit to 100%.
@@ -117,7 +118,7 @@ const SKALDAnonymizationParameters = () => {
 						</InfoIconContainer>
 					</div>
 				</>
-			)}
+			)} */}
 
 			<div className="kMuiInputContainer">
 				<FormLabel>Suppression Limit</FormLabel>
