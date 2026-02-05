@@ -28,10 +28,11 @@ export const CharacterSelector = ({
 	const referenceString = String(referenceValue);
 	const maxLength = referenceString.length;
 
-	const handleCharacterClick = (index: number) => {
-		const newIndices = selectedIndices.includes(index)
-			? selectedIndices.filter(i => i !== index)
-			: [...selectedIndices, index].sort((a, b) => a - b);
+	const handleCharacterClick = (zeroBasedIndex: number) => {
+		const oneBasedIndex = zeroBasedIndex + 1;
+		const newIndices = selectedIndices.includes(oneBasedIndex)
+			? selectedIndices.filter(i => i !== oneBasedIndex)
+			: [...selectedIndices, oneBasedIndex].sort((a, b) => a - b);
 		onIndicesChange(newIndices);
 	};
 
@@ -94,14 +95,15 @@ export const CharacterSelector = ({
 							Click characters to select positions to mask 
 						</Typography>
 						<Box className="masking-character-row">
-							{Array.from(referenceString).map((char, index) => {
-								const isSelected = selectedIndices.includes(index);
+							{Array.from(referenceString).map((char, zeroBasedIndex) => {
+								const oneBasedIndex = zeroBasedIndex + 1;
+								const isSelected = selectedIndices.includes(oneBasedIndex);
 								return (
 									<Box
-										key={index}
+										key={zeroBasedIndex}
 										className={`masking-character-cell ${isSelected ? "selected" : ""}`}
-										onClick={() => handleCharacterClick(index)}
-										title={`Index ${index}`}
+										onClick={() => handleCharacterClick(zeroBasedIndex)}
+										title={`Index ${oneBasedIndex}`}
 									>
 										<Box className="masking-character-content">
 											{isSelected ? (
@@ -110,7 +112,7 @@ export const CharacterSelector = ({
 												char
 											)}
 										</Box>
-										<Box className="masking-character-index">{index}</Box>
+										<Box className="masking-character-index">{oneBasedIndex}</Box>
 									</Box>
 								);
 							})}
