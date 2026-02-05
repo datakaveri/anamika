@@ -46,7 +46,7 @@ export const Masking = () => {
 	};
 
 	const handleMaskingCharChange = (column: string, char: string) => {
-		form.change(`${values.data_type}.masking_params.${column}.masking_char`, char);
+		form.change(`${values.data_type}.masking_params.${column}.masking_char` || "*", char);
 	};
 
 	return (
@@ -90,7 +90,6 @@ export const Masking = () => {
 						const selectedIndices = Array.isArray(maskingParams.characters_to_mask) 
 							? maskingParams.characters_to_mask 
 							: [];
-						const maskingChar = maskingParams.masking_char || "*";
 
 						return (
 							<CharacterSelector
@@ -98,7 +97,6 @@ export const Masking = () => {
 								column={column}
 								sampleValues={sampleValues}
 								selectedIndices={selectedIndices}
-								maskingChar={maskingChar}
 								onIndicesChange={(indices) => handleCharacterToggle(column, indices)}
 								onMaskingCharChange={(char) => handleMaskingCharChange(column, char)}
 							/>

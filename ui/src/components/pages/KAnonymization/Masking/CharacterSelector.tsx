@@ -7,7 +7,6 @@ interface CharacterSelectorProps {
 	column: string;
 	sampleValues: string[];
 	selectedIndices: number[];
-	maskingChar: string;
 	onIndicesChange: (indices: number[]) => void;
 	onMaskingCharChange: (char: string) => void;
 }
@@ -16,7 +15,6 @@ export const CharacterSelector = ({
 	column,
 	sampleValues,
 	selectedIndices,
-	maskingChar,
 	onIndicesChange,
 	onMaskingCharChange,
 }: CharacterSelectorProps) => {
@@ -40,7 +38,7 @@ export const CharacterSelector = ({
 	const handleMaskingCharChange = (event: React.ChangeEvent<HTMLInputElement>) => {
 		const value = event.target.value;
 		if (value.length <= 1) {
-			onMaskingCharChange(value || "*");
+			onMaskingCharChange(value);
 		}
 	};
 
@@ -130,7 +128,6 @@ export const CharacterSelector = ({
 						Masking Character:
 					</FormLabel>
 					<TextField
-						value={maskingChar}
 						onChange={handleMaskingCharChange}
 						type="text"
 						inputProps={{ maxLength: 1 }}

@@ -196,10 +196,7 @@ const Summary = () => {
 					onClick={() => {
 						if (values.operations?.includes("dp")) {
 							dispatch(incrementByAmount(4));
-						} else if (
-							values.operations?.includes("k_anonymize") ||
-							values.operations?.includes("SKALD")
-						) {
+						} else {
 							dispatch(decrement());
 						}
 					}}
