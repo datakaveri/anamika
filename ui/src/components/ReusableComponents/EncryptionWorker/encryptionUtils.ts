@@ -33,7 +33,8 @@ export function validateEncryptionFiles(
 
 export function validateUrls(
 	blobUrl: string | null,
-	keyVaultUrl: string | null
+	keyVaultUrl: string | null,
+	outputContainerUrl: string | null
 ): void {
 	if (!blobUrl || !blobUrl.trim()) {
 		throw new Error('Blob URL is required');
@@ -41,13 +42,18 @@ export function validateUrls(
 	if (!keyVaultUrl || !keyVaultUrl.trim()) {
 		throw new Error('Key Vault URL is required');
 	}
+	if (!outputContainerUrl || !outputContainerUrl.trim()) {
+		throw new Error('Output container URL is required');
+	}
 
 	if (!validateUrl(blobUrl)) {
 		throw new Error('Invalid blob URL format');
 	}
-
 	if (!validateUrl(keyVaultUrl)) {
 		throw new Error('Invalid key vault URL format');
+	}
+	if (!validateUrl(outputContainerUrl)) {
+		throw new Error('Invalid output container URL format');
 	}
 }
 
@@ -55,10 +61,11 @@ export async function encryptFiles(
 	config: FileMetadata,
 	blobUrl: string,
 	keyVaultUrl: string,
+	outputContainerUrl: string,
 	teePublicKey: string
 ): Promise<EncryptionResponse> {
 	validateEncryptionFiles(config);
-	validateUrls(blobUrl, keyVaultUrl);
+	validateUrls(blobUrl, keyVaultUrl, outputContainerUrl);
 
 	const worker = createEncryptionWorker();
 
@@ -89,6 +96,7 @@ export async function encryptFiles(
 				config: config.arrayBuffer!,
 				blobUrl: blobUrl.trim(),
 				keyVaultUrl: keyVaultUrl.trim(),
+				outputContainerUrl: outputContainerUrl.trim(),
 				teePublicKey: teePublicKey.trim(),
 			},
 			[config.arrayBuffer!]
@@ -119,6 +127,7 @@ export function createEncryptedBundle(
 			encryptedUrls: {
 				blobUrl: result.encryptedUrls.blobUrl,
 				keyVaultUrl: result.encryptedUrls.keyVaultUrl,
+				outputContainerUrl: result.encryptedUrls.outputContainerUrl,
 			},
 			wrappedKey: result.encryptedFernetKey,
 		},

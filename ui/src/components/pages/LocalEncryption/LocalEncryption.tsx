@@ -29,7 +29,8 @@ interface EncryptionServiceProps {
 		config: FileMetadata;
 		blobUrl: string;
 		keyVaultUrl: string;
-		configData?: any; // Optional
+		outputContainerUrl: string;
+		configData?: unknown;
 	};
 	onBundleCreated?: (bundle: string, bundleObject: object) => void;
 }
@@ -52,6 +53,7 @@ export const LocalEncryption = ({ files, onBundleCreated }: EncryptionServicePro
 				config: files.config,
 				blobUrl: files.blobUrl,
 				keyVaultUrl: files.keyVaultUrl,
+				outputContainerUrl: files.outputContainerUrl,
 				teePublicKey: encryptionState.teePublicKey,
 			})).unwrap();
 
@@ -140,6 +142,16 @@ export const LocalEncryption = ({ files, onBundleCreated }: EncryptionServicePro
 								<Box className="local-encryption__file-info">
 									<Typography variant="body2" fontWeight="medium" sx={{ wordBreak: 'break-all' }}>
 										{files.keyVaultUrl}
+									</Typography>
+								</Box>
+							</Box>
+							<Box className="local-encryption__file-row">
+								<Typography variant="body2" color="text.secondary">
+									Output Container URL
+								</Typography>
+								<Box className="local-encryption__file-info">
+									<Typography variant="body2" fontWeight="medium" sx={{ wordBreak: 'break-all' }}>
+										{files.outputContainerUrl}
 									</Typography>
 								</Box>
 							</Box>
