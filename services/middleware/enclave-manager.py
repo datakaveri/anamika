@@ -1,106 +1,51 @@
-# from flask import Flask, request, jsonify, Response
-# import requests
-# import logging
-
-# app = Flask(__name__)
-# logging.basicConfig(level=logging.WARNING)
-
-# enclave_base = "http://20.40.47.131:4000"
-
-
-# def forward_request(method, path):
-#     url = f"{enclave_base}{path}"
-
-#     payload = request.get_json(silent=True)
-#     if payload is None:
-#         payload = {}
-
-#     logging.warning(f"BROKER HIT: {method} {path}")
-#     logging.warning(f"Payload: {payload}")
-
-#     try:
-#         # all requests to enclave have a timeout of 30 seconds
-#         if method == "GET":
-#             resp = requests.get(url, params=request.args, timeout=30)
-
-#         elif method == "POST":
-#             resp = requests.post(
-#                 url,
-#                 json=payload,
-#                 headers={"Content-Type": "application/json"},
-#                 timeout=30
-#             )
-
-#         else:
-#             return jsonify({"error": "Method not supported"}), 405
-
-#         return Response(
-#             response=resp.content,
-#             status=resp.status_code,
-#             content_type=resp.headers.get("Content-Type", "application/json")
-#         )
-
-#     except requests.exceptions.RequestException as e:
-#         logging.error(f"Forwarding failed: {e}")
-#         return jsonify({
-#             "title": "Broker Error",
-#             "description": str(e)
-#         }), 502
-
-# @app.route("/enclave/forward", methods=["POST"])
-# def proxy_forward():
-#     return forward_request("POST", "/enclave/deploy")
-
-
-# @app.route("/enclave/jwt", methods=["GET"])
-# def proxy_jwt():
-#     return forward_request("GET", "/enclave/jwt")
-
-
-# @app.route("/enclave/bundle/upload", methods=["POST"])
-# def proxy_bundle_upload():
-#     return forward_request("POST", "/enclave/bundle/upload")
-
-
-# @app.route("/enclave/status", methods=["GET"])
-# def proxy_status():
-#     return forward_request("GET", "/enclave/status")
-
-
-# @app.route("/enclave/jwt/fresh", methods=["GET"])
-# def proxy_jwt_fresh():
-#     return forward_request("GET", "/enclave/jwt/fresh")
-
-# @app.route("/health", methods=["GET"])
-# def health():
-#     return jsonify({"status": "broker-ok"}), 200
-
 from flask import Flask, request, jsonify, Response
 import requests
 import os
 import json
 import logging
 import time
+from flask_cors import CORS
 
 app = Flask(__name__)
+
+CORS(
+    app,
+    resources={
+        r"/*": {
+            "origins": [
+                "http://localhost:5173",
+                "https://spider.p3dx.iudx.org.in"
+            ],
+            "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+            "allow_headers": ["Content-Type", "Authorization", "X-Requested-With"],
+            "expose_headers": ["Content-Type", "Authorization"],
+            "supports_credentials": True,
+            "max_age": 3600
+        }
+    },
+    supports_credentials=True
+)
+
 logging.basicConfig(level=logging.WARNING)
 
 jwt_wait_time = 180
 
-
 def load_stuff():
     config_path = os.path.join(os.path.dirname(__file__), "DPconfig.json")
-
     with open(config_path, "r") as f:
         config = json.load(f)
 
     try:
-        return config["remote_enclave_manager"]["base_url"], config["maa_url"]
+        return (
+            config["remote_enclave_manager"]["base_url"],
+            config["maa_url"],
+            config.get("compose_urls", {})
+        )
     except KeyError as e:
         raise RuntimeError(f"Missing required config field: {e}")
 
 
-ENCLAVE_131_BASE, MAA_URL = load_stuff()
+ENCLAVE_131_BASE, MAA_URL, COMPOSE_URLS = load_stuff()
 
 state = {
     "step": 0,
@@ -114,10 +59,7 @@ is_app_running = False
 
 def forward_request(method, path):
     url = f"{ENCLAVE_131_BASE}{path}"
-
-    payload = request.get_json(silent=True)
-    if payload is None:
-        payload = {}
+    payload = request.get_json(silent=True) or {}
 
     logging.warning(f"FORWARD → {method} {path}")
     logging.warning(f"Payload: {payload}")
@@ -156,22 +98,40 @@ def deploy_enclave():
 
     logging.warning("DEPLOY requested on 153")
 
-    if is_app_running:
-        return jsonify({
-            "title": "Error",
-            "description": "Deployment already in progress"
-        }), 409
+    # if is_app_running:
+    #     return jsonify({
+    #         "title": "Error",
+    #         "description": "Deployment already in progress"
+    #     }), 409
 
-    # UI-visible state
+    content = request.get_json(silent=True) or {}
+    application = str(content.get("application", "")).lower()
+
+    if application:
+        if application == "dp":
+            compose_url = COMPOSE_URLS.get("dp")
+        elif application == "skald":
+            compose_url = COMPOSE_URLS.get("skald")
+        else:
+            return jsonify({
+                "title": "Error",
+                "description": "Invalid application field"
+            }), 400
+
+        payload = {
+            "compose_url": compose_url,
+            "commands": []
+        }
+    else:
+        payload = {
+            "commands": []
+        }
+
     state = {
         "step": 1,
         "maxSteps": 5,
         "title": "Spawning Trusted Execution Environment (TEE)",
         "description": "Step 1"
-    }
-
-    payload = {
-        "commands": []
     }
 
     try:
@@ -271,7 +231,6 @@ def poll_for_jwt(path, timeout_seconds, interval_seconds):
         "Error: ": reason
     }), 504
 
-
 @app.route("/enclave/jwt", methods=["GET"])
 def proxy_jwt():
     return poll_for_jwt("/enclave/jwt", 180, 3)
@@ -313,12 +272,4 @@ def health():
 
 
 if __name__ == "__main__":
-    print("=" * 60)
-    print("Enclave Manager (BROKER)")
-    print("VM: 153")
-    print("Port: 4000")
-    print("Owns:")
-    print("  POST /enclave/deploy")
-    print("Proxies everything else to 131")
-    print("=" * 60)
     app.run(host="0.0.0.0", port=4000)
