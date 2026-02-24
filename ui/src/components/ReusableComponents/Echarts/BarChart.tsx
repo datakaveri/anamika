@@ -3,6 +3,8 @@ import ReactEcharts from "echarts-for-react";
 export interface BarChartProps {
 	binLabels: string[];
 	histogram: number[];
+	trueHistogram?: number[];
+	noisyHistogram?: number[];
 	title?: string;
 	attribute?: string;
 	xAxisLabel?: string;
@@ -12,6 +14,8 @@ export interface BarChartProps {
 const BarChart = ({
 	binLabels,
 	histogram,
+	trueHistogram,
+	noisyHistogram,
 	title,
 	attribute,
 	xAxisLabel,
@@ -31,9 +35,37 @@ const BarChart = ({
 			axisLabel: { rotate: binLabels.length > 10 ? 45 : 0 },
 		},
 		yAxis: { type: "value", name: yAxisLabel },
-		series: [
-			{ name: "Count", type: "bar", data: histogram, emphasis: { focus: "series" } },
-		],
+		series:
+			trueHistogram && noisyHistogram
+				? [
+						{
+							name: "True",
+							type: "bar",
+							data: trueHistogram,
+							barWidth: 36,
+							itemStyle: { color: "#1976d2" },
+							z: 1,
+							emphasis: { focus: "series" },
+						},
+						{
+							name: "Noisy",
+							type: "bar",
+							data: noisyHistogram,
+							barWidth: 10,
+							barGap: "-100%",
+							itemStyle: { color: "#d32f2f" },
+							z: 3,
+							emphasis: { focus: "series" },
+						},
+				  ]
+				: [
+						{
+							name: "Count",
+							type: "bar",
+							data: histogram,
+							emphasis: { focus: "series" },
+						},
+				  ],
 	};
 
 	return (
