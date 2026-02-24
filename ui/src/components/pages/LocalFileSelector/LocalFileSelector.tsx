@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useContext } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { FormValuesContext } from "@/components/pages";
 import {
 	CardHeader,
 	Container,
@@ -35,7 +36,9 @@ import "./LocalFileSelector.scss";
 
 const LocalFileSelector = () => {
 	const dispatch = useDispatch<AppDispatch>();
+	const values = useContext(FormValuesContext);
 	const formValues = useSelector(getFormValues);
+	const isDPFlow = values?.operations?.includes("dp");
 	const attestationState = useSelector((state: RootState) => state.attestationStatus);
 	const bundleError = useSelector((state: RootState) => state.sendBundleToTee.error);
 	
@@ -198,7 +201,7 @@ const LocalFileSelector = () => {
 				const parsedBundle = JSON.parse(encryptionState.encryptedBundle);
 				await dispatch(sendBundleToTee(parsedBundle)).unwrap();
 			}
-			dispatch(incrementByAmount(8));
+			dispatch(incrementByAmount(isDPFlow ? 9 : 8));
 		} catch (err) {
 			// Error handling is done by the slice
 		}

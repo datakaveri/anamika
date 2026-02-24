@@ -1,5 +1,6 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, useCallback, useContext } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
+import { FormValuesContext } from '@/components/pages';
 import { incrementByAmount, decrement } from '@/store/counter/counterSlice';
 import {
 	Box,
@@ -45,6 +46,8 @@ const renderStatusIcon = (status: AttestationStatusType) => {
 
 export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusProps) => {
 	const dispatch = useDispatch<AppDispatch>();
+	const values = useContext(FormValuesContext);
+	const isDPFlow = values?.operations?.includes('dp');
 	const jwtToken = useSelector((state: RootState) => state.jwt.token);
 	const jwtStatus = useSelector((state: RootState) => state.jwt.status);
 	const jwtError = useSelector((state: RootState) => state.jwt.error);
@@ -119,11 +122,11 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 	}, [isVerified, onVerificationSuccess]);
 
 	const handleProceed = () => {
-		dispatch(incrementByAmount(7));
+		dispatch(incrementByAmount(isDPFlow ? 8 : 7));
 	};
 
 	const handlePrevious = () => {
-		dispatch(decrement());
+		dispatch(isDPFlow ? incrementByAmount(6) : decrement());
 	};
 
 	return (

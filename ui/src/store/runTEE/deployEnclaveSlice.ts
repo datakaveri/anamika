@@ -15,8 +15,8 @@ const initialState: DeployEnclaveState = {
 
 export const deployEnclave: any = createAsyncThunk(
 	'deployEnclave/deploy',
-	async (): Promise<DeployEnclaveResponse> => {
-		const response = await deployEnclaveApi();
+	async (isDPFlow: boolean): Promise<DeployEnclaveResponse> => {
+		const response = await deployEnclaveApi(isDPFlow);
 		return response;
 	}
 );
