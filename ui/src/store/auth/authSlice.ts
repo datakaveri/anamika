@@ -16,6 +16,7 @@ export const authSlice = createSlice({
 	initialState,
 	reducers: {
 		setToken: (state, action: PayloadAction<string>) => {
+			if (!action.payload) return;
 			state.accessToken = action.payload;
 			state.status = "authenticated";
 		},
@@ -24,6 +25,7 @@ export const authSlice = createSlice({
 			state.status = "unauthenticated";
 		},
 		setUnauthenticated: (state) => {
+			state.accessToken = null;
 			state.status = "unauthenticated";
 		},
 	},

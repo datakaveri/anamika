@@ -26,6 +26,10 @@ export default function AuthGuard({ children }: AuthGuardProps) {
 			const redirectUri = encodeURIComponent(
 				window.location.origin + window.location.pathname + window.location.search
 			);
+			if (!auth_ui_url) {
+				console.error("AuthGuard: auth_ui_url is not configured");
+				return;
+			}
 			const targetUrl = `${auth_ui_url}?redirect_uri=${redirectUri}`;
 
 			const timer = setTimeout(() => {
