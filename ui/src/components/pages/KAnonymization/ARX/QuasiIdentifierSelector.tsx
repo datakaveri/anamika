@@ -30,7 +30,7 @@ const QuasiIdentifierSelector = () => {
 					multiple
 					required={true}
 					name={`${values.data_type}.generalize`}
-					formControlProps={{ margin: "normal" }}
+					margin="normal"
 					renderValue={(selected: any) => (
 						<Box
 							sx={{

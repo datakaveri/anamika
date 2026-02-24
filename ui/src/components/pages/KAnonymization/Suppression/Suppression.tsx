@@ -33,7 +33,7 @@ export const Suppression = () => {
 				<Select
 					multiple
 					name={`${values.data_type}.suppress`}
-					formControlProps={{ margin: "normal" }}
+					margin="normal"
 					renderValue={(selected: any) => (
 						<Box
 							sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}

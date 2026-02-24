@@ -321,6 +321,82 @@ const KAnonOption = () => {
 										}
 									/>
 								</Paper>
+								<Paper
+									elevation={0}
+									className={`kanon-option-paper ${operations.includes("tokenization") ? "selected" : ""}`}
+								>
+									<FormControlLabel
+										className="kanon-option-label"
+										control={
+											<Checkbox
+												checked={operations.includes(
+													"tokenization",
+												)}
+												onChange={() =>
+													handleOperationToggle(
+														"tokenization",
+													)
+												}
+												color="primary"
+											/>
+										}
+										label={
+											<Box>
+												<Typography
+													variant="body1"
+													className="option-title"
+												>
+													Tokenization
+												</Typography>
+												<Typography
+													variant="caption"
+													className="option-description"
+												>
+													Replace sensitive values with
+													unique tokens
+												</Typography>
+											</Box>
+										}
+									/>
+								</Paper>
+								<Paper
+									elevation={0}
+									className={`kanon-option-paper ${operations.includes("charcloak") ? "selected" : ""}`}
+								>
+									<FormControlLabel
+										className="kanon-option-label"
+										control={
+											<Checkbox
+												checked={operations.includes(
+													"charcloak",
+												)}
+												onChange={() =>
+													handleOperationToggle(
+														"charcloak",
+													)
+												}
+												color="primary"
+											/>
+										}
+										label={
+											<Box>
+												<Typography
+													variant="body1"
+													className="option-title"
+												>
+													Charcloak
+												</Typography>
+												<Typography
+													variant="caption"
+													className="option-description"
+												>
+													Character-level obfuscation
+													for sensitive data
+												</Typography>
+											</Box>
+										}
+									/>
+								</Paper>
 							</FormGroup>
 						</CardContent>
 					</Card>

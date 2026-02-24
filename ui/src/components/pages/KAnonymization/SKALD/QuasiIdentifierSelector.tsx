@@ -30,7 +30,7 @@ const QuasiIdentifierSelector = () => {
 					multiple
 					required={true}
 					name={`${values.data_type}.quasi_identifiers`}
-					formControlProps={{ margin: "normal" }}
+					margin="normal"
 					renderValue={(selected: any) => (
 						<Box
 							sx={{

@@ -107,7 +107,7 @@ const SKALDAnonymizationParameters = () => {
 							<Select
 								required={true}
 								name={`${values.data_type}.sensitive_parameter`}
-								formControlProps={{ margin: "normal" }}
+								margin="normal"
 							>
 								{options.map((el: any, index) => (
 									<MenuItem value={el} key={index}>
