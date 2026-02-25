@@ -20,6 +20,7 @@ import encryptionReducer from "./encryption/encryptionSlice";
 import fileSelectionReducer from "./fileSelection/fileSelectionSlice";
 import outputReducer from "./output/outputSlice";
 import jwtManagementReducer from "./jwtManagement/jwtManagementSlice";
+import authReducer from "./auth/authSlice";
 
 const rootReducer = combineReducers({
 	counter: counterReducer,
@@ -43,6 +44,7 @@ const rootReducer = combineReducers({
 	fileSelection: fileSelectionReducer,
 	output: outputReducer,
 	jwtManagement: jwtManagementReducer,
+	auth: authReducer,
 });
 
 export default rootReducer;
