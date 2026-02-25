@@ -22,7 +22,8 @@ async function performEncryption(
 	let fernetKeyBytes: Uint8Array | null = null;
 	let blobUrlBuffer: Uint8Array | null = null;
 	let keyVaultUrlBuffer: Uint8Array | null = null;
-	
+	let outputContainerUrlBuffer: Uint8Array | null = null;
+
 	try {
 		validateBuffer(request.config, 'Config');
 
@@ -32,6 +33,9 @@ async function performEncryption(
 		if (!request.keyVaultUrl || !request.keyVaultUrl.trim()) {
 			throw new Error('Key Vault URL is required');
 		}
+		if (!request.outputContainerUrl || !request.outputContainerUrl.trim()) {
+			throw new Error('Output container URL is required');
+		}
 
 		fernetKeyBytes = generateFernetKey();
 
@@ -39,9 +43,12 @@ async function performEncryption(
 
 		blobUrlBuffer = new TextEncoder().encode(request.blobUrl.trim());
 		const encryptedBlobUrl = await encryptWithFernet(blobUrlBuffer.buffer as ArrayBuffer, fernetKeyBytes);
-		
+
 		keyVaultUrlBuffer = new TextEncoder().encode(request.keyVaultUrl.trim());
 		const encryptedKeyVaultUrl = await encryptWithFernet(keyVaultUrlBuffer.buffer as ArrayBuffer, fernetKeyBytes);
+
+		outputContainerUrlBuffer = new TextEncoder().encode(request.outputContainerUrl.trim());
+		const encryptedOutputContainerUrl = await encryptWithFernet(outputContainerUrlBuffer.buffer as ArrayBuffer, fernetKeyBytes);
 
 		const rsaPublicKey = await importRSAPublicKey(request.teePublicKey);
 
@@ -63,6 +70,7 @@ async function performEncryption(
 				encryptedUrls: {
 					blobUrl: encryptedBlobUrl,
 					keyVaultUrl: encryptedKeyVaultUrl,
+					outputContainerUrl: encryptedOutputContainerUrl,
 				},
 				encryptedFernetKey: arrayBufferToBase64(encryptedFernetKey),
 			},
@@ -84,6 +92,10 @@ async function performEncryption(
 			if (keyVaultUrlBuffer) {
 				keyVaultUrlBuffer.fill(0);
 				zeroArrayBuffer(keyVaultUrlBuffer.buffer as ArrayBuffer);
+			}
+			if (outputContainerUrlBuffer) {
+				outputContainerUrlBuffer.fill(0);
+				zeroArrayBuffer(outputContainerUrlBuffer.buffer as ArrayBuffer);
 			}
 			if (fernetKeyBytes) {
 				fernetKeyBytes.fill(0);

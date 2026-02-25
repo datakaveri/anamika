@@ -47,6 +47,7 @@ const LocalFileSelector = () => {
 	const [configMetadata, setConfigMetadata] = useState<FileMetadata | null>(null);
 	const [blobUrl, setBlobUrl] = useState<string>('');
 	const [keyVaultUrl, setKeyVaultUrl] = useState<string>('');
+	const [outputContainerUrl, setOutputContainerUrl] = useState<string>('');
 
 	const configBufferRef = useRef<ArrayBuffer | null>(null);
 
@@ -80,6 +81,7 @@ const LocalFileSelector = () => {
 
 	const handleBlobUrlChange = createUrlHandler(setBlobUrl, 'Invalid blob URL format');
 	const handleKeyVaultUrlChange = createUrlHandler(setKeyVaultUrl, 'Invalid key vault URL format');
+	const handleOutputContainerUrlChange = createUrlHandler(setOutputContainerUrl, 'Invalid output container URL format');
 
 	const handleConfigLoad = async (
 		arrayBuffer: ArrayBuffer,
@@ -142,13 +144,21 @@ const LocalFileSelector = () => {
 			return;
 		}
 
+		if (!outputContainerUrl.trim()) {
+			dispatch(setValidationError("Please provide output container URL"));
+			return;
+		}
+
 		if (!validateUrl(blobUrl)) {
 			dispatch(setValidationError("Invalid blob URL format"));
 			return;
 		}
-
 		if (!validateUrl(keyVaultUrl)) {
 			dispatch(setValidationError("Invalid key vault URL format"));
+			return;
+		}
+		if (!validateUrl(outputContainerUrl)) {
+			dispatch(setValidationError("Invalid output container URL format"));
 			return;
 		}
 
@@ -165,6 +175,7 @@ const LocalFileSelector = () => {
 				config: configFile,
 				blobUrl: blobUrl.trim(),
 				keyVaultUrl: keyVaultUrl.trim(),
+				outputContainerUrl: outputContainerUrl.trim(),
 				teePublicKey: encryptionState.teePublicKey,
 			})).unwrap();
 		} catch (err) {
@@ -201,13 +212,14 @@ const LocalFileSelector = () => {
 		}
 		: configMetadata ? { fileName: configMetadata.fileName, fileSize: configMetadata.fileSize } : null;
 
-	// Check if all required inputs are ready
 	const allInputsReady = Boolean(
 		(fileSelectionState.useGeneratedConfig ? formValues : configMetadata) &&
 		blobUrl.trim() &&
 		keyVaultUrl.trim() &&
+		outputContainerUrl.trim() &&
 		validateUrl(blobUrl) &&
-		validateUrl(keyVaultUrl)
+		validateUrl(keyVaultUrl) &&
+		validateUrl(outputContainerUrl)
 	);
 
 	return (
@@ -243,6 +255,18 @@ const LocalFileSelector = () => {
 								variant="outlined"
 								helperText="URL to the key vault service"
 								error={keyVaultUrl !== '' && !validateUrl(keyVaultUrl)}
+							/>
+
+							<TextField
+								fullWidth
+								label="Output Container URL"
+								value={outputContainerUrl}
+								onChange={handleOutputContainerUrlChange}
+								required
+								margin="normal"
+								variant="outlined"
+								helperText="URL where TEE will send the encrypted output"
+								error={outputContainerUrl !== '' && !validateUrl(outputContainerUrl)}
 							/>
 						</Box>
 
@@ -324,7 +348,7 @@ const LocalFileSelector = () => {
 							</Alert>
 						)}
 
-						{(currentConfig || blobUrl || keyVaultUrl) && (
+						{(currentConfig || blobUrl || keyVaultUrl || outputContainerUrl) && (
 							<Paper elevation={0} className="local-file-selector__selected-files-paper">
 								<Typography variant="subtitle2" className="local-file-selector__selected-files-title">
 									Configuration Summary:
@@ -342,6 +366,11 @@ const LocalFileSelector = () => {
 								{keyVaultUrl && (
 									<Typography variant="body2" color="text.secondary">
 										• Key Vault URL: {keyVaultUrl}
+									</Typography>
+								)}
+								{outputContainerUrl && (
+									<Typography variant="body2" color="text.secondary">
+										• Output Container URL: {outputContainerUrl}
 									</Typography>
 								)}
 							</Paper>

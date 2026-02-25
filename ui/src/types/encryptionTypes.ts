@@ -3,6 +3,7 @@ export interface EncryptionRequest {
 	config: ArrayBuffer;
 	blobUrl: string;
 	keyVaultUrl: string;
+	outputContainerUrl: string;
 	teePublicKey: string;
 }
 
@@ -15,6 +16,7 @@ export interface EncryptionResponse {
 		encryptedUrls: {
 			blobUrl: string;
 			keyVaultUrl: string;
+			outputContainerUrl: string;
 		};
 		encryptedFernetKey: string;
 	};

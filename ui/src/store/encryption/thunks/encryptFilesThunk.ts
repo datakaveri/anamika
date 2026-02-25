@@ -6,13 +6,14 @@ interface EncryptFilesParams {
 	config: FileMetadata;
 	blobUrl: string;
 	keyVaultUrl: string;
+	outputContainerUrl: string;
 	teePublicKey: string;
 }
 
 export const encryptFilesThunk = createAsyncThunk(
 	'encryption/encryptFiles',
-	async ({ config, blobUrl, keyVaultUrl, teePublicKey }: EncryptFilesParams) => {
-		const result = await encryptFiles(config, blobUrl, keyVaultUrl, teePublicKey);
+	async ({ config, blobUrl, keyVaultUrl, outputContainerUrl, teePublicKey }: EncryptFilesParams) => {
+		const result = await encryptFiles(config, blobUrl, keyVaultUrl, outputContainerUrl, teePublicKey);
 
 		if (result.type === 'success' && result.bundle) {
 			const finalBundle = createEncryptedBundle(result.bundle, config);
