@@ -1,8 +1,8 @@
 /* eslint-disable no-mixed-spaces-and-tabs */
-import { Typography } from "@mui/material";
+import { Typography, Alert, CircularProgress, Box, Button } from "@mui/material";
 import InputValues from "@/components/ReusableComponents/InputValues/InputValues";
 import { FormControlContext, FormValuesContext } from "@/components/pages";
-import { useContext, useEffect } from "react";
+import { useContext, useEffect, useState } from "react";
 import { convertStringsToNumbers } from "@/utils/convertStringsToNumbers";
 import { deepMerge } from "@/utils/deepMerge";
 import { useDispatch, useSelector } from "react-redux";
@@ -17,7 +17,8 @@ import CustomButton from "@/components/ReusableComponents/CustomButton/CustomBut
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ReplayIcon from "@mui/icons-material/Replay";
-import { Alert, CircularProgress } from "@mui/material";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import {
 	getDPDefaults,
 	getARXDefaults,
@@ -36,6 +37,7 @@ const Summary = () => {
 	const form = useContext(FormControlContext);
 	const datasetColumns = useSelector(getDatasetColumns);
 	const columnTypes = useSelector(getDatasetColumnTypes);
+	const [isSummaryExpanded, setIsSummaryExpanded] = useState(false);
 
 	const getInsensitiveColumnOptions = (dataType, values, allColumns) => {
 		const dataValues = values[dataType];
@@ -55,7 +57,6 @@ const Summary = () => {
 			...(dataValues.charcloak || []),
 		];
 
-		// Return options that are not selected in any operation
 		return allColumns.filter((option) => !selectedColumns.includes(option));
 	};
 
@@ -65,22 +66,18 @@ const Summary = () => {
 		datasetColumns,
 	);
 
-	// Determine initial values based on operations
 	const getInitialValues = () => {
 		const operations = values.operations || [];
 		const dataType = values.data_type;
 
-		// DP (Differential Privacy) defaults
 		if (operations.includes("dp")) {
 			return getDPDefaults(dataType, values);
 		}
 
-		// SKALD (Chunking + K-Anonymization) defaults
 		if (operations.includes("SKALD")) {
 			return getSKALDDefaults(dataType, values);
 		}
 
-		// ARX (K-Anonymization only) defaults
 		if (operations.includes("k_anonymize")) {
 			return getARXDefaults(dataType, values, insensitiveColumnOptions);
 		}
@@ -90,97 +87,141 @@ const Summary = () => {
 
 	const initialValues = getInitialValues();
 	const finalOutput = convertStringsToNumbers(values);
+	const dataType = values.data_type;
 
 	delete finalOutput.fetch_url;
 	delete finalOutput.dataset_type;
 	delete finalOutput.dataset_name;
 
-	// Transform SKALD quasi_identifiers before merging
+	if (values.operations?.includes("dp") && dataType && finalOutput[dataType]) {
+		const dpConfig = finalOutput[dataType];
+		const sourceQueries =
+			Array.isArray(dpConfig.queries) && dpConfig.queries.length > 0
+				? dpConfig.queries
+				: [
+						{
+							query: dpConfig.query || "mean",
+							attribute: dpConfig.attribute,
+							bin_width: dpConfig.bin_width,
+							epsilon: dpConfig.epsilon,
+							min_value: dpConfig.min_value,
+							max_value: dpConfig.max_value,
+							count_attribute: dpConfig.count_attribute,
+							count_operator: dpConfig.count_operator,
+							count_value: dpConfig.count_value,
+						},
+				  ];
+
+		dpConfig.queries = sourceQueries.map((query: any) => {
+			const queryType = query?.query || "mean";
+			const normalizedQuery: any = {
+				query: queryType,
+				epsilon: query?.epsilon,
+				min_value: query?.min_value,
+				max_value: query?.max_value,
+			};
+
+			if (queryType === "count") {
+				normalizedQuery.count_attribute =
+					query?.count_attribute ?? query?.attribute ?? dpConfig.attribute;
+				normalizedQuery.count_operator = query?.count_operator;
+				normalizedQuery.count_value = query?.count_value;
+			} else {
+				normalizedQuery.attribute =
+					query?.attribute ?? query?.count_attribute ?? dpConfig.attribute;
+			}
+
+			if (queryType === "histogram" && query?.bin_width !== undefined) {
+				normalizedQuery.bin_width = query.bin_width;
+			}
+
+			return normalizedQuery;
+		});
+
+		delete dpConfig.query;
+		delete dpConfig.attribute;
+		delete dpConfig.bin_width;
+		delete dpConfig.epsilon;
+		delete dpConfig.min_value;
+		delete dpConfig.max_value;
+		delete dpConfig.count_attribute;
+		delete dpConfig.count_operator;
+		delete dpConfig.count_value;
+	}
+
 	if (
 		values.operations?.includes("SKALD") &&
 		finalOutput[values.data_type]?.quasi_identifiers
 	) {
-		const selectedQuasiIdentifiers =
-			finalOutput[values.data_type].quasi_identifiers;
+		const selectedQuasiIdentifiers = finalOutput[values.data_type].quasi_identifiers;
 
 		if (needsTransformation(selectedQuasiIdentifiers)) {
 			const numericalValues = finalOutput[values.data_type]?.numerical;
 			const sizeValues = finalOutput[values.data_type]?.size || {};
-			const transformedQuasiIdentifiers =
-				transformQuasiIdentifiersForSKALD(
-					selectedQuasiIdentifiers,
-					numericalValues,
-					columnTypes,
-					sizeValues
-				);
+			const transformedQuasiIdentifiers = transformQuasiIdentifiersForSKALD(
+				selectedQuasiIdentifiers,
+				numericalValues,
+				columnTypes,
+				sizeValues,
+			);
 
-			finalOutput[values.data_type].quasi_identifiers =
-				transformedQuasiIdentifiers;
+			finalOutput[values.data_type].quasi_identifiers = transformedQuasiIdentifiers;
 			delete finalOutput[values.data_type].numerical;
 		}
 	}
 
-		// Transform masking data before merging
-		if (
-			values.operations?.includes("masking") &&
-			finalOutput[values.data_type]?.masking
-		) {
-			const selectedMaskingColumns =
-				finalOutput[values.data_type].masking;
+	if (values.operations?.includes("masking") && finalOutput[values.data_type]?.masking) {
+		const selectedMaskingColumns = finalOutput[values.data_type].masking;
 
-			if (needsMaskingTransformation(selectedMaskingColumns)) {
-				const maskingParams = finalOutput[values.data_type]?.masking_params || {};
-				const transformedMasking = transformMaskingForConfig(
-					selectedMaskingColumns,
-					maskingParams
-				);
+		if (needsMaskingTransformation(selectedMaskingColumns)) {
+			const maskingParams = finalOutput[values.data_type]?.masking_params || {};
+			const transformedMasking = transformMaskingForConfig(
+				selectedMaskingColumns,
+				maskingParams,
+			);
 
-				finalOutput[values.data_type].masking = transformedMasking;
-				delete finalOutput[values.data_type].masking_params;
-			}
+			finalOutput[values.data_type].masking = transformedMasking;
+			delete finalOutput[values.data_type].masking_params;
 		}
+	}
 
-		// Transform encryption data: array of column names + encrypt_params -> array of { [col]: { format_preserving } }
-		if (
-			values.operations?.includes("encrypt") &&
-			Array.isArray(finalOutput[values.data_type]?.encrypt)
-		) {
-			const encryptColumns = finalOutput[values.data_type].encrypt;
-			const firstEl = encryptColumns[0];
-			const needsTransform =
-				encryptColumns.length > 0 && typeof firstEl === "string";
-			if (needsTransform) {
-				const encryptParams = finalOutput[values.data_type]?.encrypt_params || {};
-				finalOutput[values.data_type].encrypt = encryptColumns.map((col: string) => ({
-					[col]: {
-						format_preserving: encryptParams[col]?.format_preserving ?? false,
-					},
-				}));
-				delete finalOutput[values.data_type].encrypt_params;
-			}
+	if (
+		values.operations?.includes("encrypt") &&
+		Array.isArray(finalOutput[values.data_type]?.encrypt)
+	) {
+		const encryptColumns = finalOutput[values.data_type].encrypt;
+		const firstEl = encryptColumns[0];
+		const needsTransform = encryptColumns.length > 0 && typeof firstEl === "string";
+		if (needsTransform) {
+			const encryptParams = finalOutput[values.data_type]?.encrypt_params || {};
+			finalOutput[values.data_type].encrypt = encryptColumns.map((col: string) => ({
+				[col]: {
+					format_preserving: encryptParams[col]?.format_preserving ?? false,
+				},
+			}));
+			delete finalOutput[values.data_type].encrypt_params;
 		}
+	}
 
-		// Transform tokenization data: array of column names -> array of { column, prefix, digits }
-		if (
-			values.operations?.includes("tokenization") &&
-			Array.isArray(finalOutput[values.data_type]?.tokenization)
-		) {
-			const tokenizationColumns = finalOutput[values.data_type].tokenization;
-			const firstEl = tokenizationColumns[0];
-			const needsTransform =
-				tokenizationColumns.length > 0 && typeof firstEl === "string";
-			if (needsTransform) {
-				finalOutput[values.data_type].tokenization = tokenizationColumns.map(
-					(col: string) => ({
-						column: col,
-						prefix: "TK-",
-						digits: 8,
-					})
-				);
-			}
+	if (
+		values.operations?.includes("tokenization") &&
+		Array.isArray(finalOutput[values.data_type]?.tokenization)
+	) {
+		const tokenizationColumns = finalOutput[values.data_type].tokenization;
+		const firstEl = tokenizationColumns[0];
+		const needsTransform = tokenizationColumns.length > 0 && typeof firstEl === "string";
+		if (needsTransform) {
+			finalOutput[values.data_type].tokenization = tokenizationColumns.map(
+				(col: string) => ({
+					column: col,
+					prefix: "TK-",
+					digits: 8,
+				}),
+			);
 		}
+	}
 
-		const mergedValues = deepMerge(finalOutput, initialValues);
+	const mergedValues = deepMerge(finalOutput, initialValues);
 
 	const dispatch = useDispatch<AppDispatch>();
 	const deployStatus = useSelector((state: RootState) => state.deployEnclave.status);
@@ -193,16 +234,10 @@ const Summary = () => {
 
 	const handleRunApplication = async () => {
 		try {
-			localStorage.setItem(
-				"formValues",
-				JSON.stringify(mergedValues),
-			);
-			
+			localStorage.setItem("formValues", JSON.stringify(mergedValues));
 			dispatch(clearJwt());
 			dispatch(resetAttestation());
-			
 			await dispatch(deployEnclave(values.operations?.includes("dp"))).unwrap();
-			
 			dispatch(incrementByAmount(values.operations?.includes("dp") ? 7 : 6));
 		} catch (error) {
 		}
@@ -210,16 +245,25 @@ const Summary = () => {
 
 	return (
 		<div className="formComponent">
-		<Typography variant="h5">Summary</Typography>
-		{values.operations?.includes("dp") ? (
-			<InputValues values={mergedValues} />
-		) : values.operations?.includes("k_anonymize") ||
-		  values.operations?.includes("SKALD") ? (
-			<InputValues values={mergedValues} />
-		) : (
-			<InputValues values={mergedValues} />
-		)}
-			
+			<Box
+				sx={{
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "space-between",
+				}}
+			>
+				<Typography variant="h5">Summary</Typography>
+				<Button
+					size="small"
+					variant="outlined"
+					startIcon={isSummaryExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+					onClick={() => setIsSummaryExpanded((prev) => !prev)}
+				>
+					{isSummaryExpanded ? "Minimize" : "Maximize"}
+				</Button>
+			</Box>
+
+			{isSummaryExpanded && <InputValues values={mergedValues} />}
 
 			{deployError && (
 				<Alert severity="error" sx={{ mt: 2, mb: 2 }}>
@@ -243,7 +287,7 @@ const Summary = () => {
 						}
 					}}
 					startIcon={<ArrowBackIcon />}
-					disabled={deployStatus === 'loading'}
+					disabled={deployStatus === "loading"}
 				>
 					Previous
 				</CustomButton>
@@ -255,18 +299,24 @@ const Summary = () => {
 						dispatch(incrementByAmount(2));
 					}}
 					color="#c77d00"
-					disabled={deployStatus === 'loading'}
+					disabled={deployStatus === "loading"}
 				>
 					Reset
 				</CustomButton>
 
 				<CustomButton
-					endIcon={deployStatus === 'loading' ? <CircularProgress size={20} color="inherit" /> : <PlayArrowIcon />}
+					endIcon={
+						deployStatus === "loading" ? (
+							<CircularProgress size={20} color="inherit" />
+						) : (
+							<PlayArrowIcon />
+						)
+					}
 					onClick={handleRunApplication}
 					color="#009e5f"
-					disabled={deployStatus === 'loading'}
+					disabled={deployStatus === "loading"}
 				>
-					{deployStatus === 'loading' ? 'Deploying...' : 'Run the Application'}
+					{deployStatus === "loading" ? "Deploying..." : "Run the Application"}
 				</CustomButton>
 			</div>
 		</div>

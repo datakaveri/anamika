@@ -10,20 +10,18 @@ interface KAnonmymisedEChartProps {
 }
 
 const KAnonmymisedEChart: React.FC<KAnonmymisedEChartProps> = ({ data, K }) => {
+	const numericKeys = Object.keys(data)
+		.map((key) => Number(key))
+		.filter((value) => Number.isFinite(value) && value >= 0);
+	const maxObservedKey = numericKeys.length ? Math.max(...numericKeys) : 0;
+	const maxX = Math.max(Math.ceil(K), maxObservedKey);
+
 	const keys: string[] = [];
 	const values: number[] = [];
-
-	// Generate initial keys and values based on k value from form context
-	for (let i = 0; i < K; i++) {
+	for (let i = 0; i <= maxX; i++) {
 		keys.push(i.toString());
-		values.push(0);
+		values.push(data[i.toString()] ?? 0);
 	}
-
-	// Extract keys and values from the passed data prop
-	Object.keys(data).forEach((key) => {
-		keys.push(key);
-		values.push(data[key]);
-	});
 
 	const option: EChartsOption = {
 		toolbox: {
@@ -94,8 +92,16 @@ const KAnonmymisedEChart: React.FC<KAnonmymisedEChartProps> = ({ data, K }) => {
 							xAxis: K,
 							lineStyle: {
 								color: "red",
+								type: "dotted",
+								width: 2,
 							},
-							symbol: "none",
+							symbol: ["none", "arrow"],
+							symbolSize: [8, 14],
+							label: {
+								show: true,
+								formatter: "k",
+								color: "red",
+							},
 						},
 					],
 				},

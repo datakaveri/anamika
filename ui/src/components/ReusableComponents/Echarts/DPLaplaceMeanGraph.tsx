@@ -8,6 +8,11 @@ interface DPLaplaceMeanGraphProps {
 	dpMean: number;
 	sensitivity: number;
 	epsilon0: number;
+	liveNoisyValue?: number;
+	metricLabel?: string;
+	trueSeriesLabel?: string;
+	dpSeriesLabel?: string;
+	liveSeriesLabel?: string;
 }
 
 const N_POINTS = 600;
@@ -19,17 +24,18 @@ const DPLaplaceMeanGraph = ({
 	dpMean,
 	sensitivity,
 	epsilon0,
+	liveNoisyValue,
+	metricLabel = "Mean",
+	trueSeriesLabel = "True mean",
+	dpSeriesLabel = "Noisy mean (output)",
+	liveSeriesLabel = "Noisy mean (live)",
 }: DPLaplaceMeanGraphProps) => {
 	const epsilon = useSelector((state: RootState) => state.epsilonSlider.value);
 
 	const b = Math.max(1e-12, sensitivity / Math.max(1e-6, epsilon));
-	const liveNoisy = computeLiveNoisy(
-		trueMean,
-		dpMean,
-		sensitivity,
-		epsilon0,
-		epsilon
-	);
+	const liveNoisy =
+		liveNoisyValue ??
+		computeLiveNoisy(trueMean, dpMean, sensitivity, epsilon0, epsilon);
 	const yTop = laplacePdf(trueMean, trueMean, b);
 
 	// Dynamic X-axis: span of true/dp/live means ± padding based on scale (b)
@@ -51,7 +57,7 @@ const DPLaplaceMeanGraph = ({
 
 	const option: echarts.EChartsOption = {
 		title: {
-			text: "Laplace PDF with True and Noisy Means",
+			text: `Laplace PDF with True and Noisy ${metricLabel}s`,
 			left: "center",
 		},
 		tooltip: {
@@ -76,7 +82,7 @@ const DPLaplaceMeanGraph = ({
 		},
 		xAxis: {
 			type: "value",
-			name: "Mean value",
+			name: `${metricLabel} value`,
 			splitLine: { show: false },
 			min: xMin,
 			max: xMax,
@@ -93,10 +99,10 @@ const DPLaplaceMeanGraph = ({
 				type: "line",
 				smooth: true,
 				showSymbol: false,
-				line: { width: 2 },
+				lineStyle: { width: 2 },
 			},
 			{
-				name: "True mean",
+				name: trueSeriesLabel,
 				data: [
 					[trueMean, 0],
 					[trueMean, yTop],
@@ -106,7 +112,7 @@ const DPLaplaceMeanGraph = ({
 				lineStyle: { width: 3, color: "green" },
 			},
 			{
-				name: "Noisy mean (output)",
+				name: dpSeriesLabel,
 				data: [
 					[dpMean, 0],
 					[dpMean, yTop],
@@ -116,7 +122,7 @@ const DPLaplaceMeanGraph = ({
 				lineStyle: { width: 3, color: "red" },
 			},
 			{
-				name: "Noisy mean (live)",
+				name: liveSeriesLabel,
 				data: [
 					[liveNoisy, 0],
 					[liveNoisy, yTop],

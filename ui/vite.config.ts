@@ -30,9 +30,7 @@ export default defineConfig({
 			"@": path.resolve(__dirname, "src"),
 		},
 	},
-	optimizeDeps: {
-		include: ["@emotion/styled", "@emotion/react"],
-	},
+	optimizeDeps: {},
 
 	// ! Disable type-checking in esbuild
 	esbuild: {
