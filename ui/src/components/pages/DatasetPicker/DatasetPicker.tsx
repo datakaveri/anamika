@@ -165,9 +165,7 @@ const DatasetPicker = () => {
 											<Select
 												required={true}
 												name="dataset_name"
-												formControlProps={{
-													margin: "normal",
-												}}
+												margin="normal"
 											>
 												{datasets.map(
 													(

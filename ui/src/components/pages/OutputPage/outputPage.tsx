@@ -1,19 +1,23 @@
-import { useEffect } from "react";
+import { useEffect, useContext } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { FormValuesContext } from "@/components/pages";
 import { AppDispatch } from "@/store/store";
 import { fetchOutput, getOutput, getOutputStatus } from "@/store/output/outputSlice";
-import { DataTable } from "@/components/ReusableComponents/DataTable/DataTable";
 import { Box, Typography, Alert, CircularProgress, Card, CardContent, CardHeader } from "@mui/material";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import { decrement } from "@/store/counter/counterSlice";
+import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
+import KAnonOutput from "./KAnonOutput";
+import DPOutput from "./DPOutput";
 import "./outputPage.scss";
 
 const POLLING_INTERVAL = 3000; // 3 seconds
 
 const OutputPage = () => {
 	const dispatch = useDispatch<AppDispatch>();
+	const values = useContext(FormValuesContext);
 	const output = useSelector(getOutput);
+	const isDPFlow = values?.operations?.includes("dp");
 	const status = useSelector(getOutputStatus);
 
 	useEffect(() => {
@@ -118,34 +122,15 @@ const OutputPage = () => {
 	};
 
 	const renderSuccessState = () => {
-		if (!output?.preview || !Array.isArray(output.preview) || output.preview.length === 0) {
-			return (
-				<Box sx={{ p: 3 }}>
-					<Typography variant="body1" color="text.secondary">
-						No preview data available.
-					</Typography>
-				</Box>
-			);
+		if (isDPFlow) {
+			return <DPOutput />;
 		}
-
-		return (
-			<Box sx={{ p: 3 }}>
-				<Typography variant="h5" gutterBottom sx={{ mb: 3 }}>
-					Anonymized Output
-				</Typography>
-				{output.preview_count && (
-					<Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-						Showing {output.preview_count} rows
-					</Typography>
-				)}
-				<DataTable dataObject={output.preview} numberOfRows={output.preview_count || 10} />
-			</Box>
-		);
+		return <KAnonOutput />;
 	};
 
 	return (
 		<>
-			<CardHeader title="SKALD Output" />
+			<CardHeader title={isDPFlow ? "DP Output" : "SKALD Output"} />
 			<br />
 			{status === "pending" && !output ? (
 				<Box
@@ -177,7 +162,7 @@ const OutputPage = () => {
 				<CustomButton
 					startIcon={<ArrowBackIcon />}
 					onClick={() => {
-						dispatch(decrement());
+						dispatch(isDPFlow ? incrementByAmount(8) : decrement());
 					}}
 				>
 					Previous

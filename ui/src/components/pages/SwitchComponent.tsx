@@ -1,3 +1,4 @@
+import { useContext } from "react";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store/store";
 import OptionPage from "@/components/pages/OptionPage/OptionPage";
@@ -8,9 +9,14 @@ import LocalDataSelector from "@/components/pages/LocalDataSelector/LocalDataSel
 import AttestationStatus from "./AttestationStatus/AttestationStatus";
 import LocalFileSelector from "./LocalFileSelector/LocalFileSelector";
 import OutputPage from "./OutputPage/outputPage";
+import DPLevelSelector from "./DifferentialPrivacy/DPLevelSelector";
+import DPConfiguration from "./DifferentialPrivacy/DPConfiguration";
+import { FormValuesContext } from "@/components/pages";
 
 const SwitchComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
+	const values = useContext(FormValuesContext);
+	const isDPFlow = values?.operations?.includes("dp");
 
 	switch (count) {
 		case 1:
@@ -22,13 +28,15 @@ const SwitchComponent = () => {
 		case 4:
 			return <LocalDataSelector />;
 		case 5:
-			return <KAnonymization />;
+			return isDPFlow ? <DPLevelSelector /> : <KAnonymization />;
 		case 6:
-			return <AttestationStatus />;
+			return isDPFlow ? <DPConfiguration /> : <AttestationStatus />;
 		case 7:
-			return <LocalFileSelector />;
+			return isDPFlow ? <AttestationStatus /> : <LocalFileSelector />;
 		case 8:
-			return <OutputPage />;
+			return isDPFlow ? <LocalFileSelector /> : <OutputPage />;
+		case 9:
+			return isDPFlow ? <OutputPage /> : null;
 		default:
 			break;
 	}

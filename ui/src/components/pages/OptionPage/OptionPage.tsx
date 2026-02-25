@@ -21,7 +21,7 @@ const OptionPage = () => {
 					className="optionButtons"
 					onClick={() => {
 						form.change("operations", ["dp"]);
-						dispatch(incrementByAmount(3));
+						dispatch(incrementByAmount(4));
 					}}
 				>
 					Differentially Private Release

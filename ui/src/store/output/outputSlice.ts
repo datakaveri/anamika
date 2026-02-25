@@ -10,20 +10,12 @@ export interface OutputError {
 	details?: string;
 }
 
+
 export interface OutputResponse {
 	status: "processing" | "success" | "error";
 	message?: string;
-	preview?: any[];
-	preview_count?: number;
-	outputs?: {
-		final_bin_widths?: number[];
-		elapsed_time_seconds?: number;
-		lowest_dm_star?: number;
-		num_equivalence_classes?: number;
-		equivalence_class_stats?: Record<string, number>;
-	};
 	error?: OutputError;
-	log?: string;
+	[key: string]: any;
 }
 
 export interface OutputState {

@@ -1,7 +1,7 @@
 import { useContext } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { CardHeader, Container, Typography, Alert } from "@mui/material";
-import { FormControlContext } from "@/components/pages";
+import { FormControlContext, FormValuesContext } from "@/components/pages";
 import CSVParser from "@/components/ReusableComponents/CSVParser/CSVParser";
 import { DataTable } from "@/components/ReusableComponents/DataTable/DataTable";
 import { extractColumnNames } from "@/utils/extractColumnNames";
@@ -27,6 +27,7 @@ const PREVIEW_ROWS_COUNT = 10;
 const LocalDataSelector = () => {
 	const dispatch = useDispatch();
 	const form = useContext(FormControlContext);
+	const values = useContext(FormValuesContext);
 
 	// Get only metadata from Redux
 	const datasetName = useSelector(getLocalDatasetName);
@@ -71,7 +72,11 @@ const LocalDataSelector = () => {
 	};
 
 	const handlePrevious = () => {
-		dispatch(decrement());
+		if (values?.operations?.includes("dp")) {
+			dispatch(incrementByAmount(2));
+		} else {
+			dispatch(decrement());
+		}
 	};
 
 	return (

@@ -51,6 +51,8 @@ const Summary = () => {
 			...(dataValues.sensitive_column || []),
 			...(dataValues.hashing_with_salt || []),
 			...(dataValues.masking || []),
+			...(dataValues.tokenization || []),
+			...(dataValues.charcloak || []),
 		];
 
 		// Return options that are not selected in any operation
@@ -118,27 +120,67 @@ const Summary = () => {
 		}
 	}
 
-	// Transform masking data before merging
-	if (
-		values.operations?.includes("masking") &&
-		finalOutput[values.data_type]?.masking
-	) {
-		const selectedMaskingColumns =
-			finalOutput[values.data_type].masking;
+		// Transform masking data before merging
+		if (
+			values.operations?.includes("masking") &&
+			finalOutput[values.data_type]?.masking
+		) {
+			const selectedMaskingColumns =
+				finalOutput[values.data_type].masking;
 
-		if (needsMaskingTransformation(selectedMaskingColumns)) {
-			const maskingParams = finalOutput[values.data_type]?.masking_params || {};
-			const transformedMasking = transformMaskingForConfig(
-				selectedMaskingColumns,
-				maskingParams
-			);
+			if (needsMaskingTransformation(selectedMaskingColumns)) {
+				const maskingParams = finalOutput[values.data_type]?.masking_params || {};
+				const transformedMasking = transformMaskingForConfig(
+					selectedMaskingColumns,
+					maskingParams
+				);
 
-			finalOutput[values.data_type].masking = transformedMasking;
-			delete finalOutput[values.data_type].masking_params;
+				finalOutput[values.data_type].masking = transformedMasking;
+				delete finalOutput[values.data_type].masking_params;
+			}
 		}
-	}
 
-	const mergedValues = deepMerge(finalOutput, initialValues);
+		// Transform encryption data: array of column names + encrypt_params -> array of { [col]: { format_preserving } }
+		if (
+			values.operations?.includes("encrypt") &&
+			Array.isArray(finalOutput[values.data_type]?.encrypt)
+		) {
+			const encryptColumns = finalOutput[values.data_type].encrypt;
+			const firstEl = encryptColumns[0];
+			const needsTransform =
+				encryptColumns.length > 0 && typeof firstEl === "string";
+			if (needsTransform) {
+				const encryptParams = finalOutput[values.data_type]?.encrypt_params || {};
+				finalOutput[values.data_type].encrypt = encryptColumns.map((col: string) => ({
+					[col]: {
+						format_preserving: encryptParams[col]?.format_preserving ?? false,
+					},
+				}));
+				delete finalOutput[values.data_type].encrypt_params;
+			}
+		}
+
+		// Transform tokenization data: array of column names -> array of { column, prefix, digits }
+		if (
+			values.operations?.includes("tokenization") &&
+			Array.isArray(finalOutput[values.data_type]?.tokenization)
+		) {
+			const tokenizationColumns = finalOutput[values.data_type].tokenization;
+			const firstEl = tokenizationColumns[0];
+			const needsTransform =
+				tokenizationColumns.length > 0 && typeof firstEl === "string";
+			if (needsTransform) {
+				finalOutput[values.data_type].tokenization = tokenizationColumns.map(
+					(col: string) => ({
+						column: col,
+						prefix: "TK-",
+						digits: 8,
+					})
+				);
+			}
+		}
+
+		const mergedValues = deepMerge(finalOutput, initialValues);
 
 	const dispatch = useDispatch<AppDispatch>();
 	const deployStatus = useSelector((state: RootState) => state.deployEnclave.status);
@@ -159,9 +201,9 @@ const Summary = () => {
 			dispatch(clearJwt());
 			dispatch(resetAttestation());
 			
-			await dispatch(deployEnclave()).unwrap();
+			await dispatch(deployEnclave(values.operations?.includes("dp"))).unwrap();
 			
-			dispatch(incrementByAmount(6));
+			dispatch(incrementByAmount(values.operations?.includes("dp") ? 7 : 6));
 		} catch (error) {
 		}
 	};
@@ -195,7 +237,7 @@ const Summary = () => {
 				<CustomButton
 					onClick={() => {
 						if (values.operations?.includes("dp")) {
-							dispatch(incrementByAmount(4));
+							dispatch(incrementByAmount(5));
 						} else {
 							dispatch(decrement());
 						}

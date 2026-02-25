@@ -6,11 +6,12 @@ export interface DeployEnclaveResponse {
 	description: string;
 }
 
-export const deployEnclaveApi = async (): Promise<DeployEnclaveResponse> => {
+export const deployEnclaveApi = async (isDPFlow: boolean): Promise<DeployEnclaveResponse> => {
 	try {
+		const body = { application: isDPFlow ? "dp" : "SKALD" };
 		const res = await axios.post<DeployEnclaveResponse>(
 			`${tee_url.url}/enclave/deploy`,
-			{},
+			body,
 			{
 				headers: {
 					"Content-Type": "application/json",
