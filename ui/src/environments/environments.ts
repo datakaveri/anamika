@@ -1,3 +1,6 @@
+export const auth_ui_url = "http://localhost:5174";
+export const auth_backend_url = "http://20.193.132.42:3000";
+
 export const MAPBOX_API_KEY =
 	"pk.eyJ1IjoiYW1hcnRoeWEwMyIsImEiOiJjbDF1ZWF1ZjYxamZ3M2JwdHRndnNtdnF3In0.oy5Fk8n13L9YO1B1aikI3g";
 export const MAPBOX_STYLE = "mapbox://styles/mapbox/dark-v9";
@@ -20,7 +23,7 @@ export const inference_visualizer = {
 };
 
 export const tee_url={
-	url:"https://core.tee.iudx.org.in",
+	url:"https://flowgate.iudx.org.in",
 }
 
 export const issuer = {

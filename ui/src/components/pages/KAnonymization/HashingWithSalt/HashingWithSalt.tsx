@@ -39,7 +39,7 @@ export const HashingWithSalt = () => {
 				<Select
 					multiple
 					name={`${values.data_type}.hashing_with_salt`}
-					formControlProps={{ margin: "normal" }}
+					margin="normal"
 					renderValue={(selected: any) => (
 						<Box
 							sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}

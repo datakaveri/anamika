@@ -15,39 +15,19 @@ export const Masking = () => {
 	const form = useContext(FormControlContext);
 	const datasetColumns = useSelector(getDatasetColumns);
 	const localDatasetPreviewRows = useSelector(getLocalDatasetPreviewRows);
-	const checkboxData: any[] = [];
+	const availableColumns = getAvailableColumnsForMasking(datasetColumns, values, values.data_type);
+	const checkboxData = availableColumns.map((col) => ({ label: col, value: col }));
+	const selectedMaskingColumns = values[values.data_type]?.masking || [];
 
-	const availableColumns = getAvailableColumnsForMasking(
-		datasetColumns,
-		values,
-		values.data_type
-	);
-
-	availableColumns.forEach((col) => {
-		checkboxData.push({
-			label: col,
-			value: col,
-		});
-	});
-
-	const selectedMaskingColumns =
-		values[values.data_type]?.masking || [];
-
-
-	// Extract sample values for a column
 	const getSampleValues = (column: string): string[] => {
 		if (localDatasetPreviewRows.length === 0) return [];
-		const samples = localDatasetPreviewRows.map((row: any) => row[column]);
-		return Array.from(new Set(samples));
+		return Array.from(
+			new Set(localDatasetPreviewRows.map((row: Record<string, unknown>) => row[column]))
+		).map((v) => String(v ?? ""));
 	};
 
-	const handleCharacterToggle = (column: string, indices: number[]) => {
-		form.change(`${values.data_type}.masking_params.${column}.characters_to_mask`, indices);
-	};
-
-	const handleMaskingCharChange = (column: string, char: string) => {
-		form.change(`${values.data_type}.masking_params.${column}.masking_char` || "*", char);
-	};
+	const base = `${values.data_type}.masking_params`;
+	const change = (column: string, field: string, value: unknown) => form.change(`${base}.${column}.${field}`, value);
 
 	return (
 		<div className="formComponent">
@@ -63,8 +43,8 @@ export const Masking = () => {
 				<Select
 					multiple
 					name={`${values.data_type}.masking`}
-					formControlProps={{ margin: "normal" }}
-					renderValue={(selected: any) => (
+					margin="normal"
+					renderValue={(selected: string[]) => (
 						<Box
 							sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}
 						>
@@ -74,9 +54,9 @@ export const Masking = () => {
 						</Box>
 					)}
 				>
-					{checkboxData.map((el: any, index) => (
-						<MenuItem value={el.value} key={index}>
-							{el.label}
+					{checkboxData.map(({ label, value }) => (
+						<MenuItem key={value} value={value}>
+							{label}
 						</MenuItem>
 					))}
 				</Select>
@@ -87,8 +67,11 @@ export const Masking = () => {
 					{selectedMaskingColumns.map((column: string, index: number) => {
 						const sampleValues = getSampleValues(column);
 						const maskingParams = values[values.data_type]?.masking_params?.[column] || {};
-						const selectedIndices = Array.isArray(maskingParams.characters_to_mask) 
-							? maskingParams.characters_to_mask 
+						const selectedIndices = Array.isArray(maskingParams.characters_to_mask)
+							? maskingParams.characters_to_mask
+							: [];
+						const regexPatterns = Array.isArray(maskingParams.regex_patterns)
+							? maskingParams.regex_patterns
 							: [];
 
 						return (
@@ -97,8 +80,11 @@ export const Masking = () => {
 								column={column}
 								sampleValues={sampleValues}
 								selectedIndices={selectedIndices}
-								onIndicesChange={(indices) => handleCharacterToggle(column, indices)}
-								onMaskingCharChange={(char) => handleMaskingCharChange(column, char)}
+								maskingChar={maskingParams.masking_char}
+								regexPatterns={regexPatterns}
+								onIndicesChange={(indices) => change(column, "characters_to_mask", indices)}
+								onMaskingCharChange={(char) => change(column, "masking_char", char)}
+								onRegexPatternsChange={(p) => change(column, "regex_patterns", p)}
 							/>
 						);
 					})}

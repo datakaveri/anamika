@@ -38,10 +38,14 @@ export const getAvailableColumnsForGeneralization = (
 	const suppressedColumns = formValues[dataType]?.suppress || [];
 	const pseudonymizedColumns = formValues[dataType]?.pseudonymize || [];
 	const encryptedColumns = formValues[dataType]?.encrypt || [];
+	const tokenizationColumns = formValues[dataType]?.tokenization || [];
+	const charcloakColumns = formValues[dataType]?.charcloak || [];
 	const usedColumns = [
 		...suppressedColumns,
 		...pseudonymizedColumns,
 		...encryptedColumns,
+		...tokenizationColumns,
+		...charcloakColumns,
 	];
 	return allColumns.filter((col) => !usedColumns.includes(col));
 };
@@ -55,7 +59,16 @@ export const getAvailableColumnsForSensitive = (
 	const pseudonymizedColumns = formValues[dataType]?.pseudonymize || [];
 	const encryptedColumns = formValues[dataType]?.encrypt || [];
 	const generalizeColumns = formValues[dataType]?.generalize || [];
-	const usedColumns = [...suppressedColumns, ...pseudonymizedColumns, ...encryptedColumns, ...generalizeColumns];
+	const tokenizationColumns = formValues[dataType]?.tokenization || [];
+	const charcloakColumns = formValues[dataType]?.charcloak || [];
+	const usedColumns = [
+		...suppressedColumns,
+		...pseudonymizedColumns,
+		...encryptedColumns,
+		...generalizeColumns,
+		...tokenizationColumns,
+		...charcloakColumns,
+	];
 	return allColumns.filter((col) => !usedColumns.includes(col));
 };
 
@@ -69,12 +82,16 @@ export const getAvailableColumnsForHashingWithSalt = (
 	const encryptedColumns = formValues[dataType]?.encrypt || [];
 	const generalizeColumns = formValues[dataType]?.generalize || [];
 	const maskingColumns = formValues[dataType]?.masking || [];
+	const tokenizationColumns = formValues[dataType]?.tokenization || [];
+	const charcloakColumns = formValues[dataType]?.charcloak || [];
 	const usedColumns = [
 		...suppressedColumns,
 		...pseudonymizedColumns,
 		...encryptedColumns,
 		...generalizeColumns,
 		...maskingColumns,
+		...tokenizationColumns,
+		...charcloakColumns,
 	];
 	return allColumns.filter((col) => !usedColumns.includes(col));
 };
@@ -89,12 +106,64 @@ export const getAvailableColumnsForMasking = (
 	const encryptedColumns = formValues[dataType]?.encrypt || [];
 	const generalizeColumns = formValues[dataType]?.generalize || [];
 	const hashingWithSaltColumns = formValues[dataType]?.hashing_with_salt || [];
+	const tokenizationColumns = formValues[dataType]?.tokenization || [];
+	const charcloakColumns = formValues[dataType]?.charcloak || [];
 	const usedColumns = [
 		...suppressedColumns,
 		...pseudonymizedColumns,
 		...encryptedColumns,
 		...generalizeColumns,
 		...hashingWithSaltColumns,
+		...tokenizationColumns,
+		...charcloakColumns,
+	];
+	return allColumns.filter((col) => !usedColumns.includes(col));
+};
+
+export const getAvailableColumnsForTokenization = (
+	allColumns: string[],
+	formValues: any,
+	dataType: string
+): string[] => {
+	const suppressedColumns = formValues[dataType]?.suppress || [];
+	const pseudonymizedColumns = formValues[dataType]?.pseudonymize || [];
+	const encryptedColumns = formValues[dataType]?.encrypt || [];
+	const generalizeColumns = formValues[dataType]?.generalize || [];
+	const hashingWithSaltColumns = formValues[dataType]?.hashing_with_salt || [];
+	const maskingColumns = formValues[dataType]?.masking || [];
+	const charcloakColumns = formValues[dataType]?.charcloak || [];
+	const usedColumns = [
+		...suppressedColumns,
+		...pseudonymizedColumns,
+		...encryptedColumns,
+		...generalizeColumns,
+		...hashingWithSaltColumns,
+		...maskingColumns,
+		...charcloakColumns,
+	];
+	return allColumns.filter((col) => !usedColumns.includes(col));
+};
+
+export const getAvailableColumnsForCharcloak = (
+	allColumns: string[],
+	formValues: any,
+	dataType: string
+): string[] => {
+	const suppressedColumns = formValues[dataType]?.suppress || [];
+	const pseudonymizedColumns = formValues[dataType]?.pseudonymize || [];
+	const encryptedColumns = formValues[dataType]?.encrypt || [];
+	const generalizeColumns = formValues[dataType]?.generalize || [];
+	const hashingWithSaltColumns = formValues[dataType]?.hashing_with_salt || [];
+	const maskingColumns = formValues[dataType]?.masking || [];
+	const tokenizationColumns = formValues[dataType]?.tokenization || [];
+	const usedColumns = [
+		...suppressedColumns,
+		...pseudonymizedColumns,
+		...encryptedColumns,
+		...generalizeColumns,
+		...hashingWithSaltColumns,
+		...maskingColumns,
+		...tokenizationColumns,
 	];
 	return allColumns.filter((col) => !usedColumns.includes(col));
 };

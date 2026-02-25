@@ -30,7 +30,7 @@ const SensitiveParameters = () => {
 					multiple
 					required={true}
 					name={`${values.data_type}.sensitive_column`}
-					formControlProps={{ margin: "normal" }}
+					margin="normal"
 					renderValue={(selected: any) => (
 						<Box
 							sx={{

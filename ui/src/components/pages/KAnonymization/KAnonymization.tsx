@@ -2,6 +2,8 @@ import { Suppression } from "./Suppression/Suppression";
 import Encryption from "./Encryption/Encryption";
 import HashingWithSalt from "./HashingWithSalt/HashingWithSalt";
 import Masking from "./Masking/Masking";
+import Tokenization from "./Tokenization/Tokenization";
+import Charcloak from "./Charcloak/Charcloak";
 import { CardHeader } from "@mui/material";
 import { FormValuesContext } from "@/components/pages";
 import { useContext } from "react";
@@ -30,6 +32,10 @@ const KAnonymization = () => {
 			)}
 
 			{values.operations?.includes("masking") && <Masking />}
+
+			{values.operations?.includes("tokenization") && <Tokenization />}
+
+			{values.operations?.includes("charcloak") && <Charcloak />}
 
 			{isARXSelected && <ARX />}
 
