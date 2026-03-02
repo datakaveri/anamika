@@ -26,6 +26,13 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import { getFormValues } from "@/store/pipeline/pipelineSlice";
 import { sendBundleToTee } from "@/store/sendBundleToTee/sendBundleToTeeSlice";
+import { sendJwtsToAuthBackend } from "@/store/sendJwtsToAuthBackend/sendJwtsToAuthBackendSlice";
+import { selectAccessToken } from "@/store/auth/authSlice";
+import {
+	setSnackbarMessage,
+	setSnackbarOpen,
+	setSnackbarSeverity,
+} from "@/store/snackbar/snackbarSlice";
 import { AppDispatch, RootState } from "@/store/store";
 import { encryptFilesThunk } from "@/store/encryption/thunks/encryptFilesThunk";
 import { setUseGeneratedConfig, setValidationError } from "@/store/fileSelection/fileSelectionSlice";
@@ -55,7 +62,9 @@ const LocalFileSelector = () => {
 	const isDPFlow = values?.operations?.includes("dp");
 	const attestationState = useSelector((state: RootState) => state.attestationStatus);
 	const bundleError = useSelector((state: RootState) => state.sendBundleToTee.error);
-	
+	const accessToken = useSelector(selectAccessToken);
+	const jwtList = useSelector((state: RootState) => state.jwtManagement.jwtList);
+
 	const encryptionState = useSelector((state: RootState) => state.encryption);
 	const fileSelectionState = useSelector((state: RootState) => state.fileSelection);
 	
@@ -207,6 +216,18 @@ const LocalFileSelector = () => {
 			} else if (encryptionState.encryptedBundle) {
 				const parsedBundle = JSON.parse(encryptionState.encryptedBundle);
 				await dispatch(sendBundleToTee(parsedBundle)).unwrap();
+			}
+			if (accessToken) {
+				dispatch(
+					sendJwtsToAuthBackend({
+						accessToken,
+						jwts: jwtList.map((e) => e.token),
+					})
+				).unwrap().catch((err) => {
+					dispatch(setSnackbarMessage(String(err || "Failed to send JWTs to auth backend")));
+					dispatch(setSnackbarSeverity("warning"));
+					dispatch(setSnackbarOpen(true));
+				});
 			}
 			dispatch(incrementByAmount(isDPFlow ? 9 : 8));
 		} catch (err) {

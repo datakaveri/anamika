@@ -21,6 +21,7 @@ import fileSelectionReducer from "./fileSelection/fileSelectionSlice";
 import outputReducer from "./output/outputSlice";
 import jwtManagementReducer from "./jwtManagement/jwtManagementSlice";
 import authReducer from "./auth/authSlice";
+import sendJwtsToAuthBackendReducer from "./sendJwtsToAuthBackend/sendJwtsToAuthBackendSlice";
 
 const rootReducer = combineReducers({
 	counter: counterReducer,
@@ -45,6 +46,7 @@ const rootReducer = combineReducers({
 	output: outputReducer,
 	jwtManagement: jwtManagementReducer,
 	auth: authReducer,
+	sendJwtsToAuthBackend: sendJwtsToAuthBackendReducer,
 });
 
 export default rootReducer;
