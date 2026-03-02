@@ -2,6 +2,7 @@ import { jwtVerify, importJWK } from 'jose';
 import axios from 'axios';
 import { issuer } from '@/environments/environments';
 import { decodeBase64Url } from '@/utils/jwtUtils';
+import { validateAttestationPolicy } from './AttestationPolicyValidator';
 
 export interface VerificationResult {
 	verified: boolean;
@@ -77,6 +78,8 @@ export const verifyJwtWithMAA = async (jwtToken: string): Promise<VerificationRe
 			issuer: issuer.url,
 		});
 		payload = verifyResult.payload;
+		console.log("JWT PAYLOAD:", payload);
+		await validateAttestationPolicy(payload);
 	} catch (verifyError: any) {
 		if (verifyError.code === 'ERR_JWT_EXPIRED') {
 			throw new Error('JWT token has expired');
