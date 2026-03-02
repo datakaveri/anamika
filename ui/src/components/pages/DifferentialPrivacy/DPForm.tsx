@@ -38,17 +38,61 @@ const buildDefaultQuery = (
 	...(queryType === "count"
 		? {
 				count_attribute: source?.count_attribute ?? source?.attribute ?? "",
-				count_operator: source?.count_operator ?? "",
-				count_value: source?.count_value,
+				count_operator: source?.count_operator ?? ">",
+				count_value: source?.count_value ?? 0,
 			}
 		: {
 				attribute: source?.attribute ?? source?.count_attribute ?? "",
 			}),
 	...(queryType === "histogram" ? { bin_width: source?.bin_width } : {}),
-	epsilon: source?.epsilon,
-	min_value: source?.min_value,
-	max_value: source?.max_value,
+	epsilon: source?.epsilon ?? 0.1,
+	min_value: source?.min_value ?? 0,
+	max_value: source?.max_value ?? 100,
 });
+
+const formatConditionValue = (value: unknown) =>
+	value === undefined || value === null || value === ""
+		? "<value>"
+		: String(value);
+
+const getQueryExplanation = (
+	queryItem: QueryFormValue,
+	level: "item" | "user",
+	columnTypes: Record<string, string>,
+): string => {
+	if (queryItem.query === "mean") {
+		const attribute = queryItem.attribute || "<attribute>";
+		if (level === "user") {
+			return `User-level mean: average ${attribute} for each user, then aggregate across users.`;
+		}
+		return `Item-level mean: average ${attribute} across all records.`;
+	}
+
+	if (queryItem.query === "count") {
+		const countAttribute = queryItem.count_attribute || "<attribute>";
+		const countOperator = queryItem.count_operator || "<operator>";
+		const countValue = formatConditionValue(queryItem.count_value);
+		if (level === "user") {
+			return `User-level count: users with at least one record where ${countAttribute} ${countOperator} ${countValue}.`;
+		}
+		return `Item-level count: records where ${countAttribute} ${countOperator} ${countValue}.`;
+	}
+
+	const attribute = queryItem.attribute || "<attribute>";
+	const attributeType = attribute ? columnTypes[attribute] : undefined;
+	const isNumericHistogram =
+		attributeType === "int" || attributeType === "float";
+	const hasBinWidth =
+		queryItem.bin_width !== undefined && queryItem.bin_width !== null;
+	const binWidthText =
+		isNumericHistogram && hasBinWidth
+			? ` with bin width ${String(queryItem.bin_width)}`
+			: "";
+	if (level === "user") {
+		return `User-level histogram: distribution of ${attribute} aggregated by user contributions${binWidthText}.`;
+	}
+	return `Item-level histogram: distribution of ${attribute} across records${binWidthText}.`;
+};
 
 const DPForm = () => {
 	const values = useContext(FormValuesContext);
@@ -226,10 +270,10 @@ const DPForm = () => {
 												name={`${dataType}.queries[${index}].count_value`}
 												type="number"
 												fullWidth
-												margin="normal"
+												margin="dense"
 												required={true}
 												inputProps={{ step: "any" }}
-												placeholder="e.g. 25"
+												placeholder="e.g. 40"
 											/>
 										</>
 									) : (
@@ -261,10 +305,10 @@ const DPForm = () => {
 													name={`${dataType}.queries[${index}].bin_width`}
 													type="number"
 													fullWidth
-													margin="normal"
+													margin="dense"
 													required={true}
 													inputProps={{ min: 1, step: 1 }}
-													placeholder="e.g. 5"
+													placeholder="e.g. 10"
 												/>
 											</InfoIconContainer>
 										</>
@@ -276,7 +320,7 @@ const DPForm = () => {
 											name={`${dataType}.queries[${index}].epsilon`}
 											type="number"
 											fullWidth
-											margin="normal"
+											margin="dense"
 											required={true}
 											inputProps={{
 												min: 0,
@@ -294,7 +338,7 @@ const DPForm = () => {
 												name={`${dataType}.queries[${index}].min_value`}
 												type="number"
 												fullWidth
-												margin="normal"
+												margin="dense"
 												required={true}
 												inputProps={{ step: "any" }}
 												placeholder="e.g. 0"
@@ -305,13 +349,33 @@ const DPForm = () => {
 												name={`${dataType}.queries[${index}].max_value`}
 												type="number"
 												fullWidth
-												margin="normal"
+												margin="dense"
 												required={true}
 												inputProps={{ step: "any" }}
 												placeholder="e.g. 100"
 											/>
 										</>
 									)}
+									<Box
+										sx={{
+											mt: 2,
+											p: 1.5,
+											borderRadius: 1.5,
+											border: "1px solid #d5deea",
+											backgroundColor: "#f7fbff",
+										}}
+									>
+										<Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+											Query Explanation
+										</Typography>
+										<Typography variant="body2" color="text.secondary">
+											{getQueryExplanation(
+												queryItem,
+												level,
+												columnTypes,
+											)}
+										</Typography>
+									</Box>
 								</CardContent>
 							</Card>
 						);

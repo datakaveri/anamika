@@ -1,4 +1,4 @@
-import { Box, Chip, FormLabel, MenuItem, Typography } from "@mui/material";
+import { Box, Chip, MenuItem, Typography } from "@mui/material";
 import { Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext, FormControlContext } from "@/components/pages/index";
@@ -32,10 +32,8 @@ export const Masking = () => {
 	return (
 		<div className="formComponent">
 			<Typography variant="h5">Masking</Typography>
-			<FormLabel>
-				What attributes should be masked?
-			</FormLabel>
 			<InfoIconContainer
+				label="Masking attributes"
 				tooltipText={`
 					Masking replaces sensitive data characters with symbols while preserving the format. Selected columns will have their characters replaced based on the masking parameters you configure.
 				`}
@@ -43,7 +41,7 @@ export const Masking = () => {
 				<Select
 					multiple
 					name={`${values.data_type}.masking`}
-					margin="normal"
+					margin="dense"
 					renderValue={(selected: string[]) => (
 						<Box
 							sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}

@@ -165,7 +165,7 @@ const DatasetPicker = () => {
 											<Select
 												required={true}
 												name="dataset_name"
-												margin="normal"
+												margin="dense"
 											>
 												{datasets.map(
 													(

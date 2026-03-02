@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { FormValuesContext } from "@/components/pages";
 import { AppDispatch } from "@/store/store";
 import { fetchOutput, getOutput, getOutputStatus } from "@/store/output/outputSlice";
-import { Box, Typography, Alert, CircularProgress, Card, CardContent, CardHeader } from "@mui/material";
+import { Box, Typography, Alert, CircularProgress, Card, CardContent } from "@mui/material";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
@@ -130,7 +130,7 @@ const OutputPage = () => {
 
 	return (
 		<>
-			<CardHeader title={isDPFlow ? "DP Output" : "SKALD Output"} />
+
 			<br />
 			{status === "pending" && !output ? (
 				<Box

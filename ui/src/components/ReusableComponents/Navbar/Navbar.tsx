@@ -21,6 +21,7 @@ import {
 } from "@mui/icons-material";
 import JWTManagement from "@/components/ReusableComponents/JWTManagement/JWTManagement";
 import { RootState } from "@/store/store";
+import cdpgLogo from "@/assets/images/CDPG.png";
 
 function Navbar() {
 	const dispatch = useDispatch();
@@ -64,6 +65,18 @@ function Navbar() {
 								alt="IUDX_logo_white"
 							/>
 						</Link>
+						<Box className="partnerLogos">
+							<Box className="partnerLogoTile">
+								<img
+									className="partnerLogo"
+									src={cdpgLogo}
+									alt="CDPG"
+								/>
+							</Box>
+							<Box className="partnerLogoTextTile">
+								<span className="partnerLogoText">P3DX</span>
+							</Box>
+						</Box>
 
 						<Box
 							sx={{

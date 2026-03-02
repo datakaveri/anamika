@@ -5,6 +5,11 @@
 
 .formComponent {
 	margin: 20px;
+	padding: 16px;
+	border: 1px solid #dfe6ef;
+	border-radius: 12px;
+	background: #ffffff;
+	box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
 }
 
 .buttons {
@@ -64,4 +69,44 @@ pre {
 
 .customNumberInput {
 	width: 100%;
+}
+
+.arch-choice-btn {
+	width: 600px !important;
+	min-width: 600px;
+	max-width: 600px;
+	flex: 0 0 600px;
+	height: 78px;
+	font-size: 22px;
+	font-weight: 700;
+	border-radius: 18px;
+}
+
+@keyframes pulse {
+	0% {
+		stroke-opacity: 0.4;
+	}
+	50% {
+		stroke-opacity: 1;
+	}
+	100% {
+		stroke-opacity: 0.4;
+	}
+}
+
+.pulse-arrow {
+	animation: pulse 2s infinite;
+}
+
+@keyframes teeScan {
+	0% {
+		transform: translateX(-120%);
+	}
+	100% {
+		transform: translateX(120%);
+	}
+}
+
+.tee-scan {
+	animation: teeScan 3.2s linear infinite;
 }
