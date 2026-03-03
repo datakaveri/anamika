@@ -5,8 +5,9 @@ export const theme = createTheme({
 		MuiCardHeader: {
 			styleOverrides: {
 				root: {
-					backgroundColor: "#093664",
-					color: "white",
+					background:
+						"linear-gradient(90deg, rgba(30,41,59,0.98) 0%, rgba(67,56,202,0.95) 100%)",
+					color: "#f8fafc",
 					padding: 10,
 				},
 			},
@@ -25,14 +26,14 @@ export const theme = createTheme({
 		MuiCard: {
 			styleOverrides: {
 				root: {
-					// margin: "20px"
+					borderRadius: 20,
 				},
 			},
 		},
 		MuiFormLabel: {
 			styleOverrides: {
 				root: {
-					color: "black",
+					color: "#1e293b",
 					fontSize: "20px",
 				},
 			},

@@ -3,6 +3,36 @@
 	padding: 0;
 }
 
+html,
+body,
+#root {
+	min-height: 100%;
+	background: #020617;
+}
+
+.app-shell {
+	width: 100%;
+	min-height: calc(100vh - 88px);
+	background: linear-gradient(135deg, #020617 0%, #1e1b4b 45%, #0f172a 100%);
+	padding: 24px 0 32px;
+}
+
+.app-shell > .MuiCard-root {
+	width: min(1280px, 92%);
+	margin: 0 auto;
+	background: rgba(248, 250, 252, 0.98);
+	border: 1px solid rgba(99, 102, 241, 0.18);
+	border-radius: 20px;
+	box-shadow: 0 18px 48px rgba(2, 6, 23, 0.35);
+	overflow: hidden;
+}
+
+.app-shell--landing {
+	min-height: calc(100vh - 88px);
+	padding: 0;
+	background: transparent;
+}
+
 .formComponent {
 	margin: 20px;
 	padding: 16px;

@@ -29,10 +29,11 @@ export const FormComponent = () => {
 
 	return (
 		<div
+			className={count === 1 ? "app-shell app-shell--landing" : "app-shell"}
 			style={{
-				width: count === 1 ? "100%" : "80%",
-				marginLeft: count === 1 ? "0" : "10%",
-				marginRight: count === 1 ? "0" : "10%",
+				width: "100%",
+				marginLeft: "auto",
+				marginRight: "auto",
 			}}
 		>
 			{pipelineStatus === "pending" && <FullScreenLoader />}
