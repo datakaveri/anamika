@@ -1,5 +1,5 @@
 import { Typography, Box, FormLabel } from "@mui/material";
-import { useContext } from "react";
+import { useContext, useEffect } from "react";
 import { FormValuesContext, FormControlContext } from "@/components/pages/index";
 import { useSelector } from "react-redux";
 import { getDatasetColumnTypes } from "@/store/datasetColumnTypes/datasetColumnTypesSlice";
@@ -12,14 +12,24 @@ const ChunkingParameters = () => {
 
 	const selectedQuasiIdentifiers =
 		values[values.data_type]?.quasi_identifiers || [];
-
-	// Filter to show only numerical columns (int or float)
+	const dataType = values?.data_type;
+	const numericTypes = new Set(["int", "float", "integer", "double", "number"]);
 	const numericalQuasiIdentifiers = selectedQuasiIdentifiers.filter(
-		(option: string) => {
-			const type = columnTypes[option];
-			return type === "int" || type === "float";
-		}
+		(option: string) => numericTypes.has((columnTypes?.[option] || "").toLowerCase()),
 	);
+
+	useEffect(() => {
+		if (!dataType || !Array.isArray(numericalQuasiIdentifiers)) return;
+		numericalQuasiIdentifiers.forEach((option: string) => {
+			const currentSize = values?.[dataType]?.size?.[option];
+			if (currentSize === undefined || currentSize === null || currentSize === "") {
+				form.change(
+					`${dataType}.size.${option}`,
+					option === "PIN Code" ? 10 : 2,
+				);
+			}
+		});
+	}, [dataType, form, numericalQuasiIdentifiers, values]);
 
 	const handleSizeChange = (option: string) => {
 		return (_event: any, value: any) => {

@@ -1,9 +1,9 @@
-import { useState, useContext, useEffect, useRef } from "react";
+import { useState, useContext, useRef } from "react";
 import { useSelector } from "react-redux";
 import { getOutput } from "@/store/output/outputSlice";
 import { DataTable } from "@/components/ReusableComponents/DataTable/DataTable";
 import KAnonmymisedEChart from "@/components/ReusableComponents/Echarts/K-AnonGraph";
-import { Box, Typography } from "@mui/material";
+import { Box, Typography, Button } from "@mui/material";
 import { FormValuesContext } from "@/components/pages";
 
 const ROWS_TO_SHOW = 10;
@@ -24,26 +24,16 @@ const KAnonOutput = () => {
 		typeof equivalenceClassStats === "object" &&
 		Object.keys(equivalenceClassStats).length > 0;
 
-	useEffect(() => {
-		const handleOpenProofGraph = () => {
-			if (!hasProofData) return;
-			setShowProofGraph(true);
-			setTimeout(() => {
-				proofGraphRef.current?.scrollIntoView({
-					behavior: "smooth",
-					block: "start",
-				});
-			}, 0);
-		};
-
-		window.addEventListener("open-k-anon-proof-graph", handleOpenProofGraph);
-		return () => {
-			window.removeEventListener(
-				"open-k-anon-proof-graph",
-				handleOpenProofGraph,
-			);
-		};
-	}, [hasProofData]);
+	const handleProofButtonClick = () => {
+		if (!hasProofData) return;
+		setShowProofGraph((prev) => !prev);
+		setTimeout(() => {
+			proofGraphRef.current?.scrollIntoView({
+				behavior: "smooth",
+				block: "start",
+			});
+		}, 0);
+	};
 
 	if (!hasRows) {
 		return (
@@ -60,9 +50,23 @@ const KAnonOutput = () => {
 
 	return (
 		<Box sx={{ p: 3 }}>
-			<Typography variant="h5" gutterBottom sx={{ mb: 3 }}>
-				Anonymized Output
-			</Typography>
+			<Box
+				sx={{
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "space-between",
+					mb: 3,
+				}}
+			>
+				<Typography variant="h5" gutterBottom>
+					Anonymized Output
+				</Typography>
+				{hasProofData && (
+					<Button variant="outlined" onClick={handleProofButtonClick}>
+						Proof of K Anonymisation
+					</Button>
+				)}
+			</Box>
 			<Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
 				Showing {displayRows.length} rows
 			</Typography>

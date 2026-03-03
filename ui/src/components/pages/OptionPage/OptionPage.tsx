@@ -11,7 +11,7 @@ import SecurityIcon from "@mui/icons-material/Security";
 const OptionPage = () => {
 	const dispatch = useDispatch();
 	const form = useContext(FormControlContext);
-	const [selectedBlock, setSelectedBlock] = useState("dp_config");
+	const [selectedBlock, setSelectedBlock] = useState("aggregation");
 	const [popupOpen, setPopupOpen] = useState(false);
 	const [popupPos, setPopupPos] = useState({ top: 24, left: 24 });
 	const blockCardSx = {
@@ -34,32 +34,30 @@ const OptionPage = () => {
 		{ id: "k_anonymisation", label: "K-anonymisation" },
 	] as const;
 	const samples: Record<string, { title: string; content: string }> = {
-		tee: {
-			title: "TEE Runtime",
+		left_tee: {
+			title: "K-Anon TEE Runtime",
 			content:
 				"Data processing executes inside isolated memory with attestation verified before key access.",
 		},
-		anon_config: {
-			title: "Anonymisation Config Sample",
+		right_tee: {
+			title: "DP TEE Runtime",
 			content:
-				'{\n  "operations": ["suppress", "masking", "k_anonymize"],\n  "suppress": ["PAN", "Aadhaar"],\n  "k_anonymize": { "k": 5 }\n}',
-		},
-		dp_config: {
-			title: "DP Config Sample",
-			content:
-				'{\n  "operations": ["dp"],\n  "level": "user",\n  "queries": [{ "query": "mean", "attribute": "Age", "epsilon": 0.5 }]\n}',
+				"DP query execution runs inside the enclave with in-memory clipping, noise addition, and strict key-access policy.",
 		},
 		aggregation: {
 			title: "Aggregation Example",
-			content: "Raw ages [20, 30, 45] -> true mean 31.67",
+			content:
+				"Step 1: Group records by privacy unit (item/user).\nStep 2: Compute the true statistic before noise.\nExample: raw ages [20, 30, 45] -> true mean 31.67",
 		},
 		sensitivity: {
 			title: "Sensitivity + Noise Example",
-			content: "true mean 31.67 + Laplace noise(-1.73) -> noisy mean 29.94",
+			content:
+				"Step 1: Compute query sensitivity from bounds and privacy level.\nStep 2: Sample Laplace noise using sensitivity/epsilon.\nExample: true mean 31.67 + Laplace noise(-1.73) -> noisy mean 29.94",
 		},
 		rounding: {
 			title: "Rounding / Clipping Example",
-			content: "29.94 -> 30 (rounded), then clipped to configured range [0, 100]",
+			content:
+				"Step 1: Round noisy output to expected type.\nStep 2: Clip to configured domain for safe release.\nExample: 29.94 -> 30, then clip to [0, 100]",
 		},
 		input_blob: {
 			title: "Input Blob Example",
@@ -67,9 +65,14 @@ const OptionPage = () => {
 				'synthetic_profiles.csv.enc\n{\n  "rows": 100000,\n  "columns": ["Age", "Gender", "PIN Code", "Disease"]\n}',
 		},
 		key_vault: {
-			title: "Key Vault Example",
+			title: "Input Key Vault Example",
 			content:
 				'Managed keys in vault:\n- data_encryption_key\n- key_encryption_key\nAccess: managed identity + enclave attestation',
+		},
+		output_key_vault: {
+			title: "Output Key Vault Example",
+			content:
+				'Output keys received from TEE:\n- output_encryption_key\n- signing_key\nUsed to secure and sign generated output artifacts.',
 		},
 		output_blob: {
 			title: "Output Blob Example",
@@ -101,7 +104,7 @@ const OptionPage = () => {
 			content: "Age: 34, PIN: 560001 -> Age: 30-40, PIN: 5600** (k=5 group)",
 		},
 	};
-	const currentSample = samples[selectedBlock] || samples.dp_config;
+	const currentSample = samples[selectedBlock] || samples.aggregation;
 	const handleBlockClick = (id: string, event?: { currentTarget: Element }) => {
 		setSelectedBlock(id);
 		if (event?.currentTarget) {
@@ -174,7 +177,7 @@ const OptionPage = () => {
 			<Box
 				sx={{
 					maxWidth: 1220,
-					height: 660,
+					height: 760,
 					mx: "auto",
 					position: "relative",
 				}}
@@ -184,7 +187,7 @@ const OptionPage = () => {
 						position: "absolute",
 						top: 80,
 						left: 40,
-						width: 820,
+						width: 420,
 						height: 420,
 						border: "2px solid #6b97d8",
 						borderRadius: "20px",
@@ -200,7 +203,7 @@ const OptionPage = () => {
 							"0 0 0 1px rgba(125, 211, 252, 0.35), 0 16px 42px rgba(15, 23, 42, 0.16)",
 						overflow: "visible",
 					}}
-					onClick={(event) => handleBlockClick("tee", event)}
+					onClick={(event) => handleBlockClick("left_tee", event)}
 				>
 					<Box
 						sx={{
@@ -218,19 +221,19 @@ const OptionPage = () => {
 						top="8px"
 						left="30px"
 						px={2}
-						py={0.5}
+						py={0.7}
 						bgcolor="white"
 						borderRadius="12px"
-						fontSize="12px"
+						fontSize="16px"
 						fontWeight={700}
 						boxShadow={2}
 					>
-						TEE
+						TEE (Anon)
 					</Box>
 					<Box
 						position="absolute"
 						top="8px"
-						right="24px"
+						right="12px"
 						display="flex"
 						alignItems="center"
 						gap={0.5}
@@ -243,35 +246,15 @@ const OptionPage = () => {
 						fontWeight={700}
 						boxShadow={3}
 					>
-						<SecurityIcon sx={{ fontSize: 14 }} />
+						<SecurityIcon sx={{ fontSize: 13 }} />
 						Trusted Execution
 					</Box>
 					<Box
 						sx={{
 							position: "absolute",
-							top: 12,
-							left: 180,
-							display: "flex",
-							gap: 1,
-						}}
-					>
-						<Box sx={{ px: 1, py: 0.4, bgcolor: "#e2e8f0", borderRadius: 4, fontSize: "0.66rem", fontWeight: 700 }}>
-							Measured Boot
-						</Box>
-						<Box sx={{ px: 1, py: 0.4, bgcolor: "#dbeafe", borderRadius: 4, fontSize: "0.66rem", fontWeight: 700 }}>
-							Remote Attestation
-						</Box>
-						<Box sx={{ px: 1, py: 0.4, bgcolor: "#dcfce7", borderRadius: 4, fontSize: "0.66rem", fontWeight: 700 }}>
-							Sealed Secrets
-						</Box>
-					</Box>
-
-					<Box
-						sx={{
-							position: "absolute",
 							top: 72,
 							left: 32,
-							width: 310,
+							width: 350,
 							height: 300,
 							border: "1px solid #93c5fd",
 							borderRadius: "12px",
@@ -314,15 +297,86 @@ const OptionPage = () => {
 							))}
 						</Box>
 					</Box>
+				</Box>
 
+				<Box
+					sx={{
+						position: "absolute",
+						top: 80,
+						left: 760,
+						width: 420,
+						height: 420,
+						border: "2px solid #6b97d8",
+						borderRadius: "20px",
+						background:
+							"radial-gradient(circle at 75% 20%, rgba(196, 181, 253, 0.24), transparent 45%), linear-gradient(145deg, #f8fafc, #eef2f7)",
+						backgroundImage: `
+							linear-gradient(to right, #e8edf3 1px, transparent 1px),
+							linear-gradient(to bottom, #e8edf3 1px, transparent 1px)
+						`,
+						backgroundSize: "40px 40px",
+						p: 3,
+						boxShadow:
+							"0 0 0 1px rgba(125, 211, 252, 0.35), 0 16px 42px rgba(15, 23, 42, 0.16)",
+						overflow: "visible",
+					}}
+					onClick={(event) => handleBlockClick("right_tee", event)}
+				>
+					<Box
+						sx={{
+							position: "absolute",
+							inset: 10,
+							border: "1px dashed rgba(124, 58, 237, 0.45)",
+							borderRadius: "14px",
+							boxShadow:
+								"inset 0 0 16px rgba(124, 58, 237, 0.10), inset 0 0 0 1px rgba(255,255,255,0.45)",
+							pointerEvents: "none",
+						}}
+					/>
+					<Box
+						position="absolute"
+						top="8px"
+						left="30px"
+						px={2}
+						py={0.7}
+						bgcolor="white"
+						borderRadius="12px"
+						fontSize="16px"
+						fontWeight={700}
+						boxShadow={2}
+					>
+						TEE (DP)
+					</Box>
+					<Box
+						position="absolute"
+						top="8px"
+						right="12px"
+						display="flex"
+						alignItems="center"
+						gap={0.5}
+						px={1.5}
+						py={0.4}
+						bgcolor="#0f172a"
+						color="#e2e8f0"
+						borderRadius="12px"
+						fontSize="11px"
+						fontWeight={700}
+						boxShadow={3}
+					>
+						<SecurityIcon sx={{ fontSize: 13 }} />
+						Trusted Execution
+					</Box>
 					<Paper
 						elevation={4}
-						onClick={(event) => handleBlockClick("aggregation", event)}
+						onClick={(event) => {
+							event.stopPropagation();
+							handleBlockClick("aggregation", event);
+						}}
 						sx={{
 							...blockCardSx,
 							position: "absolute",
 							top: 74,
-							right: 36,
+							left: 30,
 							width: 360,
 							background:
 								"linear-gradient(135deg, #ede9fe, #f5f3ff)",
@@ -333,12 +387,15 @@ const OptionPage = () => {
 					</Paper>
 					<Paper
 						elevation={4}
-						onClick={(event) => handleBlockClick("sensitivity", event)}
+						onClick={(event) => {
+							event.stopPropagation();
+							handleBlockClick("sensitivity", event);
+						}}
 						sx={{
 							...blockCardSx,
 							position: "absolute",
 							top: 168,
-							right: 36,
+							left: 30,
 							width: 360,
 							background:
 								"linear-gradient(135deg, #ede9fe, #f5f3ff)",
@@ -349,12 +406,15 @@ const OptionPage = () => {
 					</Paper>
 					<Paper
 						elevation={4}
-						onClick={(event) => handleBlockClick("rounding", event)}
+						onClick={(event) => {
+							event.stopPropagation();
+							handleBlockClick("rounding", event);
+						}}
 						sx={{
 							...blockCardSx,
 							position: "absolute",
 							top: 262,
-							right: 36,
+							left: 30,
 							width: 360,
 							background:
 								"linear-gradient(135deg, #ede9fe, #f5f3ff)",
@@ -367,43 +427,12 @@ const OptionPage = () => {
 
 				<Paper
 					elevation={4}
-					onClick={(event) => handleBlockClick("anon_config", event)}
-					sx={{
-						...blockCardSx,
-						position: "absolute",
-						top: 8,
-						left: 255,
-						width: 230,
-						background: "linear-gradient(135deg, #dbeafe, #eff6ff)",
-						...clickableSx("anon_config"),
-					}}
-				>
-					Config
-				</Paper>
-				<Paper
-					elevation={4}
-					onClick={(event) => handleBlockClick("dp_config", event)}
-					sx={{
-						...blockCardSx,
-						position: "absolute",
-						top: 8,
-						left: 735,
-						width: 230,
-						background: "linear-gradient(135deg, #ddd6fe, #ede9fe)",
-						...clickableSx("dp_config"),
-					}}
-				>
-					Config
-				</Paper>
-
-				<Paper
-					elevation={4}
 					onClick={(event) => handleBlockClick("input_blob", event)}
 					sx={{
 						...blockCardSx,
 						position: "absolute",
-						top: 144,
-						right: 30,
+						top: 168,
+						left: 500,
 						width: 220,
 						background: "linear-gradient(135deg, #fff7ed, #ffedd5)",
 						...clickableSx("input_blob"),
@@ -417,14 +446,14 @@ const OptionPage = () => {
 					sx={{
 						...blockCardSx,
 						position: "absolute",
-						top: 284,
-						right: 30,
+						top: 278,
+						left: 500,
 						width: 220,
 						background: "linear-gradient(135deg, #ecfdf5, #d1fae5)",
 						...clickableSx("key_vault"),
 					}}
 				>
-					Key Vault
+					Input Key Vault
 				</Paper>
 
 				<Paper
@@ -433,14 +462,29 @@ const OptionPage = () => {
 					sx={{
 						...blockCardSx,
 						position: "absolute",
-						top: 424,
-						right: 30,
+						top: 520,
+						left: 500,
 						width: 220,
 						background: "linear-gradient(135deg, #eef2ff, #e0e7ff)",
 						...clickableSx("output_blob"),
 					}}
 				>
 					Output Blob
+				</Paper>
+				<Paper
+					elevation={4}
+					onClick={(event) => handleBlockClick("output_key_vault", event)}
+					sx={{
+						...blockCardSx,
+						position: "absolute",
+						top: 620,
+						left: 500,
+						width: 220,
+						background: "linear-gradient(135deg, #ecfdf5, #bbf7d0)",
+						...clickableSx("output_key_vault"),
+					}}
+				>
+					Output Key Vault
 				</Paper>
 
 				<svg
@@ -451,7 +495,7 @@ const OptionPage = () => {
 						height: "100%",
 						pointerEvents: "none",
 					}}
-					viewBox="0 0 1220 660"
+					viewBox="0 0 1220 760"
 					preserveAspectRatio="none"
 				>
 					<defs>
@@ -472,55 +516,30 @@ const OptionPage = () => {
 						</linearGradient>
 					</defs>
 
-					{/* from top choices/buttons to config boxes */}
-					<line className="pulse-arrow" x1="370" y1="0" x2="370" y2="8" stroke="#64748b" strokeWidth="2" markerEnd="url(#arrow)" />
-					<line className="pulse-arrow" x1="850" y1="0" x2="850" y2="8" stroke="#64748b" strokeWidth="2" markerEnd="url(#arrow)" />
-
-					{/* config to TEE internal stages */}
-					<line className="pulse-arrow" x1="370" y1="68" x2="230" y2="146" stroke="#64748b" strokeWidth="2" markerEnd="url(#arrow)" />
-					<line className="pulse-arrow" x1="850" y1="68" x2="648" y2="148" stroke="#64748b" strokeWidth="2" markerEnd="url(#arrow)" />
+					{/* direct flow arrows from choices to each TEE */}
+					<line className="pulse-arrow" x1="310" y1="0" x2="250" y2="80" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
+					<line className="pulse-arrow" x1="910" y1="0" x2="970" y2="80" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
 
 					{/* DP internal aligned arrows */}
-					<line className="pulse-arrow" x1="644" y1="224" x2="644" y2="242" stroke="#64748b" strokeWidth="2" markerEnd="url(#arrow)" />
-					<line className="pulse-arrow" x1="644" y1="318" x2="644" y2="336" stroke="#64748b" strokeWidth="2" markerEnd="url(#arrow)" />
+					<line className="pulse-arrow" x1="940" y1="224" x2="940" y2="242" stroke="#64748b" strokeWidth="2" markerEnd="url(#arrow)" />
+					<line className="pulse-arrow" x1="940" y1="318" x2="940" y2="336" stroke="#64748b" strokeWidth="2" markerEnd="url(#arrow)" />
 
-					{/* dotted config links to input/key vault */}
-					<line className="pulse-arrow" x1="485" y1="38" x2="964" y2="174" stroke="#94a3b8" strokeWidth="2" strokeDasharray="6 6" markerEnd="url(#arrow)" />
-					<line className="pulse-arrow" x1="485" y1="38" x2="964" y2="324" stroke="#94a3b8" strokeWidth="2" strokeDasharray="6 6" markerEnd="url(#arrow)" />
-					<line className="pulse-arrow" x1="735" y1="38" x2="964" y2="174" stroke="#94a3b8" strokeWidth="2" strokeDasharray="6 6" markerEnd="url(#arrow)" />
-					<line className="pulse-arrow" x1="735" y1="38" x2="964" y2="324" stroke="#94a3b8" strokeWidth="2" strokeDasharray="6 6" markerEnd="url(#arrow)" />
+					{/* shared input/key to both TEEs */}
+					<line className="pulse-arrow" x1="500" y1="198" x2="460" y2="198" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
+					<line className="pulse-arrow" x1="720" y1="198" x2="760" y2="198" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
+					<text x="610" y="184" fill="#334155" fontSize="12" fontWeight="600">data</text>
 
-					{/* normal arrows from input/key vault to TEE */}
-					<line className="pulse-arrow" x1="964" y1="174" x2="866" y2="174" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
-					<text x="915" y="162" fill="#334155" fontSize="12" fontWeight="600">data</text>
+					<line className="pulse-arrow" x1="500" y1="308" x2="460" y2="308" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
+					<line className="pulse-arrow" x1="720" y1="308" x2="760" y2="308" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
+					<text x="610" y="294" fill="#334155" fontSize="12" fontWeight="600">keys</text>
 
-					<line className="pulse-arrow" x1="964" y1="324" x2="866" y2="324" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
-					<text x="915" y="312" fill="#334155" fontSize="12" fontWeight="600">keys</text>
+					{/* two outputs into shared output blob */}
+					<line className="pulse-arrow" x1="250" y1="500" x2="500" y2="552" stroke="#334155" strokeWidth="2.8" markerEnd="url(#arrow)" />
+					<line className="pulse-arrow" x1="970" y1="500" x2="720" y2="552" stroke="#334155" strokeWidth="2.8" markerEnd="url(#arrow)" />
 
-					{/* TEE outbound arrows: anonymisation + DP merge to one output flow */}
-					<path
-						className="pulse-arrow"
-						d="M245 500 C245 530, 520 495, 860 456"
-						stroke="#334155"
-						strokeWidth="2.8"
-						fill="none"
-					/>
-					<path
-						className="pulse-arrow"
-						d="M644 398 C644 452, 760 452, 860 456"
-						stroke="#334155"
-						strokeWidth="2.8"
-						fill="none"
-					/>
-					<path
-						className="pulse-arrow"
-						d="M860 456 L970 456"
-						stroke="#334155"
-						strokeWidth="3.2"
-						fill="none"
-						markerEnd="url(#arrow)"
-					/>
-					<line className="pulse-arrow" x1="866" y1="324" x2="964" y2="324" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
+					{/* keys from TEEs to output key vault */}
+					<line className="pulse-arrow" x1="220" y1="500" x2="500" y2="652" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
+					<line className="pulse-arrow" x1="1000" y1="500" x2="720" y2="652" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
 				</svg>
 			</Box>
 

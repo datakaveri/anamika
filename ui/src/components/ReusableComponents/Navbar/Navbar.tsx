@@ -7,8 +7,7 @@ import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
 import Button from "@mui/material/Button";
 import "./Navbar.scss";
-import iudxLogoWhite from "@/assets/images/IUDX_logo_white.png";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch } from "react-redux";
 import { incrementByAmount } from "@/store/counter/counterSlice";
 import { clearToken } from "@/store/auth/authSlice";
 import { clearStoredToken } from "@/utils/authStorage";
@@ -17,15 +16,12 @@ import { Link } from "react-router-dom";
 import {
 	VpnKey as VpnKeyIcon,
 	Logout as LogoutIcon,
-	QueryStats as QueryStatsIcon,
 } from "@mui/icons-material";
 import JWTManagement from "@/components/ReusableComponents/JWTManagement/JWTManagement";
-import { RootState } from "@/store/store";
 import cdpgLogo from "@/assets/images/CDPG.png";
 
 function Navbar() {
 	const dispatch = useDispatch();
-	const currentStep = useSelector((state: RootState) => state.counter.value);
 	const [jwtDialogOpen, setJwtDialogOpen] = useState(false);
 
 	const handleClick = () => {
@@ -47,36 +43,20 @@ function Navbar() {
 		window.location.href = `${auth_ui_url}?redirect_uri=${redirectUri}`;
 	};
 
-	const handleOpenKAnonProof = () => {
-		window.dispatchEvent(new Event("open-k-anon-proof-graph"));
-	};
-
 	return (
 		<>
 			<AppBar position="sticky">
 				<Container maxWidth="xl">
-					<Toolbar disableGutters>
+					<Toolbar disableGutters sx={{ minHeight: 82 }}>
 						<Link to="/">
 							<img
 								style={{ cursor: "pointer" }}
 								onClick={handleClick}
 								className="navbarLogo"
-								src={iudxLogoWhite}
-								alt="IUDX_logo_white"
+								src={cdpgLogo}
+								alt="CDPG_logo"
 							/>
 						</Link>
-						<Box className="partnerLogos">
-							<Box className="partnerLogoTile">
-								<img
-									className="partnerLogo"
-									src={cdpgLogo}
-									alt="CDPG"
-								/>
-							</Box>
-							<Box className="partnerLogoTextTile">
-								<span className="partnerLogoText">P3DX</span>
-							</Box>
-						</Box>
 
 						<Box
 							sx={{
@@ -86,31 +66,34 @@ function Navbar() {
 						/>
 
 						<Box sx={{ display: "flex", alignItems: "center", gap: 10 }}>
-							{currentStep === 8 && (
-								<Tooltip title="Proof of K-Anonymity">
-									<IconButton
-										color="inherit"
-										onClick={handleOpenKAnonProof}
-										sx={{ ml: 1 }}
-									>
-										<QueryStatsIcon />
-									</IconButton>
-								</Tooltip>
-							)}
 							<Tooltip title="JWT Management">
 								<IconButton
-									color="inherit"
+									color="primary"
 									onClick={handleOpenJwtDialog}
-									sx={{ ml: 1 }}
+									sx={{
+										ml: 1,
+										backgroundColor: "#eef2ff",
+										border: "1px solid #c7d2fe",
+										"&:hover": { backgroundColor: "#e0e7ff" },
+									}}
 								>
 									<VpnKeyIcon />
 								</IconButton>
 							</Tooltip>
 							<Button
-								color="inherit"
+								color="primary"
 								size="small"
 								startIcon={<LogoutIcon />}
 								onClick={handleLogout}
+								variant="outlined"
+								sx={{
+									borderColor: "#c7d2fe",
+									color: "#1e1b4b",
+									"&:hover": {
+										borderColor: "#818cf8",
+										backgroundColor: "#eef2ff",
+									},
+								}}
 							>
 								Log out
 							</Button>
