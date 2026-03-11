@@ -14,6 +14,7 @@ import {
 	Divider,
 	CircularProgress,
 	TextField,
+	Autocomplete,
 } from "@mui/material";
 import FileSelector from "@/components/ReusableComponents/FileSelector/FileSelector";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
@@ -25,6 +26,13 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import { getFormValues } from "@/store/pipeline/pipelineSlice";
 import { sendBundleToTee } from "@/store/sendBundleToTee/sendBundleToTeeSlice";
+import { sendJwtsToAuthBackend } from "@/store/sendJwtsToAuthBackend/sendJwtsToAuthBackendSlice";
+import { selectAccessToken } from "@/store/auth/authSlice";
+import {
+	setSnackbarMessage,
+	setSnackbarOpen,
+	setSnackbarSeverity,
+} from "@/store/snackbar/snackbarSlice";
 import { AppDispatch, RootState } from "@/store/store";
 import { encryptFilesThunk } from "@/store/encryption/thunks/encryptFilesThunk";
 import { setUseGeneratedConfig, setValidationError } from "@/store/fileSelection/fileSelectionSlice";
@@ -34,6 +42,19 @@ import { formatFileSize, downloadFile, getErrorMessage, validateUrl } from "@/ut
 import "../styles.scss";
 import "./LocalFileSelector.scss";
 
+const BLOB_URL_OPTIONS = [
+	"https://anondata.blob.core.windows.net/encrypted-data/synthetic_profiles.csv.enc",
+	"https://anondata.blob.core.windows.net/encrypted-data/dp_test_dataset.csv.enc",
+];
+
+const KEY_VAULT_URL_OPTIONS = [
+	"https://teekeyvault.vault.azure.net/secrets/SyntheticProfilesKey/92a081e2fda342c3a42213d3ad701945",
+];
+
+const OUTPUT_BLOB_URL_OPTIONS = [
+	"https://anondata.blob.core.windows.net/output-data/",
+];
+
 const LocalFileSelector = () => {
 	const dispatch = useDispatch<AppDispatch>();
 	const values = useContext(FormValuesContext);
@@ -41,7 +62,9 @@ const LocalFileSelector = () => {
 	const isDPFlow = values?.operations?.includes("dp");
 	const attestationState = useSelector((state: RootState) => state.attestationStatus);
 	const bundleError = useSelector((state: RootState) => state.sendBundleToTee.error);
-	
+	const accessToken = useSelector(selectAccessToken);
+	const jwtList = useSelector((state: RootState) => state.jwtManagement.jwtList);
+
 	const encryptionState = useSelector((state: RootState) => state.encryption);
 	const fileSelectionState = useSelector((state: RootState) => state.fileSelection);
 	
@@ -66,25 +89,18 @@ const LocalFileSelector = () => {
 	}, []);
 
 
-	// Generic URL change handler factory
-	const createUrlHandler = (
-		setUrl: (url: string) => void,
+	const handleUrlValueChange = (
+		url: string,
+		setUrl: (value: string) => void,
 		errorMessage: string
 	) => {
-		return (event: React.ChangeEvent<HTMLInputElement>) => {
-			const url = event.target.value;
-			setUrl(url);
-			if (url && !validateUrl(url)) {
-				dispatch(setValidationError(errorMessage));
-			} else {
-				dispatch(setValidationError(null));
-			}
-		};
+		setUrl(url);
+		if (url && !validateUrl(url)) {
+			dispatch(setValidationError(errorMessage));
+		} else {
+			dispatch(setValidationError(null));
+		}
 	};
-
-	const handleBlobUrlChange = createUrlHandler(setBlobUrl, 'Invalid blob URL format');
-	const handleKeyVaultUrlChange = createUrlHandler(setKeyVaultUrl, 'Invalid key vault URL format');
-	const handleOutputContainerUrlChange = createUrlHandler(setOutputContainerUrl, 'Invalid output container URL format');
 
 	const handleConfigLoad = async (
 		arrayBuffer: ArrayBuffer,
@@ -201,6 +217,18 @@ const LocalFileSelector = () => {
 				const parsedBundle = JSON.parse(encryptionState.encryptedBundle);
 				await dispatch(sendBundleToTee(parsedBundle)).unwrap();
 			}
+			if (accessToken) {
+				dispatch(
+					sendJwtsToAuthBackend({
+						accessToken,
+						jwts: jwtList.map((e) => e.token),
+					})
+				).unwrap().catch((err) => {
+					dispatch(setSnackbarMessage(String(err || "Failed to send JWTs to auth backend")));
+					dispatch(setSnackbarSeverity("warning"));
+					dispatch(setSnackbarOpen(true));
+				});
+			}
 			dispatch(incrementByAmount(isDPFlow ? 9 : 8));
 		} catch (err) {
 			// Error handling is done by the slice
@@ -236,40 +264,79 @@ const LocalFileSelector = () => {
 						</Typography>
 
 						<Box className="local-file-selector__url-section">
-							<TextField
-								fullWidth
-								label="Blob URL"
-								value={blobUrl}
-								onChange={handleBlobUrlChange}
-								required
-								margin="normal"
-								variant="outlined"
-								helperText="URL to the blob storage location"
-								error={blobUrl !== '' && !validateUrl(blobUrl)}
+							<Autocomplete
+								freeSolo
+								options={BLOB_URL_OPTIONS}
+								inputValue={blobUrl}
+								onInputChange={(_, value) =>
+									handleUrlValueChange(
+										value,
+										setBlobUrl,
+										"Invalid blob URL format"
+									)
+								}
+								renderInput={(params) => (
+									<TextField
+										{...params}
+										fullWidth
+										label="Blob URL"
+										required
+										margin="normal"
+										variant="outlined"
+										helperText="URL to the blob storage location"
+										error={blobUrl !== '' && !validateUrl(blobUrl)}
+									/>
+								)}
 							/>
 
-							<TextField
-								fullWidth
-								label="Key Vault URL"
-								value={keyVaultUrl}
-								onChange={handleKeyVaultUrlChange}
-								required
-								margin="normal"
-								variant="outlined"
-								helperText="URL to the key vault service"
-								error={keyVaultUrl !== '' && !validateUrl(keyVaultUrl)}
+							<Autocomplete
+								freeSolo
+								options={KEY_VAULT_URL_OPTIONS}
+								inputValue={keyVaultUrl}
+								onInputChange={(_, value) =>
+									handleUrlValueChange(
+										value,
+										setKeyVaultUrl,
+										"Invalid key vault URL format"
+									)
+								}
+								renderInput={(params) => (
+									<TextField
+										{...params}
+										fullWidth
+										label="Key Vault URL"
+										required
+										margin="normal"
+										variant="outlined"
+										helperText="URL to the key vault service"
+										error={keyVaultUrl !== '' && !validateUrl(keyVaultUrl)}
+									/>
+								)}
 							/>
 
-							<TextField
-								fullWidth
-								label="Output Container URL"
-								value={outputContainerUrl}
-								onChange={handleOutputContainerUrlChange}
-								required
-								margin="normal"
-								variant="outlined"
-								helperText="URL where TEE will send the encrypted output"
-								error={outputContainerUrl !== '' && !validateUrl(outputContainerUrl)}
+							<Autocomplete
+								freeSolo
+								options={OUTPUT_BLOB_URL_OPTIONS}
+								inputValue={outputContainerUrl}
+								onInputChange={(_, value) =>
+									handleUrlValueChange(
+										value,
+										setOutputContainerUrl,
+										"Invalid output container URL format"
+									)
+								}
+								renderInput={(params) => (
+									<TextField
+										{...params}
+										fullWidth
+										label="Output Container URL"
+										required
+										margin="normal"
+										variant="outlined"
+										helperText="URL where TEE will send the encrypted output"
+										error={outputContainerUrl !== '' && !validateUrl(outputContainerUrl)}
+									/>
+								)}
 							/>
 						</Box>
 
@@ -460,4 +527,3 @@ const LocalFileSelector = () => {
 };
 
 export default LocalFileSelector;
-

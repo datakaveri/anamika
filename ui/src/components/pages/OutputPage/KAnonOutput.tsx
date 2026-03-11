@@ -1,16 +1,18 @@
-import { useState } from "react";
+import { useState, useContext, useEffect, useRef } from "react";
 import { useSelector } from "react-redux";
 import { getOutput } from "@/store/output/outputSlice";
 import { DataTable } from "@/components/ReusableComponents/DataTable/DataTable";
-import BarChart from "@/components/ReusableComponents/Echarts/BarChart";
-import { toBarChartData } from "@/utils/equivalenceClassStats";
-import { Box, Typography, Button } from "@mui/material";
+import KAnonmymisedEChart from "@/components/ReusableComponents/Echarts/K-AnonGraph";
+import { Box, Typography } from "@mui/material";
+import { FormValuesContext } from "@/components/pages";
 
 const ROWS_TO_SHOW = 10;
 
 const KAnonOutput = () => {
 	const output = useSelector(getOutput);
+	const values = useContext(FormValuesContext);
 	const [showProofGraph, setShowProofGraph] = useState(false);
+	const proofGraphRef = useRef<HTMLDivElement | null>(null);
 
 	const rows =
 		output?.outputs?.sample_generalized_rows ?? output?.preview;
@@ -21,6 +23,27 @@ const KAnonOutput = () => {
 		equivalenceClassStats &&
 		typeof equivalenceClassStats === "object" &&
 		Object.keys(equivalenceClassStats).length > 0;
+
+	useEffect(() => {
+		const handleOpenProofGraph = () => {
+			if (!hasProofData) return;
+			setShowProofGraph(true);
+			setTimeout(() => {
+				proofGraphRef.current?.scrollIntoView({
+					behavior: "smooth",
+					block: "start",
+				});
+			}, 0);
+		};
+
+		window.addEventListener("open-k-anon-proof-graph", handleOpenProofGraph);
+		return () => {
+			window.removeEventListener(
+				"open-k-anon-proof-graph",
+				handleOpenProofGraph,
+			);
+		};
+	}, [hasProofData]);
 
 	if (!hasRows) {
 		return (
@@ -33,7 +56,7 @@ const KAnonOutput = () => {
 	}
 
 	const displayRows = rows.slice(0, ROWS_TO_SHOW);
-	const barData = hasProofData ? toBarChartData(equivalenceClassStats) : null;
+	const kValue = Number(values?.[values?.data_type || ""]?.k_anonymize?.k ?? 0);
 
 	return (
 		<Box sx={{ p: 3 }}>
@@ -45,24 +68,12 @@ const KAnonOutput = () => {
 			</Typography>
 			<DataTable dataObject={displayRows} numberOfRows={ROWS_TO_SHOW} />
 
-			{hasProofData && (
-				<Box sx={{ mt: 3 }}>
-					<Button
-						variant="outlined"
-						onClick={() => setShowProofGraph((v) => !v)}
-						sx={{ mb: 2 }}
-					>
-						{showProofGraph ? "Hide" : "Proof of K-Anonymity"}
-					</Button>
-					{showProofGraph && barData && (
-						<BarChart
-							binLabels={barData.labels}
-							histogram={barData.values}
-							title="Proof of K-Anonymity"
-							xAxisLabel="Equivalence class size"
-							yAxisLabel="Number of classes"
-						/>
-					)}
+			{showProofGraph && hasProofData && (
+				<Box sx={{ mt: 3 }} ref={proofGraphRef}>
+					<KAnonmymisedEChart
+						data={equivalenceClassStats as Record<string, number>}
+						K={kValue}
+					/>
 				</Box>
 			)}
 		</Box>

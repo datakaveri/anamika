@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { RootState, AppDispatch } from "@/store/store";
 import { getOutput } from "@/store/output/outputSlice";
@@ -6,50 +6,133 @@ import { setEpsilonValue } from "@/store/epsilonSlider/epsilonSliderSlice";
 import BarChart from "@/components/ReusableComponents/Echarts/BarChart";
 import DPLaplaceMeanGraph from "@/components/ReusableComponents/Echarts/DPLaplaceMeanGraph";
 import EpsilonSlider from "@/components/ReusableComponents/EpsilonSlider/threeDecimalEps";
-import { computeLiveNoisy } from "@/utils/laplacePdf";
-import { Box, Typography, Paper } from "@mui/material";
+import { Box, Typography, Paper, Tab, Tabs } from "@mui/material";
 
 const DEFAULT_EPSILON = 0.1;
 
-type ResultsEntry = {
-	status?: string;
-	result?: {
-		query?: string;
-		true_mean?: number;
-		dp_mean?: number;
-		sensitivity?: number;
-		epsilon?: number;
-		bin_labels?: string[];
-		histogram?: number[];
-		attribute?: string;
-		[k: string]: unknown;
-	};
+type EpsilonPrecomputedValue = {
+	epsilon: number;
+	noise?: number | number[];
+	dp_mean?: number;
+	dp_count?: number;
+	dp_count_raw?: number;
+	noisy_histogram?: number[];
 };
 
-interface MeanResult {
-	true_mean: number;
-	dp_mean: number;
-	sensitivity: number;
-	epsilon?: number;
-}
+type EpsilonSliderPrecomputed = {
+	metric?: "mean" | "count" | "histogram";
+	base_epsilon?: number;
+	sensitivity?: number;
+	true_mean?: number;
+	base_dp_mean?: number;
+	true_count?: number;
+	base_dp_count?: number;
+	true_histogram?: number[];
+	base_noisy_histogram?: number[];
+	values?: EpsilonPrecomputedValue[];
+};
 
-const DPMeanSection = ({
-	label,
-	result,
+type QueryResultPayload = {
+	query?: string;
+	attribute?: string;
+	bin_labels?: string[];
+	histogram?: number[];
+	true_histogram?: number[];
+	true_mean?: number;
+	dp_mean?: number;
+	true_count?: number;
+	dp_count?: number;
+	sensitivity?: number;
+	epsilon?: number;
+	epsilon_slider_precomputed?: EpsilonSliderPrecomputed;
+	[k: string]: unknown;
+};
+
+type OutputQueryItem = {
+	key: string;
+	title: string;
+	query: string;
+	result: QueryResultPayload;
+};
+
+const formatMetricValue = (value: number) =>
+	Number.isInteger(value) ? value.toString() : value.toFixed(4);
+
+const getClosestPrecomputed = (
+	values: EpsilonPrecomputedValue[] | undefined,
+	epsilon: number,
+): EpsilonPrecomputedValue | undefined => {
+	if (!values?.length) return undefined;
+	let closest = values[0];
+	let minDistance = Math.abs(values[0].epsilon - epsilon);
+
+	for (let i = 1; i < values.length; i++) {
+		const distance = Math.abs(values[i].epsilon - epsilon);
+		if (distance < minDistance) {
+			minDistance = distance;
+			closest = values[i];
+		}
+	}
+	return closest;
+};
+
+const QueryEpsilonInfo = ({
+	baseEpsilon,
+	selectedEpsilon,
 }: {
-	label?: string;
-	result: MeanResult;
+	baseEpsilon: number;
+	selectedEpsilon: number;
+}) => (
+	<Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, mb: 2 }}>
+		<Typography variant="body2">
+			<strong>Query Epsilon:</strong> {baseEpsilon.toFixed(3)}
+		</Typography>
+		<Typography variant="body2">
+			<strong>Selected Epsilon:</strong> {selectedEpsilon.toFixed(3)}
+		</Typography>
+	</Box>
+);
+
+const DPLaplaceSection = ({
+	result,
+	metricLabel,
+	trueLabel,
+	dpLabel,
+}: {
+	result: QueryResultPayload;
+	metricLabel: "Mean" | "Count";
+	trueLabel: string;
+	dpLabel: string;
 }) => {
 	const dispatch = useDispatch<AppDispatch>();
 	const epsilon = useSelector((state: RootState) => state.epsilonSlider.value);
-	const { true_mean, dp_mean, sensitivity, epsilon: epsilon0 = DEFAULT_EPSILON } = result;
+	const precomputed = result.epsilon_slider_precomputed;
+	const epsilon0 = precomputed?.base_epsilon ?? result.epsilon ?? DEFAULT_EPSILON;
+	const sensitivity = precomputed?.sensitivity ?? result.sensitivity ?? 0;
+	const selectedPrecomputed = getClosestPrecomputed(precomputed?.values, epsilon);
+
+	const trueValue =
+		metricLabel === "Count"
+			? precomputed?.true_count ?? result.true_count ?? 0
+			: precomputed?.true_mean ?? result.true_mean ?? 0;
+
+	const dpValue =
+		metricLabel === "Count"
+			? precomputed?.base_dp_count ?? result.dp_count ?? 0
+			: precomputed?.base_dp_mean ?? result.dp_mean ?? 0;
 
 	useEffect(() => {
 		dispatch(setEpsilonValue(epsilon0));
 	}, [dispatch, epsilon0]);
 
 	const b = Math.max(1e-12, sensitivity / Math.max(1e-6, epsilon));
-	const liveNoisy = computeLiveNoisy(true_mean, dp_mean, sensitivity, epsilon0, epsilon);
+
+	const liveNoisy =
+		metricLabel === "Count"
+			? selectedPrecomputed?.dp_count ?? dpValue
+			: selectedPrecomputed?.dp_mean ?? dpValue;
+
+	const liveLabel = metricLabel === "Count" ? "Selected DP Count" : "Live Noisy Mean";
 
 	return (
 		<Box sx={{ p: 3 }}>
@@ -57,27 +140,36 @@ const DPMeanSection = ({
 				<Typography variant="subtitle2" fontWeight="bold" gutterBottom>
 					Values
 				</Typography>
+				<QueryEpsilonInfo baseEpsilon={epsilon0} selectedEpsilon={epsilon} />
 				<Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
 					<Typography variant="body2">
-						<strong>True Mean:</strong> {true_mean.toFixed(4)}
+						<strong>{trueLabel}:</strong> {formatMetricValue(trueValue)}
 					</Typography>
 					<Typography variant="body2">
-						<strong>DP Mean:</strong> {dp_mean.toFixed(4)}
+						<strong>{dpLabel}:</strong> {formatMetricValue(dpValue)}
 					</Typography>
 					<Typography variant="body2">
 						<strong>b:</strong> {b.toFixed(4)}
 					</Typography>
 					<Typography variant="body2">
-						<strong>Live Noisy Mean:</strong> {liveNoisy.toFixed(4)}
+						<strong>{liveLabel}:</strong>{" "}
+						{liveNoisy === undefined ? "-" : formatMetricValue(liveNoisy)}
 					</Typography>
 				</Box>
 			</Paper>
+
 			<DPLaplaceMeanGraph
-				trueMean={true_mean}
-				dpMean={dp_mean}
+				trueMean={trueValue}
+				dpMean={dpValue}
 				sensitivity={sensitivity}
 				epsilon0={epsilon0}
+				liveNoisyValue={liveNoisy}
+				metricLabel={metricLabel}
+				trueSeriesLabel={trueLabel}
+				dpSeriesLabel={dpLabel}
+				liveSeriesLabel={`Selected noisy ${metricLabel.toLowerCase()}`}
 			/>
+
 			<Box sx={{ mt: 2 }}>
 				<EpsilonSlider />
 			</Box>
@@ -85,99 +177,178 @@ const DPMeanSection = ({
 	);
 };
 
+const DPHistogramSection = ({ result }: { result: QueryResultPayload }) => {
+	const dispatch = useDispatch<AppDispatch>();
+	const epsilon = useSelector((state: RootState) => state.epsilonSlider.value);
+	const precomputed = result.epsilon_slider_precomputed;
+	const epsilon0 = precomputed?.base_epsilon ?? result.epsilon ?? DEFAULT_EPSILON;
+	const selectedPrecomputed = getClosestPrecomputed(precomputed?.values, epsilon);
+
+	useEffect(() => {
+		dispatch(setEpsilonValue(epsilon0));
+	}, [dispatch, epsilon0]);
+
+	const trueHistogram =
+		precomputed?.true_histogram ?? result.true_histogram ?? result.histogram ?? [];
+	const noisyHistogram =
+		selectedPrecomputed?.noisy_histogram ??
+		precomputed?.base_noisy_histogram ??
+		result.histogram ??
+		[];
+
+	return (
+		<Box sx={{ p: 3 }}>
+			<Paper sx={{ p: 2, mb: 3 }}>
+				<Typography variant="subtitle2" fontWeight="bold" gutterBottom>
+					Histogram Values
+				</Typography>
+				<QueryEpsilonInfo baseEpsilon={epsilon0} selectedEpsilon={epsilon} />
+				<Typography variant="body2" color="text.secondary">
+					Blue bars: true bins, thin red bars: noisy bins at selected epsilon.
+				</Typography>
+			</Paper>
+
+			<BarChart
+				binLabels={result.bin_labels ?? []}
+				histogram={noisyHistogram}
+				trueHistogram={trueHistogram}
+				noisyHistogram={noisyHistogram}
+				attribute={result.attribute as string | undefined}
+			/>
+
+			<Box sx={{ mt: 2 }}>
+				<EpsilonSlider />
+			</Box>
+		</Box>
+	);
+};
+
+const parseEntryToQueryItems = (entryKey: string, entryResult: any): OutputQueryItem[] => {
+	if (!entryResult) return [];
+
+	if (entryResult.multi_query && Array.isArray(entryResult.query_results)) {
+		return entryResult.query_results
+			.map((queryEntry: any, index: number) => {
+				const result = queryEntry?.result;
+				const queryName = queryEntry?.query || result?.query;
+				if (!result || !queryName) return null;
+				return {
+					key: `${entryKey}-${queryEntry?.index ?? index}`,
+					title: `${index + 1}. ${queryEntry?.name || queryName}`,
+					query: queryName,
+					result,
+				};
+			})
+			.filter(Boolean) as OutputQueryItem[];
+	}
+
+	if (entryResult.query) {
+		return [
+			{
+				key: entryKey,
+				title: entryResult.query,
+				query: entryResult.query,
+				result: entryResult,
+			},
+		];
+	}
+
+	return [];
+};
+
 const DPOutput = () => {
 	const output = useSelector(getOutput);
 	const results = output?.results;
 	const legacyResult = output?.result;
+	const [activeTab, setActiveTab] = useState(0);
 
-	const entries: [string, ResultsEntry][] =
-		results && Object.keys(results).length > 0
-			? Object.entries(results).filter(
-					([, e]) => (e as ResultsEntry)?.status === "success" && (e as ResultsEntry)?.result
-			  ) as [string, ResultsEntry][]
-			: [];
+	const queryItems = useMemo(() => {
+		const items: OutputQueryItem[] = [];
+		if (results && Object.keys(results).length > 0) {
+			Object.entries(results).forEach(([filename, entry]: [string, any]) => {
+				if (entry?.status !== "success") return;
+				const entryItems = parseEntryToQueryItems(
+					filename.replace(/\.json$/, ""),
+					entry?.result,
+				);
+				items.push(...entryItems);
+			});
+		}
 
-	if (entries.length > 0) {
+		if (items.length === 0 && legacyResult) {
+			items.push(...parseEntryToQueryItems("result", legacyResult));
+		}
+
+		return items;
+	}, [legacyResult, results]);
+
+	useEffect(() => {
+		if (activeTab >= queryItems.length) {
+			setActiveTab(0);
+		}
+	}, [activeTab, queryItems.length]);
+
+	const cumulativeEpsilon =
+		output?.cumulative_epsilon_budget ??
+		(Object.values(results || {}).find(
+			(entry: any) => entry?.result?.cumulative_epsilon_budget,
+		) as any)?.result?.cumulative_epsilon_budget;
+
+	if (queryItems.length === 0) {
 		return (
-			<Box>
-				{entries.map(([filename, entry]) => {
-					const r = entry.result!;
-					const label = filename.replace(/\.json$/, "");
-					if (r.query === "mean") {
-						return (
-							<DPMeanSection
-								key={filename}
-								label={label}
-								result={{
-									true_mean: r.true_mean ?? 0,
-									dp_mean: r.dp_mean ?? 0,
-									sensitivity: r.sensitivity ?? 0,
-									epsilon: r.epsilon,
-								}}
-							/>
-						);
-					}
-					if (r.query === "histogram") {
-						const binLabels = r.bin_labels ?? [];
-						const histogram = r.histogram ?? [];
-						if (!binLabels.length || !histogram.length) return null;
-						return (
-							<Box key={filename} sx={{ p: 3 }}>
-								{label && (
-									<Typography variant="subtitle1" fontWeight="bold" gutterBottom>
-										{label}
-									</Typography>
-								)}
-								<BarChart
-									binLabels={binLabels}
-									histogram={histogram}
-									attribute={r.attribute as string | undefined}
-								/>
-							</Box>
-						);
-					}
-					return null;
-				})}
+			<Box sx={{ p: 3 }}>
+				<Typography variant="body1" color="text.secondary">
+					No output data available.
+				</Typography>
 			</Box>
 		);
 	}
 
-	if (legacyResult) {
-		const r = legacyResult as ResultsEntry["result"];
-		if (r?.query === "mean") {
-			return (
-				<DPMeanSection
-					result={{
-						true_mean: r.true_mean ?? 0,
-						dp_mean: r.dp_mean ?? 0,
-						sensitivity: r.sensitivity ?? 0,
-						epsilon: r.epsilon,
-					}}
-				/>
-			);
-		}
-		if (r?.query === "histogram") {
-			const binLabels = r.bin_labels ?? [];
-			const histogram = r.histogram ?? [];
-			if (binLabels.length && histogram.length) {
-				return (
-					<Box sx={{ p: 3 }}>
-						<BarChart
-							binLabels={binLabels}
-							histogram={histogram}
-							attribute={r.attribute as string | undefined}
-						/>
-					</Box>
-				);
-			}
-		}
-	}
+	const activeItem = queryItems[activeTab];
+	const activeQuery = activeItem?.query;
+	const activeResult = activeItem?.result;
 
 	return (
-		<Box sx={{ p: 3 }}>
-			<Typography variant="body1" color="text.secondary">
-				No output data available.
-			</Typography>
+		<Box>
+			{cumulativeEpsilon !== undefined && (
+				<Paper sx={{ p: 2, m: 3 }}>
+					<Typography variant="subtitle1" fontWeight="bold">
+						Cumulative Epsilon Budget: {Number(cumulativeEpsilon).toFixed(4)}
+					</Typography>
+				</Paper>
+			)}
+
+			<Tabs
+				value={activeTab}
+				onChange={(_, newValue) => setActiveTab(newValue)}
+				variant="scrollable"
+				scrollButtons="auto"
+				sx={{ px: 3 }}
+			>
+				{queryItems.map((item) => (
+					<Tab key={item.key} label={item.title} />
+				))}
+			</Tabs>
+
+			{activeQuery === "mean" && (
+				<DPLaplaceSection
+					result={activeResult}
+					metricLabel="Mean"
+					trueLabel="True Mean"
+					dpLabel="DP Mean"
+				/>
+			)}
+
+			{activeQuery === "count" && (
+				<DPLaplaceSection
+					result={activeResult}
+					metricLabel="Count"
+					trueLabel="True Count"
+					dpLabel="DP Count"
+				/>
+			)}
+
+			{activeQuery === "histogram" && <DPHistogramSection result={activeResult} />}
 		</Box>
 	);
 };
