@@ -10,14 +10,17 @@ const EXPECTED_LAUNCH_MEASUREMENT =
 
 const EXPECTED_PCR_VALUES: Record<string, string> = {
 	pcr0: "4VxEeWvqv0arzsfFflkJQgQeR0l+TsJ1cci3Zk9I3O0=",
-	pcr1: "xYwV70FOjQzcFDzHmvD/AEjZyo7ptRTKFPR2cSVUVe0=",
+	pcr1: "/yrK3Bk1v9eIwBA+DnSgtyxQB4ZK1b2WbYCg7YVJC00=",
 	pcr2: "PUWM/lXMA+ofRD8VYr7sjfUcdeFKn8+acjShPxmOeWk=",
 	pcr3: "PUWM/lXMA+ofRD8VYr7sjfUcdeFKn8+acjShPxmOeWk=",
-	pcr4: "2DU+VZXse0TkHhV+cTXTcMq0TCKAp1FUKwCvRUSF1Ok=",
+	pcr4: "vdzuFNob6ffBwhwQuTq+YUinWI184vDzezfhIxGMWf8=",
 	pcr5: "g0S1kdLq/Y8aXd9D+ZeXO19e7vdVOhWmgW1hlXM1egQ=",
 	pcr6: "k2rbtmxJeT39mWuQHkyo1EHvvwup/Wws9z1jMZdQKnY=",
 	pcr7: "fP027I2z7yQIEnp+y3ueh16m//ovBtUgQ3RatE2YQHM=",
 };
+
+const EXPECTED_PCR15 =
+	"0x4057D295BC5225AE811A4BC83E081A88AE710561487F5FBF12D20884407BB89B";
 
 // ======================================================
 // Launch Measurement Validation
@@ -81,6 +84,47 @@ const verifyPCRValues = (claims: any) => {
 	console.log("✔ All PCR values verified");
 };
 
+
+// ======================================================
+// PCR 15 Validation (Application / Enclave Manager)
+// ======================================================
+
+const verifyPCR15 = (claims: any) => {
+
+	const encodedTPMValues =
+		claims?.["x-ms-runtime"]?.["client-payload"]?.["tpm_values"];
+
+	if (!encodedTPMValues) {
+		throw new Error("TPM values missing in JWT");
+	}
+
+	// Base64 decode
+	const decoded = atob(encodedTPMValues);
+
+	let tpmValues;
+
+	try {
+		tpmValues = JSON.parse(decoded);
+	} catch (err) {
+		throw new Error("Failed to parse TPM values");
+	}
+
+	const actualPCR15 = tpmValues["15"];
+
+	if (!actualPCR15) {
+		throw new Error("PCR15 missing in TPM values");
+	}
+
+	if (
+		actualPCR15.toLowerCase() !==
+		EXPECTED_PCR15.toLowerCase()
+	) {
+		throw new Error("PCR15 mismatch");
+	}
+
+	console.log("✔ PCR15 verified");
+};
+
 // ======================================================
 // MAIN ENTRY FUNCTION
 // ======================================================
@@ -92,6 +136,8 @@ export const validateAttestationPolicy = async (claims: any) => {
 	verifyLaunchMeasurement(claims);
 
 	verifyPCRValues(claims);
+
+		verifyPCR15(claims); 
 
 	console.log("✔ Attestation policy validation completed");
 
