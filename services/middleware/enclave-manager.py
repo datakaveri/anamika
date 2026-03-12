@@ -5,6 +5,7 @@ import json
 import logging
 import time
 from flask_cors import CORS
+from azure_helpers import fetch_keyvault_secret
 
 app = Flask(__name__)
 
@@ -39,13 +40,15 @@ def load_stuff():
         return (
             config["remote_enclave_manager"]["base_url"],
             config["maa_url"],
-            config.get("compose_urls", {})
+            config.get("compose_urls", {}),
+            config["azure_keyvault"],
+            config["azure_imds"],
         )
     except KeyError as e:
         raise RuntimeError(f"Missing required config field: {e}")
 
 
-ENCLAVE_131_BASE, MAA_URL, COMPOSE_URLS = load_stuff()
+ENCLAVE_131_BASE, MAA_URL, COMPOSE_URLS, KEYVAULT_CONFIG, IMDS_CONFIG = load_stuff()
 
 state = {
     "step": 0,
@@ -264,6 +267,19 @@ def proxy_inference():
 @app.route("/enclave/state", methods=["GET"])
 def proxy_state():
     return forward_request("GET", "/enclave/state")
+
+
+@app.route("/enclave/referencevalues", methods=["GET"])
+def proxy_reference_values():
+    try:
+        secret = fetch_keyvault_secret(KEYVAULT_CONFIG, IMDS_CONFIG)
+        return jsonify(secret), 200
+    except requests.exceptions.RequestException as e:
+        logging.error(f"Key Vault fetch failed: {e}")
+        return jsonify({
+            "title": "Key Vault Error",
+            "description": str(e)
+        }), 502
 
 
 @app.route("/health", methods=["GET"])
