@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use ndarray::{ArrayD, Axis, IxDyn};
+pub mod pipeline;
 
 #[derive(Debug)]
 pub struct OLA2 {

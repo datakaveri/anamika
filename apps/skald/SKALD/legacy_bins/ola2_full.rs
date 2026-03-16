@@ -422,7 +422,6 @@ mod tests {
         assert_eq!(result.lowest_dm_star, Some(68));
         assert_eq!(result.num_equivalence_classes, Some(2));
     }
-
     #[test]
     fn validate_python_input_rejects_bad_suppression_limit() {
         let input = PythonInput {
