@@ -1,33 +1,17 @@
 // AttestationPolicyValidator.ts
 
 // ======================================================
-// EXPECTED VALUES (TEMP HARDCODED)
-// Later -> move to backend / key vault
+// move to backend / key vault
 // ======================================================
+import { getReferenceValues } from "@/store/fetchJWT/thunks/fetchReferenceValuesThunk";
 
-const EXPECTED_LAUNCH_MEASUREMENT =
-	"6a063be9dd79f6371c842e480f8dc3b5c725961344e57130e88c5adf49e8f7f6c79b75a5eb77fc769959f4aeb2f9401e";
-
-const EXPECTED_PCR_VALUES: Record<string, string> = {
-	pcr0: "4VxEeWvqv0arzsfFflkJQgQeR0l+TsJ1cci3Zk9I3O0=",
-	pcr1: "/yrK3Bk1v9eIwBA+DnSgtyxQB4ZK1b2WbYCg7YVJC00=",
-	pcr2: "PUWM/lXMA+ofRD8VYr7sjfUcdeFKn8+acjShPxmOeWk=",
-	pcr3: "PUWM/lXMA+ofRD8VYr7sjfUcdeFKn8+acjShPxmOeWk=",
-	pcr4: "vdzuFNob6ffBwhwQuTq+YUinWI184vDzezfhIxGMWf8=",
-	pcr5: "g0S1kdLq/Y8aXd9D+ZeXO19e7vdVOhWmgW1hlXM1egQ=",
-	pcr6: "k2rbtmxJeT39mWuQHkyo1EHvvwup/Wws9z1jMZdQKnY=",
-	pcr7: "fP027I2z7yQIEnp+y3ueh16m//ovBtUgQ3RatE2YQHM=",
-};
-
-const EXPECTED_PCR15 =
-	"0x4057D295BC5225AE811A4BC83E081A88AE710561487F5FBF12D20884407BB89B";
 
 // ======================================================
 // Launch Measurement Validation
 // (Inside x-ms-isolation-tee)
 // ======================================================
 
-const verifyLaunchMeasurement = (claims: any) => {
+const verifyLaunchMeasurement = (claims: any, expectedLaunch: string) => {
 
 	const actual =
 		claims?.["x-ms-isolation-tee"]?.[
@@ -39,10 +23,7 @@ const verifyLaunchMeasurement = (claims: any) => {
 		throw new Error("Launch measurement missing in JWT");
 	}
 
-	if (
-		actual.toLowerCase() !==
-		EXPECTED_LAUNCH_MEASUREMENT.toLowerCase()
-	) {
+	if (actual.toLowerCase() !== expectedLaunch.toLowerCase()) {
 		throw new Error("Launch measurement mismatch");
 	}
 
@@ -54,8 +35,7 @@ const verifyLaunchMeasurement = (claims: any) => {
 // (Top-level Azure VM claims)
 // ======================================================
 
-const verifyPCRValues = (claims: any) => {
-
+const verifyPCRValues = (claims: any, expectedPCRs: Record<string,string>) => {
 	const actualPCRs =
 		claims["x-ms-azurevm-attested-pcr-values"];
 
@@ -63,7 +43,7 @@ const verifyPCRValues = (claims: any) => {
 		throw new Error("PCR values missing in JWT");
 	}
 
-	Object.entries(EXPECTED_PCR_VALUES).forEach(
+	Object.entries(expectedPCRs).forEach(
 		([pcrName, expected]) => {
 
 			const actual = actualPCRs[pcrName];
@@ -89,7 +69,7 @@ const verifyPCRValues = (claims: any) => {
 // PCR 15 Validation (Application / Enclave Manager)
 // ======================================================
 
-const verifyPCR15 = (claims: any) => {
+const verifyPCR15 = (claims: any, expectedPCR15: string) => {
 
 	const encodedTPMValues =
 		claims?.["x-ms-runtime"]?.["client-payload"]?.["tpm_values"];
@@ -116,8 +96,7 @@ const verifyPCR15 = (claims: any) => {
 	}
 
 	if (
-		actualPCR15.toLowerCase() !==
-		EXPECTED_PCR15.toLowerCase()
+		actualPCR15.toLowerCase() !== expectedPCR15.toLowerCase()
 	) {
 		throw new Error("PCR15 mismatch");
 	}
@@ -133,11 +112,28 @@ export const validateAttestationPolicy = async (claims: any) => {
 
 	console.log("🔍 Starting attestation policy validation...");
 
-	verifyLaunchMeasurement(claims);
+	// fetch expected values from middleware / keyvault endpoint
+	let referenceValues;
 
-	verifyPCRValues(claims);
+try {
+	referenceValues = await getReferenceValues();
+} catch (err) {
+	console.error("Failed to fetch reference values", err);
+	throw new Error("Unable to fetch reference values for attestation verification");
+}
 
-		verifyPCR15(claims); 
+if (!referenceValues?.launch_measurement || !referenceValues?.pcrs) {
+	throw new Error("Invalid reference values received");
+}
+	const expectedLaunch = referenceValues.launch_measurement;
+	const expectedPCRs = referenceValues.pcrs;
+	const expectedPCR15 = referenceValues.pcr15;
+
+	verifyLaunchMeasurement(claims, expectedLaunch);
+
+	verifyPCRValues(claims, expectedPCRs);
+
+	verifyPCR15(claims, expectedPCR15);
 
 	console.log("✔ Attestation policy validation completed");
 
