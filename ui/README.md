@@ -97,9 +97,6 @@ bunx tsc --noEmit
 
 ## Demo Glimpse
 
-<video width="920" controls preload="metadata" poster="Screensnaps(SPIDEr)-20260330T070059Z-1-001/Screensnaps(SPIDEr)/DP/Mean.png">
-  <source src="Screen Recordings-20260330T070057Z-1-001/Screen Recordings/DP.webm" type="video/webm" />
-  Your browser/preview does not support embedded video.
-</video>
+![SPIDEr DP Demo](public/readme-assets/dp-demo.gif)
 
-
+<sub>Source video: <code>Screen Recordings-20260330T070057Z-1-001/Screen Recordings/DP.webm</code></sub>
