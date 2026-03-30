@@ -23,15 +23,23 @@
 
 ### Platform Landing
 
-![SPIDEr Landing](src/assets/images/logo.png)
+![SPIDEr Landing](Screensnaps(SPIDEr)-20260330T070059Z-1-001/Screensnaps(SPIDEr)/Screenshots/Landing%20Page.png)
 
-### De-identification Pipeline Reference
+### De-identification Choice
 
-![De-identification Pipeline](src/assets/images/De-IdentificationPipeline_KAnon+DP.drawio.png)
+![Choose De-identification](Screensnaps(SPIDEr)-20260330T070059Z-1-001/Screensnaps(SPIDEr)/Screenshots/Choose%20De-identification.png)
 
-### Differential Privacy Pipeline Reference
+### Configuration and Output
 
-![DP Pipeline](src/assets/images/DP_Pipeline.png)
+![Anonymization Config](Screensnaps(SPIDEr)-20260330T070059Z-1-001/Screensnaps(SPIDEr)/Screenshots/Anon%20config.png)
+
+![DP Mean Output](Screensnaps(SPIDEr)-20260330T070059Z-1-001/Screensnaps(SPIDEr)/DP/Mean%20output.png)
+
+![Anonymization Output](Screensnaps(SPIDEr)-20260330T070059Z-1-001/Screensnaps(SPIDEr)/Screenshots/Anon%20output.png)
+
+### Run History
+
+![Run History](Screensnaps(SPIDEr)-20260330T070059Z-1-001/Screensnaps(SPIDEr)/Screenshots/History.png)
 
 Before starting, [install Bun](https://bun.sh/docs/installation).
 
@@ -89,7 +97,7 @@ bunx tsc --noEmit
 
 ## Demo Glimpse
 
-![SPIDEr UI Demo](src/assets/images/ScreenRecording2024-09-13at3.57.25PM-ezgif.com-video-to-gif-converter.gif)
+<video src="Screen%20Recordings-20260330T070057Z-1-001/Screen%20Recordings/DP.webm" controls width="920"></video>
 
 ## Flask server (optional local backend)
 
