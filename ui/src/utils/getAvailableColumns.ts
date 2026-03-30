@@ -38,16 +38,28 @@ export const getAvailableColumnsForGeneralization = (
 	const suppressedColumns = formValues[dataType]?.suppress || [];
 	const pseudonymizedColumns = formValues[dataType]?.pseudonymize || [];
 	const encryptedColumns = formValues[dataType]?.encrypt || [];
+	const hashingWithSaltColumns = formValues[dataType]?.hashing_with_salt || [];
+	const maskingColumns = formValues[dataType]?.masking || [];
 	const tokenizationColumns = formValues[dataType]?.tokenization || [];
 	const charcloakColumns = formValues[dataType]?.charcloak || [];
 	const usedColumns = [
 		...suppressedColumns,
 		...pseudonymizedColumns,
 		...encryptedColumns,
+		...hashingWithSaltColumns,
+		...maskingColumns,
 		...tokenizationColumns,
 		...charcloakColumns,
 	];
-	return allColumns.filter((col) => !usedColumns.includes(col));
+	const preferredQI = ["Age", "PIN Code", "Gender", "Blood Group"];
+	const preferredByCanonicalName = new Map(
+		allColumns.map((column) => [column.trim().toLowerCase(), column]),
+	);
+	const preferredExistingColumns = preferredQI
+		.map((column) => preferredByCanonicalName.get(column.toLowerCase()))
+		.filter(Boolean) as string[];
+
+	return preferredExistingColumns.filter((col) => !usedColumns.includes(col));
 };
 
 export const getAvailableColumnsForSensitive = (

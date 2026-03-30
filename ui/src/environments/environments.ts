@@ -1,5 +1,5 @@
-export const auth_ui_url = "http://localhost:5174";
-export const auth_backend_url = "http://20.193.132.42:3000";
+export const auth_ui_url = "https://login.p3dx.iudx.org.in/";
+export const auth_backend_url = "https://auth.p3dx.iudx.org.in/";
 
 export const MAPBOX_API_KEY =
 	"pk.eyJ1IjoiYW1hcnRoeWEwMyIsImEiOiJjbDF1ZWF1ZjYxamZ3M2JwdHRndnNtdnF3In0.oy5Fk8n13L9YO1B1aikI3g";
@@ -11,7 +11,7 @@ export const auth_enclave_auth =
 	"Basic cHJvdmlkZXI6RXBpcGhhbnlEaW1seURvb3J3YXlFY29ub21pYw==";
 
 export const env = {
-	url: "https://mlayerdp.ppdx.iudx.org.in",
+	url: "https://mlayerdp.ppdx.iudx.org.in",	
 };
 
 export const create_job_env = {

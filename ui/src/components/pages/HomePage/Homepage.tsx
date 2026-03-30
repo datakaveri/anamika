@@ -1,14 +1,44 @@
-import { Container, Typography, Box, Button } from "@mui/material";
+import { Container, Typography, Box, Button, Tooltip } from "@mui/material";
 import { incrementByAmount } from "@/store/counter/counterSlice";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
+import { useNavigate } from "react-router-dom";
 import homepageImage from "@/assets/images/logo.png";
+import { selectIsAuthenticated } from "@/store/auth/authSlice";
 import "./styles.scss";
 
 function Homepage() {
 	const dispatch = useDispatch();
+	const navigate = useNavigate();
+	const isAuthenticated = useSelector(selectIsAuthenticated);
+	const featureCards = [
+		{
+			title: "Privacy by Design",
+			description:
+				"Built with de-identification-first controls to protect sensitive records at source.",
+		},
+		{
+			title: "Multi-Flow Pipelines",
+			description:
+				"Run anonymisation and differential privacy workflows in one secure operational surface.",
+		},
+		{
+			title: "Trusted Execution",
+			description:
+				"Execute protected transformations with key-governed runtime boundaries and traceability.",
+		},
+		{
+			title: "Deployment Ready",
+			description:
+				"Designed for production teams with configuration-driven controls and output artifacts.",
+		},
+	];
 
 	const handleLaunch = () => {
 		dispatch(incrementByAmount(2));
+	};
+
+	const handleOverviewOpen = () => {
+		navigate("/overview");
 	};
 
 	return (
@@ -17,83 +47,110 @@ function Homepage() {
 			className="homepage-container"
 			data-testid="homepage-container"
 		>
-			<section className="hero-section" data-testid="text-content">
-				<Box
-					component="img"
-					className="spider-logo"
-					alt="SPIDEr Logo"
-					src={homepageImage}
-				/>
-				<Typography variant="h2" component="h1" className="hero-title">
-					Secure Pipeline for Information
-				</Typography>
-				<Typography variant="h3" component="div" className="hero-title-accent">
-					De-Identification with Encryption
-				</Typography>
-				<Typography className="hero-subtitle">
-					Protect sensitive information while preserving data utility.
-					SPIDEr enables organizations to safely share, anonymise, and
-					publish data without compromising privacy.
-				</Typography>
-				<Box className="hero-actions">
-					<Button className="primary-cta" onClick={handleLaunch}>
-						Launch Platform
-					</Button>
-					<Button className="secondary-cta">View Platform Overview</Button>
+			<section className="landing-shell" data-testid="text-content">
+				<Box className="landing-hero">
+					<Box className="hero-header">
+						<Box>
+							<Typography
+								variant="h2"
+								component="h1"
+								className="section-title"
+							>
+								<Box component="span" sx={{ color: "#000000" }}>
+									Secure Pipeline for Information{" "}
+								</Box>
+								<Box component="span" sx={{ color: "#f28a2a" }}>
+									De-identification
+								</Box>
+								<Box component="span" sx={{ color: "#000000" }}>
+									{" "}
+									with Encryption
+								</Box>
+							</Typography>
+							<Typography className="section-description">
+								Connect, discover and anonymise with a secure platform for
+								real-world public-good data workflows.
+							</Typography>
+							<Box className="hero-actions">
+								<Tooltip
+									title={isAuthenticated ? "" : "Please login first"}
+									disableHoverListener={isAuthenticated}
+								>
+									<span>
+										<Button
+											className="primary-cta"
+											onClick={handleLaunch}
+											disabled={!isAuthenticated}
+										>
+											Launch SPIDEr
+										</Button>
+									</span>
+								</Tooltip>
+								<Button
+									className="secondary-cta"
+									onClick={handleOverviewOpen}
+								>
+									SPIDEr Overview
+								</Button>
+							</Box>
+						</Box>
+						<Box
+							className="spider-logo"
+							role="img"
+							aria-label="SPIDEr Logo"
+							sx={
+								{
+									"--spider-logo-url": `url(${homepageImage})`,
+								} as React.CSSProperties
+							}
+						/>
+					</Box>
 				</Box>
 			</section>
 
-			<section className="value-section">
-				<Box className="value-card">
-					<Typography className="value-title">Privacy by Design</Typography>
-					<Typography className="value-text">
-						Built to enforce strong de-identification standards from
-						the ground up.
-					</Typography>
-				</Box>
-				<Box className="value-card">
-					<Typography className="value-title">Scalable & Reliable</Typography>
-					<Typography className="value-text">
-						Designed to support production workloads and large
-						datasets.
-					</Typography>
-				</Box>
-				<Box className="value-card">
-					<Typography className="value-title">Seamless Integration</Typography>
-					<Typography className="value-text">
-						Connect easily with existing data systems and workflows.
-					</Typography>
-				</Box>
-			</section>
-
-			<section className="enterprise-section">
-				<Box className="enterprise-content">
-					<Typography className="enterprise-title">
-						Enterprise-Ready Privacy Infrastructure
-					</Typography>
-					<Typography className="enterprise-text">
-						Whether publishing open data, enabling collaboration, or
-						sharing internal datasets, SPIDEr ensures sensitive
-						information remains protected while maintaining
-						usability.
-					</Typography>
-				</Box>
-			</section>
-
-			<section className="final-cta-section">
-				<Typography className="final-cta-title">
-					Start Protecting Your Data Today
+			<section className="feature-section" id="feature-grid">
+				<Typography className="section-badge">Platform Capabilities</Typography>
+				<Typography className="section-title section-title-secondary">
+					Built for Privacy-Preserving Data Workflows
 				</Typography>
-				<Typography className="final-cta-subtext">
-					Deploy secure anonymization workflows in minutes.
+				<Typography className="section-description section-description-secondary">
+					Explore core capabilities modeled on enterprise product patterns:
+					visually structured, easy to scan, and ready for operational use.
 				</Typography>
-				<Button
-					className="primary-cta final-launch"
-					onClick={handleLaunch}
-					data-testid="homepage-start-button"
-				>
-					Launch Platform
-				</Button>
+
+				<Box className="feature-grid">
+					{featureCards.map((card) => (
+						<Box className="feature-card" key={card.title}>
+							<Box className="feature-content">
+								<Typography className="feature-title">{card.title}</Typography>
+								<Typography className="feature-description">
+									{card.description}
+								</Typography>
+								<span className="feature-arrow" aria-hidden="true">
+									↗
+								</span>
+							</Box>
+						</Box>
+					))}
+				</Box>
+
+				<Box className="final-cta-wrap">
+					<Tooltip
+						title={isAuthenticated ? "" : "Please login first"}
+						disableHoverListener={isAuthenticated}
+					>
+						<span>
+							<Button
+								className="primary-cta"
+								onClick={handleLaunch}
+								data-testid="homepage-start-button"
+								disabled={!isAuthenticated}
+							>
+								Launch SPIDEr
+							</Button>
+						</span>
+					</Tooltip>
+				</Box>
 			</section>
 		</Container>
 	);

@@ -147,7 +147,12 @@ const FileSelector = ({
 						<Typography variant="body1" className="file-selector__upload-text">
 							Drag and drop your file here, or click to browse
 						</Typography>
-						<Button variant="contained" component="span" startIcon={<CloudUploadIcon />}>
+						<Button
+							variant="contained"
+							component="span"
+							startIcon={<CloudUploadIcon />}
+							className="file-selector__select-button"
+						>
 							Select File
 						</Button>
 					</Box>
@@ -164,4 +169,3 @@ const FileSelector = ({
 };
 
 export default FileSelector;
-

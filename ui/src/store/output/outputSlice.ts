@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
+import { PayloadAction } from "@reduxjs/toolkit";
 import { fetchOutputApi } from "./thunks/fetchOutputThunk";
 import { RootState } from "../store";
 
@@ -47,6 +48,11 @@ export const outputSlice = createSlice({
 			state.loading = "idle";
 			state.error = undefined;
 		},
+		setOutputSnapshot: (state, action: PayloadAction<OutputResponse>) => {
+			state.output = action.payload;
+			state.loading = "succeeded";
+			state.error = undefined;
+		},
 	},
 	extraReducers: (builder) => {
 		builder.addCase(fetchOutput.pending, (state) => {
@@ -70,7 +76,7 @@ export const outputSlice = createSlice({
 	},
 });
 
-export const { clearOutput } = outputSlice.actions;
+export const { clearOutput, setOutputSnapshot } = outputSlice.actions;
 
 export const getOutput = (state: RootState) => state.output.output;
 export const getOutputStatus = (state: RootState) => state.output.loading;

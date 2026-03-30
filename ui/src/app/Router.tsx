@@ -2,6 +2,7 @@ import { Route, Routes } from "react-router-dom";
 import { FormComponent } from "@/components/pages";
 import Navbar from "@/components/ReusableComponents/Navbar/Navbar";
 import InferenceVisualizer from "@/pages/InferenceVisualizer";
+import SpiderOverview from "@/pages/SpiderOverview";
 import { Navigate } from "react-router-dom";
 
 const Router = () => {
@@ -16,6 +17,7 @@ const Router = () => {
 					path="/inference_visualizer"
 					element={<InferenceVisualizer />}
 				/>
+				<Route path="/overview" element={<SpiderOverview />} />
 				<Route path="/app" element={<Navigate to="/" replace />} />
 			</Routes>
 		</>

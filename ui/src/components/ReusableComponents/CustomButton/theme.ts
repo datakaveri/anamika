@@ -14,7 +14,8 @@ export const theme = createTheme({
 						color: "#093664",
 						outline: "2px solid #093664",
 					},
-					fontFamily: "Epilogue", // Use your custom font here
+					fontFamily: '"Epilogue","DM Sans","Segoe UI",sans-serif',
+					fontWeight: 600,
 				},
 			},
 		},

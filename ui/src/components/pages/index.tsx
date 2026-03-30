@@ -17,6 +17,17 @@ export const DialogComponentContext = createContext(false);
 export const FormComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
 	const pipelineStatus = useSelector(getPipelineStatus);
+	const isLanding = count === 1;
+	const isArchitectureView = count === 2;
+	const isFormFlow = count >= 3;
+	const shellClassName = [
+		"app-shell",
+		isLanding ? "app-shell--landing" : "",
+		isArchitectureView ? "app-shell--architecture" : "",
+		isFormFlow ? "app-shell--forms" : "",
+	]
+		.filter(Boolean)
+		.join(" ");
 
 	// const initialValues = {
 	// 	medical : {
@@ -29,7 +40,7 @@ export const FormComponent = () => {
 
 	return (
 		<div
-			className={count === 1 ? "app-shell app-shell--landing" : "app-shell"}
+			className={shellClassName}
 			style={{
 				width: "100%",
 				marginLeft: "auto",

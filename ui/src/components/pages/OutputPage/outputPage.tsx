@@ -1,35 +1,46 @@
-import { useEffect, useContext } from "react";
+import { useEffect, useContext, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { FormValuesContext } from "@/components/pages";
-import { AppDispatch } from "@/store/store";
+import { AppDispatch, RootState } from "@/store/store";
 import { fetchOutput, getOutput, getOutputStatus } from "@/store/output/outputSlice";
 import { Box, Typography, Alert, CircularProgress, Card, CardContent } from "@mui/material";
-import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import KAnonOutput from "./KAnonOutput";
 import DPOutput from "./DPOutput";
 import "./outputPage.scss";
 
 const POLLING_INTERVAL = 3000; // 3 seconds
+const RUN_HISTORY_KEY = "spider.runHistory";
+const HISTORY_OUTPUT_MODE_KEY = "spider.historyOutputMode";
 
 const OutputPage = () => {
 	const dispatch = useDispatch<AppDispatch>();
 	const values = useContext(FormValuesContext);
 	const output = useSelector(getOutput);
-	const isDPFlow = values?.operations?.includes("dp");
 	const status = useSelector(getOutputStatus);
+	const pageStep = useSelector((state: RootState) => state.counter.value);
+	const isDPFlow = values?.operations?.includes("dp");
+	const hasRecordedSuccessRef = useRef(false);
+	const isHistoryOutputMode =
+		pageStep === 12 && sessionStorage.getItem(HISTORY_OUTPUT_MODE_KEY) === "true";
+	const inferredDPFlow =
+		isDPFlow ||
+		Boolean(output?.results) ||
+		Boolean(output?.result?.query) ||
+		Boolean(output?.result?.multi_query);
 
 	useEffect(() => {
 		// Initial fetch
+		if (isHistoryOutputMode) return;
 		dispatch(fetchOutput());
-	}, [dispatch]);
+	}, [dispatch, isHistoryOutputMode]);
 
 	useEffect(() => {
 		// Set up polling if status is processing
+		if (isHistoryOutputMode) return;
 		if (output?.status !== "processing") {
 			return;
 		}
+		hasRecordedSuccessRef.current = false;
 
 		const intervalId = setInterval(() => {
 			dispatch(fetchOutput());
@@ -38,7 +49,35 @@ const OutputPage = () => {
 		return () => {
 			clearInterval(intervalId);
 		};
-	}, [dispatch, output?.status]);
+	}, [dispatch, isHistoryOutputMode, output?.status]);
+
+	useEffect(() => {
+		if (isHistoryOutputMode) return;
+		if (output?.status !== "success" || hasRecordedSuccessRef.current) return;
+		const now = new Date();
+		let formSnapshot: unknown = null;
+		try {
+			formSnapshot = JSON.parse(JSON.stringify(values || {}));
+		} catch {
+			formSnapshot = values || null;
+		}
+		const entry = {
+			id: `${now.getTime()}-${Math.random().toString(16).slice(2, 8)}`,
+			ranAt: now.toISOString(),
+			flow: isDPFlow ? "Differential Privacy" : "K-Anonymization",
+			status: "success",
+			outputSnapshot: output,
+			formSnapshot,
+		};
+		try {
+			const existing = JSON.parse(localStorage.getItem(RUN_HISTORY_KEY) || "[]");
+			const next = [entry, ...(Array.isArray(existing) ? existing : [])].slice(0, 50);
+			localStorage.setItem(RUN_HISTORY_KEY, JSON.stringify(next));
+		} catch {
+			localStorage.setItem(RUN_HISTORY_KEY, JSON.stringify([entry]));
+		}
+		hasRecordedSuccessRef.current = true;
+	}, [isDPFlow, isHistoryOutputMode, output, output?.status, values]);
 
 	const renderProcessingState = () => (
 		<Box sx={{ p: 3 }}>
@@ -122,7 +161,7 @@ const OutputPage = () => {
 	};
 
 	const renderSuccessState = () => {
-		if (isDPFlow) {
+		if (inferredDPFlow) {
 			return <DPOutput />;
 		}
 		return <KAnonOutput />;
@@ -148,7 +187,28 @@ const OutputPage = () => {
 			) : output?.status === "error" ? (
 				renderErrorState()
 			) : output?.status === "success" ? (
-				renderSuccessState()
+				<>
+					<Box sx={{ px: 3, pt: 2 }}>
+						<Alert
+							severity="success"
+							sx={{
+								mb: 2,
+								"& .MuiAlert-icon": {
+									alignItems: "flex-start",
+									mt: "7.5px",
+								},
+							}}
+						>
+							<Typography variant="subtitle1" fontWeight={500} fontSize={21}>
+								Successfully completed anonymisation
+							</Typography>
+							<Typography variant="body2" color="text.secondary" mt={1}>
+								Your data has been successfully anonymised. You can access the output data from the output blob.
+							</Typography>
+						</Alert>
+					</Box>
+					{renderSuccessState()}
+				</>
 			) : (
 				<Box sx={{ p: 3 }}>
 					<Typography variant="body1" color="text.secondary">
@@ -157,17 +217,6 @@ const OutputPage = () => {
 				</Box>
 			)}
 
-			{/* Navigation Buttons */}
-			<div className="buttons">
-				<CustomButton
-					startIcon={<ArrowBackIcon />}
-					onClick={() => {
-						dispatch(isDPFlow ? incrementByAmount(8) : decrement());
-					}}
-				>
-					Previous
-				</CustomButton>
-			</div>
 		</>
 	);
 };

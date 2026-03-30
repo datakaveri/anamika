@@ -16,10 +16,11 @@ export const theme = createTheme({
 			styleOverrides: {
 				root: {
 					marginBottom: "0",
-					backgroundColor: "#ffffff",
+					backgroundColor: "transparent",
 					color: "#0f172a",
-					borderBottom: "1px solid #e2e8f0",
-					boxShadow: "0 2px 14px rgba(15, 23, 42, 0.08)",
+					borderBottom: "none",
+					boxShadow: "none",
+					backdropFilter: "none",
 				},
 			},
 		},
@@ -38,8 +39,41 @@ export const theme = createTheme({
 				},
 			},
 		},
+		MuiButton: {
+			styleOverrides: {
+				root: {
+					fontFamily: '"Epilogue","DM Sans","Segoe UI",sans-serif',
+					fontWeight: 600,
+					textTransform: "none",
+				},
+			},
+		},
+		MuiInputBase: {
+			styleOverrides: {
+				root: {
+					fontFamily: '"Epilogue","DM Sans","Segoe UI",sans-serif',
+				},
+				input: {
+					fontFamily: '"Epilogue","DM Sans","Segoe UI",sans-serif',
+				},
+			},
+		},
+		MuiSelect: {
+			styleOverrides: {
+				select: {
+					fontFamily: '"Epilogue","DM Sans","Segoe UI",sans-serif',
+				},
+			},
+		},
+		MuiTypography: {
+			styleOverrides: {
+				root: {
+					fontFamily: '"Epilogue","DM Sans","Segoe UI",sans-serif',
+				},
+			},
+		},
 	},
 	typography: {
-		fontFamily: "Epilogue", // Use your custom font here
+		fontFamily: '"Epilogue","DM Sans","Segoe UI",sans-serif',
 	},
 });

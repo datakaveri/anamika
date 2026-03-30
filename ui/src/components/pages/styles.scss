@@ -1,30 +1,65 @@
 * {
 	margin: 0;
 	padding: 0;
+	box-sizing: border-box;
 }
 
 html,
 body,
 #root {
 	min-height: 100%;
-	background: #020617;
+	background: #7f99e6;
+	font-family: "Epilogue", "DM Sans", "Segoe UI", sans-serif;
 }
 
 .app-shell {
 	width: 100%;
 	min-height: calc(100vh - 88px);
-	background: linear-gradient(135deg, #020617 0%, #1e1b4b 45%, #0f172a 100%);
-	padding: 24px 0 32px;
+	background: linear-gradient(
+			180deg,
+			#ffffff 0%,
+			#cfd7f3 42%,
+			#9cb0ea 74%,
+			#7f99e6 100%
+		);
+	padding: 112px 0 32px;
 }
 
 .app-shell > .MuiCard-root {
 	width: min(1280px, 92%);
 	margin: 0 auto;
-	background: rgba(248, 250, 252, 0.98);
+	background: rgba(255, 255, 255, 0.98);
 	border: 1px solid rgba(99, 102, 241, 0.18);
-	border-radius: 20px;
-	box-shadow: 0 18px 48px rgba(2, 6, 23, 0.35);
+	border-radius: 12px;
+	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 	overflow: hidden;
+}
+
+.app-shell--architecture > .MuiCard-root {
+	width: min(1360px, 96%);
+}
+
+.app-shell--forms > .MuiCard-root {
+	width: min(1040px, 88%);
+}
+
+.app-shell--forms .formComponent,
+.app-shell--forms .chosen-option-container {
+	max-width: 860px;
+	margin-left: auto;
+	margin-right: auto;
+}
+
+.app-shell--forms .formComponent .MuiFormControl-root,
+.app-shell--forms .kMuiInputContainer {
+	max-width: 860px;
+	margin-left: auto;
+	margin-right: auto;
+}
+
+.app-shell--forms .MuiInputBase-root,
+.app-shell--forms .MuiSelect-select {
+	background: #ffffff;
 }
 
 .app-shell--landing {
@@ -34,12 +69,12 @@ body,
 }
 
 .formComponent {
-	margin: 20px;
-	padding: 16px;
-	border: 1px solid #dfe6ef;
+	margin: 12px;
+	padding: 12px;
+	border: 1px solid rgba(203, 213, 225, 0.9);
 	border-radius: 12px;
 	background: #ffffff;
-	box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 .buttons {
@@ -54,7 +89,7 @@ body,
 		font-weight: 200;
 		height: 100px;
 		border-radius: 25px;
-		font-family: "Epilogue"; // Use your custom font here
+		font-family: "Epilogue", "DM Sans", "Segoe UI", sans-serif;
 	}
 }
 
@@ -71,9 +106,10 @@ pre {
 	margin-top: 20px;
 	margin-bottom: 20px;
 	padding: 10px;
-	border: 1px solid #ddd;
-	border-radius: 5px;
-	background-color: #f9f9f9;
+	border: 1px solid rgba(203, 213, 225, 0.9);
+	border-radius: 8px;
+	background-color: #ffffff;
+	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
 }
 
 .chosen-option-title {
@@ -102,10 +138,10 @@ pre {
 }
 
 .arch-choice-btn {
-	width: 600px !important;
-	min-width: 600px;
-	max-width: 600px;
-	flex: 0 0 600px;
+	width: 460px !important;
+	min-width: 460px;
+	max-width: 460px;
+	flex: 0 0 460px;
 	height: 78px;
 	font-size: 22px;
 	font-weight: 700;

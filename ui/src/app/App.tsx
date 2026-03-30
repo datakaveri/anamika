@@ -21,9 +21,18 @@ function App() {
 				return next;
 			});
 		};
+		const handleSetThemeMode = (event: Event) => {
+			const customEvent = event as CustomEvent<"light" | "dark">;
+			const nextMode = customEvent.detail;
+			if (nextMode !== "light" && nextMode !== "dark") return;
+			localStorage.setItem("ui-theme-mode", nextMode);
+			setMode(nextMode);
+		};
 		window.addEventListener("toggle-theme-mode", handleToggleTheme);
+		window.addEventListener("set-theme-mode", handleSetThemeMode as EventListener);
 		return () => {
 			window.removeEventListener("toggle-theme-mode", handleToggleTheme);
+			window.removeEventListener("set-theme-mode", handleSetThemeMode as EventListener);
 		};
 	}, []);
 

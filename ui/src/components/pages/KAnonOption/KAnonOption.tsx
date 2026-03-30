@@ -54,7 +54,7 @@ const KAnonOption = () => {
 
 	return (
 		<>
-			<CardHeader title={"Choose K-Anonymization Operations"} />
+			<CardHeader title={"Choose Anonymization Operations"} />
 
 			<div className="formComponent">
 				<Box className="kanon-option-container">

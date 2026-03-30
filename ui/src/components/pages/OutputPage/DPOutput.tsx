@@ -6,7 +6,21 @@ import { setEpsilonValue } from "@/store/epsilonSlider/epsilonSliderSlice";
 import BarChart from "@/components/ReusableComponents/Echarts/BarChart";
 import DPLaplaceMeanGraph from "@/components/ReusableComponents/Echarts/DPLaplaceMeanGraph";
 import EpsilonSlider from "@/components/ReusableComponents/EpsilonSlider/threeDecimalEps";
-import { Box, Typography, Paper, Tab, Tabs } from "@mui/material";
+import {
+	Accordion,
+	AccordionDetails,
+	AccordionSummary,
+	Box,
+	Paper,
+	Tab,
+	Table,
+	TableBody,
+	TableCell,
+	TableRow,
+	Tabs,
+	Typography,
+} from "@mui/material";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { computeLiveNoisy } from "@/utils/laplacePdf";
 
 const DEFAULT_EPSILON = 0.1;
@@ -273,6 +287,25 @@ const parseEntryToQueryItems = (entryKey: string, entryResult: any): OutputQuery
 	return [];
 };
 
+const getDPQueryExplanation = (result: QueryResultPayload): string => {
+	const query = (result.query || "").toLowerCase();
+	const level = (result.privacy_level || "item").toString();
+	if (query === "mean") {
+		return `${level}-level mean of ${result.attribute || "selected attribute"} across the dataset.`;
+	}
+	if (query === "count") {
+		const filter = (result.count_filter || {}) as Record<string, unknown>;
+		const attr = String(filter.attribute || "selected attribute");
+		const op = String(filter.operator || ">");
+		const value = String(filter.value ?? "");
+		return `${level}-level count of records/users where ${attr} ${op} ${value}.`;
+	}
+	if (query === "histogram") {
+		return `${level}-level histogram distribution for ${result.attribute || "selected attribute"}.`;
+	}
+	return "Differential privacy query result.";
+};
+
 const DPOutput = () => {
 	const output = useSelector(getOutput);
 	const results = output?.results;
@@ -324,6 +357,7 @@ const DPOutput = () => {
 	const activeItem = queryItems[activeTab];
 	const activeQuery = activeItem?.query;
 	const activeResult = activeItem?.result;
+	const queryExplanation = activeResult ? getDPQueryExplanation(activeResult) : "-";
 
 	return (
 		<Box>
@@ -346,6 +380,38 @@ const DPOutput = () => {
 					<Tab key={item.key} label={item.title} />
 				))}
 			</Tabs>
+
+			<Accordion sx={{ mx: 3, mt: 2 }} defaultExpanded={false}>
+				<AccordionSummary expandIcon={<ExpandMoreIcon />}>
+					<Typography fontWeight={700}>Query Summary</Typography>
+				</AccordionSummary>
+				<AccordionDetails>
+					<Table size="small">
+						<TableBody>
+							<TableRow>
+								<TableCell sx={{ fontWeight: 700, width: "32%" }}>Query</TableCell>
+								<TableCell>{activeResult?.query || "-"}</TableCell>
+							</TableRow>
+							<TableRow>
+								<TableCell sx={{ fontWeight: 700 }}>Privacy Level</TableCell>
+								<TableCell>{(activeResult?.privacy_level as string) || "-"}</TableCell>
+							</TableRow>
+							<TableRow>
+								<TableCell sx={{ fontWeight: 700 }}>Epsilon</TableCell>
+								<TableCell>
+									{activeResult?.epsilon !== undefined
+										? Number(activeResult.epsilon).toFixed(4)
+										: "-"}
+								</TableCell>
+							</TableRow>
+							<TableRow>
+								<TableCell sx={{ fontWeight: 700 }}>Query Explanation</TableCell>
+								<TableCell>{queryExplanation}</TableCell>
+							</TableRow>
+						</TableBody>
+					</Table>
+				</AccordionDetails>
+			</Accordion>
 
 			{activeQuery === "mean" && (
 				<DPLaplaceSection

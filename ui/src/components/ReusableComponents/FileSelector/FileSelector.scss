@@ -82,5 +82,12 @@
 	&__error-alert {
 		margin-top: 16px;
 	}
-}
 
+	&__select-button {
+		border-radius: 999px !important;
+		text-transform: none !important;
+		font-family: "Epilogue", "DM Sans", "Segoe UI", sans-serif !important;
+		font-weight: 600 !important;
+		padding: 0.62rem 1.4rem !important;
+	}
+}

@@ -184,7 +184,7 @@ const grey = {
 
 const StyledInputRoot = styled("div")(
 	({ theme }) => `
-  font-family: 'IBM Plex Sans', sans-serif;
+  font-family: 'Epilogue', 'DM Sans', 'Segoe UI', sans-serif;
   font-weight: 400;
   border-radius: 8px;
   color: ${theme.palette.mode === "dark" ? grey[300] : grey[900]};
@@ -247,7 +247,7 @@ const StyledButton = styled("button")(
   flex: 1;
   appearance: none;
   padding: 0;
-  font-family: system-ui, sans-serif;
+  font-family: 'Epilogue', 'DM Sans', 'Segoe UI', sans-serif;
   font-size: 0.75rem;
   line-height: 1;
   box-sizing: border-box;

@@ -72,12 +72,12 @@ const OptionPage = () => {
 		output_key_vault: {
 			title: "Output Key Vault Example",
 			content:
-				'Output keys received from TEE:\n- output_encryption_key\n- signing_key\nUsed to secure and sign generated output artifacts.',
+				'Output keys received from TEE:\n- output encryption key',
 		},
 		output_blob: {
 			title: "Output Blob Example",
 			content:
-				'output-data/\n- status.json\n- multi_query.json\n- anonymized_dataset.csv',
+				'Output/\n- status\n- query output\n- anonymized dataset',
 		},
 		suppression: {
 			title: "Suppression Example",
@@ -135,8 +135,12 @@ const OptionPage = () => {
 	return (
 		<Box sx={{ p: 3 }}>
 			<Box textAlign="center" mb={4}>
-				<Typography variant="h5" fontWeight="bold">
-					Choice of De-identification
+				<Typography variant="h5" fontWeight="bold" sx={{ color: "#1e3a8a" }}>
+					Choose a {" "}
+					<Box component="span" sx={{ color: "#f59e0b" }}>
+						De-identification {" "}
+					</Box>
+					Technique
 				</Typography>
 			</Box>
 
@@ -145,13 +149,56 @@ const OptionPage = () => {
 					width: 1260,
 					height: 92,
 					mx: "auto",
-					mb: 2,
+					mb: 5,
 					display: "flex",
 					alignItems: "center",
 					justifyContent: "center",
 					gap: "20px",
+					position: "relative",
 				}}
 			>
+				<svg
+					style={{
+						position: "absolute",
+						top: -64,
+						left: 0,
+						width: "100%",
+						height: 70,
+						pointerEvents: "none",
+						overflow: "visible",
+					}}
+					viewBox="0 0 1260 70"
+					preserveAspectRatio="none"
+				>
+					<defs>
+						<marker
+							id="headingArrow"
+							markerWidth="10"
+							markerHeight="10"
+							refX="6"
+							refY="3"
+							orient="auto"
+							markerUnits="strokeWidth"
+						>
+							<path d="M0,0 L0,6 L9,3 z" fill="#64748b" />
+						</marker>
+					</defs>
+					<line x1="630" y1="27" x2="630" y2="46" stroke="#64748b" strokeWidth="2.2" />
+					<polyline
+						points="630,46 409,46 409,70"
+						fill="none"
+						stroke="#64748b"
+						strokeWidth="2.2"
+						markerEnd="url(#headingArrow)"
+					/>
+					<polyline
+						points="630,46 890,46 890,70"
+						fill="none"
+						stroke="#64748b"
+						strokeWidth="2.2"
+						markerEnd="url(#headingArrow)"
+					/>
+				</svg>
 				<CustomButton
 					className="arch-choice-btn"
 					startIcon={<NoAccountsIcon />}
@@ -185,8 +232,8 @@ const OptionPage = () => {
 				<Box
 					sx={{
 						position: "absolute",
-						top: 80,
-						left: 40,
+						top: 150,
+						left: 180,
 						width: 420,
 						height: 420,
 						border: "2px solid #6b97d8",
@@ -219,20 +266,6 @@ const OptionPage = () => {
 					<Box
 						position="absolute"
 						top="8px"
-						left="30px"
-						px={2}
-						py={0.7}
-						bgcolor="white"
-						borderRadius="12px"
-						fontSize="16px"
-						fontWeight={700}
-						boxShadow={2}
-					>
-						TEE (Anon)
-					</Box>
-					<Box
-						position="absolute"
-						top="8px"
 						right="12px"
 						display="flex"
 						alignItems="center"
@@ -255,7 +288,7 @@ const OptionPage = () => {
 							top: 72,
 							left: 32,
 							width: 350,
-							height: 300,
+							height: 250,
 							border: "1px solid #93c5fd",
 							borderRadius: "12px",
 							p: 3,
@@ -270,7 +303,7 @@ const OptionPage = () => {
 							sx={{
 								display: "grid",
 								gridTemplateColumns: "1fr 1fr",
-								gap: 1,
+								gap: 2,
 							}}
 						>
 							{anonymisationBlocks.map((block) => (
@@ -302,8 +335,8 @@ const OptionPage = () => {
 				<Box
 					sx={{
 						position: "absolute",
-						top: 80,
-						left: 760,
+						top: 150,
+						left: 660,
 						width: 420,
 						height: 420,
 						border: "2px solid #6b97d8",
@@ -333,20 +366,6 @@ const OptionPage = () => {
 							pointerEvents: "none",
 						}}
 					/>
-					<Box
-						position="absolute"
-						top="8px"
-						left="30px"
-						px={2}
-						py={0.7}
-						bgcolor="white"
-						borderRadius="12px"
-						fontSize="16px"
-						fontWeight={700}
-						boxShadow={2}
-					>
-						TEE (DP)
-					</Box>
 					<Box
 						position="absolute"
 						top="8px"
@@ -431,7 +450,7 @@ const OptionPage = () => {
 					sx={{
 						...blockCardSx,
 						position: "absolute",
-						top: 168,
+						top: 0,
 						left: 500,
 						width: 220,
 						background: "linear-gradient(135deg, #fff7ed, #ffedd5)",
@@ -446,7 +465,7 @@ const OptionPage = () => {
 					sx={{
 						...blockCardSx,
 						position: "absolute",
-						top: 278,
+						top: 80,
 						left: 500,
 						width: 220,
 						background: "linear-gradient(135deg, #ecfdf5, #d1fae5)",
@@ -462,7 +481,7 @@ const OptionPage = () => {
 					sx={{
 						...blockCardSx,
 						position: "absolute",
-						top: 520,
+						top: 600,
 						left: 500,
 						width: 220,
 						background: "linear-gradient(135deg, #eef2ff, #e0e7ff)",
@@ -477,7 +496,7 @@ const OptionPage = () => {
 					sx={{
 						...blockCardSx,
 						position: "absolute",
-						top: 620,
+						top: 670,
 						left: 500,
 						width: 220,
 						background: "linear-gradient(135deg, #ecfdf5, #bbf7d0)",
@@ -494,6 +513,7 @@ const OptionPage = () => {
 						width: "100%",
 						height: "100%",
 						pointerEvents: "none",
+						overflow: "visible",
 					}}
 					viewBox="0 0 1220 760"
 					preserveAspectRatio="none"
@@ -516,30 +536,28 @@ const OptionPage = () => {
 						</linearGradient>
 					</defs>
 
-					{/* direct flow arrows from choices to each TEE */}
-					<line className="pulse-arrow" x1="310" y1="0" x2="250" y2="80" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
-					<line className="pulse-arrow" x1="910" y1="0" x2="970" y2="80" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
+					{/* direct flow arrows from choice blocks center-bottom to TEE center-top */}
+					<line className="arrow" x1="390" y1="-39" x2="390" y2="140" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
+					<line className="arrow" x1="870" y1="-39" x2="870" y2="140" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
 
-					{/* DP internal aligned arrows */}
-					<line className="pulse-arrow" x1="940" y1="224" x2="940" y2="242" stroke="#64748b" strokeWidth="2" markerEnd="url(#arrow)" />
-					<line className="pulse-arrow" x1="940" y1="318" x2="940" y2="336" stroke="#64748b" strokeWidth="2" markerEnd="url(#arrow)" />
+					{/* DP internal aligned arrows (center-bottom to center-top) */}
+					<line className="arrow" x1="870" y1="286" x2="870" y2="318" stroke="#64748b" strokeWidth="2" markerEnd="url(#arrow)" />
+					<line className="arrow" x1="870" y1="380" x2="870" y2="412" stroke="#64748b" strokeWidth="2" markerEnd="url(#arrow)" />
 
-					{/* shared input/key to both TEEs */}
-					<line className="pulse-arrow" x1="500" y1="198" x2="460" y2="198" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
-					<line className="pulse-arrow" x1="720" y1="198" x2="760" y2="198" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
-					<text x="610" y="184" fill="#334155" fontSize="12" fontWeight="600">data</text>
+					{/* shared input/key to both TEEs with orthogonal center-edge paths */}
+					<polyline className="arrow" points="500,30 390,30 390,140" fill="none" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
+					<polyline className="arrow" points="720,30 870,30 870,140" fill="none" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
 
-					<line className="pulse-arrow" x1="500" y1="308" x2="460" y2="308" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
-					<line className="pulse-arrow" x1="720" y1="308" x2="760" y2="308" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
-					<text x="610" y="294" fill="#334155" fontSize="12" fontWeight="600">keys</text>
+					<polyline className="arrow" points="500,110 390,110 390,140" fill="none" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
+					<polyline className="arrow" points="720,110 870,110 870,140" fill="none" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
 
-					{/* two outputs into shared output blob */}
-					<line className="pulse-arrow" x1="250" y1="500" x2="500" y2="552" stroke="#334155" strokeWidth="2.8" markerEnd="url(#arrow)" />
-					<line className="pulse-arrow" x1="970" y1="500" x2="720" y2="552" stroke="#334155" strokeWidth="2.8" markerEnd="url(#arrow)" />
+					{/* two outputs into shared output blob (center-bottom to center-top) */}
+					<polyline className="arrow" points="390,570 390,630 490,630" fill="none" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
+					<polyline className="arrow" points="870,570 870,630 730,630" fill="none" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
 
-					{/* keys from TEEs to output key vault */}
-					<line className="pulse-arrow" x1="220" y1="500" x2="500" y2="652" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
-					<line className="pulse-arrow" x1="1000" y1="500" x2="720" y2="652" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
+					{/* keys from TEEs to output key vault (center-bottom to center-top) */}
+					<polyline className="arrow" points="390,570 390,710 490,710" fill="none" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
+					<polyline className="arrow" points="870,570 870,710 730,710" fill="none" stroke="#64748b" strokeWidth="2.2" markerEnd="url(#arrow)" />
 				</svg>
 			</Box>
 
