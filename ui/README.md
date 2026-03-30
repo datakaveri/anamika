@@ -97,33 +97,9 @@ bunx tsc --noEmit
 
 ## Demo Glimpse
 
-<video src="Screen%20Recordings-20260330T070057Z-1-001/Screen%20Recordings/DP.webm" controls width="920"></video>
+<video width="920" controls preload="metadata" poster="Screensnaps(SPIDEr)-20260330T070059Z-1-001/Screensnaps(SPIDEr)/DP/Mean.png">
+  <source src="Screen Recordings-20260330T070057Z-1-001/Screen Recordings/DP.webm" type="video/webm" />
+  Your browser/preview does not support embedded video.
+</video>
 
-## Flask server (optional local backend)
 
-```zsh
-cd server
-source venv/bin/activate
-flask --app scripts/app.py run
-```
-
-## Docker Compose
-
-Build:
-
-```zsh
-cd setup
-docker-compose build
-```
-
-Run:
-
-```zsh
-docker-compose up -d
-```
-
-Stop and remove containers/volumes:
-
-```zsh
-docker-compose down -v
-```
