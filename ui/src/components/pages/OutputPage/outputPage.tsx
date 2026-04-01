@@ -6,11 +6,44 @@ import { fetchOutput, getOutput, getOutputStatus } from "@/store/output/outputSl
 import { Box, Typography, Alert, CircularProgress, Card, CardContent } from "@mui/material";
 import KAnonOutput from "./KAnonOutput";
 import DPOutput from "./DPOutput";
+import axios from "axios";
+import { tee_url } from "@/environments/environments";
 import "./outputPage.scss";
 
 const POLLING_INTERVAL = 3000; // 3 seconds
 const RUN_HISTORY_KEY = "spider.runHistory";
 const HISTORY_OUTPUT_MODE_KEY = "spider.historyOutputMode";
+const RUN_HISTORY_ENDPOINT = `${tee_url.url}/enclave/run-history`;
+
+type RunHistoryItem = {
+	id: string;
+	ranAt: string;
+	flow: string;
+	status: string;
+	outputSnapshot?: unknown;
+	formSnapshot?: unknown;
+};
+
+const normalizeRunHistory = (payload: unknown): RunHistoryItem[] => {
+	if (Array.isArray(payload)) return payload as RunHistoryItem[];
+	if (
+		payload &&
+		typeof payload === "object" &&
+		Array.isArray((payload as { history?: unknown }).history)
+	) {
+		return (payload as { history: RunHistoryItem[] }).history;
+	}
+	return [];
+};
+
+const readLocalRunHistory = (): RunHistoryItem[] => {
+	try {
+		const local = JSON.parse(localStorage.getItem(RUN_HISTORY_KEY) || "[]");
+		return Array.isArray(local) ? (local as RunHistoryItem[]) : [];
+	} catch {
+		return [];
+	}
+};
 
 const OutputPage = () => {
 	const dispatch = useDispatch<AppDispatch>();
@@ -33,6 +66,24 @@ const OutputPage = () => {
 		if (isHistoryOutputMode) return;
 		dispatch(fetchOutput());
 	}, [dispatch, isHistoryOutputMode]);
+
+	useEffect(() => {
+		if (isHistoryOutputMode) return;
+		const hydrateRunHistory = async () => {
+			try {
+				const res = await axios.get(RUN_HISTORY_ENDPOINT, {
+					params: { limit: 50 },
+				});
+				const remoteHistory = normalizeRunHistory(res.data).slice(0, 50);
+				if (remoteHistory.length > 0) {
+					localStorage.setItem(RUN_HISTORY_KEY, JSON.stringify(remoteHistory));
+				}
+			} catch {
+				// Keep local storage history when remote history API is unavailable.
+			}
+		};
+		void hydrateRunHistory();
+	}, [isHistoryOutputMode]);
 
 	useEffect(() => {
 		// Set up polling if status is processing
@@ -69,13 +120,32 @@ const OutputPage = () => {
 			outputSnapshot: output,
 			formSnapshot,
 		};
-		try {
-			const existing = JSON.parse(localStorage.getItem(RUN_HISTORY_KEY) || "[]");
-			const next = [entry, ...(Array.isArray(existing) ? existing : [])].slice(0, 50);
+		const syncRunHistory = async () => {
+			let existingHistory = readLocalRunHistory();
+			try {
+				const res = await axios.get(RUN_HISTORY_ENDPOINT, {
+					params: { limit: 50 },
+				});
+				existingHistory = normalizeRunHistory(res.data);
+			} catch {
+				// Use local history if remote API is unavailable.
+			}
+
+			const next = [
+				entry,
+				...existingHistory.filter((historyEntry) => historyEntry.id !== entry.id),
+			].slice(0, 50);
 			localStorage.setItem(RUN_HISTORY_KEY, JSON.stringify(next));
-		} catch {
-			localStorage.setItem(RUN_HISTORY_KEY, JSON.stringify([entry]));
-		}
+
+			try {
+				await axios.post(RUN_HISTORY_ENDPOINT, {
+					history: next,
+				});
+			} catch {
+				// Keep local copy even if remote save fails.
+			}
+		};
+		void syncRunHistory();
 		hasRecordedSuccessRef.current = true;
 	}, [isDPFlow, isHistoryOutputMode, output, output?.status, values]);
 

@@ -19,28 +19,6 @@
 
 ---
 
-## Product Snapshot
-
-### Platform Landing
-
-![SPIDEr Landing](Screensnaps(SPIDEr)-20260330T070059Z-1-001/Screensnaps(SPIDEr)/Screenshots/Landing%20Page.png)
-
-### De-identification Choice
-
-![Choose De-identification](Screensnaps(SPIDEr)-20260330T070059Z-1-001/Screensnaps(SPIDEr)/Screenshots/Choose%20De-identification.png)
-
-### Configuration and Output
-
-![Anonymization Config](Screensnaps(SPIDEr)-20260330T070059Z-1-001/Screensnaps(SPIDEr)/Screenshots/Anon%20config.png)
-
-![DP Mean Output](Screensnaps(SPIDEr)-20260330T070059Z-1-001/Screensnaps(SPIDEr)/DP/Mean%20output.png)
-
-![Anonymization Output](Screensnaps(SPIDEr)-20260330T070059Z-1-001/Screensnaps(SPIDEr)/Screenshots/Anon%20output.png)
-
-### Run History
-
-![Run History](Screensnaps(SPIDEr)-20260330T070059Z-1-001/Screensnaps(SPIDEr)/Screenshots/History.png)
-
 Before starting, [install Bun](https://bun.sh/docs/installation).
 
 ## Install dependencies
@@ -94,9 +72,3 @@ bunx tsc --noEmit
 - **Output pages**:
   - DP output with per-query tabs and summaries
   - K-anon output with selected-attribute summary, including `k` and suppression limit
-
-## Demo Glimpse
-
-![SPIDEr DP Demo](public/readme-assets/dp-demo.gif)
-
-<sub>Source video: <code>Screen Recordings-20260330T070057Z-1-001/Screen Recordings/DP.webm</code></sub>
