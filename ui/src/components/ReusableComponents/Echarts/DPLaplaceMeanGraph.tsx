@@ -26,9 +26,9 @@ const DPLaplaceMeanGraph = ({
 	epsilon0,
 	liveNoisyValue,
 	metricLabel = "Mean",
-	trueSeriesLabel = "True mean",
-	dpSeriesLabel = "Noisy mean (output)",
-	liveSeriesLabel = "Noisy mean (live)",
+	trueSeriesLabel = "True mean/count",
+	dpSeriesLabel = "Computed mean/count (config epsilon)",
+	liveSeriesLabel = "Live noisy mean/count",
 }: DPLaplaceMeanGraphProps) => {
 	const epsilon = useSelector((state: RootState) => state.epsilonSlider.value);
 
@@ -72,6 +72,9 @@ const DPLaplaceMeanGraph = ({
 		legend: {
 			orient: "horizontal",
 			bottom: 0,
+			icon: "roundRect",
+			itemWidth: 20,
+			itemHeight: 3,
 		},
 		grid: {
 			left: "12%",
@@ -97,6 +100,7 @@ const DPLaplaceMeanGraph = ({
 				name: "Laplace PDF",
 				data: pdfData,
 				type: "line",
+				color: "#3f51b5",
 				smooth: true,
 				showSymbol: false,
 				lineStyle: { width: 2 },
@@ -108,8 +112,9 @@ const DPLaplaceMeanGraph = ({
 					[trueMean, yTop],
 				],
 				type: "line",
+				color: "#1b5e20",
 				symbol: "none",
-				lineStyle: { width: 3, color: "green" },
+				lineStyle: { width: 3, color: "#1b5e20" },
 			},
 			{
 				name: dpSeriesLabel,
@@ -118,8 +123,9 @@ const DPLaplaceMeanGraph = ({
 					[dpMean, yTop],
 				],
 				type: "line",
+				color: "#d32f2f",
 				symbol: "none",
-				lineStyle: { width: 3, color: "red" },
+				lineStyle: { width: 3, color: "#d32f2f" },
 			},
 			{
 				name: liveSeriesLabel,
@@ -128,8 +134,9 @@ const DPLaplaceMeanGraph = ({
 					[liveNoisy, yTop],
 				],
 				type: "line",
+				color: "#455a64",
 				symbol: "none",
-				lineStyle: { width: 2, color: "orange", type: "dashed" },
+				lineStyle: { width: 2, color: "#455a64", type: "dotted" },
 			},
 		],
 	};

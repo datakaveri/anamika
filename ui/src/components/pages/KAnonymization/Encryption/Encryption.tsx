@@ -2,7 +2,6 @@ import {
 	Box,
 	Chip,
 	FormControlLabel,
-	FormLabel,
 	MenuItem,
 	Switch,
 	Typography,
@@ -46,8 +45,8 @@ export const Encryption = () => {
 	return (
 		<div className="formComponent">
 			<Typography variant="h5">Encryption</Typography>
-			<FormLabel>What attributes should be encrypted?</FormLabel>
 			<InfoIconContainer
+				label="Encryption attributes"
 				tooltipText={`
 					Encryption is the process of encoding data to prevent unauthorized access. Selected columns will be encrypted using a secure encryption algorithm.
 				`}
@@ -55,7 +54,7 @@ export const Encryption = () => {
 				<Select
 					multiple
 					name={`${values.data_type}.encrypt`}
-					margin="normal"
+					margin="dense"
 					renderValue={(selected: string[]) => (
 						<Box
 							sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}

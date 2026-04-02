@@ -12,6 +12,8 @@ import OutputPage from "./OutputPage/outputPage";
 import DPLevelSelector from "./DifferentialPrivacy/DPLevelSelector";
 import DPConfiguration from "./DifferentialPrivacy/DPConfiguration";
 import { FormValuesContext } from "@/components/pages";
+import SettingsPage from "./SettingsPage/SettingsPage";
+import RunHistoryPage from "./RunHistoryPage/RunHistoryPage";
 
 const SwitchComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
@@ -37,6 +39,12 @@ const SwitchComponent = () => {
 			return isDPFlow ? <LocalFileSelector /> : <OutputPage />;
 		case 9:
 			return isDPFlow ? <OutputPage /> : null;
+		case 10:
+			return <SettingsPage />;
+		case 11:
+			return <RunHistoryPage />;
+		case 12:
+			return <OutputPage />;
 		default:
 			break;
 	}

@@ -39,6 +39,7 @@ import { setUseGeneratedConfig, setValidationError } from "@/store/fileSelection
 import { useTeePublicKey } from "@/hooks/useTeePublicKey";
 import type { FileMetadata } from "@/types/fileTypes";
 import { formatFileSize, downloadFile, getErrorMessage, validateUrl } from "@/utils/fileUtils";
+import { clearOutput } from "@/store/output/outputSlice";
 import "../styles.scss";
 import "./LocalFileSelector.scss";
 
@@ -54,6 +55,7 @@ const KEY_VAULT_URL_OPTIONS = [
 const OUTPUT_BLOB_URL_OPTIONS = [
 	"https://anondata.blob.core.windows.net/output-data/",
 ];
+const HISTORY_OUTPUT_MODE_KEY = "spider.historyOutputMode";
 
 const LocalFileSelector = () => {
 	const dispatch = useDispatch<AppDispatch>();
@@ -74,6 +76,11 @@ const LocalFileSelector = () => {
 	const [blobUrl, setBlobUrl] = useState<string>('');
 	const [keyVaultUrl, setKeyVaultUrl] = useState<string>('');
 	const [outputContainerUrl, setOutputContainerUrl] = useState<string>('');
+
+	useEffect(() => {
+		if (!outputContainerUrl?.trim()) return;
+		sessionStorage.setItem("spider.outputContainerUrl", outputContainerUrl.trim());
+	}, [outputContainerUrl]);
 
 	const configBufferRef = useRef<ArrayBuffer | null>(null);
 
@@ -229,6 +236,8 @@ const LocalFileSelector = () => {
 					dispatch(setSnackbarOpen(true));
 				});
 			}
+			sessionStorage.removeItem(HISTORY_OUTPUT_MODE_KEY);
+			dispatch(clearOutput());
 			dispatch(incrementByAmount(isDPFlow ? 9 : 8));
 		} catch (err) {
 			// Error handling is done by the slice
@@ -378,6 +387,7 @@ const LocalFileSelector = () => {
 											startIcon={<DownloadIcon />}
 											onClick={handleDownloadConfig}
 											fullWidth
+											className="local-file-selector__download-config-button"
 										>
 											Download Generated Config
 										</Button>

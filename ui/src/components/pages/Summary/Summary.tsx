@@ -75,7 +75,19 @@ const Summary = () => {
 		}
 
 		if (operations.includes("SKALD")) {
-			return getSKALDDefaults(dataType, values);
+			const skaldDefaults = getSKALDDefaults(dataType, values);
+			if (!dataType) return skaldDefaults;
+			return {
+				...skaldDefaults,
+				[dataType]: {
+					...skaldDefaults?.[dataType],
+					k_anonymize: {
+						k: values?.[dataType]?.k_anonymize?.k ?? 15,
+					},
+					suppression_limit:
+						values?.[dataType]?.suppression_limit ?? 0.01,
+				},
+			};
 		}
 
 		if (operations.includes("k_anonymize")) {

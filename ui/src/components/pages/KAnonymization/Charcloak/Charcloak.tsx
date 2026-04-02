@@ -1,4 +1,4 @@
-import { Box, Chip, FormLabel, MenuItem, Typography } from "@mui/material";
+import { Box, Chip, MenuItem, Typography } from "@mui/material";
 import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "@/components/pages/index";
@@ -28,10 +28,8 @@ export const Charcloak = () => {
 	return (
 		<div className="formComponent">
 			<Typography variant="h5">Charcloak</Typography>
-			<FormLabel>
-				What attributes should be charcloaked?
-			</FormLabel>
 			<InfoIconContainer
+				label="Charcloak attributes"
 				tooltipText={`
 					Charcloak replaces sensitive data with character-level obfuscation. Selected columns will be processed using the charcloak algorithm.
 				`}
@@ -39,7 +37,7 @@ export const Charcloak = () => {
 				<Select
 					multiple
 					name={`${values.data_type}.charcloak`}
-					margin="normal"
+					margin="dense"
 					renderValue={(selected: string[]) => (
 						<Box
 							sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}

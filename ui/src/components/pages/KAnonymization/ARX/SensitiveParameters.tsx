@@ -1,5 +1,5 @@
 import { Select } from "mui-rff";
-import { MenuItem, Box, Chip, FormLabel } from "@mui/material";
+import { MenuItem, Box, Chip } from "@mui/material";
 import { useContext } from "react";
 import { FormValuesContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
@@ -20,8 +20,8 @@ const SensitiveParameters = () => {
 
 	return (
 		<>
-			<FormLabel>Select Sensitive Columns :</FormLabel>
 			<InfoIconContainer
+				label="Sensitive columns"
 				tooltipText={`
 					Sensitive columns are columns that contain sensitive information that should not be released to the public.
 				`}
@@ -30,7 +30,7 @@ const SensitiveParameters = () => {
 					multiple
 					required={true}
 					name={`${values.data_type}.sensitive_column`}
-					margin="normal"
+					margin="dense"
 					renderValue={(selected: any) => (
 						<Box
 							sx={{

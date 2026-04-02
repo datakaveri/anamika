@@ -1,4 +1,4 @@
-import { Box, Chip, FormLabel, MenuItem, Typography } from "@mui/material";
+import { Box, Chip, MenuItem, Typography } from "@mui/material";
 import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "@/components/pages/index";
@@ -28,10 +28,8 @@ export const HashingWithSalt = () => {
 	return (
 		<div className="formComponent">
 			<Typography variant="h5">Hashing</Typography>
-			<FormLabel>
-				What attributes should be hashed?
-			</FormLabel>
 			<InfoIconContainer
+				label="Hashing attributes"
 				tooltipText={`
 					Hashing is a one-way transformation of data values. Selected columns will be hashed using a cryptographic hash function.
 				`}
@@ -39,7 +37,7 @@ export const HashingWithSalt = () => {
 				<Select
 					multiple
 					name={`${values.data_type}.hashing_with_salt`}
-					margin="normal"
+					margin="dense"
 					renderValue={(selected: any) => (
 						<Box
 							sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}

@@ -116,5 +116,14 @@
 	&__send-button {
 		min-width: 200px;
 	}
-}
 
+	&__download-config-button,
+	&__download-button,
+	&__send-button {
+		border-radius: 999px !important;
+		text-transform: none !important;
+		font-family: "Epilogue", "DM Sans", "Segoe UI", sans-serif !important;
+		font-weight: 600 !important;
+		padding: 0.62rem 1.4rem !important;
+	}
+}

@@ -1,4 +1,4 @@
-import { Typography } from "@mui/material";
+import { Box, Typography } from "@mui/material";
 import QuasiIdentifierSelector from "./QuasiIdentifierSelector";
 import ChunkingParameters from "./ChunkingParameters";
 import SKALDAnonymizationParameters from "./SKALDAnonymizationParameters";
@@ -13,13 +13,23 @@ const SKALD = () => {
 					K-Anonymized Release (SKALD)
 				</Typography>
 
-				<QuasiIdentifierSelector />
-
-				<ChunkingParameters />
-
-				<br />
-
-				<SKALDAnonymizationParameters />
+				<Box
+					sx={{
+						mt: 2,
+						p: 2,
+						border: "2px solid #90caf9",
+						borderRadius: 2,
+						backgroundColor: "#f3f8ff",
+					}}
+				>
+					<Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>
+						K-anonymity Parameters
+					</Typography>
+					<QuasiIdentifierSelector />
+					<ChunkingParameters />
+					<br />
+					<SKALDAnonymizationParameters />
+				</Box>
 			</div>
 		</>
 	);

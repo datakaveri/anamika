@@ -1,4 +1,4 @@
-import { Box, Chip, FormLabel, MenuItem, Typography } from "@mui/material";
+import { Box, Chip, MenuItem, Typography } from "@mui/material";
 import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "@/components/pages/index";
@@ -28,10 +28,8 @@ export const Tokenization = () => {
 	return (
 		<div className="formComponent">
 			<Typography variant="h5">Tokenization</Typography>
-			<FormLabel>
-				What attributes should be tokenized?
-			</FormLabel>
 			<InfoIconContainer
+				label="Tokenization attributes"
 				tooltipText={`
 					Tokenization replaces sensitive data values with unique tokens. Selected columns will be tokenized with prefix "TK-" and 8 digits.
 				`}
@@ -39,7 +37,7 @@ export const Tokenization = () => {
 				<Select
 					multiple
 					name={`${values.data_type}.tokenization`}
-					margin="normal"
+					margin="dense"
 					renderValue={(selected: string[]) => (
 						<Box
 							sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}

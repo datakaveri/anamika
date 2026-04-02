@@ -6,17 +6,34 @@ import "./styles.scss";
 interface Props {
 	children: ReactNode;
 	tooltipText: string;
+	label?: string;
 }
 
-const InfoIconContainer = ({ children, tooltipText }: Props) => {
+const InfoIconContainer = ({ children, tooltipText, label }: Props) => {
+	const icon = (
+		<Tooltip placement="top-end" title={tooltipText}>
+			<IconButton size="small" className="infoIconButton">
+				<InfoIcon fontSize="small" />
+			</IconButton>
+		</Tooltip>
+	);
+
+	if (label) {
+		return (
+			<div className="infoIconContainer infoIconContainer--stacked">
+				<div className="infoIconLabelRow">
+					<span className="infoIconLabel">{label}</span>
+					{icon}
+				</div>
+				{children}
+			</div>
+		);
+	}
+
 	return (
 		<div className="infoIconContainer">
 			{children}
-			<Tooltip placement="top-end" title={tooltipText}>
-				<IconButton>
-					<InfoIcon />
-				</IconButton>
-			</Tooltip>
+			{icon}
 		</div>
 	);
 };

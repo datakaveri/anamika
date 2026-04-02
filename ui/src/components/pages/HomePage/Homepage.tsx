@@ -1,66 +1,157 @@
-import { Container, Grid, Typography, Paper, Box } from "@mui/material";
+import { Container, Typography, Box, Button, Tooltip } from "@mui/material";
 import { incrementByAmount } from "@/store/counter/counterSlice";
-import { useDispatch } from "react-redux";
-import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
-import PlayCircleFilledWhiteIcon from "@mui/icons-material/PlayCircleFilledWhite";
-import homepageImage from "@/assets/images/ScreenRecording2024-09-13at3.57.25PM-ezgif.com-video-to-gif-converter.gif";
+import { useDispatch, useSelector } from "react-redux";
+import { useNavigate } from "react-router-dom";
+import homepageImage from "@/assets/images/logo.png";
+import { selectIsAuthenticated } from "@/store/auth/authSlice";
 import "./styles.scss";
 
 function Homepage() {
 	const dispatch = useDispatch();
+	const navigate = useNavigate();
+	const isAuthenticated = useSelector(selectIsAuthenticated);
+	const featureCards = [
+		{
+			title: "Privacy by Design",
+			description:
+				"Built with de-identification-first controls to protect sensitive records at source.",
+		},
+		{
+			title: "Multi-Flow Pipelines",
+			description:
+				"Run anonymisation and differential privacy workflows in one secure operational surface.",
+		},
+		{
+			title: "Trusted Execution",
+			description:
+				"Execute protected transformations with key-governed runtime boundaries and traceability.",
+		},
+		{
+			title: "Deployment Ready",
+			description:
+				"Designed for production teams with configuration-driven controls and output artifacts.",
+		},
+	];
+
+	const handleLaunch = () => {
+		dispatch(incrementByAmount(2));
+	};
+
+	const handleOverviewOpen = () => {
+		navigate("/overview");
+	};
+
 	return (
 		<Container
 			maxWidth={false}
 			className="homepage-container"
 			data-testid="homepage-container"
 		>
-			<Grid
-				container
-				spacing={4}
-				alignItems="center"
-				className="homepage-grid"
-				data-testid="grid-item"
-			>
-				{/* Left side: Text content */}
-				<Grid item xs={12} md={6}>
-					<Box className="text-content" data-testid="text-content">
-						<Typography
-							variant="h4"
-							component="h1"
-							gutterBottom
-							sx={{ mb: 3 }}
-						>
-							Try out the Secure De-Identification Pipeline
-						</Typography>
-						<Typography variant="body1" paragraph sx={{ mb: 3 }}>
-							Explore the customizable de-identification pipeline
-							using Privacy Enhancing Frameworks such as
-							Differential Privacy, K-Anonymization
-						</Typography>
-						<CustomButton
-							data-testid="homepage-start-button"
-							endIcon={<PlayCircleFilledWhiteIcon />}
-							onClick={() => {
-								dispatch(incrementByAmount(2));
-							}}
-						>
-							Start
-						</CustomButton>
-					</Box>
-				</Grid>
-
-				{/* Right side: Image or video */}
-				<Grid item xs={12} md={6}>
-					<Paper elevation={3}>
+			<section className="landing-shell" data-testid="text-content">
+				<Box className="landing-hero">
+					<Box className="hero-header">
+						<Box>
+							<Typography
+								variant="h2"
+								component="h1"
+								className="section-title"
+							>
+								<Box component="span" sx={{ color: "#000000" }}>
+									Secure Pipeline for Information{" "}
+								</Box>
+								<Box component="span" sx={{ color: "#f28a2a" }}>
+									De-identification
+								</Box>
+								<Box component="span" sx={{ color: "#000000" }}>
+									{" "}
+									with Encryption
+								</Box>
+							</Typography>
+							<Typography className="section-description">
+								Connect, discover and anonymise with a secure platform for
+								real-world public-good data workflows.
+							</Typography>
+							<Box className="hero-actions">
+								<Tooltip
+									title={isAuthenticated ? "" : "Please login first"}
+									disableHoverListener={isAuthenticated}
+								>
+									<span>
+										<Button
+											className="primary-cta"
+											onClick={handleLaunch}
+											disabled={!isAuthenticated}
+										>
+											Launch SPIDEr
+										</Button>
+									</span>
+								</Tooltip>
+								<Button
+									className="secondary-cta"
+									onClick={handleOverviewOpen}
+								>
+									SPIDEr Overview
+								</Button>
+							</Box>
+						</Box>
 						<Box
-							component="img"
-							className="preview-image"
-							alt="Preview"
-							src={homepageImage}
+							className="spider-logo"
+							role="img"
+							aria-label="SPIDEr Logo"
+							sx={
+								{
+									"--spider-logo-url": `url(${homepageImage})`,
+								} as React.CSSProperties
+							}
 						/>
-					</Paper>
-				</Grid>
-			</Grid>
+					</Box>
+				</Box>
+			</section>
+
+			<section className="feature-section" id="feature-grid">
+				<Typography className="section-badge">Platform Capabilities</Typography>
+				<Typography className="section-title section-title-secondary">
+					Built for Privacy-Preserving Data Workflows
+				</Typography>
+				<Typography className="section-description section-description-secondary">
+					Explore core capabilities modeled on enterprise product patterns:
+					visually structured, easy to scan, and ready for operational use.
+				</Typography>
+
+				<Box className="feature-grid">
+					{featureCards.map((card) => (
+						<Box className="feature-card" key={card.title}>
+							<Box className="feature-content">
+								<Typography className="feature-title">{card.title}</Typography>
+								<Typography className="feature-description">
+									{card.description}
+								</Typography>
+								<span className="feature-arrow" aria-hidden="true">
+									↗
+								</span>
+							</Box>
+						</Box>
+					))}
+				</Box>
+
+				<Box className="final-cta-wrap">
+					<Tooltip
+						title={isAuthenticated ? "" : "Please login first"}
+						disableHoverListener={isAuthenticated}
+					>
+						<span>
+							<Button
+								className="primary-cta"
+								onClick={handleLaunch}
+								data-testid="homepage-start-button"
+								disabled={!isAuthenticated}
+							>
+								Launch SPIDEr
+							</Button>
+						</span>
+					</Tooltip>
+				</Box>
+			</section>
 		</Container>
 	);
 }

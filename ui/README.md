@@ -1,54 +1,74 @@
-# IUDX DP Pipeline UI (Version 2)
+# SPIDEr UI - IUDX DP Pipeline (Version 2)
 
-Before starting the application, [ensure that you have Bun installed on your system.](https://bun.sh/docs/installation)
+<p align="center">
+  <img src="src/assets/images/CDPG.png" alt="CDPG" height="64" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="src/assets/images/logo.png" alt="SPIDEr" height="64" />
+</p>
 
-## Installing dependencies
+<p align="center">
+  UI for SPIDEr de-identification workflows (K-anonymization + Differential Privacy), including secure TEE flow visualization and output analysis.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Bun-Frontend-black?logo=bun" alt="bun" />
+  <img src="https://img.shields.io/badge/React-TypeScript-3178C6?logo=typescript&logoColor=white" alt="react-ts" />
+  <img src="https://img.shields.io/badge/MUI-UI-007FFF?logo=mui&logoColor=white" alt="mui" />
+  <img src="https://img.shields.io/badge/TEE-Enabled-0f766e" alt="tee" />
+</p>
+
+---
+
+Before starting, [install Bun](https://bun.sh/docs/installation).
+
+## Install dependencies
 
 ```zsh
 bun install
 ```
 
-## Start the application
+## Run the UI (dev)
 
 ```zsh
 bun run dev
 ```
 
-Open <code>http://localhost:5173</code> to access the application.
+Open `http://localhost:5173`.
 
-## Build the application for deployment
+## Build for deployment
 
 ```zsh
 bun run build
 ```
 
-# Starting the Flask server
-
-Run the following commands to start the server
+## Run type checks
 
 ```zsh
-cd server
-source venv/bin/activate
-flask --app scripts/app.py run
+bunx tsc --noEmit
 ```
 
-# Using Docker Compose
+## Authentication and Login Behavior
 
-Build the application using
+- The app is accessible before login (no forced redirect).
+- `Launch SPIDEr` is disabled for unauthenticated users.
+- On hover (while disabled), users see: `Please login first`.
+- `SPIDEr Overview` is always accessible.
+- Navbar shows `Login` before authentication.
+- Login redirects to:
+  - `https://login.p3dx.iudx.org.in/?redirect_uri=<current-origin>/`
 
-```zsh
-cd setup
-docker-compose build
-```
+## Key UI Features
 
-Run the application
-
-```zsh
-docker-compose up -d
-```
-
-Bring down the containers using
-
-```zsh
-docker-compose down -v
-```
+- **SPIDEr Overview page** (`/overview`):
+  - animated system-flow blocks (`UI`, `MW`, `TEE`, `MAA`, `Input Blob`, `Key Vault`, `Output Blob`)
+  - moving file payload animation between blocks
+- **Settings page**:
+  - theme toggle (`light/dark`)
+  - locked username display
+  - workflow reset action
+- **Run History page**:
+  - stores successful runs with date/time and flow type
+  - `View Output` opens the actual output UI for that historical run
+- **Output pages**:
+  - DP output with per-query tabs and summaries
+  - K-anon output with selected-attribute summary, including `k` and suppression limit

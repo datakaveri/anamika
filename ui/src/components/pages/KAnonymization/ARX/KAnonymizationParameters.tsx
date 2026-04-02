@@ -1,6 +1,6 @@
 import { Checkboxes } from "mui-rff";
 import { FormLabel } from "@mui/material";
-import { useContext } from "react";
+import { useContext, useEffect, useRef } from "react";
 import {
 	FormValuesContext,
 	FormControlContext,
@@ -12,6 +12,8 @@ import DecimalNumberInput from "@/components/ReusableComponents/NumberInput/Deci
 const KAnonymizationParameters = () => {
 	const values = useContext(FormValuesContext);
 	const form = useContext(FormControlContext);
+	const dataType = values?.data_type;
+	const initializedDefaultsRef = useRef(false);
 
 	const checkboxData: any = {};
 
@@ -26,6 +28,24 @@ const KAnonymizationParameters = () => {
 	const handleSuppressionLimitChange = (_event: any, value: any) => {
 		form.change(`${values.data_type}.suppression_limit`, value);
 	};
+
+	useEffect(() => {
+		if (!dataType || initializedDefaultsRef.current) return;
+		const currentK = values?.[dataType]?.k_anonymize?.k;
+		if (currentK === undefined || currentK === null || currentK === "") {
+			form.change(`${dataType}.k_anonymize.k`, 15);
+		}
+
+		const currentSuppressionLimit = values?.[dataType]?.suppression_limit;
+		if (
+			currentSuppressionLimit === undefined ||
+			currentSuppressionLimit === null ||
+			currentSuppressionLimit === ""
+		) {
+			form.change(`${dataType}.suppression_limit`, 0.01);
+		}
+		initializedDefaultsRef.current = true;
+	}, [dataType, form, values]);
 
 	return (
 		<>

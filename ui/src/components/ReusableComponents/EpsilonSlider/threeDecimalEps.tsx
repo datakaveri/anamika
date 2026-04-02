@@ -26,6 +26,7 @@ const EpsilonSlider: React.FC = () => {
 		50, 100,
 	].map((mark) => ({
 		value: log10(mark),
+		label: mark >= 1 ? String(mark) : mark.toString(),
 	}));
 
 	const handleEpsilonChange = (_: Event, newValue: number | number[]) => {
@@ -60,6 +61,12 @@ const EpsilonSlider: React.FC = () => {
 					valueLabelFormat={(value) => valueLabelFormat(value)}
 					onChange={handleEpsilonChange}
 					valueLabelDisplay="auto"
+					sx={{
+						"& .MuiSlider-markLabel": {
+							fontSize: "0.68rem",
+							transform: "translateX(-50%) translateY(12px)",
+						},
+					}}
 				/>
 			</div>
 		</>
