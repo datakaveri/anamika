@@ -127,13 +127,13 @@ const DPLevelSelector = () => {
 					<div className="buttons">
 						<CustomButton
 							startIcon={<ArrowBackIcon />}
-							onClick={() => dispatch(incrementByAmount(4))}
+							onClick={() => dispatch(incrementByAmount(5))}
 						>
 							Previous
 						</CustomButton>
 
 						<CustomButton
-							onClick={() => dispatch(incrementByAmount(6))}
+							onClick={() => dispatch(incrementByAmount(7))}
 							endIcon={<ArrowForwardIcon />}
 						>
 							Next

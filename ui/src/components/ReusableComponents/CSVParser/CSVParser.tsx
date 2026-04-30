@@ -4,7 +4,7 @@ import UploadFileIcon from "@mui/icons-material/UploadFile";
 import Papa from "papaparse";
 
 interface CSVParserProps {
-	onFileLoad: (data: any[], fileName: string) => void;
+	onFileLoad: (data: any[], fileName: string, file: File) => void;
 	onError?: (error: string) => void;
 }
 
@@ -49,9 +49,8 @@ const CSVParser = ({ onFileLoad, onError }: CSVParserProps) => {
 					return;
 				}
 
-				// Extract filename without extension
 				const datasetName = file.name.replace(".csv", "");
-				onFileLoad(results.data, datasetName);
+				onFileLoad(results.data, datasetName, file);
 			},
 			error: (error) => {
 				const errorMsg = `Error reading file: ${error.message}`;

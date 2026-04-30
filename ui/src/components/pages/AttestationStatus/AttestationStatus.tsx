@@ -122,11 +122,11 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 	}, [isVerified, onVerificationSuccess]);
 
 	const handleProceed = () => {
-		dispatch(incrementByAmount(isDPFlow ? 8 : 7));
+		dispatch(incrementByAmount(isDPFlow ? 9 : 8));
 	};
 
 	const handlePrevious = () => {
-		dispatch(isDPFlow ? incrementByAmount(6) : decrement());
+		dispatch(isDPFlow ? incrementByAmount(7) : decrement());
 	};
 
 	return (

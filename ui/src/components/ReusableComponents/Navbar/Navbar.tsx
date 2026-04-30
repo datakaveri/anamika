@@ -11,13 +11,14 @@ import MenuItem from "@mui/material/MenuItem";
 import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
 import Divider from "@mui/material/Divider";
+import Typography from "@mui/material/Typography";
 import "./Navbar.scss";
 import { useDispatch, useSelector } from "react-redux";
 import { incrementByAmount, resets } from "@/store/counter/counterSlice";
 import { clearToken, selectIsAuthenticated } from "@/store/auth/authSlice";
 import { clearStoredToken } from "@/utils/authStorage";
 import { auth_ui_url } from "@/environments/environments";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
 	AccountCircle as AccountCircleIcon,
 	Badge as BadgeIcon,
@@ -34,13 +35,16 @@ import { clearOutput } from "@/store/output/outputSlice";
 
 function Navbar() {
 	const dispatch = useDispatch();
+	const navigate = useNavigate();
 	const pageStep = useSelector((state: RootState) => state.counter.value);
 	const accessToken = useSelector((state: RootState) => state.auth.accessToken);
 	const isAuthenticated = useSelector(selectIsAuthenticated);
 	const [jwtDialogOpen, setJwtDialogOpen] = useState(false);
 	const [isScrolled, setIsScrolled] = useState(false);
 	const [menuAnchorEl, setMenuAnchorEl] = useState<null | HTMLElement>(null);
+	const [publicationsAnchorEl, setPublicationsAnchorEl] = useState<null | HTMLElement>(null);
 	const isMenuOpen = Boolean(menuAnchorEl);
+	const isPublicationsOpen = Boolean(publicationsAnchorEl);
 
 	const getUserDisplayName = () => {
 		if (!accessToken) return "User";
@@ -113,14 +117,31 @@ function Navbar() {
 
 	const handleOpenSettingsPage = () => {
 		sessionStorage.setItem("spider.settingsPreviousStep", String(pageStep));
-		dispatch(incrementByAmount(10));
+		dispatch(incrementByAmount(11));
 		handleCloseUserMenu();
 	};
 
 	const handleOpenRunHistoryPage = () => {
 		sessionStorage.setItem("spider.historyPreviousStep", String(pageStep));
-		dispatch(incrementByAmount(11));
+		dispatch(incrementByAmount(12));
 		handleCloseUserMenu();
+	};
+
+	const handleHome = () => {
+		dispatch(incrementByAmount(1));
+		window.location.href = `${window.location.origin}/`;
+	};
+
+	const handleOverview = () => {
+		navigate("/overview");
+	};
+
+	const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
+		setPublicationsAnchorEl(event.currentTarget);
+	};
+
+	const handlePublicationsClose = () => {
+		setPublicationsAnchorEl(null);
 	};
 
 	return (
@@ -146,8 +167,29 @@ function Navbar() {
 							sx={{
 								flexGrow: 1,
 								display: { xs: "none", md: "flex" },
+								justifyContent: "center",
+								alignItems: "center",
+								gap: 0.5,
 							}}
-						/>
+							className="navbar-center-nav"
+						>
+							<Button color="inherit" onClick={handleHome} className="navbar-nav-button">
+								Home
+							</Button>
+							<Button color="inherit" onClick={handleOverview} className="navbar-nav-button">
+								Overview
+							</Button>
+							<Button color="inherit" onClick={handlePublicationsOpen} className="navbar-nav-button">
+								Publications
+							</Button>
+							<Tooltip title="Coming soon">
+								<span>
+									<Button color="inherit" disabled className="navbar-nav-button">
+										Downloads
+									</Button>
+								</span>
+							</Tooltip>
+						</Box>
 
 						<Box className="navbar-actions">
 							{isAuthenticated ? (
@@ -236,6 +278,49 @@ function Navbar() {
 						<LogoutIcon fontSize="small" />
 					</ListItemIcon>
 					<ListItemText>Logout</ListItemText>
+				</MenuItem>
+			</Menu>
+
+			<Menu
+				anchorEl={publicationsAnchorEl}
+				open={isPublicationsOpen}
+				onClose={handlePublicationsClose}
+				anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+				transformOrigin={{ vertical: "top", horizontal: "center" }}
+				PaperProps={{ sx: { width: 480, maxWidth: "90vw" } }}
+			>
+				<MenuItem 
+					onClick={() => window.open("https://arxiv.org/abs/2505.03529", "_blank")}
+					sx={{ alignItems: "flex-start", py: 1.5 }}
+				>
+					<Box>
+						<Typography variant="subtitle2" fontWeight={700}>
+							SKALD: Scalable K-Anonymisation for Large Datasets
+						</Typography>
+						<Typography variant="body2" color="text.secondary">
+							Kailash Reddy, Novoneel Chakraborty, Amogh Dharmavaram, Anshoo Tandon
+						</Typography>
+						<Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+							IUDX/CDPG (FSID), IISc Bengaluru
+						</Typography>
+					</Box>
+				</MenuItem>
+				<Divider />
+				<MenuItem
+					onClick={() => window.open("https://arxiv.org/abs/2412.09222", "_blank")}
+					sx={{ alignItems: "flex-start", py: 1.5 }}
+				>
+					<Box>
+						<Typography variant="subtitle2" fontWeight={700}>
+							Building a Privacy Web with SPIDEr
+						</Typography>
+						<Typography variant="body2" color="text.secondary">
+							Novoneel Chakraborty, Anshoo Tandon, Kailash Reddy, Kaushal Kirpekar
+						</Typography>
+						<Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+							December 2024 · DOI: 10.48550/arXiv.2412.09222 · CC BY-SA 4.0
+						</Typography>
+					</Box>
 				</MenuItem>
 			</Menu>
 

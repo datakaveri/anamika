@@ -180,6 +180,21 @@ const Summary = () => {
 			finalOutput[values.data_type].quasi_identifiers = transformedQuasiIdentifiers;
 			delete finalOutput[values.data_type].numerical;
 		}
+
+		// Strip empty fixed_bins entries
+		const fixedBins = finalOutput[values.data_type]?.fixed_bins;
+		if (fixedBins && typeof fixedBins === "object") {
+			const cleaned = Object.fromEntries(
+				Object.entries(fixedBins).filter(
+					([, v]) => Array.isArray(v) && (v as any[]).length > 0,
+				),
+			);
+			if (Object.keys(cleaned).length > 0) {
+				finalOutput[values.data_type].fixed_bins = cleaned;
+			} else {
+				delete finalOutput[values.data_type].fixed_bins;
+			}
+		}
 	}
 
 	if (values.operations?.includes("masking") && finalOutput[values.data_type]?.masking) {
@@ -250,7 +265,7 @@ const Summary = () => {
 			dispatch(clearJwt());
 			dispatch(resetAttestation());
 			await dispatch(deployEnclave(values.operations?.includes("dp"))).unwrap();
-			dispatch(incrementByAmount(values.operations?.includes("dp") ? 7 : 6));
+			dispatch(incrementByAmount(values.operations?.includes("dp") ? 8 : 7));
 		} catch (error) {
 		}
 	};
@@ -293,7 +308,7 @@ const Summary = () => {
 				<CustomButton
 					onClick={() => {
 						if (values.operations?.includes("dp")) {
-							dispatch(incrementByAmount(5));
+							dispatch(incrementByAmount(6));
 						} else {
 							dispatch(decrement());
 						}

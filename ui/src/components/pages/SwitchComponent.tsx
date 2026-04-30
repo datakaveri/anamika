@@ -6,6 +6,7 @@ import Homepage from "@/components/pages/HomePage/Homepage";
 import KAnonymization from "@/components/pages/KAnonymization/KAnonymization";
 import KAnonOption from "@/components/pages/KAnonOption/KAnonOption";
 import LocalDataSelector from "@/components/pages/LocalDataSelector/LocalDataSelector";
+import BlobUrlsStep from "@/components/pages/BlobUrlsStep/BlobUrlsStep";
 import AttestationStatus from "./AttestationStatus/AttestationStatus";
 import LocalFileSelector from "./LocalFileSelector/LocalFileSelector";
 import OutputPage from "./OutputPage/outputPage";
@@ -30,20 +31,22 @@ const SwitchComponent = () => {
 		case 4:
 			return <LocalDataSelector />;
 		case 5:
-			return isDPFlow ? <DPLevelSelector /> : <KAnonymization />;
+			return <BlobUrlsStep />;
 		case 6:
-			return isDPFlow ? <DPConfiguration /> : <AttestationStatus />;
+			return isDPFlow ? <DPLevelSelector /> : <KAnonymization />;
 		case 7:
-			return isDPFlow ? <AttestationStatus /> : <LocalFileSelector />;
+			return isDPFlow ? <DPConfiguration /> : <AttestationStatus />;
 		case 8:
-			return isDPFlow ? <LocalFileSelector /> : <OutputPage />;
+			return isDPFlow ? <AttestationStatus /> : <LocalFileSelector />;
 		case 9:
-			return isDPFlow ? <OutputPage /> : null;
+			return isDPFlow ? <LocalFileSelector /> : <OutputPage />;
 		case 10:
-			return <SettingsPage />;
+			return isDPFlow ? <OutputPage /> : null;
 		case 11:
-			return <RunHistoryPage />;
+			return <SettingsPage />;
 		case 12:
+			return <RunHistoryPage />;
+		case 13:
 			return <OutputPage />;
 		default:
 			break;

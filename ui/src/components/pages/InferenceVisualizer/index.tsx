@@ -44,9 +44,9 @@ const InferenceVisualizer = () => {
 				<CustomButton
 					onClick={() => {
 						if (values.operations.includes("dp")) {
-							dispatch(incrementByAmount(5));
-						} else if (values.operations.includes("k_anonymize")) {
 							dispatch(incrementByAmount(6));
+						} else if (values.operations.includes("k_anonymize")) {
+							dispatch(incrementByAmount(7));
 						}
 					}}
 					startIcon={<ArrowBackIcon />}

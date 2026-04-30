@@ -30,7 +30,17 @@ export default defineConfig({
 			"@": path.resolve(__dirname, "src"),
 		},
 	},
-	optimizeDeps: {},
+	optimizeDeps: {
+		// Keep MUI + emotion + prop-types on Vite prebundle path to preserve CJS default interop.
+		include: [
+			"@mui/material",
+			"@mui/system",
+			"@mui/icons-material",
+			"@emotion/react",
+			"@emotion/styled",
+			"prop-types",
+		],
+	},
 
 	// ! Disable type-checking in esbuild
 	esbuild: {
@@ -38,6 +48,11 @@ export default defineConfig({
 		jsxFactory: "React.createElement",
 		jsxFragment: "React.Fragment",
 		legalComments: "none",
+	},
+	server: {
+		proxy: {
+			"/suggest-config": "http://localhost:4000",
+		},
 	},
 	build: {
 		rollupOptions: {

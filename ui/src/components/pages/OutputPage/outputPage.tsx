@@ -3,11 +3,18 @@ import { useDispatch, useSelector } from "react-redux";
 import { FormValuesContext } from "@/components/pages";
 import { AppDispatch, RootState } from "@/store/store";
 import { fetchOutput, getOutput, getOutputStatus } from "@/store/output/outputSlice";
-import { Box, Typography, Alert, CircularProgress, Card, CardContent } from "@mui/material";
+import { Box, Typography, Alert, CircularProgress, Card, CardContent, Button } from "@mui/material";
 import KAnonOutput from "./KAnonOutput";
 import DPOutput from "./DPOutput";
 import axios from "axios";
 import { tee_url } from "@/environments/environments";
+import { incrementByAmount } from "@/store/counter/counterSlice";
+import { setPass1Result, getSkaldSelectedCell } from "@/store/skaldPass/skaldPassSlice";
+import { clearEncryptedBundle } from "@/store/encryption/encryptionSlice";
+import { selectAccessToken } from "@/store/auth/authSlice";
+import { getInputBlobUrl } from "@/store/blobUrls/blobUrlsSlice";
+import ParameterGrid from "@/components/pages/KAnonymization/SKALD/ParameterGrid";
+import { Pass1Response } from "@/types/skaldPassTypes";
 import "./outputPage.scss";
 
 const POLLING_INTERVAL = 3000; // 3 seconds
@@ -54,12 +61,75 @@ const OutputPage = () => {
 	const isDPFlow = values?.operations?.includes("dp");
 	const hasRecordedSuccessRef = useRef(false);
 	const isHistoryOutputMode =
-		pageStep === 12 && sessionStorage.getItem(HISTORY_OUTPUT_MODE_KEY) === "true";
+		pageStep === 13 && sessionStorage.getItem(HISTORY_OUTPUT_MODE_KEY) === "true";
 	const inferredDPFlow =
 		isDPFlow ||
 		Boolean(output?.results) ||
 		Boolean(output?.result?.query) ||
 		Boolean(output?.result?.multi_query);
+
+	const selectedCell = useSelector(getSkaldSelectedCell);
+	const accessToken = useSelector(selectAccessToken);
+	const inputBlobUrl = useSelector(getInputBlobUrl);
+
+	// Pass 1 result: status.json has phase="awaiting_pass2", data lives in output.outputs
+	const isPass1Result =
+		output?.status === "success" &&
+		output?.phase === "awaiting_pass2" &&
+		Array.isArray(output?.outputs?.parameter_grid);
+	const pass1Output = output?.outputs as unknown as Pass1Response;
+
+	const PASS1_RESULTS_KEY = "spider.pass1Results";
+	const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+	const getUserKey = (token: string | null): string => {
+		if (!token) return "anonymous";
+		try {
+			const payload = JSON.parse(atob(token.split(".")[1]));
+			return payload.sub || payload.email || token.slice(0, 24);
+		} catch {
+			return token.slice(0, 24);
+		}
+	};
+
+	const handleConfigurePass2 = () => {
+		dispatch(setPass1Result(pass1Output));
+		dispatch(clearEncryptedBundle());
+		dispatch(incrementByAmount(6));
+	};
+
+	const handleSaveForLater = () => {
+		const blobUrl = inputBlobUrl || sessionStorage.getItem("spider.blobUrl") || "";
+		const userId = getUserKey(accessToken);
+		const datasetId = blobUrl;
+		const entry = {
+			userId,
+			datasetId,
+			blobUrl,
+			savedAt: new Date().toISOString(),
+			pass1Result: pass1Output,
+		};
+		try {
+			const raw = localStorage.getItem(PASS1_RESULTS_KEY);
+			const all = raw ? JSON.parse(raw) : [];
+			const cutoff = Date.now() - THIRTY_DAYS_MS;
+			const filtered = all.filter(
+				(e: typeof entry) =>
+					!(e.userId === userId && e.datasetId === datasetId) &&
+					new Date(e.savedAt).getTime() > cutoff,
+			);
+			localStorage.setItem(PASS1_RESULTS_KEY, JSON.stringify([entry, ...filtered]));
+		} catch {}
+		dispatch(incrementByAmount(1));
+	};
+
+	const handleSkipPass2 = () => {
+		dispatch(incrementByAmount(1));
+	};
+
+	const handleCellClickOnOutput = (k: number, suppressionLimit: number) => {
+		dispatch(setPass1Result({ ...pass1Output, k_optimal: k, suppression_limit: suppressionLimit }));
+	};
 
 	useEffect(() => {
 		// Initial fetch
@@ -241,7 +311,7 @@ const OutputPage = () => {
 		<>
 
 			<br />
-			{status === "pending" && !output ? (
+			{(status === "pending" || status === "idle") && !output ? (
 				<Box
 					sx={{
 						display: "flex",
@@ -256,6 +326,49 @@ const OutputPage = () => {
 				renderProcessingState()
 			) : output?.status === "error" ? (
 				renderErrorState()
+			) : output?.status === "success" && isPass1Result ? (
+				<Box sx={{ px: 3, pt: 2 }}>
+					<Alert severity="info" sx={{ mb: 2 }}>
+						<Typography variant="subtitle1" fontWeight={500} fontSize={18}>
+							Pass 1 complete — k&#8209;optimal = {pass1Output.k_optimal}
+						</Typography>
+						<Typography variant="body2" color="text.secondary" mt={0.5}>
+							Optionally click a cell below to change k and suppression limit,
+							then click <strong>Continue with Pass 2</strong>.
+						</Typography>
+					</Alert>
+					<ParameterGrid
+						pass1Result={pass1Output}
+						selectedCell={selectedCell}
+						onCellClick={handleCellClickOnOutput}
+					/>
+					<Box sx={{ mt: 3, display: "flex", gap: 2, flexWrap: "wrap" }}>
+						<Button
+							variant="contained"
+							size="large"
+							color="primary"
+							onClick={handleConfigurePass2}
+						>
+							Continue with Pass 2 →
+						</Button>
+						<Button
+							variant="outlined"
+							size="large"
+							color="success"
+							onClick={handleSaveForLater}
+						>
+							Save for Later
+						</Button>
+						<Button
+							variant="outlined"
+							size="large"
+							color="inherit"
+							onClick={handleSkipPass2}
+						>
+							Skip Pass 2
+						</Button>
+					</Box>
+				</Box>
 			) : output?.status === "success" ? (
 				<>
 					<Box sx={{ px: 3, pt: 2 }}>

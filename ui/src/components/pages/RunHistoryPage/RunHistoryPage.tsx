@@ -73,7 +73,7 @@ const RunHistoryPage = () => {
 			sessionStorage.removeItem(HISTORY_FORM_SNAPSHOT_KEY);
 		}
 		dispatch(setOutputSnapshot(entry.outputSnapshot as any));
-		dispatch(incrementByAmount(12));
+		dispatch(incrementByAmount(13));
 	};
 
 	return (

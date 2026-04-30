@@ -22,6 +22,8 @@ import outputReducer from "./output/outputSlice";
 import jwtManagementReducer from "./jwtManagement/jwtManagementSlice";
 import authReducer from "./auth/authSlice";
 import sendJwtsToAuthBackendReducer from "./sendJwtsToAuthBackend/sendJwtsToAuthBackendSlice";
+import skaldPassReducer from "./skaldPass/skaldPassSlice";
+import blobUrlsReducer from "./blobUrls/blobUrlsSlice";
 
 const rootReducer = combineReducers({
 	counter: counterReducer,
@@ -47,6 +49,8 @@ const rootReducer = combineReducers({
 	jwtManagement: jwtManagementReducer,
 	auth: authReducer,
 	sendJwtsToAuthBackend: sendJwtsToAuthBackendReducer,
+	skaldPass: skaldPassReducer,
+	blobUrls: blobUrlsReducer,
 });
 
 export default rootReducer;

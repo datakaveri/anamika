@@ -27,6 +27,7 @@ import {
 	getLocalDatasetError,
 	getLocalDatasetPreviewRows,
 } from "@/store/localDataset/localDatasetSlice";
+import { localFileRef } from "@/store/localDataset/localFileRef";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -78,7 +79,8 @@ const LocalDataSelector = () => {
 		dispatch(setDatasetColumnTypes(columnTypes));
 	};
 
-	const handleFileLoad = (data: any[], fileName: string) => {
+	const handleFileLoad = (data: any[], fileName: string, file: File) => {
+		localFileRef.file = file;
 		applyLoadedData(data, fileName);
 	};
 
@@ -119,6 +121,11 @@ const LocalDataSelector = () => {
 						return;
 					}
 
+					localFileRef.file = new File(
+						[csvText],
+						"sample_synthetic_data.csv",
+						{ type: "text/csv" }
+					);
 					applyLoadedData(
 						results.data as any[],
 						"sample_synthetic_data.csv"
