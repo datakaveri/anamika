@@ -1,0 +1,15 @@
+[Unit]
+Description=SPIDEr LLM suggestion service
+After=network.target
+
+[Service]
+User=azureuser
+WorkingDirectory=/home/azureuser/llm-service
+Environment=GROQ_API_KEY=
+Environment=GROQ_MODEL=llama-3.1-8b-instant
+Environment=GROQ_TIMEOUT=30
+ExecStart=/home/azureuser/llm-service/.venv/bin/gunicorn --timeout 120 --workers 2 -b 0.0.0.0:5000 app:app
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
