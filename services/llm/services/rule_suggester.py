@@ -6,7 +6,7 @@ from models.types import DatasetProfile
 
 DIRECT_IDENTIFIER_TOKENS = {"id", "uuid", "aadhaar", "customerid"}
 HASH_TOKENS = {"disease", "diagnosis", "salary", "income", "password", "name"}
-QUASI_IDENTIFIER_TOKENS = {"age", "gender", "sex", "zipcode", "pincode", "city", "state", "dob"}
+QUASI_IDENTIFIER_TOKENS = {"age", "gender", "sex", "zipcode", "pincode"}
 STD_ENCRYPT_TOKENS = {"phone", "mobile"}
 FPE_ENCRYPT_TOKENS = {"email"}
 MASKING_TOKENS = {"birth", "dateofbirth"}

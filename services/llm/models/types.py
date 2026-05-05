@@ -28,9 +28,10 @@ class SuggestConfigResponse:
     charcloak: List[str]
     quasi_identifiers: Dict[str, Any]
     notes: List[str]
+    review_needed: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        result: Dict[str, Any] = {
             "suppress": self.suppress,
             "encrypt": self.encrypt,
             "hashing_with_salt": self.hashing_with_salt,
@@ -40,3 +41,6 @@ class SuggestConfigResponse:
             "quasi_identifiers": self.quasi_identifiers,
             "notes": self.notes,
         }
+        if self.review_needed:
+            result["review_needed"] = self.review_needed
+        return result

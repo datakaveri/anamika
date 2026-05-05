@@ -1,22 +1,22 @@
 import logging
-import os
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 logger = logging.getLogger(__name__)
 
 from models.types import DatasetProfile, SuggestConfigResponse
-from services.llm_classifier import classify_unknown_columns
+from services.local_classifier import classify_unknown_columns
 from services.rule_suggester import RuleResult, apply_rules
 
 _NOTE_DEFAULT = "Suggested identifiers based on re-identification risk and utility."
-_NOTE_LLM = "LLM classified {n} column(s) not matched by rules."
+_NOTE_CLASSIFIED = "Local classifier identified {n} column(s) not matched by rules."
+_NOTE_REVIEW = "{n} column(s) could not be auto-classified. Manual review recommended."
 
 
-def _merge_llm_results(
-    rules: RuleResult, llm_results: Dict[str, str], profile: DatasetProfile
+def _merge_classified(
+    rules: RuleResult, classified: Dict[str, str], profile: DatasetProfile
 ) -> int:
     count = 0
-    for col_name, action in llm_results.items():
+    for col_name, action in classified.items():
         count += 1
         stats = profile.columns.get(col_name)
         dtype = stats.dtype if stats else "unknown"
@@ -39,28 +39,29 @@ def _merge_llm_results(
             rules.categorical_qi.append({"column": col_name})
         elif action == "quasi_numerical":
             rules.numerical_qi.append({"column": col_name, "type": dtype})
-        # "ignore" → omitted from output
     return count
 
 
 def build_config_suggestion(profile: DatasetProfile) -> SuggestConfigResponse:
     rules = apply_rules(profile)
 
-    llm_count = 0
+    classified_count = 0
+    review_needed: List[str] = []
+
     if rules.unknown:
-        logger.info("Unknown columns (LLM candidates): %s", rules.unknown)
-        if os.environ.get("GROQ_API_KEY", ""):
-            logger.info("GROQ_API_KEY set — calling Groq for %d column(s)", len(rules.unknown))
-            llm_results = classify_unknown_columns(rules.unknown, profile)
-            logger.info("Groq returned classifications: %s", llm_results)
-            if llm_results:
-                llm_count = _merge_llm_results(rules, llm_results, profile)
-        else:
-            logger.info("GROQ_API_KEY not set — skipping LLM, unknown columns dropped")
+        logger.info("Unknown columns (classifier candidates): %s", rules.unknown)
+        classified, review_needed = classify_unknown_columns(rules.unknown, profile)
+        if classified:
+            classified_count = _merge_classified(rules, classified, profile)
+            logger.info("Classifier resolved %d column(s)", classified_count)
+        if review_needed:
+            logger.info("Flagged for review: %s", review_needed)
 
     notes = [_NOTE_DEFAULT]
-    if llm_count > 0:
-        notes.append(_NOTE_LLM.format(n=llm_count))
+    if classified_count > 0:
+        notes.append(_NOTE_CLASSIFIED.format(n=classified_count))
+    if review_needed:
+        notes.append(_NOTE_REVIEW.format(n=len(review_needed)))
 
     return SuggestConfigResponse(
         suppress=rules.suppress,
@@ -74,4 +75,5 @@ def build_config_suggestion(profile: DatasetProfile) -> SuggestConfigResponse:
             "numerical": rules.numerical_qi,
         },
         notes=notes,
+        review_needed=review_needed,
     )

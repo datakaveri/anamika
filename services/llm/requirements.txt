@@ -2,3 +2,7 @@ flask
 flask-cors
 requests
 gunicorn
+scikit-learn
+joblib
+pandas
+numpy

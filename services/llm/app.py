@@ -66,8 +66,13 @@ def request_too_large(_):
 
 @app.get("/suggest-config/health")
 def health():
-    llm_backend = "groq" if os.environ.get("GROQ_API_KEY") else "rules-only"
-    return jsonify({"status": "ok", "llm": llm_backend}), 200
+    model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "classifier.pkl")
+    classifier_ready = os.path.exists(model_path)
+    return jsonify({
+        "status": "ok",
+        "classifier": "local-sklearn" if classifier_ready else "unavailable",
+        "note": "rules+local-classifier" if classifier_ready else "rules-only (run train_classifier.py)"
+    }), 200
 
 
 if __name__ == "__main__":
