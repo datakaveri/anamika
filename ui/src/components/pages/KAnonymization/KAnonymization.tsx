@@ -16,6 +16,7 @@ import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import { suggestConfig } from "@/store/suggestConfig/thunks/suggestConfigThunk";
 import { SuggestConfigResponse } from "@/types/suggestConfigTypes";
 import { localFileRef } from "@/store/localDataset/localFileRef";
+import ReviewNeededPanel, { ReviewAction } from "./ReviewNeededPanel";
 
 const KAnonymization = () => {
 	const values = useContext(FormValuesContext);
@@ -23,6 +24,7 @@ const KAnonymization = () => {
 	const [isSuggesting, setIsSuggesting] = useState(false);
 	const [suggestError, setSuggestError] = useState("");
 	const [suggestNotes, setSuggestNotes] = useState<string[]>([]);
+	const [reviewNeeded, setReviewNeeded] = useState<string[]>([]);
 
 	const isSKALDSelected = values.operations?.includes("SKALD");
 	const isARXSelected = values.operations?.includes("k_anonymize");
@@ -225,6 +227,52 @@ const KAnonymization = () => {
 		form.change("operations", nextOperations);
 	};
 
+	const applyReviewAssignments = (assignments: Record<string, ReviewAction>) => {
+		if (!dataType) return;
+		const byAction: Record<ReviewAction, string[]> = {
+			suppress: [], encrypt: [], encrypt_fpe: [], hash: [],
+			mask: [], tokenize: [], charcloak: [],
+			quasi_categorical: [], quasi_numerical: [], ignore: [],
+		};
+		Object.entries(assignments).forEach(([col, action]) => byAction[action].push(col));
+
+		const mergeInto = (field: string, cols: string[]) => {
+			if (!cols.length) return;
+			const existing: string[] = values?.[dataType]?.[field] || [];
+			form.change(`${dataType}.${field}`, mergeUnique([existing, cols]));
+		};
+		const addOp = (op: string) => {
+			const ops: string[] = Array.isArray(values?.operations) ? [...values.operations] : [];
+			if (!ops.includes(op)) form.change("operations", [...ops, op]);
+		};
+
+		if (byAction.suppress.length) { mergeInto("suppress", byAction.suppress); addOp("suppress"); }
+		if (byAction.hash.length) { mergeInto("hashing_with_salt", byAction.hash); addOp("hashing_with_salt"); }
+		if (byAction.mask.length) { mergeInto("masking", byAction.mask); addOp("masking"); }
+		if (byAction.tokenize.length) { mergeInto("tokenization", byAction.tokenize); addOp("tokenization"); }
+		if (byAction.charcloak.length) { mergeInto("charcloak", byAction.charcloak); addOp("charcloak"); }
+
+		const allEncrypt = mergeUnique([byAction.encrypt, byAction.encrypt_fpe]);
+		if (allEncrypt.length) {
+			mergeInto("encrypt", allEncrypt);
+			const existingParams: Record<string, { format_preserving: boolean }> =
+				values?.[dataType]?.encrypt_params || {};
+			const fpeSet = new Set(byAction.encrypt_fpe);
+			const newParams = allEncrypt.reduce((acc, col) => {
+				acc[col] = { format_preserving: fpeSet.has(col) };
+				return acc;
+			}, {} as Record<string, { format_preserving: boolean }>);
+			form.change(`${dataType}.encrypt_params`, { ...existingParams, ...newParams });
+			addOp("encrypt");
+		}
+
+		const allQI = mergeUnique([byAction.quasi_categorical, byAction.quasi_numerical]);
+		if (allQI.length) {
+			mergeInto("quasi_identifiers", allQI);
+			mergeInto("generalize", allQI);
+		}
+	};
+
 	const handleSuggestConfig = async () => {
 		if (!dataType) {
 			setSuggestError("Please select a dataset before generating suggestions.");
@@ -238,6 +286,7 @@ const KAnonymization = () => {
 		setIsSuggesting(true);
 		setSuggestError("");
 		setSuggestNotes([]);
+		setReviewNeeded([]);
 		try {
 			const response = await suggestConfig(payload);
 			applySuggestions(response);
@@ -245,6 +294,9 @@ const KAnonymization = () => {
 				setSuggestNotes(response.notes);
 			} else if (typeof response.notes === "string" && response.notes.trim()) {
 				setSuggestNotes([response.notes.trim()]);
+			}
+			if (Array.isArray(response.review_needed) && response.review_needed.length > 0) {
+				setReviewNeeded(response.review_needed);
 			}
 		} catch (_error) {
 			setSuggestError("Unable to generate suggestions. Please try again.");
@@ -285,6 +337,12 @@ const KAnonymization = () => {
 							))}
 						</Box>
 					</Box>
+				)}
+				{reviewNeeded.length > 0 && (
+					<ReviewNeededPanel
+						columns={reviewNeeded}
+						onApply={applyReviewAssignments}
+					/>
 				)}
 			</div>
 

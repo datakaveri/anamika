@@ -51,4 +51,5 @@ export interface SuggestConfigResponse {
 		  >;
 	charcloak?: string[];
 	notes?: string[] | string;
+	review_needed?: string[];
 }

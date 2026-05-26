@@ -51,7 +51,11 @@ export default defineConfig({
 	},
 	server: {
 		proxy: {
-			"/suggest-config": "http://localhost:4000",
+			"/suggest-config": {
+				target: "https://flowgate.iudx.org.in",
+				changeOrigin: true,
+				secure: true,
+			},
 		},
 	},
 	build: {

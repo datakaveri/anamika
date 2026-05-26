@@ -4,10 +4,7 @@ import {
 	SuggestConfigResponse,
 } from "@/types/suggestConfigTypes";
 
-const SUGGEST_CONFIG_URL =
-	import.meta.env.DEV
-		? "/suggest-config"
-		: "https://flowgate.iudx.org.in/suggest-config";
+import { tee_url } from "@/environments/environments";
 
 export const suggestConfig = async (
 	payload: SuggestConfigRequest | File,
@@ -26,7 +23,7 @@ export const suggestConfig = async (
 	}
 
 	const res = await axios({
-		url: SUGGEST_CONFIG_URL,
+		url: tee_url.url + "suggest-config",
 		method: "post",
 		headers: { "content-type": contentType },
 		data,

@@ -11,7 +11,7 @@ export const auth_enclave_auth =
 	"Basic cHJvdmlkZXI6RXBpcGhhbnlEaW1seURvb3J3YXlFY29ub21pYw==";
 
 export const env = {
-	url: "https://mlayerdp.ppdx.iudx.org.in",	
+	url: "https://mlayerdp.ppdx.iudx.org.in",
 };
 
 export const create_job_env = {
@@ -23,7 +23,7 @@ export const inference_visualizer = {
 };
 
 export const tee_url={
-	url:"https://flowgate.iudx.org.in",
+	url:"http://20.197.32.179:4000/",
 }
 
 export const issuer = {
