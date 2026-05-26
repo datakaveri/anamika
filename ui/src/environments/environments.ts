@@ -23,7 +23,7 @@ export const inference_visualizer = {
 };
 
 export const tee_url={
-	url:"http://20.197.32.179:4000/",
+	url:"https://flowgate.iudx.org.in",
 }
 
 export const issuer = {
