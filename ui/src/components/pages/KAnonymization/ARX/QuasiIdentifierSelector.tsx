@@ -5,17 +5,19 @@ import { FormValuesContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
 import { useSelector } from "react-redux";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+import { getDatasetColumnTypes } from "@/store/datasetColumnTypes/datasetColumnTypesSlice";
 import { getAvailableColumnsForGeneralization } from "@/utils/getAvailableColumns";
 
 const QuasiIdentifierSelector = () => {
 	const values = useContext(FormValuesContext);
 	const datasetColumns = useSelector(getDatasetColumns);
+	const columnTypes = useSelector(getDatasetColumnTypes);
 
-	// Get available columns (excluding suppressed, pseudonymized, and encrypted)
 	const options = getAvailableColumnsForGeneralization(
 		datasetColumns,
 		values,
-		values.data_type
+		values.data_type,
+		columnTypes
 	);
 
 	return (

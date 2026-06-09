@@ -33,7 +33,8 @@ export const getAvailableColumnsForEncryption = (
 export const getAvailableColumnsForGeneralization = (
 	allColumns: string[],
 	formValues: any,
-	dataType: string
+	dataType: string,
+	columnTypes: Record<string, "int" | "float" | "string"> = {}
 ): string[] => {
 	const suppressedColumns = formValues[dataType]?.suppress || [];
 	const pseudonymizedColumns = formValues[dataType]?.pseudonymize || [];
@@ -51,15 +52,24 @@ export const getAvailableColumnsForGeneralization = (
 		...tokenizationColumns,
 		...charcloakColumns,
 	];
+
 	const preferredQI = ["Age", "PIN Code", "Gender", "Blood Group"];
-	const preferredByCanonicalName = new Map(
+	const canonicalMap = new Map(
 		allColumns.map((column) => [column.trim().toLowerCase(), column]),
 	);
 	const preferredExistingColumns = preferredQI
-		.map((column) => preferredByCanonicalName.get(column.toLowerCase()))
+		.map((column) => canonicalMap.get(column.toLowerCase()))
 		.filter(Boolean) as string[];
 
-	return preferredExistingColumns.filter((col) => !usedColumns.includes(col));
+	// Use demo columns when the dataset contains the known preferred columns,
+	// otherwise fall back to all integer columns not already used in preprocessing.
+	if (preferredExistingColumns.length > 0) {
+		return preferredExistingColumns.filter((col) => !usedColumns.includes(col));
+	}
+
+	return allColumns.filter(
+		(col) => !usedColumns.includes(col) && columnTypes[col] === "int"
+	);
 };
 
 export const getAvailableColumnsForSensitive = (

@@ -172,6 +172,18 @@ export const CharacterSelector = ({
 					</Box>
 				)}
 
+				<Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: 3 }}>
+					<FormLabel sx={{ minWidth: "150px" }}>Default masking char:</FormLabel>
+					<TextField
+						value={maskingChar ?? ""}
+						onChange={handleMaskingCharChange}
+						type="text"
+						inputProps={{ maxLength: 1 }}
+						sx={{ width: "100px" }}
+						placeholder="*"
+					/>
+				</Box>
+
 				<Box sx={{ mb: 3 }}>
 					<Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 2 }}>
 						<Typography variant="subtitle2">Regex-based masking rules</Typography>
@@ -294,7 +306,7 @@ export const CharacterSelector = ({
 									}}
 									size="small"
 									inputProps={{ min: 1 }}
-									sx={{ width: 80 }}
+									sx={{ width: 110 }}
 								/>
 							)}
 
@@ -308,18 +320,6 @@ export const CharacterSelector = ({
 							</IconButton>
 						</Box>
 					))}
-				</Box>
-
-				<Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-					<FormLabel sx={{ minWidth: "150px" }}>Default masking char:</FormLabel>
-					<TextField
-						value={maskingChar ?? ""}
-						onChange={handleMaskingCharChange}
-						type="text"
-						inputProps={{ maxLength: 1 }}
-						sx={{ width: "100px" }}
-						placeholder="*"
-					/>
 				</Box>
 			</CardContent>
 		</Card>
