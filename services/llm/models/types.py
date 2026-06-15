@@ -19,6 +19,50 @@ class DatasetProfile:
 
 
 @dataclass
+class TechniqueAssignment:
+    technique: str
+    reason: str
+    algorithm: Optional[str] = None
+    constraint: Optional[str] = None
+    variant: Optional[str] = None
+    pattern: Optional[str] = None
+    keep_last: Optional[int] = None
+    masking_char: Optional[str] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        d: Dict[str, Any] = {"technique": self.technique, "reason": self.reason}
+        if self.algorithm:
+            d["algorithm"] = self.algorithm
+        if self.constraint:
+            d["constraint"] = self.constraint
+        if self.variant:
+            d["variant"] = self.variant
+        if self.pattern:
+            d["pattern"] = self.pattern
+        if self.keep_last is not None:
+            d["keep_last"] = self.keep_last
+        if self.masking_char:
+            d["masking_char"] = self.masking_char
+        return d
+
+
+@dataclass
+class KeyIdentifierScanResponse:
+    individual_candidates: List[Dict[str, Any]]
+    composite_candidates: List[Dict[str, Any]]
+    notes: List[str]
+    phase: str = "key_identifier_scan"
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "phase": self.phase,
+            "individual_candidates": self.individual_candidates,
+            "composite_candidates": self.composite_candidates,
+            "notes": self.notes,
+        }
+
+
+@dataclass
 class SuggestConfigResponse:
     suppress: List[str]
     encrypt: List[Dict[str, Any]]
@@ -29,9 +73,16 @@ class SuggestConfigResponse:
     quasi_identifiers: Dict[str, Any]
     notes: List[str]
     review_needed: List[str] = field(default_factory=list)
+    # Phase 2 enrichment — additive, backward-compatible
+    phase: str = "technique_suggestion"
+    key_identifier_techniques: Dict[str, List[Dict[str, Any]]] = field(default_factory=dict)
+    derivative_columns: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    conflict_warnings: List[str] = field(default_factory=list)
+    ola_pending: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         result: Dict[str, Any] = {
+            "phase": self.phase,
             "suppress": self.suppress,
             "encrypt": self.encrypt,
             "hashing_with_salt": self.hashing_with_salt,
@@ -43,4 +94,12 @@ class SuggestConfigResponse:
         }
         if self.review_needed:
             result["review_needed"] = self.review_needed
+        if self.key_identifier_techniques:
+            result["key_identifier_techniques"] = self.key_identifier_techniques
+        if self.derivative_columns:
+            result["derivative_columns"] = self.derivative_columns
+        if self.conflict_warnings:
+            result["conflict_warnings"] = self.conflict_warnings
+        if self.ola_pending:
+            result["ola_pending"] = self.ola_pending
         return result

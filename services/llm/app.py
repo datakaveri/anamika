@@ -1,11 +1,13 @@
+import json
 import logging
 import os
+from typing import List, Optional
 
 import requests
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 
-from services.config_suggester import build_config_suggestion
+from services.config_suggester import build_config_suggestion, build_key_identifier_scan
 from services.profiler import profile_csv_bytes
 
 app = Flask(__name__)
@@ -16,7 +18,6 @@ logger = logging.getLogger(__name__)
 
 
 def _get_csv_bytes() -> bytes:
-    # multipart file upload
     file = request.files.get("file") or request.files.get("dataset")
     if file:
         filename = file.filename or ""
@@ -24,7 +25,6 @@ def _get_csv_bytes() -> bytes:
             raise ValueError("Only CSV files are supported.")
         return file.read()
 
-    # JSON body
     body = request.get_json(force=True, silent=True) or {}
 
     dataset_url = body.get("dataset_url")
@@ -45,6 +45,30 @@ def _get_csv_bytes() -> bytes:
     raise ValueError("No dataset provided. Send a CSV file, dataset_url, or dataset_path.")
 
 
+def _get_confirmed_identifiers() -> Optional[List[str]]:
+    """
+    Extract confirmed_identifiers from:
+      - JSON body:    {"confirmed_identifiers": ["col1", "col2"], ...}
+      - Multipart:    confirmed_identifiers=["col1","col2"]  (JSON array string)
+    Returns None when the field is absent (→ Phase 1).
+    """
+    body = request.get_json(force=True, silent=True) or {}
+    if "confirmed_identifiers" in body:
+        val = body["confirmed_identifiers"]
+        return val if isinstance(val, list) else None
+
+    raw = request.form.get("confirmed_identifiers")
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                return parsed
+        except (json.JSONDecodeError, ValueError):
+            pass
+
+    return None
+
+
 @app.post("/suggest-config")
 def suggest_config():
     req_id = request.headers.get("X-Request-ID", "-")
@@ -52,8 +76,21 @@ def suggest_config():
         csv_bytes = _get_csv_bytes()
         profile = profile_csv_bytes(csv_bytes)
         logger.info("[%s] Profiled %d columns, %d rows", req_id, len(profile.columns), profile.row_count)
-        suggestion = build_config_suggestion(profile)
-        return jsonify(suggestion.to_dict()), 200
+
+        confirmed = _get_confirmed_identifiers()
+
+        if confirmed is None:
+            # ── Phase 1: key identifier scan ──────────────────────────────
+            logger.info("[%s] Phase 1 — key identifier scan", req_id)
+            scan = build_key_identifier_scan(profile)
+            return jsonify(scan.to_dict()), 200
+        else:
+            # ── Phase 2: technique suggestion ─────────────────────────────
+            logger.info("[%s] Phase 2 — technique suggestion for %d confirmed identifier(s)",
+                        req_id, len(confirmed))
+            suggestion = build_config_suggestion(profile, confirmed_identifiers=confirmed)
+            return jsonify(suggestion.to_dict()), 200
+
     except Exception as exc:
         logger.error("[%s] Error: %s", req_id, exc)
         return jsonify({"title": "Error", "description": str(exc)}), 500
@@ -71,7 +108,8 @@ def health():
     return jsonify({
         "status": "ok",
         "classifier": "local-sklearn" if classifier_ready else "unavailable",
-        "note": "rules+local-classifier" if classifier_ready else "rules-only (run train_classifier.py)"
+        "note": "rules+local-classifier" if classifier_ready else "rules-only (run train_classifier.py)",
+        "phases": ["key_identifier_scan (Phase 1)", "technique_suggestion (Phase 2)"],
     }), 200
 
 

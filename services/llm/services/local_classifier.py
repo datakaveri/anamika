@@ -6,6 +6,7 @@ from typing import Dict, List, Tuple
 import pandas as pd
 
 from models.types import DatasetProfile
+from services.synonyms import canonical
 
 logger = logging.getLogger(__name__)
 
@@ -32,9 +33,10 @@ def _to_features(col_names: List[str], profile: DatasetProfile) -> pd.DataFrame:
     for name in col_names:
         stats = profile.columns.get(name)
         dtype = stats.dtype if stats else "unknown"
+        resolved = canonical(name)
         rows.append({
-            "name_normalized": re.sub(r"[^a-z0-9]", "", name.lower()),
-            "name_spaced": re.sub(r"[^a-z0-9]", " ", name.lower()).strip(),
+            "name_normalized": re.sub(r"[^a-z0-9]", "", resolved.lower()),
+            "name_spaced": re.sub(r"[^a-z0-9]", " ", resolved.lower()).strip(),
             "dtype": dtype,
         })
     return pd.DataFrame(rows)
