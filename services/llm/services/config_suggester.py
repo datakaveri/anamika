@@ -9,7 +9,7 @@ from models.types import (
     SuggestConfigResponse,
 )
 from services.key_identifier_scanner import scan_key_identifiers
-from services.local_classifier import classify_unknown_columns
+from services.local_classifier import classify_unknown_columns as sklearn_classify
 from services.rule_suggester import RuleResult, apply_rules
 from services.technique_suggester import suggest_for_confirmed
 
@@ -42,6 +42,8 @@ def _merge_classified(
             rules.tokenization.append({"column": col_name, "prefix": "TK-", "digits": 8})
         elif action == "charcloak":
             rules.charcloak.append(col_name)
+        elif action == "sensitive":
+            rules.sensitive.append(col_name)
         elif action == "quasi_categorical":
             rules.categorical_qi.append({"column": col_name})
         elif action == "quasi_numerical":
@@ -50,19 +52,32 @@ def _merge_classified(
 
 
 def _run_classification(profile: DatasetProfile) -> tuple[RuleResult, int, List[str]]:
-    """Run rule engine + local classifier. Returns (rules, classified_count, review_needed)."""
+    """Rule engine → Ollama (if available) → sklearn fallback."""
     rules = apply_rules(profile)
     classified_count = 0
     review_needed: List[str] = []
 
-    if rules.unknown:
-        logger.info("Unknown columns (classifier candidates): %s", rules.unknown)
-        classified, review_needed = classify_unknown_columns(rules.unknown, profile)
-        if classified:
-            classified_count = _merge_classified(rules, classified, profile)
-            logger.info("Classifier resolved %d column(s)", classified_count)
-        if review_needed:
-            logger.info("Flagged for review: %s", review_needed)
+    if not rules.unknown:
+        return rules, 0, []
+
+    logger.info("Unknown columns (classifier candidates): %s", rules.unknown)
+
+    from services.ollama_classifier import (
+        classify_unknown_columns as ollama_classify,
+        is_available as ollama_up,
+    )
+    if ollama_up():
+        logger.info("Using Ollama classifier (%s)", __import__("os").environ.get("OLLAMA_MODEL", "qwen3:8b"))
+        classified, review_needed = ollama_classify(rules.unknown, profile)
+    else:
+        logger.info("Ollama unavailable — falling back to sklearn classifier")
+        classified, review_needed = sklearn_classify(rules.unknown, profile)
+
+    if classified:
+        classified_count = _merge_classified(rules, classified, profile)
+        logger.info("Classifier resolved %d column(s)", classified_count)
+    if review_needed:
+        logger.info("Flagged for review: %s", review_needed)
 
     return rules, classified_count, review_needed
 
@@ -90,6 +105,8 @@ def build_key_identifier_scan(profile: DatasetProfile) -> KeyIdentifierScanRespo
     return KeyIdentifierScanResponse(
         individual_candidates=scan["individual_candidates"],
         composite_candidates=scan["composite_candidates"],
+        sensitive_parameters=scan["sensitive_parameters"],
+        context_insights=scan["context_insights"],
         notes=notes,
     )
 
@@ -142,6 +159,7 @@ def build_config_suggestion(
             "categorical": rules.categorical_qi,
             "numerical":   rules.numerical_qi,
         },
+        sensitive=rules.sensitive,
         notes=notes,
         review_needed=review_needed,
         key_identifier_techniques=kit,

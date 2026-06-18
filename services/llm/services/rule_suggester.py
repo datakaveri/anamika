@@ -4,8 +4,31 @@ from typing import Any, Dict, List
 
 from models.types import DatasetProfile
 
-DIRECT_IDENTIFIER_TOKENS = {"id", "uuid", "aadhaar", "customerid"}
-HASH_TOKENS = {"disease", "diagnosis", "salary", "income", "password", "name"}
+# Direct identifiers — columns that on their own identify a specific individual.
+# Names are direct identifiers: full name + one other column usually re-identifies.
+DIRECT_IDENTIFIER_TOKENS = {
+    "id", "uuid", "aadhaar", "customerid",
+    "name", "firstname", "lastname", "fullname", "surname",
+}
+
+# Sensitive parameters — not direct identifiers, but reveal private facts about
+# a person. Medical diagnoses, protected characteristics, psychographic attributes.
+# These warrant hash + encryption rather than suppress/tokenize.
+SENSITIVE_TOKENS = {
+    "disease", "diagnosis", "condition", "illness", "allergy",
+    "medication", "prescription", "hivstatus", "mentalhealth",
+    "disability", "caste", "religion", "ethnicity", "race",
+    "sexualorientation", "genderidentity",
+}
+
+# Income/salary — dtype-aware routing:
+#   int / float  → numerical quasi-identifier (range-based re-identification risk)
+#   string/other → sensitive parameter (e.g. salary bands stored as text)
+INCOME_TOKENS = {"salary", "income", "wage", "compensation", "bonus", "ctc"}
+
+# Opaque secrets — no analytical value, must be hashed or dropped entirely.
+HASH_TOKENS = {"password", "credential", "secret", "otp"}
+
 QUASI_IDENTIFIER_TOKENS = {"age", "gender", "sex", "zipcode", "pincode"}
 STD_ENCRYPT_TOKENS = {"phone", "mobile"}
 FPE_ENCRYPT_TOKENS = {"email"}
@@ -24,6 +47,7 @@ class RuleResult:
     charcloak: List[str] = field(default_factory=list)
     categorical_qi: List[Dict[str, Any]] = field(default_factory=list)
     numerical_qi: List[Dict[str, Any]] = field(default_factory=list)
+    sensitive: List[str] = field(default_factory=list)
     unknown: List[str] = field(default_factory=list)
 
 
@@ -49,6 +73,14 @@ def apply_rules(profile: DatasetProfile) -> RuleResult:
             result.tokenization.append({"column": col_name, "prefix": "TK-", "digits": 8})
         elif _match_tokens(norm, CHARCLOAK_TOKENS):
             result.charcloak.append(col_name)
+        elif _match_tokens(norm, SENSITIVE_TOKENS):
+            result.sensitive.append(col_name)
+        elif _match_tokens(norm, INCOME_TOKENS):
+            # Numeric salary → QI (range attacks); text salary bands → sensitive
+            if stats.dtype in {"int", "float"}:
+                result.numerical_qi.append({"column": col_name, "type": stats.dtype})
+            else:
+                result.sensitive.append(col_name)
         elif _match_tokens(norm, HASH_TOKENS):
             result.hashing_with_salt.append(col_name)
         elif _match_tokens(norm, FPE_ENCRYPT_TOKENS):

@@ -95,11 +95,27 @@ def run_phase1(csv_path: str, dataset_name: str) -> dict:
         print(f"       reason : {c['reason']}")
         print(f"       hints  : {', '.join(c['suggested_techniques'])}")
 
+    sensitive_params = data.get("sensitive_parameters", [])
+    if sensitive_params:
+        print(f"\n{BOLD}Sensitive parameters ({len(sensitive_params)}){RESET}")
+        for c in sensitive_params:
+            print(f"  {RED}⚠{RESET}  {BOLD}{c['column']}{RESET}")
+            print(f"       reason : {c['reason']}")
+            print(f"       hints  : {', '.join(c['suggested_techniques'])}")
+
     print(f"\n{BOLD}Composite candidates ({len(data.get('composite_candidates', []))}){RESET}")
     for c in data.get("composite_candidates", []):
         risk_color = RED if c["risk"] == "critical" else (YELLOW if c["risk"] == "high" else RESET)
         print(f"  {risk_color}[{c['risk'].upper()}]{RESET}  {', '.join(c['columns'])}")
         print(f"       {c['reason']}")
+
+    context = data.get("context_insights", [])
+    if context:
+        print(f"\n{BOLD}Context insights — semantic relationships detected ({len(context)}){RESET}")
+        for ci in context:
+            print(f"  {CYAN}↔{RESET}  {BOLD}{ci['column']}{RESET}  ←[{ci['relationship']}]←  {ci['derived_from']}")
+            print(f"       {ci['note']}")
+            print(f"       {ci['recommendation']}")
 
     print(f"\n{BOLD}Notes{RESET}")
     for n in data.get("notes", []):
@@ -171,6 +187,9 @@ def run_phase2(csv_path: str, dataset_name: str, confirmed: list) -> dict:
         val = data.get(field)
         if val:
             print(f"  {field}: {val}")
+    sens = data.get("sensitive", [])
+    if sens:
+        print(f"  {RED}sensitive (medical/protected): {sens}{RESET}")
     qi = data.get("quasi_identifiers", {})
     if qi.get("categorical") or qi.get("numerical"):
         print(f"  quasi_identifiers: {qi}")

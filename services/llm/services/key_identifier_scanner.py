@@ -10,6 +10,7 @@ import re
 from typing import Any, Dict, List, Set, Tuple
 
 from models.types import DatasetProfile
+from services.context_analyzer import analyze_context
 from services.rule_suggester import RuleResult
 
 # Fraction of unique values in sample rows above which a column is treated
@@ -50,6 +51,8 @@ def _infer_action(col: str, rules: RuleResult) -> str:
         return "hash"
     if col in rules.charcloak:
         return "charcloak"
+    if col in rules.sensitive:
+        return "sensitive"
     for item in rules.masking:
         if item.get("column") == col:
             return "mask"
@@ -191,8 +194,10 @@ def scan_key_identifiers(
     Phase 1 entry point.
 
     Returns a dict with:
-      individual_candidates — list of column-level key identifier candidate dicts
-      composite_candidates  — list of composite QI set dicts
+      individual_candidates — direct person identifier candidates
+      composite_candidates  — QI combination re-identification risk sets
+      sensitive_parameters  — sensitive attributes (medical, protected characteristics)
+      context_insights      — semantic derivation relationships between present columns
     """
     individual: List[Dict[str, Any]] = []
     seen: Set[str] = set()
@@ -214,15 +219,13 @@ def scan_key_identifiers(
 
     # High-cardinality heuristic — catches natural keys missed by rules
     if profile.row_count >= _MIN_ROWS_FOR_CARDINALITY:
+        sensitive_set = set(rules.sensitive)
+        qi_cols = (
+            {item["column"] for item in rules.categorical_qi} |
+            {item["column"] for item in rules.numerical_qi}
+        )
         for col_name in profile.columns:
-            if col_name in seen:
-                continue
-            # Skip quasi-identifiers — they are handled in composite section
-            qi_cols = (
-                {item["column"] for item in rules.categorical_qi} |
-                {item["column"] for item in rules.numerical_qi}
-            )
-            if col_name in qi_cols:
+            if col_name in seen or col_name in qi_cols or col_name in sensitive_set:
                 continue
             card = _cardinality(col_name, profile)
             if card >= _CARDINALITY_THRESHOLD:
@@ -239,9 +242,26 @@ def scan_key_identifiers(
                     ],
                 })
 
+    # Sensitive parameters — medical, protected characteristics, psychographic
+    sensitive_parameters: List[Dict[str, Any]] = []
+    for col in rules.sensitive:
+        sensitive_parameters.append({
+            "column": col,
+            "reason": "Rule engine: sensitive personal attribute (medical / protected characteristic)",
+            "source": "rule_engine",
+            "suggested_techniques": [
+                "hash (HMAC-SHA-256)",
+                "aes-256-gcm (authorized consumers only)",
+                "suppress if no downstream analytical need",
+            ],
+        })
+
     composite = _build_composite_candidates(rules, profile)
+    context_insights = analyze_context(profile)
 
     return {
         "individual_candidates": individual,
         "composite_candidates": composite,
+        "sensitive_parameters": sensitive_parameters,
+        "context_insights": context_insights,
     }

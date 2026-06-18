@@ -77,6 +77,8 @@ def _infer_action(col: str, rules: RuleResult) -> str:
         return "hash"
     if col in rules.charcloak:
         return "charcloak"
+    if col in rules.sensitive:
+        return "sensitive"
     for item in rules.masking:
         if item.get("column") == col:
             return "mask"
@@ -111,12 +113,15 @@ def _characterize(
     is_govt_id       = any(t in norm for t in _GOVT_ID_TOKENS)
     is_natural_lang  = any(t in norm for t in _NL_TOKENS)
     has_schema_fmt   = any(t in norm for t in _SCHEMA_FORMAT_TOKENS) or action in ("encrypt_fpe", "charcloak")
-    is_high_sens     = any(t in norm for t in _HIGH_SENSITIVITY) or action == "hash"
+    # sensitive action means medical/protected-characteristic — treat as high-sensitivity
+    is_high_sens     = any(t in norm for t in _HIGH_SENSITIVITY) or action in ("hash", "sensitive")
+    is_sensitive_attr = action == "sensitive"
 
     # ── SUPPRESS ──────────────────────────────────────────────────────────────
     # Opaque ID with no analytical value, OR government ID so specific that
     # even a coarsened form risks singling out individuals.
-    if is_opaque_id or is_govt_id:
+    # Sensitive parameters are NOT suppressed by default — they have analytical value.
+    if (is_opaque_id or is_govt_id) and not is_sensitive_attr:
         techniques.append(TechniqueAssignment(
             technique="suppress",
             reason=(
@@ -128,12 +133,18 @@ def _characterize(
 
     # ── HASH ──────────────────────────────────────────────────────────────────
     # Direct identifier needed for record linkage; original must never be recoverable.
+    # Also applied to sensitive parameters for pseudonymisation.
     # Not for government IDs (too risky to link even pseudonymously).
-    if not is_govt_id and (action in ("suppress", "hash") or is_high_sens):
+    if not is_govt_id and (action in ("suppress", "hash", "sensitive") or is_high_sens):
         techniques.append(TechniqueAssignment(
             technique="hash",
             algorithm="HMAC-SHA-256",
-            reason="Direct identifier for cross-dataset record linkage — original must not be recoverable",
+            reason=(
+                "Sensitive attribute pseudonymisation — hashed form enables record linkage "
+                "without exposing raw value"
+                if is_sensitive_attr
+                else "Direct identifier for cross-dataset record linkage — original must not be recoverable"
+            ),
         ))
 
     # ── CHARCLOAK ─────────────────────────────────────────────────────────────
@@ -149,7 +160,8 @@ def _characterize(
 
     # ── FPE (AES-FF1) ─────────────────────────────────────────────────────────
     # Must remain joinable across datasets or pass schema format validation.
-    if has_schema_fmt and action not in ("suppress", "hash"):
+    # Not for sensitive parameters — they don't need format preservation.
+    if has_schema_fmt and action not in ("suppress", "hash", "sensitive"):
         techniques.append(TechniqueAssignment(
             technique="fpe",
             algorithm="AES-FF1",
@@ -161,19 +173,25 @@ def _characterize(
 
     # ── AES-256-GCM ───────────────────────────────────────────────────────────
     # High-sensitivity content, known authorized consumer.
+    # Explicitly recommended for sensitive parameters (diagnosis, religion, etc.).
     # ONLY after k-anonymization — never before.
-    if action == "encrypt_std" or (is_high_sens and not is_opaque_id and not has_schema_fmt):
+    if action in ("encrypt_std", "sensitive") or (is_high_sens and not is_opaque_id and not has_schema_fmt):
         techniques.append(TechniqueAssignment(
             technique="aes_gcm",
             algorithm="AES-256-GCM",
-            reason="High-sensitivity content column for a known authorized downstream consumer",
+            reason=(
+                "Sensitive personal attribute — encrypt for authorized downstream consumers only"
+                if is_sensitive_attr
+                else "High-sensitivity content column for a known authorized downstream consumer"
+            ),
             constraint="Apply only after k-anonymization has completed — never before",
         ))
 
     # ── TOKENIZATION ──────────────────────────────────────────────────────────
     # Recovery must be possible but only under audited, access-controlled conditions.
-    # Not for government IDs.
-    if not is_govt_id and action in ("suppress", "tokenize", "unknown"):
+    # Not for government IDs or sensitive parameters (sensitive data should not be tokenized
+    # — tokenization vault itself becomes a high-value target).
+    if not is_govt_id and not is_sensitive_attr and action in ("suppress", "tokenize", "unknown"):
         techniques.append(TechniqueAssignment(
             technique="tokenization",
             reason=(
@@ -334,12 +352,27 @@ def suggest_for_confirmed(
         {item["column"] for item in rules.categorical_qi} |
         {item["column"] for item in rules.numerical_qi}
     )
+    sensitive_cols: Set[str] = set(rules.sensitive)
 
     key_identifier_techniques: Dict[str, List[Dict]] = {}
     conflict_warnings: List[str] = []
     ola_pending: List[str] = []
+    # Columns excluded from transformation (returned as a separate note)
+    untouchable: List[str] = []
 
     for col in confirmed_identifiers:
+        # Sensitive parameters must NOT be transformed — data minimisation applies.
+        # Hashing a column with 2–3 possible values (e.g. HIV Status) is meaningless.
+        # The right answer is: exclude from the shared dataset entirely.
+        if col in sensitive_cols:
+            untouchable.append(col)
+            conflict_warnings.append(
+                f"'{col}' is a sensitive parameter (medical/protected characteristic) — "
+                "no transformation suggested. Apply data minimisation: exclude from the "
+                "shared dataset or gate behind a separate data access agreement."
+            )
+            continue
+
         # QI columns must not be transformed before OLA runs
         if col in qi_cols:
             ola_pending.append(col)

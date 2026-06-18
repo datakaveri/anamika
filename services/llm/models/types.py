@@ -51,15 +51,22 @@ class KeyIdentifierScanResponse:
     individual_candidates: List[Dict[str, Any]]
     composite_candidates: List[Dict[str, Any]]
     notes: List[str]
+    sensitive_parameters: List[Dict[str, Any]] = field(default_factory=list)
+    context_insights: List[Dict[str, Any]] = field(default_factory=list)
     phase: str = "key_identifier_scan"
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        d: Dict[str, Any] = {
             "phase": self.phase,
             "individual_candidates": self.individual_candidates,
             "composite_candidates": self.composite_candidates,
             "notes": self.notes,
         }
+        if self.sensitive_parameters:
+            d["sensitive_parameters"] = self.sensitive_parameters
+        if self.context_insights:
+            d["context_insights"] = self.context_insights
+        return d
 
 
 @dataclass
@@ -72,6 +79,7 @@ class SuggestConfigResponse:
     charcloak: List[str]
     quasi_identifiers: Dict[str, Any]
     notes: List[str]
+    sensitive: List[str] = field(default_factory=list)
     review_needed: List[str] = field(default_factory=list)
     # Phase 2 enrichment — additive, backward-compatible
     phase: str = "technique_suggestion"
@@ -92,6 +100,8 @@ class SuggestConfigResponse:
             "quasi_identifiers": self.quasi_identifiers,
             "notes": self.notes,
         }
+        if self.sensitive:
+            result["sensitive"] = self.sensitive
         if self.review_needed:
             result["review_needed"] = self.review_needed
         if self.key_identifier_techniques:

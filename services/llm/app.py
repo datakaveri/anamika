@@ -3,7 +3,6 @@ import logging
 import os
 from typing import List, Optional
 
-import requests
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 
@@ -11,13 +10,19 @@ from services.config_suggester import build_config_suggestion, build_key_identif
 from services.profiler import profile_csv_bytes
 
 app = Flask(__name__)
-CORS(app)
+
+# Restrict CORS origins in production via ALLOWED_ORIGINS env var (comma-separated).
+# Falls back to "*" if unset so dev/test still works — set the env var in production.
+_allowed_origins = os.environ.get("ALLOWED_ORIGINS", "*")
+CORS(app, origins=_allowed_origins if _allowed_origins != "*" else "*")
+
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 MB hard limit
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
 
 
 def _get_csv_bytes() -> bytes:
+    """Accept only direct file uploads. URL/path loading removed (SSRF / path-traversal risk)."""
     file = request.files.get("file") or request.files.get("dataset")
     if file:
         filename = file.filename or ""
@@ -25,33 +30,12 @@ def _get_csv_bytes() -> bytes:
             raise ValueError("Only CSV files are supported.")
         return file.read()
 
-    body = request.get_json(force=True, silent=True) or {}
-
-    dataset_url = body.get("dataset_url")
-    if dataset_url:
-        if not str(dataset_url).lower().endswith(".csv"):
-            raise ValueError("Only CSV files are supported.")
-        resp = requests.get(dataset_url, timeout=30)
-        resp.raise_for_status()
-        return resp.content
-
-    dataset_path = body.get("dataset_path")
-    if dataset_path:
-        if not str(dataset_path).lower().endswith(".csv"):
-            raise ValueError("Only CSV files are supported.")
-        with open(dataset_path, "rb") as f:
-            return f.read()
-
-    raise ValueError("No dataset provided. Send a CSV file, dataset_url, or dataset_path.")
+    raise ValueError(
+        "No dataset provided. Send a CSV file as multipart field 'file' or 'dataset'."
+    )
 
 
 def _get_confirmed_identifiers() -> Optional[List[str]]:
-    """
-    Extract confirmed_identifiers from:
-      - JSON body:    {"confirmed_identifiers": ["col1", "col2"], ...}
-      - Multipart:    confirmed_identifiers=["col1","col2"]  (JSON array string)
-    Returns None when the field is absent (→ Phase 1).
-    """
     body = request.get_json(force=True, silent=True) or {}
     if "confirmed_identifiers" in body:
         val = body["confirmed_identifiers"]
@@ -69,6 +53,8 @@ def _get_confirmed_identifiers() -> Optional[List[str]]:
     return None
 
 
+# ─── Main pipeline endpoint ────────────────────────────────────────────────────
+
 @app.post("/suggest-config")
 def suggest_config():
     req_id = request.headers.get("X-Request-ID", "-")
@@ -80,37 +66,98 @@ def suggest_config():
         confirmed = _get_confirmed_identifiers()
 
         if confirmed is None:
-            # ── Phase 1: key identifier scan ──────────────────────────────
             logger.info("[%s] Phase 1 — key identifier scan", req_id)
             scan = build_key_identifier_scan(profile)
             return jsonify(scan.to_dict()), 200
         else:
-            # ── Phase 2: technique suggestion ─────────────────────────────
             logger.info("[%s] Phase 2 — technique suggestion for %d confirmed identifier(s)",
                         req_id, len(confirmed))
             suggestion = build_config_suggestion(profile, confirmed_identifiers=confirmed)
             return jsonify(suggestion.to_dict()), 200
 
+    except ValueError as exc:
+        return jsonify({"title": "Bad Request", "description": str(exc)}), 400
     except Exception as exc:
-        logger.error("[%s] Error: %s", req_id, exc)
-        return jsonify({"title": "Error", "description": str(exc)}), 500
+        logger.error("[%s] Error: %s", req_id, exc, exc_info=True)
+        return jsonify({"title": "Error", "description": "An internal error occurred."}), 500
 
+
+# ─── Chatbot endpoint ──────────────────────────────────────────────────────────
+
+@app.post("/chat")
+def chat():
+    """
+    Conversational interface for user intervention.
+
+    Body (JSON):
+        message   — required: user's question or correction
+        context   — optional: Phase 1 / Phase 2 scan result to inject as context
+        history   — optional: prior turns [{"role": "user"|"assistant", "content": "..."}]
+        model     — optional: override Ollama model for this request
+
+    Response:
+        {"response": "...", "updates": [...] | null}
+
+    'updates' is non-null when the LLM suggests a classification change.
+    The middleware should apply updates to its session state and re-confirm with the user.
+    """
+    from services.ollama_classifier import chat as ollama_chat, is_available
+
+    if not is_available():
+        return jsonify({
+            "response": "The analysis model (Ollama) is not running on this server.",
+            "updates": None,
+        }), 503
+
+    body = request.get_json(force=True, silent=True) or {}
+    user_message = (body.get("message") or "").strip()
+    if not user_message:
+        return jsonify({"title": "Bad Request", "description": "'message' field is required."}), 400
+
+    context = body.get("context")     # Phase 1 / Phase 2 result dict
+    history = body.get("history")     # prior conversation turns
+    model   = body.get("model")       # optional per-request model override
+
+    result = ollama_chat(user_message, context=context, history=history, model=model)
+    return jsonify(result), 200
+
+
+# ─── Health ────────────────────────────────────────────────────────────────────
+
+@app.get("/suggest-config/health")
+def health():
+    from services.ollama_classifier import is_available as ollama_up
+
+    model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "classifier.pkl")
+    sklearn_ready = os.path.exists(model_path)
+    ollama_ready  = ollama_up()
+
+    active = "ollama" if ollama_ready else ("sklearn" if sklearn_ready else "rules-only")
+
+    return jsonify({
+        "status": "ok",
+        "classifiers": {
+            "ollama": {
+                "available": ollama_ready,
+                "model": os.environ.get("OLLAMA_MODEL", "qwen3:8b"),
+                "url":   os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434"),
+            },
+            "sklearn": {
+                "available": sklearn_ready,
+                "note": "Run train_classifier.py to build" if not sklearn_ready else None,
+            },
+        },
+        "active_classifier": active,
+        "chat_available": ollama_ready,
+        "phases": ["key_identifier_scan (Phase 1)", "technique_suggestion (Phase 2)"],
+    }), 200
+
+
+# ─── Error handlers ────────────────────────────────────────────────────────────
 
 @app.errorhandler(413)
 def request_too_large(_):
     return jsonify({"title": "Error", "description": "File too large. Maximum size is 10 MB."}), 413
-
-
-@app.get("/suggest-config/health")
-def health():
-    model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "classifier.pkl")
-    classifier_ready = os.path.exists(model_path)
-    return jsonify({
-        "status": "ok",
-        "classifier": "local-sklearn" if classifier_ready else "unavailable",
-        "note": "rules+local-classifier" if classifier_ready else "rules-only (run train_classifier.py)",
-        "phases": ["key_identifier_scan (Phase 1)", "technique_suggestion (Phase 2)"],
-    }), 200
 
 
 if __name__ == "__main__":

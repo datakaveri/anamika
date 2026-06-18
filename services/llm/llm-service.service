@@ -1,15 +1,28 @@
 [Unit]
 Description=SPIDEr LLM suggestion service
-After=network.target
+After=network.target ollama.service
 
 [Service]
 User=azureuser
-WorkingDirectory=/home/azureuser/llm-service
-Environment=GROQ_API_KEY=
-Environment=GROQ_MODEL=llama-3.1-8b-instant
-Environment=GROQ_TIMEOUT=30
-ExecStart=/home/azureuser/llm-service/.venv/bin/gunicorn --timeout 120 --workers 2 -b 0.0.0.0:5000 app:app
+# Update this to your actual repo path on the VM
+WorkingDirectory=/home/azureuser/P3DX-LLM-Service
+
+# Ollama settings — model must already be pulled: `ollama pull qwen3:8b`
+Environment=OLLAMA_BASE_URL=http://localhost:11434
+Environment=OLLAMA_MODEL=qwen3:8b
+Environment=OLLAMA_TIMEOUT=60
+
+# Restrict CORS to your middleware origin in production
+# Environment=ALLOWED_ORIGINS=http://your-middleware-host
+
+ExecStart=/home/azureuser/P3DX-LLM-Service/.venv/bin/gunicorn \
+    --timeout 120 \
+    --workers 2 \
+    --bind 0.0.0.0:5000 \
+    app:app
+
 Restart=always
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
