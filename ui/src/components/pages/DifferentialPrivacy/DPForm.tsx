@@ -1,5 +1,6 @@
 import { Select, TextField } from "mui-rff";
 import { useContext, useEffect } from "react";
+import { useTheme } from "@mui/material/styles";
 import { FormValuesContext, FormControlContext } from "@/components/pages";
 import {
 	Box,
@@ -95,6 +96,8 @@ const getQueryExplanation = (
 };
 
 const DPForm = () => {
+	const dpTheme = useTheme();
+	const isDark = dpTheme.palette.mode === "dark";
 	const values = useContext(FormValuesContext);
 	const form = useContext(FormControlContext);
 	const dataType = values?.data_type || "";
@@ -361,8 +364,8 @@ const DPForm = () => {
 											mt: 2,
 											p: 1.5,
 											borderRadius: 1.5,
-											border: "1px solid #d5deea",
-											backgroundColor: "#f7fbff",
+											border: isDark ? "1px solid rgba(45,212,167,0.25)" : "1px solid #d5deea",
+											backgroundColor: isDark ? "rgba(14,20,32,0.55)" : "#f7fbff",
 										}}
 									>
 										<Typography variant="subtitle2" sx={{ mb: 0.5 }}>

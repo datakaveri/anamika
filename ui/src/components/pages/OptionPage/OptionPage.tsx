@@ -8,6 +8,7 @@ import OptionArchitectureSection from "./OptionArchitectureSection";
 import OptionInfoPopup from "./OptionInfoPopup";
 import { samples } from "./optionPage.constants";
 import { pageContainerSx } from "./optionPage.styles";
+import ParticleNetwork from "@/components/ReusableComponents/ParticleNetwork/ParticleNetwork";
 
 const OptionPage = () => {
 	const dispatch = useDispatch();
@@ -43,11 +44,12 @@ const OptionPage = () => {
 	}, [popupOpen, selectedBlock]);
 
 	return (
-		<Box sx={pageContainerSx}>
+		<Box sx={{ ...pageContainerSx, position: "relative", overflow: "hidden" }}>
+			<ParticleNetwork />
 			<OptionChoiceSection
 				onAnonymisation={() => {
 					form.change("operations", []);
-					dispatch(incrementByAmount(3));
+					dispatch(incrementByAmount(4));
 				}}
 				onDifferentialPrivacy={() => {
 					form.change("operations", ["dp"]);

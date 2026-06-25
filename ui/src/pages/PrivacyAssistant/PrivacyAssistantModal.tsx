@@ -1,0 +1,373 @@
+import { useEffect, useRef, useState } from "react";
+import {
+	Alert,
+	Box,
+	Button,
+	CircularProgress,
+	Dialog,
+	DialogActions,
+	DialogContent,
+	DialogTitle,
+	Divider,
+	IconButton,
+	Typography,
+} from "@mui/material";
+import CloseIcon from "@mui/icons-material/Close";
+import UploadFileIcon from "@mui/icons-material/UploadFile";
+import InsertDriveFileIcon from "@mui/icons-material/InsertDriveFile";
+import ClearIcon from "@mui/icons-material/Clear";
+import HistoryIcon from "@mui/icons-material/History";
+import { useDispatch, useSelector } from "react-redux";
+import {
+	getAssistantError,
+	getAssistantLoading,
+	getAssistantPhase,
+	getConfirmedIdentifiers,
+	getChatFollowups,
+	getChatHistory,
+	getFilename,
+	getOverrides,
+	getPhase1Result,
+	getPhase2Result,
+	getSessionId,
+	resetAssistant,
+	restoreSession,
+	runScan,
+	runScanFromUrl,
+	runSuggest,
+	loadPersistedSession,
+	persistSession,
+	SavedSession,
+} from "@/store/privacyAssistant/privacyAssistantSlice";
+import { localFileRef } from "@/store/localDataset/localFileRef";
+import { Phase2Result, SampleDataset } from "@/types/privacyAssistantTypes";
+import Phase2View from "./Phase2View";
+import SampleDatasetPicker from "./SampleDatasetPicker";
+import "./PrivacyAssistant.scss";
+
+const LOADING_MESSAGES: Record<string, string> = {
+	scanning: "Analysing your dataset for privacy-sensitive columns…",
+	phase1_review: "Analysing your dataset for privacy-sensitive columns…",
+	suggesting: "Generating privacy technique suggestions…",
+};
+
+interface PrivacyAssistantModalProps {
+	open: boolean;
+	onClose: () => void;
+	onApply: (phase2: Phase2Result) => void;
+}
+
+const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModalProps) => {
+	const dispatch = useDispatch();
+	const assistantPhase = useSelector(getAssistantPhase);
+	const loading = useSelector(getAssistantLoading);
+	const error = useSelector(getAssistantError);
+	const phase2Result = useSelector(getPhase2Result);
+
+	// Selectors for session persistence
+	const sessionId = useSelector(getSessionId);
+	const filename = useSelector(getFilename);
+	const phase1Result = useSelector(getPhase1Result);
+	const confirmedIdentifiers = useSelector(getConfirmedIdentifiers);
+	const overrides = useSelector(getOverrides);
+	const chatHistory = useSelector(getChatHistory);
+	const chatFollowups = useSelector(getChatFollowups);
+
+	const [selectedSample, setSelectedSample] = useState<SampleDataset | null>(null);
+	const [localFile, setLocalFile] = useState<File | null>(null);
+	const [savedSession, setSavedSession] = useState<SavedSession | null>(null);
+	const fileInputRef = useRef<HTMLInputElement>(null);
+
+	// On modal open: sync local file, check for saved session (but don't reset current session)
+	useEffect(() => {
+		if (open) {
+			setLocalFile(localFileRef.file);
+			if (assistantPhase === "idle") {
+				const saved = loadPersistedSession();
+				setSavedSession(saved);
+			}
+		}
+	}, [open]);
+
+	// Persist session to localStorage whenever key state changes
+	useEffect(() => {
+		if (assistantPhase !== "idle") {
+			persistSession({
+				assistantPhase,
+				sessionId,
+				filename,
+				phase1Result,
+				phase2Result,
+				confirmedIdentifiers,
+				overrides,
+				chatHistory,
+				chatFollowups,
+				pendingUpdates: null,
+				loading: loading as any,
+				chatLoading: false,
+				error: undefined,
+				autoOpenModal: false,
+			});
+		}
+	}, [assistantPhase, chatHistory, overrides, confirmedIdentifiers, phase2Result]);
+
+	const handleSelectSample = (sample: SampleDataset) => {
+		setSelectedSample(sample);
+		setLocalFile(null);
+	};
+
+	const handleClearSample = () => {
+		setSelectedSample(null);
+		setLocalFile(localFileRef.file);
+	};
+
+	const handleFileChange = (file: File | null) => {
+		if (!file) return;
+		setLocalFile(file);
+		setSelectedSample(null);
+		localFileRef.file = file;
+	};
+
+	const handleAnalyse = () => {
+		setSavedSession(null);
+		if (selectedSample) {
+			dispatch(runScanFromUrl({ url: selectedSample.url, name: selectedSample.name }) as any);
+		} else if (localFile) {
+			dispatch(runScan(localFile) as any);
+		}
+	};
+
+	const handleResumeSession = () => {
+		if (savedSession) {
+			dispatch(restoreSession(savedSession));
+			setSavedSession(null);
+		}
+	};
+
+	const handleNewScan = () => {
+		dispatch(resetAssistant());
+		setSavedSession(null);
+	};
+
+	// Auto-proceed: skip Phase 1 review, go straight to suggest
+	useEffect(() => {
+		if (assistantPhase === "phase1_review" && loading !== "failed" && sessionId && phase1Result) {
+			const allIdentifiers = phase1Result.individual_candidates.map((c) => c.column);
+			dispatch(runSuggest({ sessionId, confirmedIdentifiers: allIdentifiers }) as any);
+		}
+	}, [assistantPhase, loading]);
+
+	const handleRetrySuggest = () => {
+		if (sessionId && phase1Result) {
+			const allIdentifiers = phase1Result.individual_candidates.map((c) => c.column);
+			dispatch(runSuggest({ sessionId, confirmedIdentifiers: allIdentifiers }) as any);
+		}
+	};
+
+	const handleClose = () => {
+		onClose();
+	};
+
+	const handleApply = () => {
+		if (phase2Result) {
+			onApply(phase2Result);
+			handleClose();
+		}
+	};
+
+	// phase1_review is a transient state (auto-suggest fires immediately) — show spinner
+	const isLoading = loading === "pending" || (assistantPhase === "phase1_review" && loading !== "failed");
+	const isIdle = assistantPhase === "idle" && !isLoading;
+	const canAnalyse = Boolean(selectedSample || localFile);
+
+	return (
+		<>
+			<Dialog
+				open={open}
+				onClose={handleClose}
+				maxWidth="lg"
+				fullWidth
+				PaperProps={{ sx: { minHeight: "70vh", maxHeight: "90vh" } }}
+			>
+				<DialogTitle sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", pb: 1 }}>
+					<Box>
+						<Typography variant="h6" fontWeight={700}>
+							Privacy Configuration Assistant
+						</Typography>
+						<Typography variant="body2" color="text.secondary">
+							AI-powered column analysis and technique suggestions
+						</Typography>
+					</Box>
+					<Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+						{assistantPhase !== "idle" && (
+							<Button size="small" variant="outlined" color="error" onClick={handleNewScan}>
+								New scan
+							</Button>
+						)}
+						<IconButton size="small" onClick={handleClose}>
+							<CloseIcon />
+						</IconButton>
+					</Box>
+				</DialogTitle>
+
+				<DialogContent dividers sx={{ overflowY: "auto" }}>
+					{error && (
+						<Alert
+							severity="error"
+							sx={{ mb: 2 }}
+							action={
+								isIdle && canAnalyse ? (
+									<Button color="inherit" size="small" onClick={handleAnalyse}>
+										Retry
+									</Button>
+								) : (assistantPhase === "phase1_review" && loading === "failed") ? (
+									<Button color="inherit" size="small" onClick={handleRetrySuggest}>
+										Retry
+									</Button>
+								) : undefined
+							}
+						>
+							{assistantPhase === "idle"
+								? `Scan failed — the privacy analysis service may be unavailable. (${error})`
+								: `Suggestions failed — the middleware may be unavailable. (${error})`}
+						</Alert>
+					)}
+
+					{isLoading && (
+						<Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", py: 8 }}>
+							<CircularProgress size={40} />
+							<Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+								{LOADING_MESSAGES[assistantPhase] ?? "Processing…"}
+							</Typography>
+						</Box>
+					)}
+
+					{isIdle && (
+						<Box>
+							{/* Resume saved session banner */}
+							{savedSession && (
+								<Alert
+									severity="info"
+									icon={<HistoryIcon />}
+									sx={{ mb: 2 }}
+									action={
+										<Box sx={{ display: "flex", gap: 1 }}>
+											<Button size="small" variant="contained" onClick={handleResumeSession}>
+												Resume
+											</Button>
+											<Button size="small" onClick={handleNewScan}>
+												New scan
+											</Button>
+										</Box>
+									}
+								>
+									<Typography variant="body2" fontWeight={600}>
+										Previous session found: {savedSession.filename ?? "Unknown dataset"}
+									</Typography>
+									<Typography variant="caption" color="text.secondary">
+										Phase {savedSession.assistantPhase === "phase2_review" ? "2 (Techniques)" : "1 (Identifiers)"} · {savedSession.chatHistory.length} chat messages · {new Date(savedSession.savedAt).toLocaleString()}
+									</Typography>
+								</Alert>
+							)}
+
+							<SampleDatasetPicker
+								selectedId={selectedSample?.id ?? null}
+								onSelect={handleSelectSample}
+								onClear={handleClearSample}
+								disabled={Boolean(localFile)}
+							/>
+
+							<Divider sx={{ my: 2 }}>
+								<Typography variant="caption" color="text.secondary">
+									or
+								</Typography>
+							</Divider>
+
+							<Box
+								className={`pa-upload-zone${localFile ? " pa-upload-zone--has-file" : ""}`}
+								onClick={() => !localFile && fileInputRef.current?.click()}
+								onDragOver={(e) => e.preventDefault()}
+								onDrop={(e) => {
+									e.preventDefault();
+									const file = e.dataTransfer.files?.[0];
+									if (file?.name.endsWith(".csv")) handleFileChange(file);
+								}}
+							>
+								{localFile ? (
+									<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+										<InsertDriveFileIcon color="primary" />
+										<Typography variant="body2" fontWeight={500}>
+											{localFile.name}
+										</Typography>
+										<IconButton
+											size="small"
+											onClick={(e) => {
+												e.stopPropagation();
+												setLocalFile(null);
+												localFileRef.file = null;
+											}}
+										>
+											<ClearIcon fontSize="small" />
+										</IconButton>
+									</Box>
+								) : (
+									<>
+										<UploadFileIcon sx={{ fontSize: 36, color: "#4f46e5", mb: 1 }} />
+										<Typography variant="body2" fontWeight={500}>
+											Upload a CSV file
+										</Typography>
+										<Typography variant="caption" color="text.secondary">
+											Drag & drop or click to browse
+										</Typography>
+									</>
+								)}
+							</Box>
+
+							<input
+								ref={fileInputRef}
+								type="file"
+								accept=".csv"
+								style={{ display: "none" }}
+								onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
+							/>
+						</Box>
+					)}
+
+					{!isLoading && assistantPhase === "phase2_review" && (
+						<Phase2View onOpenChat={() => {}} />
+					)}
+				</DialogContent>
+
+				{isIdle && (
+					<DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
+						<Button onClick={handleClose} variant="outlined">
+							Cancel
+						</Button>
+						<Button
+							onClick={handleAnalyse}
+							variant="contained"
+							disabled={!canAnalyse}
+						>
+							Analyse
+						</Button>
+					</DialogActions>
+				)}
+
+				{assistantPhase === "phase2_review" && (
+					<DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
+						<Button onClick={handleClose} variant="outlined">
+							Close
+						</Button>
+						<Button onClick={handleApply} variant="contained" disabled={!phase2Result}>
+							Apply to Form
+						</Button>
+					</DialogActions>
+				)}
+			</Dialog>
+
+			{/* ChatPanel is rendered globally in Router.tsx — no duplicate here */}
+		</>
+	);
+};
+
+export default PrivacyAssistantModal;

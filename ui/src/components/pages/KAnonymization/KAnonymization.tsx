@@ -4,44 +4,72 @@ import HashingWithSalt from "./HashingWithSalt/HashingWithSalt";
 import Masking from "./Masking/Masking";
 import Tokenization from "./Tokenization/Tokenization";
 import Charcloak from "./Charcloak/Charcloak";
-import { Alert, Box, CardHeader, Typography } from "@mui/material";
+import { Alert, Box, Button, CardHeader, Typography } from "@mui/material";
 import { FormControlContext, FormValuesContext } from "@/components/pages";
-import { useContext, useMemo, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import "../styles.scss";
 import Summary from "@/components/pages/Summary/Summary";
 import ARX from "./ARX/ARX";
 import SKALD from "./SKALD/SKALD";
-import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
-import { suggestConfig } from "@/store/suggestConfig/thunks/suggestConfigThunk";
 import { SuggestConfigResponse } from "@/types/suggestConfigTypes";
-import { localFileRef } from "@/store/localDataset/localFileRef";
-import ReviewNeededPanel, { ReviewAction } from "./ReviewNeededPanel";
+import { Phase2Result } from "@/types/privacyAssistantTypes";
+import PrivacyAssistantModal from "@/pages/PrivacyAssistant/PrivacyAssistantModal";
+import {
+	getOverrides,
+	getAutoOpenModal,
+	clearAutoOpen,
+} from "@/store/privacyAssistant/privacyAssistantSlice";
+
+const TECHNIQUE_TO_OPERATION: Record<string, string> = {
+	suppress: "suppress",
+	hashing_with_salt: "hashing_with_salt",
+	encrypt: "encrypt",
+	masking: "masking",
+	tokenization: "tokenization",
+	charcloak: "charcloak",
+	quasi_categorical: "SKALD",
+	quasi_numerical: "SKALD",
+};
 
 const KAnonymization = () => {
 	const values = useContext(FormValuesContext);
 	const form = useContext(FormControlContext);
-	const [isSuggesting, setIsSuggesting] = useState(false);
-	const [suggestError, setSuggestError] = useState("");
-	const [suggestNotes, setSuggestNotes] = useState<string[]>([]);
-	const [reviewNeeded, setReviewNeeded] = useState<string[]>([]);
+	const [assistantOpen, setAssistantOpen] = useState(false);
+	const dispatch = useDispatch();
+	const overrides = useSelector(getOverrides);
+	const autoOpenModal = useSelector(getAutoOpenModal);
 
 	const isSKALDSelected = values.operations?.includes("SKALD");
 	const isARXSelected = values.operations?.includes("k_anonymize");
 	const dataType = values?.data_type;
 
-	const suggestionPayload = useMemo(
-		() => ({
-			...(values?.fetch_url ? { dataset_url: values.fetch_url } : {}),
-		}),
-		[
-			values?.dataset_type,
-			values?.fetch_url,
-			values?.operations,
-		],
-	);
+	// Auto-open modal when navigated here from BlobUrlsStep
+	useEffect(() => {
+		if (autoOpenModal) {
+			setAssistantOpen(true);
+			dispatch(clearAutoOpen());
+		}
+	}, [autoOpenModal]);
 
-	const toArray = (value: unknown): string[] => {
+	// When chatbox overrides add a new technique, enable that section
+	useEffect(() => {
+		if (!overrides.length || !dataType) return;
+		const currentOps: string[] = Array.isArray(values?.operations) ? values.operations : [];
+		const nextOps = [...currentOps];
+		let changed = false;
+		overrides.forEach(({ new_action }) => {
+			const op = TECHNIQUE_TO_OPERATION[new_action];
+			if (op && !nextOps.includes(op)) {
+				nextOps.push(op);
+				changed = true;
+			}
+		});
+		if (changed) form.change("operations", nextOps);
+	}, [overrides]);
+
+const toArray = (value: unknown): string[] => {
 		if (!Array.isArray(value)) return [];
 		return value
 			.filter((item): item is string => typeof item === "string")
@@ -124,28 +152,41 @@ const KAnonymization = () => {
 
 	const parseMaskingSuggestions = (
 		masking: SuggestConfigResponse["masking"],
-	): { columns: string[]; params: Record<string, { masking_char?: string }> } => {
+	): { columns: string[]; params: Record<string, { masking_char?: string; characters_to_mask?: number[]; regex_patterns?: unknown[] }> } => {
 		if (!Array.isArray(masking)) return { columns: [], params: {} };
 		const columns: string[] = [];
-		const params: Record<string, { masking_char?: string }> = {};
+		const params: Record<string, { masking_char?: string; characters_to_mask?: number[]; regex_patterns?: unknown[] }> = {};
 
-			masking.forEach((entry) => {
+		masking.forEach((entry) => {
 			if (typeof entry === "string") {
 				const column = entry.trim();
 				if (column) columns.push(column);
 				return;
 			}
-				const parsedEntry = entry as { column?: string; masking_char?: string } | null;
-				if (!parsedEntry || typeof parsedEntry !== "object") return;
-				const column = (parsedEntry.column || "").trim();
-				if (!column) return;
-				columns.push(column);
-				if (parsedEntry.masking_char && String(parsedEntry.masking_char).trim()) {
-					params[column] = {
-						masking_char: String(parsedEntry.masking_char).trim(),
-					};
-				}
-			});
+			const parsedEntry = entry as {
+				column?: string;
+				masking_char?: string;
+				characters_to_mask?: number[];
+				regex_patterns?: unknown[];
+			} | null;
+			if (!parsedEntry || typeof parsedEntry !== "object") return;
+			const column = (parsedEntry.column || "").trim();
+			if (!column) return;
+			columns.push(column);
+			const colParams: { masking_char?: string; characters_to_mask?: number[]; regex_patterns?: unknown[] } = {};
+			if (parsedEntry.masking_char && String(parsedEntry.masking_char).trim()) {
+				colParams.masking_char = String(parsedEntry.masking_char).trim();
+			}
+			if (Array.isArray(parsedEntry.characters_to_mask) && parsedEntry.characters_to_mask.length > 0) {
+				colParams.characters_to_mask = parsedEntry.characters_to_mask.filter((i) => typeof i === "number");
+			}
+			if (Array.isArray(parsedEntry.regex_patterns) && parsedEntry.regex_patterns.length > 0) {
+				colParams.regex_patterns = parsedEntry.regex_patterns;
+			}
+			if (Object.keys(colParams).length > 0) {
+				params[column] = colParams;
+			}
+		});
 
 		return { columns: mergeUnique([columns]), params };
 	};
@@ -223,86 +264,50 @@ const KAnonymization = () => {
 		if (parsedMasking.columns.length > 0) addOperation("masking");
 		if (tokenizationColumns.length > 0) addOperation("tokenization");
 		if (charcloakColumns.length > 0) addOperation("charcloak");
+		if (quasiIdentifiers.length > 0) addOperation("SKALD");
 
 		form.change("operations", nextOperations);
 	};
 
-	const applyReviewAssignments = (assignments: Record<string, ReviewAction>) => {
-		if (!dataType) return;
-		const byAction: Record<ReviewAction, string[]> = {
-			suppress: [], encrypt: [], encrypt_fpe: [], hash: [],
-			mask: [], tokenize: [], charcloak: [],
-			quasi_categorical: [], quasi_numerical: [], ignore: [],
+
+
+	const handleApplyPhase2 = (phase2: Phase2Result) => {
+		// Build effective column→technique map with chatbox overrides applied
+		const colMap: Record<string, string> = {};
+		phase2.suppress.forEach((c) => { colMap[c] = "suppress"; });
+		phase2.hashing_with_salt.forEach((c) => { colMap[c] = "hashing_with_salt"; });
+		phase2.encrypt.flatMap((e) => Object.keys(e)).forEach((c) => { colMap[c] = "encrypt"; });
+		phase2.masking.forEach((m) => { colMap[m.column] = "masking"; });
+		phase2.tokenization.forEach((t) => { colMap[t.column] = "tokenization"; });
+		phase2.charcloak.forEach((c) => { colMap[c] = "charcloak"; });
+		phase2.quasi_identifiers.categorical.forEach((q) => { colMap[q.column] = "quasi_categorical"; });
+		phase2.quasi_identifiers.numerical.forEach((q) => { colMap[q.column] = "quasi_numerical"; });
+		overrides.forEach((o) => { colMap[o.column] = o.new_action; });
+
+		const getCols = (t: string) => Object.entries(colMap).filter(([, v]) => v === t).map(([c]) => c);
+
+		const effective = {
+			suppress: getCols("suppress"),
+			hashing_with_salt: getCols("hashing_with_salt"),
+			encrypt: getCols("encrypt").map((col) => {
+				const orig = phase2.encrypt.find((e) => Object.keys(e).includes(col));
+				return orig ?? { [col]: {} };
+			}),
+			masking: getCols("masking").map((col) => {
+				return phase2.masking.find((m) => m.column === col) ?? { column: col, masking_char: "*" };
+			}),
+			tokenization: getCols("tokenization").map((col) => {
+				return phase2.tokenization.find((t) => t.column === col) ?? { column: col, prefix: "TKN", digits: 8 };
+			}),
+			charcloak: getCols("charcloak"),
+			quasi_identifiers: {
+				categorical: getCols("quasi_categorical").map((col) => ({ column: col })),
+				numerical: getCols("quasi_numerical").map((col) => {
+					return phase2.quasi_identifiers.numerical.find((q) => q.column === col) ?? { column: col, type: "range" };
+				}),
+			},
 		};
-		Object.entries(assignments).forEach(([col, action]) => byAction[action].push(col));
-
-		const mergeInto = (field: string, cols: string[]) => {
-			if (!cols.length) return;
-			const existing: string[] = values?.[dataType]?.[field] || [];
-			form.change(`${dataType}.${field}`, mergeUnique([existing, cols]));
-		};
-		const addOp = (op: string) => {
-			const ops: string[] = Array.isArray(values?.operations) ? [...values.operations] : [];
-			if (!ops.includes(op)) form.change("operations", [...ops, op]);
-		};
-
-		if (byAction.suppress.length) { mergeInto("suppress", byAction.suppress); addOp("suppress"); }
-		if (byAction.hash.length) { mergeInto("hashing_with_salt", byAction.hash); addOp("hashing_with_salt"); }
-		if (byAction.mask.length) { mergeInto("masking", byAction.mask); addOp("masking"); }
-		if (byAction.tokenize.length) { mergeInto("tokenization", byAction.tokenize); addOp("tokenization"); }
-		if (byAction.charcloak.length) { mergeInto("charcloak", byAction.charcloak); addOp("charcloak"); }
-
-		const allEncrypt = mergeUnique([byAction.encrypt, byAction.encrypt_fpe]);
-		if (allEncrypt.length) {
-			mergeInto("encrypt", allEncrypt);
-			const existingParams: Record<string, { format_preserving: boolean }> =
-				values?.[dataType]?.encrypt_params || {};
-			const fpeSet = new Set(byAction.encrypt_fpe);
-			const newParams = allEncrypt.reduce((acc, col) => {
-				acc[col] = { format_preserving: fpeSet.has(col) };
-				return acc;
-			}, {} as Record<string, { format_preserving: boolean }>);
-			form.change(`${dataType}.encrypt_params`, { ...existingParams, ...newParams });
-			addOp("encrypt");
-		}
-
-		const allQI = mergeUnique([byAction.quasi_categorical, byAction.quasi_numerical]);
-		if (allQI.length) {
-			mergeInto("quasi_identifiers", allQI);
-			mergeInto("generalize", allQI);
-		}
-	};
-
-	const handleSuggestConfig = async () => {
-		if (!dataType) {
-			setSuggestError("Please select a dataset before generating suggestions.");
-			return;
-		}
-		const payload = localFileRef.file ?? (values?.fetch_url ? suggestionPayload : null);
-		if (!payload) {
-			setSuggestError("Please upload a dataset or enter a dataset URL before generating suggestions.");
-			return;
-		}
-		setIsSuggesting(true);
-		setSuggestError("");
-		setSuggestNotes([]);
-		setReviewNeeded([]);
-		try {
-			const response = await suggestConfig(payload);
-			applySuggestions(response);
-			if (Array.isArray(response.notes)) {
-				setSuggestNotes(response.notes);
-			} else if (typeof response.notes === "string" && response.notes.trim()) {
-				setSuggestNotes([response.notes.trim()]);
-			}
-			if (Array.isArray(response.review_needed) && response.review_needed.length > 0) {
-				setReviewNeeded(response.review_needed);
-			}
-		} catch (_error) {
-			setSuggestError("Unable to generate suggestions. Please try again.");
-		} finally {
-			setIsSuggesting(false);
-		}
+		applySuggestions(effective as unknown as SuggestConfigResponse);
 	};
 
 	return (
@@ -310,41 +315,77 @@ const KAnonymization = () => {
 			<CardHeader title={"K-Anonymization"} />
 			<div className="formComponent">
 				<Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-					<CustomButton
-						onClick={handleSuggestConfig}
-						startIcon={<AutoFixHighIcon />}
-						disabled={isSuggesting}
-						color="#2563eb"
+					<Box
+						sx={{
+							position: "relative",
+							display: "inline-flex",
+							"&::before": {
+								content: '""',
+								position: "absolute",
+								inset: -4,
+								borderRadius: "14px",
+								background: "linear-gradient(135deg, #4f46e5, #7c3aed, #2563eb)",
+								animation: "pa-pulse 2.4s ease-in-out infinite",
+								zIndex: 0,
+							},
+							"@keyframes pa-pulse": {
+								"0%, 100%": { opacity: 0.35, transform: "scale(1)" },
+								"50%": { opacity: 0.65, transform: "scale(1.06)" },
+							},
+						}}
 					>
-						{isSuggesting ? "Suggesting..." : "Suggest Config"}
-					</CustomButton>
-				</Box>
-				{suggestError && (
-					<Alert severity="error" sx={{ mt: 2 }}>
-						{suggestError}
-					</Alert>
-				)}
-				{suggestNotes.length > 0 && (
-					<Box sx={{ mt: 2 }}>
-						<Typography variant="subtitle2" sx={{ mb: 1 }}>
-							Suggestion Notes
-						</Typography>
-						<Box component="ul" sx={{ m: 0, pl: 2 }}>
-							{suggestNotes.map((note, idx) => (
-								<Box component="li" key={`${note}-${idx}`}>
-									<Typography variant="body2">{note}</Typography>
-								</Box>
-							))}
-						</Box>
+						<Button
+							variant="contained"
+							size="large"
+							startIcon={<AutoFixHighIcon sx={{ fontSize: 22 }} />}
+							onClick={() => setAssistantOpen(true)}
+							sx={{
+								position: "relative",
+								zIndex: 1,
+								px: 3,
+								py: 1.25,
+								background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
+								fontSize: "0.95rem",
+								fontWeight: 700,
+								borderRadius: "10px",
+								boxShadow: "0 4px 20px rgba(79,70,229,0.35)",
+								textTransform: "none",
+								letterSpacing: 0.2,
+								"&:hover": {
+									background: "linear-gradient(135deg, #4338ca 0%, #6d28d9 100%)",
+									boxShadow: "0 6px 28px rgba(79,70,229,0.5)",
+									transform: "translateY(-1px)",
+								},
+								transition: "all 0.2s ease",
+							}}
+						>
+							Privacy Assistant
+						</Button>
 					</Box>
-				)}
-				{reviewNeeded.length > 0 && (
-					<ReviewNeededPanel
-						columns={reviewNeeded}
-						onApply={applyReviewAssignments}
-					/>
-				)}
+				</Box>
 			</div>
+
+			<PrivacyAssistantModal
+				open={assistantOpen}
+				onClose={() => setAssistantOpen(false)}
+				onApply={handleApplyPhase2}
+			/>
+
+			{/* Empty state — no operations selected yet */}
+			{(!values.operations || values.operations.filter((o: string) => o !== "dp").length === 0) && (
+				<Box sx={{ mx: 2, my: 3 }}>
+					<Alert severity="info" icon={<AutoFixHighIcon />}>
+						<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+							No operations configured yet
+						</Typography>
+						<Typography variant="body2">
+							Click <strong>Privacy Assistant</strong> above to scan your dataset — it will automatically
+							select and configure the appropriate privacy operations. You can also add extra operations
+							via the chat after the analysis completes.
+						</Typography>
+					</Alert>
+				</Box>
+			)}
 
 			<br />
 			{values.operations?.includes("suppress") && <Suppression />}

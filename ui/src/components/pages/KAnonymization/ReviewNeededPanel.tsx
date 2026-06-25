@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTheme } from "@mui/material/styles";
 import {
 	Box,
 	Typography,
@@ -48,6 +49,8 @@ interface ReviewNeededPanelProps {
 }
 
 const ReviewNeededPanel = ({ columns, onApply }: ReviewNeededPanelProps) => {
+	const theme = useTheme();
+	const isDark = theme.palette.mode === "dark";
 	const [assignments, setAssignments] = useState<Record<string, ReviewAction>>(
 		() => Object.fromEntries(columns.map((col) => [col, "ignore"])),
 	);
@@ -70,7 +73,7 @@ const ReviewNeededPanel = ({ columns, onApply }: ReviewNeededPanelProps) => {
 			variant="outlined"
 			sx={{
 				mt: 2,
-				border: "2px solid #f59e0b",
+				border: isDark ? "2px solid rgba(217,119,6,0.5)" : "2px solid #f59e0b",
 				borderRadius: 2,
 				overflow: "hidden",
 			}}
@@ -79,29 +82,29 @@ const ReviewNeededPanel = ({ columns, onApply }: ReviewNeededPanelProps) => {
 				sx={{
 					px: 2,
 					py: 1.5,
-					backgroundColor: "#fffbeb",
-					borderBottom: "1px solid #fde68a",
+					backgroundColor: isDark ? "rgba(217,119,6,0.1)" : "#fffbeb",
+					borderBottom: isDark ? "1px solid rgba(217,119,6,0.25)" : "1px solid #fde68a",
 					display: "flex",
 					alignItems: "center",
 					gap: 1,
 				}}
 			>
 				<RateReviewIcon sx={{ color: "#d97706", fontSize: 20 }} />
-				<Typography variant="subtitle2" sx={{ fontWeight: 700, color: "#92400e" }}>
+				<Typography variant="subtitle2" sx={{ fontWeight: 700, color: isDark ? "#fde68a" : "#92400e" }}>
 					Manual Review Required
 				</Typography>
 				<Chip
 					label={`${columns.length} column${columns.length !== 1 ? "s" : ""}`}
 					size="small"
 					sx={{
-						backgroundColor: "#fef3c7",
-						color: "#92400e",
-						border: "1px solid #fcd34d",
+						backgroundColor: isDark ? "rgba(217,119,6,0.15)" : "#fef3c7",
+						color: isDark ? "#fde68a" : "#92400e",
+						border: isDark ? "1px solid rgba(217,119,6,0.4)" : "1px solid #fcd34d",
 						fontWeight: 600,
 						fontSize: "0.7rem",
 					}}
 				/>
-				<Typography variant="caption" sx={{ color: "#b45309", ml: 0.5 }}>
+				<Typography variant="caption" sx={{ color: isDark ? "#fcd34d" : "#b45309", ml: 0.5 }}>
 					— the classifier could not auto-assign these with enough confidence
 				</Typography>
 			</Box>
@@ -110,10 +113,10 @@ const ReviewNeededPanel = ({ columns, onApply }: ReviewNeededPanelProps) => {
 				<Table size="small">
 					<TableHead>
 						<TableRow>
-							<TableCell sx={{ fontWeight: 700, color: "#78350f", borderColor: "#fde68a" }}>
+							<TableCell sx={{ fontWeight: 700, color: isDark ? "#fde68a" : "#78350f", borderColor: isDark ? "rgba(217,119,6,0.25)" : "#fde68a" }}>
 								Column
 							</TableCell>
-							<TableCell sx={{ fontWeight: 700, color: "#78350f", borderColor: "#fde68a" }}>
+							<TableCell sx={{ fontWeight: 700, color: isDark ? "#fde68a" : "#78350f", borderColor: isDark ? "rgba(217,119,6,0.25)" : "#fde68a" }}>
 								Privacy Action
 							</TableCell>
 						</TableRow>
@@ -123,8 +126,8 @@ const ReviewNeededPanel = ({ columns, onApply }: ReviewNeededPanelProps) => {
 							<TableRow
 								key={col}
 								sx={{
-									backgroundColor: assignments[col] === "ignore" ? "#fffbeb" : "#f0fdf4",
-									"& td": { borderColor: "#fde68a" },
+									backgroundColor: assignments[col] === "ignore" ? (isDark ? "rgba(217,119,6,0.05)" : "#fffbeb") : (isDark ? "rgba(45,212,167,0.06)" : "#f0fdf4"),
+									"& td": { borderColor: isDark ? "rgba(217,119,6,0.15)" : "#fde68a" },
 								}}
 							>
 								<TableCell>
@@ -153,7 +156,7 @@ const ReviewNeededPanel = ({ columns, onApply }: ReviewNeededPanelProps) => {
 										sx={{
 											minWidth: 240,
 											"& .MuiOutlinedInput-notchedOutline": {
-												borderColor: assignments[col] === "ignore" ? "#fcd34d" : "#86efac",
+												borderColor: assignments[col] === "ignore" ? (isDark ? "rgba(217,119,6,0.4)" : "#fcd34d") : "#86efac",
 											},
 										}}
 									>
@@ -185,7 +188,7 @@ const ReviewNeededPanel = ({ columns, onApply }: ReviewNeededPanelProps) => {
 						Apply Assignments
 					</Button>
 					{unresolved > 0 && !applied && (
-						<Typography variant="caption" sx={{ color: "#b45309" }}>
+						<Typography variant="caption" sx={{ color: isDark ? "#fcd34d" : "#b45309" }}>
 							{unresolved} column{unresolved !== 1 ? "s" : ""} still set to Ignore
 						</Typography>
 					)}

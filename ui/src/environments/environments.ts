@@ -10,10 +10,6 @@ export const auth_enclave_url =
 export const auth_enclave_auth =
 	"Basic cHJvdmlkZXI6RXBpcGhhbnlEaW1seURvb3J3YXlFY29ub21pYw==";
 
-export const env = {
-	url: "https://mlayerdp.ppdx.iudx.org.in",
-};
-
 export const create_job_env = {
 	url: "https://authenclave.iudx.io/provider/view_create_job/",
 };
@@ -25,6 +21,9 @@ export const inference_visualizer = {
 export const tee_url={
 	url:"https://flowgate.iudx.org.in",
 }
+
+// Set to false once the privacy analysis service is stable
+export const PRIVACY_MOCK = false;
 
 export const issuer = {
 	url: "https://sharedeus2.eus2.attest.azure.net"

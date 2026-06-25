@@ -1,0 +1,138 @@
+/* ── Dark theme overrides — all gated on [data-theme="dark"] (set on <html>) ── */
+/* Light mode users see zero bytes of visual impact from this file. */
+
+/* html itself (since the attribute lives on <html>) */
+html[data-theme="dark"] {
+  background: var(--ink) !important;
+}
+
+/* Page shell */
+[data-theme="dark"] body,
+[data-theme="dark"] #root {
+  background: var(--ink) !important;
+}
+
+[data-theme="dark"] .app-shell {
+  background: linear-gradient(
+    180deg,
+    var(--ink) 0%,
+    #0b1525 40%,
+    #0a1120 100%
+  ) !important;
+}
+
+[data-theme="dark"] .app-shell > .MuiCard-root {
+  background: rgba(18, 25, 38, 0.92) !important;
+  border: 1px solid var(--line) !important;
+  backdrop-filter: blur(18px) saturate(1.2) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.2) !important;
+}
+
+/* Form cards */
+[data-theme="dark"] .formComponent {
+  background: var(--panel) !important;
+  border: 1px solid var(--line) !important;
+}
+
+[data-theme="dark"] .chosen-option-container {
+  background-color: var(--panel) !important;
+  border: 1px solid var(--line) !important;
+}
+
+[data-theme="dark"] .chosen-option-title {
+  color: var(--paper) !important;
+}
+
+[data-theme="dark"] .chosen-option-value {
+  color: var(--paper) !important;
+  background-color: var(--ink2) !important;
+  border: 1px solid var(--line) !important;
+}
+
+/* Navbar scrolled state */
+[data-theme="dark"] .navbar-root--scrolled {
+  background: rgba(9, 13, 22, 0.96) !important;
+  border-bottom-color: var(--line) !important;
+}
+
+[data-theme="dark"] .navbar-nav-button,
+[data-theme="dark"] .navbar-icon-button,
+[data-theme="dark"] .navbar-reset-button,
+[data-theme="dark"] .navbar-login-button {
+  color: var(--paper) !important;
+}
+
+[data-theme="dark"] .navbar-reset-button,
+[data-theme="dark"] .navbar-login-button {
+  border-color: var(--line) !important;
+}
+
+/* Homepage */
+[data-theme="dark"] .homepage-container {
+  background: linear-gradient(
+    190deg,
+    var(--ink) 0%,
+    #0b1525 45%,
+    #0d1e38 80%,
+    #0f2550 100%
+  ) !important;
+}
+
+[data-theme="dark"] .section-title,
+[data-theme="dark"] .section-description {
+  color: var(--paper) !important;
+}
+
+[data-theme="dark"] .section-badge {
+  color: var(--teal) !important;
+  border-color: var(--line) !important;
+  background: rgba(45, 212, 167, 0.08) !important;
+}
+
+[data-theme="dark"] .feature-card {
+  background: var(--panel) !important;
+  border-color: var(--line) !important;
+}
+
+[data-theme="dark"] .feature-title {
+  color: var(--paper) !important;
+}
+
+[data-theme="dark"] .feature-description {
+  color: var(--mist) !important;
+}
+
+[data-theme="dark"] .feature-arrow {
+  color: var(--mist) !important;
+}
+
+[data-theme="dark"] .primary-cta {
+  background-color: var(--teal) !important;
+  color: var(--ink) !important;
+}
+
+[data-theme="dark"] .secondary-cta {
+  color: var(--paper) !important;
+  border-color: var(--line) !important;
+}
+
+/* MUI form inputs */
+[data-theme="dark"] .app-shell--forms .MuiInputBase-root,
+[data-theme="dark"] .app-shell--forms .MuiSelect-select {
+  background: var(--ink2) !important;
+}
+
+/* MUI FormLabel — overrides the hardcoded "#1e293b" in MaterialTheme.tsx */
+[data-theme="dark"] .MuiFormLabel-root {
+  color: var(--mist) !important;
+}
+
+/* MUI TableCell borders (MUI dark mode handles text color automatically) */
+[data-theme="dark"] .MuiTableCell-root {
+  border-bottom-color: var(--line) !important;
+}
+
+/* CardHeader text (gradient bg is already dark, keep text white) */
+[data-theme="dark"] .MuiCardHeader-root {
+  color: #f8fafc;
+}

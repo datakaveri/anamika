@@ -1,3 +1,20 @@
+/* ── CSS palette tokens (always available, used by dark-theme.scss & SpiderOverview.scss) ── */
+:root {
+  --ink:    #090d16;
+  --ink2:   #0e1420;
+  --panel:  #121926;
+  --line:   #1c2a3e;
+  --fog:    #4a5e72;
+  --mist:   #8090a8;
+  --paper:  #dde6f0;
+  --teal:   #2dd4a7;
+  --coral:  #ff7a59;
+  --violet: #9d8cff;
+  --amber:  #f2a93b;
+  --rose:   #f472b6;
+  --sky:    #38bdf8;
+}
+
 * {
 	margin: 0;
 	padding: 0;
@@ -12,6 +29,11 @@ body,
 	font-family: "Epilogue", "DM Sans", "Segoe UI", sans-serif;
 }
 
+@keyframes page-slide-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
 .app-shell {
 	width: 100%;
 	min-height: calc(100vh - 88px);
@@ -23,16 +45,22 @@ body,
 			#7f99e6 100%
 		);
 	padding: 112px 0 32px;
+	position: relative;
 }
 
 .app-shell > .MuiCard-root {
 	width: min(1280px, 92%);
 	margin: 0 auto;
-	background: rgba(255, 255, 255, 0.98);
+	background: rgba(255, 255, 255, 0.88);
+	backdrop-filter: blur(18px) saturate(1.4);
+	-webkit-backdrop-filter: blur(18px) saturate(1.4);
 	border: 1px solid rgba(99, 102, 241, 0.18);
 	border-radius: 12px;
 	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 	overflow: hidden;
+	position: relative;
+	z-index: 1;
+	animation: page-slide-up 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .app-shell--architecture > .MuiCard-root {
@@ -75,6 +103,7 @@ body,
 	border-radius: 12px;
 	background: #ffffff;
 	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+	animation: page-slide-up 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .buttons {

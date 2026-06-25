@@ -1,4 +1,5 @@
 import { Box, Typography, Alert, Button, Card, CardActionArea, CardContent } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import BoltIcon from "@mui/icons-material/Bolt";
 import ManageSearchIcon from "@mui/icons-material/ManageSearch";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
@@ -96,6 +97,8 @@ const MODE_CONFIG = {
 
 const SKALD = () => {
 	const dispatch = useDispatch<AppDispatch>();
+	const muiTheme = useTheme();
+	const isDark = muiTheme.palette.mode === "dark";
 	const values = useContext(FormValuesContext);
 	const form = useContext(FormControlContext);
 
@@ -125,6 +128,7 @@ const SKALD = () => {
 			form.change(`${dataType}.suppression_limit`, pass1Result.suppression_limit);
 			form.change(`${dataType}.pass`, "pass2");
 		}
+		dispatch(setSelectedCell({ k: pass1Result.k_optimal, suppression_limit: pass1Result.suppression_limit }));
 	}, [pass1Result]);
 
 	const handlePassModeChange = (newMode: PassMode) => {
@@ -212,9 +216,13 @@ const SKALD = () => {
 									variant="outlined"
 									sx={{
 										flex: 1,
-										border: selected ? `2px solid ${cfg.selectedBorder}` : "2px solid #e2e8f0",
+										border: selected
+											? `2px solid ${cfg.selectedBorder}`
+											: isDark ? "2px solid rgba(28,42,62,0.8)" : "2px solid #e2e8f0",
 										borderRadius: 2,
-										backgroundColor: selected ? cfg.selectedBg : "#fff",
+										backgroundColor: selected
+											? cfg.selectedBg
+											: isDark ? "rgba(18,25,38,0.7)" : "#fff",
 										transition: "border-color 0.18s, background-color 0.18s, box-shadow 0.18s",
 										boxShadow: selected ? "0 2px 12px rgba(79,70,229,0.10)" : "none",
 										"&:hover": { borderColor: cfg.selectedBorder, boxShadow: "0 2px 8px rgba(79,70,229,0.08)" },
@@ -271,9 +279,9 @@ const SKALD = () => {
 					sx={{
 						mt: 1,
 						p: 2,
-						border: "2px solid #90caf9",
+						border: isDark ? "2px solid rgba(45,212,167,0.35)" : "2px solid #90caf9",
 						borderRadius: 2,
-						backgroundColor: "#f3f8ff",
+						backgroundColor: isDark ? "rgba(14,20,32,0.55)" : "#f3f8ff",
 					}}
 				>
 					<Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>

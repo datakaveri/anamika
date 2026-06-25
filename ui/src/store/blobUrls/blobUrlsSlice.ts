@@ -8,9 +8,9 @@ interface BlobUrlsState {
 }
 
 const initialState: BlobUrlsState = {
-	inputBlobUrl: "",
-	outputContainerUrl: "",
-	keyVaultUrl: "",
+	inputBlobUrl: "https://anondata2.blob.core.windows.net/encrypted-data/synthetic_profiles.csv.enc",
+	outputContainerUrl: "https://anondata2.blob.core.windows.net/output-data/",
+	keyVaultUrl: "https://anon-kv-p3dx.vault.azure.net/secrets/dataset-encryption-key/16452680acef4400baa1363dbb6d0bb6",
 };
 
 export const blobUrlsSlice = createSlice({

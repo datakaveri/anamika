@@ -4,7 +4,6 @@ import { RootState } from "@/store/store";
 import OptionPage from "@/components/pages/OptionPage/OptionPage";
 import Homepage from "@/components/pages/HomePage/Homepage";
 import KAnonymization from "@/components/pages/KAnonymization/KAnonymization";
-import KAnonOption from "@/components/pages/KAnonOption/KAnonOption";
 import LocalDataSelector from "@/components/pages/LocalDataSelector/LocalDataSelector";
 import BlobUrlsStep from "@/components/pages/BlobUrlsStep/BlobUrlsStep";
 import AttestationStatus from "./AttestationStatus/AttestationStatus";
@@ -27,7 +26,7 @@ const SwitchComponent = () => {
 		case 2:
 			return <OptionPage />;
 		case 3:
-			return <KAnonOption />;
+			return <LocalDataSelector />;
 		case 4:
 			return <LocalDataSelector />;
 		case 5:

@@ -1,9 +1,10 @@
 import { useEffect, useContext, useRef } from "react";
+import { useTheme } from "@mui/material/styles";
 import { useDispatch, useSelector } from "react-redux";
 import { FormValuesContext } from "@/components/pages";
 import { AppDispatch, RootState } from "@/store/store";
 import { fetchOutput, getOutput, getOutputStatus } from "@/store/output/outputSlice";
-import { Box, Typography, Alert, CircularProgress, Card, CardContent, Button } from "@mui/material";
+import { Box, Typography, Alert, Card, CardContent, Button, Skeleton } from "@mui/material";
 import KAnonOutput from "./KAnonOutput";
 import DPOutput from "./DPOutput";
 import axios from "axios";
@@ -54,6 +55,8 @@ const readLocalRunHistory = (): RunHistoryItem[] => {
 
 const OutputPage = () => {
 	const dispatch = useDispatch<AppDispatch>();
+	const theme = useTheme();
+	const isDark = theme.palette.mode === "dark";
 	const values = useContext(FormValuesContext);
 	const output = useSelector(getOutput);
 	const status = useSelector(getOutputStatus);
@@ -221,26 +224,93 @@ const OutputPage = () => {
 
 	const renderProcessingState = () => (
 		<Box sx={{ p: 3 }}>
-			<Card>
-				<CardContent>
-					<Box
-						sx={{
-							display: "flex",
-							flexDirection: "column",
-							alignItems: "center",
-							gap: 2,
-						}}
-					>
-						<CircularProgress />
-						<Typography variant="h6" color="primary">
-							Processing
-						</Typography>
-						<Typography variant="body1" color="text.secondary" align="center">
-							{output?.message || "Pipeline is still running. Status will be available once processing completes."}
-						</Typography>
+			<Typography variant="body2" sx={{ color: isDark ? "primary.main" : "#1d4ed8", fontWeight: 500, mb: 3, textAlign: "center" }}>
+				{output?.message || "Pipeline running — this may take a few minutes…"}
+			</Typography>
+
+			{/* Animated pipeline stages */}
+			<Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 0, mb: 4, flexWrap: "nowrap", overflow: "hidden" }}>
+				{[
+					{ label: "Encrypt",   icon: "🔐" },
+					{ label: "Transfer",  icon: "📡" },
+					{ label: "Anonymise", icon: "🛡️" },
+					{ label: "Output",    icon: "✅" },
+				].map((stage, i) => (
+					<Box key={stage.label} sx={{ display: "flex", alignItems: "center" }}>
+						{/* Stage node */}
+						<Box
+							sx={{
+								display: "flex",
+								flexDirection: "column",
+								alignItems: "center",
+								gap: 0.75,
+								"@keyframes stage-pulse": {
+									"0%, 100%": { transform: "scale(1)", boxShadow: "0 0 0 0 rgba(99,102,241,0.4)" },
+									"50%": { transform: "scale(1.08)", boxShadow: "0 0 0 8px rgba(99,102,241,0)" },
+								},
+								animation: `stage-pulse 2.4s ease-in-out ${i * 0.6}s infinite`,
+							}}
+						>
+							<Box
+								sx={{
+									width: 56,
+									height: 56,
+									borderRadius: "50%",
+									background: "linear-gradient(135deg, #eef2ff, #e0e7ff)",
+									border: "2px solid #6366f1",
+									display: "flex",
+									alignItems: "center",
+									justifyContent: "center",
+									fontSize: "1.4rem",
+								}}
+							>
+								{stage.icon}
+							</Box>
+							<Typography variant="caption" sx={{ fontWeight: 600, color: isDark ? "text.secondary" : "#4338ca", fontSize: "0.68rem" }}>
+								{stage.label}
+							</Typography>
+						</Box>
+
+						{/* Connector with animated packet — except after last node */}
+						{i < 3 && (
+							<Box sx={{ position: "relative", width: 52, height: 4, mx: 0.5, flexShrink: 0 }}>
+								{/* Track */}
+								<Box sx={{ position: "absolute", top: "50%", left: 0, right: 0, height: 2, background: "#c7d2fe", borderRadius: 1, transform: "translateY(-50%)" }} />
+								{/* Moving packet */}
+								<Box
+									sx={{
+										position: "absolute",
+										top: "50%",
+										width: 8,
+										height: 8,
+										borderRadius: "50%",
+										background: "#4f46e5",
+										transform: "translateY(-50%)",
+										"@keyframes packet-flow": {
+											"0%":   { left: 0,    opacity: 0 },
+											"15%":  { opacity: 1 },
+											"85%":  { opacity: 1 },
+											"100%": { left: "calc(100% - 8px)", opacity: 0 },
+										},
+										animation: `packet-flow 1.8s ease-in-out ${i * 0.45}s infinite`,
+										boxShadow: "0 0 6px rgba(79,70,229,0.7)",
+									}}
+								/>
+							</Box>
+						)}
 					</Box>
-				</CardContent>
-			</Card>
+				))}
+			</Box>
+
+			{/* Fading skeleton rows below */}
+			<Skeleton variant="rounded" height={40} sx={{ mb: 1, borderRadius: 1, opacity: 0.5 }} />
+			{Array.from({ length: 5 }).map((_, i) => (
+				<Box key={i} sx={{ display: "flex", gap: 1, mb: 0.4 }}>
+					{Array.from({ length: 5 }).map((_, j) => (
+						<Skeleton key={j} variant="text" height={32} sx={{ flex: 1, opacity: 0.35 - i * 0.05 }} />
+					))}
+				</Box>
+			))}
 		</Box>
 	);
 
@@ -312,15 +382,21 @@ const OutputPage = () => {
 
 			<br />
 			{(status === "pending" || status === "idle") && !output ? (
-				<Box
-					sx={{
-						display: "flex",
-						justifyContent: "center",
-						alignItems: "center",
-						minHeight: "400px",
-					}}
-				>
-					<CircularProgress />
+				<Box sx={{ p: 3 }}>
+					<Skeleton variant="rounded" height={52} sx={{ mb: 2, borderRadius: 2 }} />
+					<Skeleton variant="rounded" height={40} sx={{ mb: 2, width: "55%", borderRadius: 1 }} />
+					{Array.from({ length: 8 }).map((_, i) => (
+						<Box key={i} sx={{ display: "flex", gap: 1, mb: 0.5 }}>
+							{Array.from({ length: 5 }).map((_, j) => (
+								<Skeleton
+									key={j}
+									variant="text"
+									height={40}
+									sx={{ flex: 1, opacity: 1 - i * 0.07 }}
+								/>
+							))}
+						</Box>
+					))}
 				</Box>
 			) : output?.status === "processing" ? (
 				renderProcessingState()

@@ -30,4 +30,6 @@ server/scripts/server_config.cfg
 userinput.py
 rules.mdc
 
-
+data/
+dist-url-only/
+.claude/

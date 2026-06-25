@@ -21,28 +21,20 @@
 }
 
 .homepage-container {
-    /* 1. Use the IUDX specific angle and color stops */
     background: linear-gradient(
-        190deg, 
-        #ffffff 0%,    
-        #e6eafc 50%,   
-        #8097e5 80%,   
+        190deg,
+        #ffffff 0%,
+        #e6eafc 50%,
+        #8097e5 80%,
         #2f4fc5 100%
     );
-
-    /* 2. FIX THE GRADIENT TO THE VIEWPORT 
-       This prevents the gradient from 'elongating' when you add more content. 
-       The transition will stay in the bottom-left of the screen, not the bottom-left of the page. */
     background-attachment: fixed;
-
-    /* 3. ENSURE IT COVERS THE SCREEN */
     background-size: cover;
-    
-    /* 4. YOUR EXISTING STYLES */
     min-height: 100vh;
-    padding-top: 150px;  
+    padding-top: 150px;
     color: #f8fafc;
     font-family: var(--font-family-body);
+    overflow: hidden;
 }
 
 .landing-shell {

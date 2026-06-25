@@ -7,3 +7,27 @@
 	src: local("Epilogue-VariableFont_wght"),
 		url("../assets/Fonts/Epilogue/Epilogue-VariableFont_wght.ttf");
 }
+
+/* Custom scrollbars — webkit */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(99, 102, 241, 0.28);
+  border-radius: 3px;
+  transition: background 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(99, 102, 241, 0.55);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}

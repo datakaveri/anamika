@@ -22,7 +22,9 @@ import { Link, useNavigate } from "react-router-dom";
 import {
 	AccountCircle as AccountCircleIcon,
 	Badge as BadgeIcon,
+	DarkMode as DarkModeIcon,
 	History as HistoryIcon,
+	LightMode as LightModeIcon,
 	RestartAlt as RestartAltIcon,
 	Settings as SettingsIcon,
 	VpnKey as VpnKeyIcon,
@@ -33,18 +35,21 @@ import cdpgLogo from "@/assets/images/CDPG.png";
 import { RootState } from "@/store/store";
 import { clearOutput } from "@/store/output/outputSlice";
 
+
 function Navbar() {
 	const dispatch = useDispatch();
 	const navigate = useNavigate();
 	const pageStep = useSelector((state: RootState) => state.counter.value);
 	const accessToken = useSelector((state: RootState) => state.auth.accessToken);
 	const isAuthenticated = useSelector(selectIsAuthenticated);
+	const [isDark, setIsDark] = useState(localStorage.getItem("ui-theme-mode") === "dark");
 	const [jwtDialogOpen, setJwtDialogOpen] = useState(false);
 	const [isScrolled, setIsScrolled] = useState(false);
 	const [menuAnchorEl, setMenuAnchorEl] = useState<null | HTMLElement>(null);
 	const [publicationsAnchorEl, setPublicationsAnchorEl] = useState<null | HTMLElement>(null);
 	const isMenuOpen = Boolean(menuAnchorEl);
 	const isPublicationsOpen = Boolean(publicationsAnchorEl);
+
 
 	const getUserDisplayName = () => {
 		if (!accessToken) return "User";
@@ -115,6 +120,12 @@ function Navbar() {
 		setMenuAnchorEl(null);
 	};
 
+	const handleToggleDarkMode = () => {
+		window.dispatchEvent(new CustomEvent("toggle-theme-mode"));
+		setIsDark((prev) => !prev);
+		handleCloseUserMenu();
+	};
+
 	const handleOpenSettingsPage = () => {
 		sessionStorage.setItem("spider.settingsPreviousStep", String(pageStep));
 		dispatch(incrementByAmount(11));
@@ -136,7 +147,7 @@ function Navbar() {
 		navigate("/overview");
 	};
 
-	const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
+const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
 		setPublicationsAnchorEl(event.currentTarget);
 	};
 
@@ -267,6 +278,12 @@ function Navbar() {
 						<VpnKeyIcon fontSize="small" />
 					</ListItemIcon>
 					<ListItemText>JWT</ListItemText>
+				</MenuItem>
+				<MenuItem onClick={handleToggleDarkMode}>
+					<ListItemIcon>
+						{isDark ? <LightModeIcon fontSize="small" /> : <DarkModeIcon fontSize="small" />}
+					</ListItemIcon>
+					<ListItemText>{isDark ? "Light Mode" : "Dark Mode"}</ListItemText>
 				</MenuItem>
 				<MenuItem
 					onClick={() => {

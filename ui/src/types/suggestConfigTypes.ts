@@ -37,6 +37,14 @@ export interface SuggestConfigResponse {
 						masking_char?: string;
 						apply_order?: string[];
 						characters_to_mask?: number[];
+						regex_patterns?: Array<{
+							type?: "before" | "after" | "in_between";
+							delimiter?: string;
+							start?: string;
+							end?: string;
+							masking_char?: string;
+							length?: number;
+						}>;
 				  }
 		  >;
 	tokenization?:

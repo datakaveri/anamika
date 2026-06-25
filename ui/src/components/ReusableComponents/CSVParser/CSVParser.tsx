@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button, Box, Typography, Alert } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import Papa from "papaparse";
 
@@ -11,6 +12,8 @@ interface CSVParserProps {
 const CSVParser = ({ onFileLoad, onError }: CSVParserProps) => {
 	const [fileName, setFileName] = useState<string>("");
 	const [error, setError] = useState<string>("");
+	const theme = useTheme();
+	const isDark = theme.palette.mode === "dark";
 
 	const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
 		const file = event.target.files?.[0];
@@ -19,7 +22,6 @@ const CSVParser = ({ onFileLoad, onError }: CSVParserProps) => {
 			return;
 		}
 
-		// Check if file is CSV
 		if (!file.name.endsWith(".csv")) {
 			const errorMsg = "Please upload a CSV file";
 			setError(errorMsg);
@@ -30,7 +32,6 @@ const CSVParser = ({ onFileLoad, onError }: CSVParserProps) => {
 		setFileName(file.name);
 		setError("");
 
-		// Parse CSV file
 		Papa.parse(file, {
 			header: true,
 			skipEmptyLines: true,
@@ -68,13 +69,16 @@ const CSVParser = ({ onFileLoad, onError }: CSVParserProps) => {
 				alignItems: "center",
 				gap: 2,
 				p: 3,
-				border: "2px dashed #ccc",
+				border: isDark ? "2px dashed rgba(45,212,167,0.4)" : "2px dashed #ccc",
 				borderRadius: 2,
-				backgroundColor: "#f9f9f9",
+				backgroundColor: isDark ? "rgba(18,25,38,0.7)" : "#f9f9f9",
+				transition: "border-color 0.2s, background-color 0.2s",
 			}}
 		>
-			<UploadFileIcon sx={{ fontSize: 48, color: "#666" }} />
-			<Typography variant="h6">Upload CSV File</Typography>
+			<UploadFileIcon sx={{ fontSize: 48, color: isDark ? "#2dd4a7" : "#666" }} />
+			<Typography variant="h6" sx={{ color: isDark ? "#dde6f0" : "inherit" }}>
+				Upload CSV File
+			</Typography>
 			<Button variant="contained" component="label">
 				Choose File
 				<input
@@ -99,4 +103,3 @@ const CSVParser = ({ onFileLoad, onError }: CSVParserProps) => {
 };
 
 export default CSVParser;
-

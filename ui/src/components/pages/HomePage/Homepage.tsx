@@ -1,15 +1,19 @@
 import { Container, Typography, Box, Button, Tooltip } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import { incrementByAmount } from "@/store/counter/counterSlice";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import homepageImage from "@/assets/images/logo.png";
 import { selectIsAuthenticated } from "@/store/auth/authSlice";
+import ParticleNetwork from "@/components/ReusableComponents/ParticleNetwork/ParticleNetwork";
 import "./styles.scss";
 
 function Homepage() {
 	const dispatch = useDispatch();
 	const navigate = useNavigate();
 	const isAuthenticated = useSelector(selectIsAuthenticated);
+	const theme = useTheme();
+	const isDark = theme.palette.mode === "dark";
 	const featureCards = [
 		{
 			title: "Privacy by Design",
@@ -46,7 +50,9 @@ function Homepage() {
 			maxWidth={false}
 			className="homepage-container"
 			data-testid="homepage-container"
+			style={{ position: "relative" }}
 		>
+			<ParticleNetwork />
 			<section className="landing-shell" data-testid="text-content">
 				<Box className="landing-hero">
 					<Box className="hero-header">
@@ -56,13 +62,13 @@ function Homepage() {
 								component="h1"
 								className="section-title"
 							>
-								<Box component="span" sx={{ color: "#000000" }}>
+								<Box component="span" sx={{ color: isDark ? "inherit" : "#000000" }}>
 									Secure Pipeline for Information{" "}
 								</Box>
 								<Box component="span" sx={{ color: "#f28a2a" }}>
 									De-identification
 								</Box>
-								<Box component="span" sx={{ color: "#000000" }}>
+								<Box component="span" sx={{ color: isDark ? "inherit" : "#000000" }}>
 									{" "}
 									with Encryption
 								</Box>

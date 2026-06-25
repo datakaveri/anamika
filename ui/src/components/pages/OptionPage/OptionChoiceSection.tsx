@@ -1,4 +1,5 @@
 import { Box, Typography } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import NoAccountsIcon from "@mui/icons-material/NoAccounts";
@@ -13,10 +14,12 @@ const OptionChoiceSection = ({
 	onAnonymisation,
 	onDifferentialPrivacy,
 }: OptionChoiceSectionProps) => {
+	const theme = useTheme();
+	const isDark = theme.palette.mode === "dark";
 	return (
 		<>
 			<Box textAlign="center" mb={4}>
-				<Typography variant="h5" fontWeight="bold" sx={{ color: "#1e3a8a" }}>
+				<Typography variant="h5" fontWeight="bold" sx={{ color: isDark ? "text.primary" : "#1e3a8a" }}>
 					Choose a{" "}
 					<Box component="span" sx={{ color: "#f59e0b" }}>
 						De-identification{" "}

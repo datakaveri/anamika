@@ -15,25 +15,27 @@ import {
 	TextField,
 	Autocomplete,
 	Alert,
+	Button,
 } from "@mui/material";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import { validateUrl } from "@/utils/fileUtils";
 import { useEffect } from "react";
+import { requestAutoOpen } from "@/store/privacyAssistant/privacyAssistantSlice";
 import "../styles.scss";
 
 const BLOB_URL_OPTIONS = [
-	"https://anondata.blob.core.windows.net/encrypted-data/synthetic_profiles.csv.enc",
-	"https://anondata.blob.core.windows.net/encrypted-data/dp_test_dataset.csv.enc",
+	"https://anondata2.blob.core.windows.net/encrypted-data/synthetic_profiles.csv.enc",
+	"https://anondata2.blob.core.windows.net/encrypted-data/healthcare_standard.csv.enc",
 ];
 
 const KEY_VAULT_URL_OPTIONS = [
-	"https://teekeyvault.vault.azure.net/secrets/SyntheticProfilesKey/92a081e2fda342c3a42213d3ad701945",
+	"https://anon-kv-p3dx.vault.azure.net/secrets/dataset-encryption-key/16452680acef4400baa1363dbb6d0bb6",
 ];
 
 const OUTPUT_BLOB_URL_OPTIONS = [
-	"https://anondata.blob.core.windows.net/output-data/",
+	"https://anondata2.blob.core.windows.net/output-data/",
 ];
 
 const BlobUrlsStep = () => {
@@ -66,6 +68,11 @@ const BlobUrlsStep = () => {
 		!inputError &&
 		!outputError &&
 		!keyVaultError;
+
+	const handleConfigureWithAssistant = () => {
+		dispatch(requestAutoOpen());
+		dispatch(incrementByAmount(6));
+	};
 
 	return (
 		<div className="formComponent">
@@ -149,13 +156,60 @@ const BlobUrlsStep = () => {
 				>
 					Previous
 				</CustomButton>
-				<CustomButton
-					onClick={() => dispatch(incrementByAmount(6))}
-					endIcon={<ArrowForwardIcon />}
-					disabled={!canProceed}
+
+				{/* Replace plain Next with a Privacy Assistant CTA */}
+				<Box
+					sx={{
+						position: "relative",
+						display: "inline-flex",
+						...(canProceed && {
+							"&::before": {
+								content: '""',
+								position: "absolute",
+								inset: -4,
+								borderRadius: "14px",
+								background: "linear-gradient(135deg, #4f46e5, #7c3aed, #2563eb)",
+								animation: "pa-pulse 2.4s ease-in-out infinite",
+								zIndex: 0,
+							},
+							"@keyframes pa-pulse": {
+								"0%, 100%": { opacity: 0.35, transform: "scale(1)" },
+								"50%": { opacity: 0.65, transform: "scale(1.06)" },
+							},
+						}),
+					}}
 				>
-					Next
-				</CustomButton>
+					<Button
+						variant="contained"
+						size="large"
+						startIcon={<AutoFixHighIcon sx={{ fontSize: 20 }} />}
+						onClick={handleConfigureWithAssistant}
+						disabled={!canProceed}
+						sx={{
+							position: "relative",
+							zIndex: 1,
+							px: 3,
+							py: 1.25,
+							background: canProceed
+								? "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)"
+								: undefined,
+							fontSize: "0.92rem",
+							fontWeight: 700,
+							borderRadius: "10px",
+							textTransform: "none",
+							letterSpacing: 0.2,
+							boxShadow: canProceed ? "0 4px 20px rgba(79,70,229,0.35)" : undefined,
+							"&:hover": canProceed ? {
+								background: "linear-gradient(135deg, #4338ca 0%, #6d28d9 100%)",
+								boxShadow: "0 6px 28px rgba(79,70,229,0.5)",
+								transform: "translateY(-1px)",
+							} : {},
+							transition: "all 0.2s ease",
+						}}
+					>
+						Configure Privacy Settings
+					</Button>
+				</Box>
 			</div>
 		</div>
 	);

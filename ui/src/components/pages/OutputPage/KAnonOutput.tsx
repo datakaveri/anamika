@@ -1,29 +1,324 @@
 import { useState, useContext, useRef } from "react";
+import { useTheme } from "@mui/material/styles";
 import { useSelector } from "react-redux";
 import { getOutput } from "@/store/output/outputSlice";
-import { DataTable } from "@/components/ReusableComponents/DataTable/DataTable";
 import KAnonmymisedEChart from "@/components/ReusableComponents/Echarts/K-AnonGraph";
 import {
-	Accordion,
-	AccordionDetails,
-	AccordionSummary,
 	Box,
 	Button,
+	Chip,
 	Table,
 	TableBody,
 	TableCell,
+	TableHead,
 	TableRow,
 	Typography,
 } from "@mui/material";
 import { FormValuesContext } from "@/components/pages";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import { getLocalDatasetPreviewRows } from "@/store/localDataset/localDatasetSlice";
 
 const ROWS_TO_SHOW = 10;
 const HISTORY_FORM_SNAPSHOT_KEY = "spider.historyFormSnapshot";
 const HISTORY_OUTPUT_MODE_KEY = "spider.historyOutputMode";
 
+type TechniqueStyleEntry = { label: string; bg: string; color: string };
+type TechniqueStyleMap = Record<string, TechniqueStyleEntry>;
+
+const TECHNIQUE_STYLE_LIGHT: TechniqueStyleMap = {
+	suppress:          { label: "Suppressed",  bg: "#fee2e2", color: "#dc2626" },
+	hashing_with_salt: { label: "Hashed",      bg: "#dbeafe", color: "#1d4ed8" },
+	encrypt:           { label: "Encrypted",   bg: "#dcfce7", color: "#15803d" },
+	masking:           { label: "Masked",      bg: "#fef3c7", color: "#d97706" },
+	tokenization:      { label: "Tokenised",   bg: "#ede9fe", color: "#7c3aed" },
+	charcloak:         { label: "Charcloak",   bg: "#f3f4f6", color: "#6b7280" },
+	quasi_categorical: { label: "Generalised", bg: "#fff7ed", color: "#c2410c" },
+	quasi_numerical:   { label: "Generalised", bg: "#fff7ed", color: "#c2410c" },
+	sensitive:         { label: "Sensitive",   bg: "#fce7f3", color: "#be185d" },
+};
+
+const TECHNIQUE_STYLE_DARK: TechniqueStyleMap = {
+	suppress:          { label: "Suppressed",  bg: "rgba(239,68,68,0.18)",   color: "#fca5a5" },
+	hashing_with_salt: { label: "Hashed",      bg: "rgba(59,130,246,0.18)",  color: "#93c5fd" },
+	encrypt:           { label: "Encrypted",   bg: "rgba(34,197,94,0.18)",   color: "#86efac" },
+	masking:           { label: "Masked",      bg: "rgba(234,179,8,0.18)",   color: "#fde68a" },
+	tokenization:      { label: "Tokenised",   bg: "rgba(139,92,246,0.18)",  color: "#c4b5fd" },
+	charcloak:         { label: "Charcloak",   bg: "rgba(100,116,139,0.18)", color: "#cbd5e1" },
+	quasi_categorical: { label: "Generalised", bg: "rgba(249,115,22,0.18)",  color: "#fdba74" },
+	quasi_numerical:   { label: "Generalised", bg: "rgba(249,115,22,0.18)",  color: "#fdba74" },
+	sensitive:         { label: "Sensitive",   bg: "rgba(236,72,153,0.18)",  color: "#f9a8d4" },
+};
+
+
+const buildColTechniqueMap = (vals: any, dataType: string): Record<string, string> => {
+	const d = vals?.[dataType];
+	if (!d) return {};
+	const map: Record<string, string> = {};
+
+	(d.suppress || []).forEach((c: string) => { map[c] = "suppress"; });
+	(d.hashing_with_salt || []).forEach((c: string) => { map[c] = "hashing_with_salt"; });
+	(d.charcloak || []).forEach((c: string) => { map[c] = "charcloak"; });
+	(d.sensitive || []).forEach((c: string) => { map[c] = "sensitive"; });
+
+	(d.encrypt || []).forEach((item: any) => {
+		if (typeof item === "string") map[item] = "encrypt";
+		else Object.keys(item).forEach((c) => { map[c] = "encrypt"; });
+	});
+
+	(d.masking || []).forEach((item: any) => {
+		if (typeof item === "string") map[item] = "masking";
+		else if (item?.column) map[item.column] = "masking";
+	});
+
+	(d.tokenization || []).forEach((item: any) => {
+		if (typeof item === "string") map[item] = "tokenization";
+		else if (item?.column) map[item.column] = "tokenization";
+	});
+
+	(d.quasi_identifiers?.categorical || []).forEach((item: any) => {
+		if (item?.column) map[item.column] = "quasi_categorical";
+	});
+	(d.quasi_identifiers?.numerical || []).forEach((item: any) => {
+		if (item?.column) map[item.column] = "quasi_numerical";
+	});
+
+	return map;
+};
+
+const TechniqueTag = ({ technique }: { technique: string }) => {
+	const tagTheme = useTheme();
+	const TECHNIQUE_STYLE = tagTheme.palette.mode === "dark" ? TECHNIQUE_STYLE_DARK : TECHNIQUE_STYLE_LIGHT;
+	const style = TECHNIQUE_STYLE[technique];
+	if (!style) return null;
+	return (
+		<Box
+			component="span"
+			sx={{
+				display: "inline-block",
+				mt: 0.35,
+				fontSize: "0.6rem",
+				fontWeight: 700,
+				px: 0.6,
+				py: 0.1,
+				borderRadius: 0.5,
+				background: style.bg,
+				color: style.color,
+				whiteSpace: "nowrap",
+				lineHeight: 1.6,
+			}}
+		>
+			{style.label}
+		</Box>
+	);
+};
+
+const BeforeAfterCard = ({
+	beforeRows,
+	afterRows,
+	colTechniqueMap,
+}: {
+	beforeRows: any[];
+	afterRows: any[];
+	colTechniqueMap: Record<string, string>;
+}) => {
+	const theme = useTheme();
+	const isDark = theme.palette.mode === "dark";
+	const [tab, setTab] = useState<"before" | "after">("after");
+	const [animState, setAnimState] = useState({ key: 0, dir: "R" as "L" | "R" });
+
+	const switchTab = (newTab: "before" | "after") => {
+		if (newTab === tab) return;
+		setAnimState((prev) => ({ key: prev.key + 1, dir: newTab === "after" ? "R" : "L" }));
+		setTab(newTab);
+	};
+
+	if (!beforeRows.length || !afterRows.length) return null;
+
+	// Canonical column order is always the original (before) order
+	const allCols = Object.keys(beforeRows[0]);
+	const afterColSet = new Set(Object.keys(afterRows[0]));
+	const suppressedCols = new Set(allCols.filter((c) => !afterColSet.has(c)));
+
+	const rowCount = Math.min(beforeRows.length, afterRows.length, ROWS_TO_SHOW);
+
+	let transformedCells = 0;
+	for (let i = 0; i < rowCount; i++) {
+		for (const col of allCols) {
+			if (!suppressedCols.has(col)) {
+				if (String(beforeRows[i]?.[col] ?? "") !== String(afterRows[i]?.[col] ?? "")) {
+					transformedCells++;
+				}
+			}
+		}
+	}
+
+	const displayRows = (tab === "before" ? beforeRows : afterRows).slice(0, rowCount);
+
+	return (
+		<Box sx={{ mt: 2, mb: 2 }}>
+			<Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1.5, flexWrap: "wrap", gap: 1 }}>
+				<Box>
+					<Typography variant="subtitle1" fontWeight={700}>
+						Before vs After Anonymisation
+					</Typography>
+					<Box sx={{ display: "flex", gap: 0.75, mt: 0.5, flexWrap: "wrap" }}>
+						{suppressedCols.size > 0 && (
+							<Chip size="small" label={`${suppressedCols.size} suppressed`} color="error" variant="outlined" sx={{ height: 20, fontSize: "0.68rem" }} />
+						)}
+						{transformedCells > 0 && (
+							<Chip size="small" label={`${transformedCells} cells transformed`} color="success" variant="outlined" sx={{ height: 20, fontSize: "0.68rem" }} />
+						)}
+						<Chip size="small" label={`${rowCount} rows`} variant="outlined" sx={{ height: 20, fontSize: "0.68rem" }} />
+					</Box>
+				</Box>
+				<Box sx={{ display: "flex", border: "1px solid #e0e0e0", borderRadius: 1.5, overflow: "hidden" }}>
+					{(["before", "after"] as const).map((t) => (
+						<Box
+							key={t}
+							onClick={() => switchTab(t)}
+							sx={{
+								px: 2,
+								py: 0.6,
+								cursor: "pointer",
+								fontSize: "0.8rem",
+								fontWeight: tab === t ? 700 : 400,
+								background: tab === t
+									? (isDark
+										? (t === "before" ? "rgba(239,68,68,0.15)" : "rgba(45,212,167,0.12)")
+										: (t === "before" ? "#fff5f5" : "#f0fdf4"))
+									: "transparent",
+								color: tab === t
+									? (isDark
+										? (t === "before" ? "#fca5a5" : "#86efac")
+										: (t === "before" ? "#991b1b" : "#166534"))
+									: "text.secondary",
+								transition: "all 0.15s ease",
+								userSelect: "none",
+							}}
+						>
+							{t === "before" ? "Before" : "After"}
+						</Box>
+					))}
+				</Box>
+			</Box>
+
+			<Box
+				key={animState.key}
+				sx={{
+					"@keyframes flip-from-right": {
+						"0%":   { transform: "perspective(1400px) rotateY(32deg) translateZ(-40px)", opacity: 0 },
+						"100%": { transform: "perspective(1400px) rotateY(0deg)  translateZ(0)",     opacity: 1 },
+					},
+					"@keyframes flip-from-left": {
+						"0%":   { transform: "perspective(1400px) rotateY(-32deg) translateZ(-40px)", opacity: 0 },
+						"100%": { transform: "perspective(1400px) rotateY(0deg)   translateZ(0)",     opacity: 1 },
+					},
+					animation: `${animState.dir === "R" ? "flip-from-right" : "flip-from-left"} 0.42s cubic-bezier(0.34, 1.3, 0.64, 1)`,
+					transformOrigin: "center center",
+					willChange: "transform, opacity",
+				}}
+			>
+				<Box
+					sx={{
+						overflowX: "auto",
+						borderRadius: 2,
+						border: "1.5px solid",
+						borderColor: tab === "before"
+						? (isDark ? "rgba(239,68,68,0.35)" : "#fca5a5")
+						: (isDark ? "rgba(45,212,167,0.3)" : "#86efac"),
+						transition: "border-color 0.2s ease",
+					}}
+				>
+					<Table size="small" sx={{ minWidth: 400 }}>
+						<TableHead>
+							<TableRow sx={{ background: tab === "before"
+								? (isDark ? "rgba(239,68,68,0.08)" : "#fff5f5")
+								: (isDark ? "rgba(45,212,167,0.08)" : "#f0fdf4") }}>
+								{allCols.map((col) => {
+									const technique = suppressedCols.has(col) ? "suppress" : colTechniqueMap[col];
+									return (
+										<TableCell
+											key={col}
+											sx={{
+												fontWeight: 700,
+												fontSize: "0.72rem",
+												whiteSpace: "nowrap",
+												py: 0.75,
+												verticalAlign: "top",
+												borderBottom: "2px solid",
+												borderColor: tab === "before"
+													? (isDark ? "rgba(239,68,68,0.3)" : "#fca5a5")
+													: (isDark ? "rgba(45,212,167,0.25)" : "#86efac"),
+											}}
+										>
+											<Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 0 }}>
+												<span>{col}</span>
+												{tab === "after" && technique && (
+													<TechniqueTag technique={technique} />
+												)}
+											</Box>
+										</TableCell>
+									);
+								})}
+							</TableRow>
+						</TableHead>
+						<TableBody>
+							{displayRows.map((row, rowIdx) => (
+								<TableRow
+									key={rowIdx}
+									sx={{ "&:nth-of-type(even)": { background: isDark ? "rgba(255,255,255,0.03)" : "#fafafa" }, "&:last-child td": { border: 0 } }}
+								>
+									{allCols.map((col) => {
+										const isSuppressed = suppressedCols.has(col);
+										const beforeVal = String(beforeRows[rowIdx]?.[col] ?? "");
+										const afterVal = String(afterRows[rowIdx]?.[col] ?? "");
+										const isTransformed = tab === "after" && !isSuppressed && beforeVal !== afterVal;
+
+										return (
+											<TableCell
+												key={col}
+												sx={{
+													fontSize: "0.72rem",
+													fontFamily: "monospace",
+													maxWidth: 160,
+													overflow: "hidden",
+													textOverflow: "ellipsis",
+													whiteSpace: "nowrap",
+													py: 0.6,
+													...(isTransformed && {
+														background: isDark ? "rgba(45,212,167,0.12)" : "#f0fdf4",
+														color: isDark ? "#86efac" : "#15803d",
+														fontWeight: 600,
+													}),
+													...(tab === "after" && isSuppressed && {
+														background: isDark ? "transparent" : "#f9fafb",
+														color: isDark ? "#4a5e72" : "#9ca3af",
+														fontStyle: "italic",
+													}),
+												}}
+											>
+												{tab === "after" && isSuppressed ? "—" : (row[col] ?? "—")}
+											</TableCell>
+										);
+									})}
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</Box>
+				<Typography variant="caption" color="text.secondary" sx={{ mt: 0.75, display: "block" }}>
+					{tab === "after"
+						? "Green cells = transformed values · Grey — = suppressed"
+						: "Original data before any anonymisation was applied"}
+				</Typography>
+			</Box>
+		</Box>
+	);
+};
+
+
 const KAnonOutput = () => {
 	const output = useSelector(getOutput);
+	const previewRows = useSelector(getLocalDatasetPreviewRows);
 	const values = useContext(FormValuesContext);
 	const [showProofGraph, setShowProofGraph] = useState(false);
 	const proofGraphRef = useRef<HTMLDivElement | null>(null);
@@ -45,8 +340,7 @@ const KAnonOutput = () => {
 			? historyFormSnapshot
 			: values;
 
-	const rows =
-		output?.outputs?.sample_generalized_rows ?? output?.preview;
+	const rows = output?.outputs?.sample_generalized_rows ?? output?.preview;
 	const equivalenceClassStats = output?.outputs?.equivalence_class_stats;
 
 	const hasRows = Array.isArray(rows) && rows.length > 0;
@@ -59,10 +353,7 @@ const KAnonOutput = () => {
 		if (!hasProofData) return;
 		setShowProofGraph((prev) => !prev);
 		setTimeout(() => {
-			proofGraphRef.current?.scrollIntoView({
-				behavior: "smooth",
-				block: "start",
-			});
+			proofGraphRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 		}, 0);
 	};
 
@@ -79,89 +370,25 @@ const KAnonOutput = () => {
 	const displayRows = rows.slice(0, ROWS_TO_SHOW);
 	const dataType = effectiveValues?.data_type || "";
 	const kValue = Number(effectiveValues?.[dataType]?.k_anonymize?.k ?? 0);
-	const suppressionLimit = effectiveValues?.[dataType]?.suppression_limit;
-	const selectedByOperation = [
-		{ label: "Suppression", items: effectiveValues?.[dataType]?.suppress || [] },
-		{ label: "Encryption", items: effectiveValues?.[dataType]?.encrypt || [] },
-		{ label: "Masking", items: effectiveValues?.[dataType]?.masking || [] },
-		{ label: "Hashing", items: effectiveValues?.[dataType]?.hashing_with_salt || [] },
-		{ label: "Tokenization", items: effectiveValues?.[dataType]?.tokenization || [] },
-		{ label: "Charcloak", items: effectiveValues?.[dataType]?.charcloak || [] },
-		{
-			label: "K-Anonymization",
-			items:
-				effectiveValues?.[dataType]?.quasi_identifiers ||
-				effectiveValues?.[dataType]?.generalize ||
-				[],
-		},
-	].filter((entry) => Array.isArray(entry.items) && entry.items.length > 0);
+	const colTechniqueMap = buildColTechniqueMap(effectiveValues, dataType);
+
 
 	return (
 		<Box sx={{ p: 3 }}>
-			<Box
-				sx={{
-					display: "flex",
-					alignItems: "center",
-					justifyContent: "space-between",
-					mb: 3,
-				}}
-			>
-				<Typography variant="h5" gutterBottom>
-					Sample of Anonymised Data (Showing first {ROWS_TO_SHOW} rows)
-				</Typography>
+			<Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 2 }}>
+				<Typography variant="h5">Anonymisation Results</Typography>
 				{hasProofData && (
 					<Button variant="outlined" onClick={handleProofButtonClick}>
-						Proof of K Anonymisation
+						{showProofGraph ? "Hide" : "Proof of K Anonymisation"}
 					</Button>
 				)}
 			</Box>
-			<Accordion sx={{ mb: 2 }} defaultExpanded={false}>
-				<AccordionSummary expandIcon={<ExpandMoreIcon />}>
-					<Typography fontWeight={700}>Selected Attributes Summary</Typography>
-				</AccordionSummary>
-				<AccordionDetails>
-					{selectedByOperation.length === 0 ? (
-						<Typography variant="body2" color="text.secondary">
-							No selected attributes found in form values.
-						</Typography>
-					) : (
-						<Table size="small">
-							<TableBody>
-								{selectedByOperation.map((entry) => (
-									<TableRow key={entry.label}>
-										<TableCell sx={{ fontWeight: 700, width: "34%" }}>
-											{entry.label}
-										</TableCell>
-										<TableCell>{entry.items.join(", ")}</TableCell>
-									</TableRow>
-								))}
-								<TableRow>
-									<TableCell sx={{ fontWeight: 700, width: "34%" }}>
-										K
-									</TableCell>
-									<TableCell>{kValue || "-"}</TableCell>
-								</TableRow>
-								<TableRow>
-									<TableCell sx={{ fontWeight: 700, width: "34%" }}>
-										Suppression Limit
-									</TableCell>
-									<TableCell>
-										{suppressionLimit !== undefined &&
-										suppressionLimit !== null &&
-										suppressionLimit !== ""
-											? suppressionLimit
-											: "-"}
-									</TableCell>
-								</TableRow>
-							</TableBody>
-						</Table>
-					)}
-				</AccordionDetails>
-			</Accordion>
-			<Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-				Showing {displayRows.length} rows
-			</Typography>
-			<DataTable dataObject={displayRows} numberOfRows={ROWS_TO_SHOW} />
+
+			<BeforeAfterCard
+				beforeRows={previewRows}
+				afterRows={displayRows}
+				colTechniqueMap={colTechniqueMap}
+			/>
 
 			{showProofGraph && hasProofData && (
 				<Box sx={{ mt: 3 }} ref={proofGraphRef}>

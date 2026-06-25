@@ -41,6 +41,15 @@ export const blockCardSx = {
 	},
 } as const;
 
+/* Spread alongside blockCardSx when isDark to get SpiderOverview-style dark hover */
+export const darkBlockCardOverrideSx = {
+	color: "#dde6f0",
+	"&:hover": {
+		transform: "translateY(-4px)",
+		boxShadow: "0 0 20px rgba(45,212,167,0.18)",
+	},
+} as const;
+
 export const clickableSx = (selectedBlock: string, id: string) =>
 	({
 		cursor: "pointer",
@@ -50,7 +59,16 @@ export const clickableSx = (selectedBlock: string, id: string) =>
 				: "2px solid transparent",
 	}) as const;
 
-export const popupPaperSx = (popupOpen: boolean, top: number, left: number) =>
+export const darkClickableSx = (selectedBlock: string, id: string) =>
+	({
+		cursor: "pointer",
+		border:
+			selectedBlock === id
+				? "2px solid rgba(45,212,167,0.7)"
+				: "1px solid rgba(28,42,62,0.8)",
+	}) as const;
+
+export const popupPaperSx = (popupOpen: boolean, top: number, left: number, isDark: boolean = false) =>
 	({
 		position: "fixed",
 		top,
@@ -59,12 +77,14 @@ export const popupPaperSx = (popupOpen: boolean, top: number, left: number) =>
 		maxWidth: "calc(100vw - 48px)",
 		p: 2,
 		borderRadius: "14px",
-		background: "linear-gradient(135deg, #ffffff, #f8fafc)",
-		border: "1px solid #dbe4f0",
+		background: isDark
+			? "linear-gradient(135deg, #121926, #0e1420)"
+			: "linear-gradient(135deg, #ffffff, #f8fafc)",
+		border: isDark ? "1px solid #1c2a3e" : "1px solid #dbe4f0",
+		color: isDark ? "#dde6f0" : "inherit",
 		zIndex: 1600,
 		opacity: popupOpen ? 1 : 0,
 		transform: popupOpen ? "translateY(0)" : "translateY(14px)",
 		pointerEvents: popupOpen ? "auto" : "none",
 		transition: "all 0.22s ease",
 	}) as const;
-

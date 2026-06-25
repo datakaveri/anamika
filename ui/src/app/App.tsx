@@ -7,6 +7,7 @@ import AuthGuard from "@/components/AuthGuard";
 import { useEffect, useMemo, useState } from "react";
 import { bindThemeModeEvents, getInitialThemeMode, ThemeMode } from "./themeMode";
 import "./App.scss";
+import "./dark-theme.scss";
 
 function App() {
 	const [mode, setMode] = useState<ThemeMode>(getInitialThemeMode);
@@ -15,12 +16,38 @@ function App() {
 		return bindThemeModeEvents(setMode);
 	}, []);
 
+	useEffect(() => {
+		document.documentElement.setAttribute("data-theme", mode);
+	}, [mode]);
+
 	const appTheme = useMemo(
 		() =>
 			createTheme(theme, {
-				palette: {
-					mode,
-				},
+				palette: mode === "dark" ? {
+					mode: "dark",
+					background: { default: "#090d16", paper: "#121926" },
+					primary:    { main: "#2dd4a7", contrastText: "#090d16" },
+					secondary:  { main: "#f2a93b", contrastText: "#090d16" },
+					error:      { main: "#ff7a59" },
+					divider:    "#1c2a3e",
+					text:       { primary: "#dde6f0", secondary: "#8090a8" },
+				} : { mode: "light" },
+				...(mode === "dark" ? {
+					components: {
+						MuiFormLabel: {
+							styleOverrides: { root: { color: "#8090a8" } },
+						},
+						MuiAppBar: {
+							styleOverrides: { root: { color: "#dde6f0" } },
+						},
+						MuiOutlinedInput: {
+							styleOverrides: { root: { color: "#dde6f0" } },
+						},
+						MuiInputLabel: {
+							styleOverrides: { root: { color: "#8090a8" } },
+						},
+					},
+				} : {}),
 			}),
 		[mode],
 	);
