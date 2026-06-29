@@ -30,4 +30,5 @@ server/scripts/server_config.cfg
 userinput.py
 rules.mdc
 
-
+data/
+*.csv.enc

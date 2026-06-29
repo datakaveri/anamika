@@ -73,9 +73,9 @@ const LocalFileSelector = () => {
 	useTeePublicKey();
 
 	const [configMetadata, setConfigMetadata] = useState<FileMetadata | null>(null);
-	const [blobUrl, setBlobUrl] = useState<string>('');
-	const [keyVaultUrl, setKeyVaultUrl] = useState<string>('');
-	const [outputContainerUrl, setOutputContainerUrl] = useState<string>('');
+	const [blobUrl, setBlobUrl] = useState<string>('https://anondata2.blob.core.windows.net/encrypted-data/synthetic_profiles.csv.enc');
+	const [keyVaultUrl, setKeyVaultUrl] = useState<string>('https://anon-kv-p3dx.vault.azure.net/secrets/dataset-encryption-key/16452680acef4400baa1363dbb6d0bb6');
+	const [outputContainerUrl, setOutputContainerUrl] = useState<string>('https://anondata2.blob.core.windows.net/output-data/');
 
 	useEffect(() => {
 		if (!outputContainerUrl?.trim()) return;
