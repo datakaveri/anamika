@@ -1,8 +1,20 @@
 # Direct Dataset Upload to TEE — Implementation Plan
 
 **Branch:** `build/p3dx-384-curated-v1`
-**Status:** Proposal — endpoint contract (§4, §8) needs TEE-side sign-off before Phase 4.
-**Enclave:** `Standard_DC2as_v5` — 2 vCPU / 8 GiB / no local temp disk.
+**Status:** **Frontend is implemented, built and verified.** Backend work outstanding.
+**Enclave:** `Standard_DC2as_v5` — 2 vCPU / 8 GiB / no local temp disk (confirmed).
+
+> ### If you are implementing the middleware or the TEE, start here instead
+>
+> This document is the **design rationale** — why the numbers are what they are, what was rejected and why. Useful context, but it is not the build instruction.
+>
+> | You want | Read |
+> |---|---|
+> | Exact endpoints, payloads, nginx config, security checks | **`backend-changes-direct-upload.md`** |
+> | Drop-in enclave code (session manager, crypto, output writer) | **`reference/enclave_direct_upload.py`** — runs and self-tests, not pseudocode |
+> | Why a design decision was made the way it was | this document |
+>
+> The crypto in the reference module has been verified byte-for-byte against the browser's actual code (`tools/crypto_interop_verify.py`). Use it rather than reimplementing from prose — nonce derivation and AAD encoding are exactly the details that are easy to get subtly wrong and painful to debug across two codebases.
 
 ---
 
@@ -171,10 +183,10 @@ GET    /enclave/upload/{upload_id}/status
 POST   /enclave/upload/{upload_id}/complete
 DELETE /enclave/upload/{upload_id}
 
-GET    /enclave/output/{run_id}/manifest          # §8 — output download
-GET    /enclave/output/{run_id}/chunk/{index}
-DELETE /enclave/output/{run_id}
+GET    /enclave/output/download?url=<blob url>    # §8 — output download
 ```
+
+That is the complete list. **Six endpoints, not more** — the output is a single encrypted blob fetched in one streamed request, not a manifest plus per-chunk fetches.
 
 ### 4.1 `POST /enclave/upload/init`
 
@@ -620,18 +632,19 @@ Simpler, because the enclave holds the output and chunks are addressable: re-fet
 
 ## 10. Execution phases
 
-| Phase | Work | Blocking? |
+| Phase | Work | Status |
 |---|---|---|
-| **0. Contract** | Sign off §4 + §6 + §7 + §8 with the TEE owner. | **Yes** — nothing integrates without it. |
-| **1. FE crypto** | `cryptoUtils` additions + the upload worker. Verify against a local Python script that mirrors the enclave decrypt logic exactly. | No — can start immediately, in parallel with Phase 0. |
-| **2. FE UI** | Third radio option, head-slice preview, size gates, progress component, skip `BlobUrlsStep`. | No |
-| **3. Local integration** | Small Python mock implementing all eight endpoints with the real enclave logic; full end-to-end test on localhost. | No |
-| **4. Real backend** | nginx/middleware config (§6); enclave session manager, tmpfs spooling, `enclave://` resolver. | After Phase 0 |
-| **5. Output download** | §8 — output key, manifest/chunk endpoints, File System Access API writer + Blob fallback, ephemerality warnings. | After Phase 4 |
-| **6. Resume** | §9 — IndexedDB persistence, resume banner, file re-acquisition, TEE key fingerprint check. | After Phase 5 |
-| **7. Hardening** | Quotas, TTL sweepers, abort/cleanup, ownership authz, and **timing a full run at the size cap on the real DC2as_v5** to set the final limit. | After Phase 6 |
+| **1. FE crypto** | `cryptoUtils` AES-GCM additions + upload worker, verified against the Python enclave reference | **Done** |
+| **2. FE UI** | Third data-source option, head-slice preview, size gates, progress, `BlobUrlsStep` skipped | **Done** |
+| **3. Local verification** | Python reference + mock + interop and end-to-end tests | **Done** |
+| **5. Output download** | Output key, container format, streaming decrypt, integrity checks, ephemerality warnings | **Done** |
+| **6. Resume** | IndexedDB persistence, resume banner, file re-acquisition, TEE key fingerprint check | **Done** |
+| **4. Real backend** | nginx/middleware config (§6); enclave session manager, tmpfs spooling, `enclave://` resolver, output writer | **Outstanding** — see `backend-changes-direct-upload.md` |
+| **7. Hardening** | Quotas, TTL sweepers, ownership authz, and **timing a full run at the size cap on the real DC2as_v5** to set the final limit | **Outstanding** |
 
-**Phase 1 de-risking is worth emphasising:** writing the Python mirror script *first* means the crypto is proven byte-for-byte before either the middleware or the enclave exists. This is the same approach that worked for the DICOM decrypt script — it catches nonce-derivation, AAD-encoding, and endianness mismatches in minutes instead of during live integration.
+The frontend was deliberately built before the backend existed, with the crypto proven byte-for-byte against the Python reference first. That ordering means any failure during backend integration is on the backend side — the browser half is already known-good, which removes the usual "which end is wrong?" ambiguity from a two-codebase crypto bring-up.
+
+Verification commands are in `local-testing.md` §"Automated checks".
 
 ---
 
