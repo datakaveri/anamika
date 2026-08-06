@@ -238,7 +238,46 @@ Then `/enclave/status` reports:
 | Output blob TTL | 2 hours |
 
 - **TTL sweeper** for both upload sessions (delete scratch + keys) and output blobs.
-- **Scratch on tmpfs**, size-capped: `mount -t tmpfs -o size=1G,noexec,nosuid,nodev tmpfs /enclave/scratch`. `Standard_DC2as_v5` has no local temp disk, so RAM is the only storage inside the SEV-SNP boundary — which is the secure choice anyway.
+
+**Scratch on tmpfs.** `Standard_DC2as_v5` has no local temp disk, so RAM is the only storage inside the SEV-SNP boundary — the secure choice anyway. The enclave runs as a **container inside the confidential VM**, so this belongs in the container spec, not the host's `/etc/fstab` — a host mount would not appear inside the container's namespace.
+
+Docker / podman:
+```
+--tmpfs /enclave/scratch:rw,size=1g,mode=0700,noexec,nosuid,nodev
+```
+
+docker-compose:
+```yaml
+tmpfs:
+  - /enclave/scratch:rw,size=1g,mode=0700,noexec,nosuid,nodev
+```
+
+Kubernetes:
+```yaml
+volumes:
+  - name: enclave-scratch
+    emptyDir: { medium: Memory, sizeLimit: 1Gi }
+```
+
+> **On Kubernetes, `medium: Memory` counts against the container's memory limit.** If the limit isn't raised by the same 1Gi, the container is OOMKilled the moment scratch fills — and it will present as the pipeline dying mid-run, not as a storage error. `emptyDir` also can't set `noexec,nosuid,nodev`; if those matter, use a CSI ephemeral volume or run under docker/podman where `--tmpfs` accepts them.
+
+`size=1g` is a cap, not a reservation — tmpfs allocates pages on write, so it costs nothing until used. Sizing: ~100 MB reassembled dataset plus ~100 MB output container per concurrent run, so 1Gi is comfortable.
+
+Set `ENCLAVE_SCRATCH_DIR=/enclave/scratch` in the container environment, or the module falls back to its own default and you get a silent path mismatch.
+
+**Gunicorn: run a single worker.**
+
+```
+--workers 1 --worker-class gthread --threads 8 --timeout 300
+```
+
+`UploadManager` holds sessions in an in-process dict, and the unwrapped AES keys live in that process's memory deliberately — they must never reach disk or a shared store. With 2+ workers, a session created by `/init` in worker A is invisible to worker B, so chunk PUTs land on the wrong worker at random and fail with "Unknown or expired upload session". It presents as a flaky network bug.
+
+One worker costs little here: 2 vCPU, and the pipeline is the CPU hog rather than the HTTP layer. Threads are what stop a 64 MiB PUT blocking `/status` for other callers.
+
+`--timeout 300` matters independently: gunicorn's **default is 30s** and it kills the worker mid-upload. A 64 MiB chunk is ~54s at 10 Mbps. Match nginx's 300s.
+
+If the pipeline currently runs inline in the request handler, move it to a background thread — with a single worker it would otherwise block every other request for the whole anonymisation run.
 
 ### 2.8 Enclave memory on DC2as_v5 (8 GiB, 2 vCPU)
 

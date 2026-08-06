@@ -275,9 +275,22 @@ type DataSourceMode = "upload" | "existing" | "direct";
 // Formats accepted by direct upload. Excel and DICOM are read whole (they have
 // no meaningful head-slice preview), so their size caps in `direct_upload` are
 // deliberately tighter than CSV/JSON.
-const DIRECT_FORMATS: LocalDatasetFormat[] = ["csv", "json", "excel", "dicom"];
+//
+// The curated build restricts uploads to CSV — direct upload follows the same
+// rule, so both upload options offer exactly the same formats rather than the
+// third one quietly accepting more than the second.
+const DIRECT_FORMATS: LocalDatasetFormat[] = CURATED_SAMPLES_ONLY
+	? ["csv"]
+	: ["csv", "json", "excel", "dicom"];
 
-const DIRECT_ACCEPT = ".csv,.json,.xlsx,.xls,.dcm";
+const DIRECT_EXTENSIONS: Record<string, string> = {
+	csv: ".csv",
+	json: ".json",
+	excel: ".xlsx,.xls",
+	dicom: ".dcm",
+};
+
+const DIRECT_ACCEPT = DIRECT_FORMATS.map((f) => DIRECT_EXTENSIONS[f]).join(",");
 
 function detectFormat(fileName: string): LocalDatasetFormat | null {
 	const ext = fileName.toLowerCase().split(".").pop() ?? "";
@@ -575,9 +588,14 @@ const LocalDataSelector = () => {
 
 		const format = detectFormat(file.name);
 		if (!format || !DIRECT_FORMATS.includes(format)) {
+			const accepted = DIRECT_FORMATS.map((f) => FORMAT_LABEL[f] ?? f.toUpperCase());
 			dispatch(
 				setLocalDatasetError(
-					`Unsupported file type. Direct upload accepts CSV, JSON, Excel, or DICOM.`
+					`Unsupported file type. Direct upload accepts ${
+						accepted.length === 1
+							? accepted[0]
+							: `${accepted.slice(0, -1).join(", ")} or ${accepted[accepted.length - 1]}`
+					}.`
 				)
 			);
 			return;
@@ -812,9 +830,12 @@ const LocalDataSelector = () => {
 								/>
 							</Button>
 							<Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.5 }}>
-								CSV or JSON up to {formatFileSize(direct_upload.maxBytesByFormat.csv)} ·
-								Excel up to {formatFileSize(direct_upload.maxBytesByFormat.excel)} ·
-								DICOM up to {formatFileSize(direct_upload.maxBytesByFormat.dicom)}
+								{DIRECT_FORMATS.map(
+									(f) =>
+										`${FORMAT_LABEL[f] ?? f.toUpperCase()} up to ${formatFileSize(
+											direct_upload.maxBytesByFormat[f]
+										)}`
+								).join(" · ")}
 							</Typography>
 						</Box>
 

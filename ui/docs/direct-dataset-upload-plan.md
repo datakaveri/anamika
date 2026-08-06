@@ -170,6 +170,8 @@ The Tanuh enclave accumulates plaintext in a growing RAM buffer (`var assembled 
 
 Mount the scratch tmpfs with an explicit `size=` cap so a bug cannot exhaust enclave RAM, and set `noexec,nosuid,nodev`.
 
+The enclave runs as a **container inside the confidential VM**, so this is declared in the container spec, not the host's `/etc/fstab` — a host mount would not be visible in the container's namespace. Exact snippets for docker / compose / Kubernetes are in `backend-changes-direct-upload.md` §2.7, along with the Kubernetes caveat that `emptyDir: {medium: Memory}` counts against the container memory limit.
+
 ---
 
 ## 4. Wire protocol
