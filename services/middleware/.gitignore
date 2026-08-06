@@ -1,0 +1,11 @@
+*.pyc
+*__pycache__/
+
+# Local config with real secrets — never commit. See DPconfig.example.json for the shape.
+DPconfig.json
+
+# Local working docs / notes — kept out of the repo, still visible in the editor.
+Direct-upload.md
+deploy_azure.md
+deploy_aws.md
+context
