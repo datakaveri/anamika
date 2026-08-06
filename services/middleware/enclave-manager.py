@@ -1,11 +1,15 @@
 from flask import Flask, request, jsonify, Response
+import base64
 import requests
 import os
 import json
 import logging
 import time
+from datetime import datetime, timezone
+from urllib.parse import urlparse
 from flask_cors import CORS
-from azure_helpers import fetch_keyvault_secret
+from azure_helpers import fetch_keyvault_secret, get_blob_stream
+from routes.privacy import register_privacy_routes, get_session, normalize_hierarchies, _get_unique_column_values, _llm_url, _llm_url_fallback, _llm_timeout, _fire_history, _auth_api_key
 
 app = Flask(__name__)
 
@@ -19,7 +23,7 @@ CORS(
             ],
             "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
             "allow_headers": ["Content-Type", "Authorization", "X-Requested-With"],
-            "expose_headers": ["Content-Type", "Authorization"],
+            "expose_headers": ["Content-Type", "Authorization", "Content-Disposition"],
             "supports_credentials": True,
             "max_age": 3600
         }
@@ -28,6 +32,8 @@ CORS(
 )
 
 logging.basicConfig(level=logging.WARNING)
+
+register_privacy_routes(app)
 
 jwt_wait_time = 180
 
@@ -58,6 +64,20 @@ state = {
 }
 
 is_app_running = False
+
+
+def _get_username_from_jwt() -> str | None:
+    """Decode the Bearer JWT and return sub/username/email without verification."""
+    auth = request.headers.get("Authorization", "")
+    if not auth.startswith("Bearer "):
+        return None
+    try:
+        payload_b64 = auth[7:].split(".")[1]
+        payload_b64 += "=" * (-len(payload_b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(payload_b64))
+        return payload.get("sub") or payload.get("username") or payload.get("email")
+    except Exception:
+        return None
 
 
 def forward_request(method, path):
@@ -95,6 +115,98 @@ def forward_request(method, path):
         }), 502
 
 
+def forward_pipeline_request(method, path, timeout=300):
+    """Forward pipeline/run requests to TEE VM, injecting username from JWT."""
+    url = f"{ENCLAVE_131_BASE}{path}"
+    payload = request.get_json(silent=True) or {}
+
+    username = _get_username_from_jwt()
+    if username:
+        payload["username"] = username  # always override to prevent spoofing
+
+    # Inject session-derived fields for k-anon pipelines (UI values take precedence)
+    if path in ("/run_k_anon_pipeline", "/run_chunkanon_pipeline"):
+        session_id = payload.get("session_id")
+        if session_id:
+            session = get_session(session_id)
+            if session:
+                if session.get("categorical_hierarchies"):
+                    payload["categorical_hierarchies"] = normalize_hierarchies(
+                        session["categorical_hierarchies"]
+                    )
+                if session.get("k") is not None:
+                    payload.setdefault("k", session["k"])
+                if session.get("suppression_limit") is not None:
+                    payload.setdefault("suppression_limit", session["suppression_limit"])
+
+    logging.warning(f"PIPELINE → {method} {path} user={username}")
+
+    _is_pipeline_run = path in ("/run_k_anon_pipeline", "/run_dp_pipeline", "/run_chunkanon_pipeline", "/run_dicom_pipeline")
+    _started_at = datetime.now(timezone.utc)
+    _start_mono = time.monotonic()
+
+    try:
+        if method == "GET":
+            resp = requests.get(url, params=request.args, timeout=timeout)
+        elif method == "POST":
+            resp = requests.post(
+                url,
+                json=payload,
+                headers={"Content-Type": "application/json"},
+                timeout=timeout,
+            )
+        else:
+            return jsonify({"error": "Method not supported"}), 405
+
+        # Record run-history for pipeline completions
+        if _is_pipeline_run and _auth_api_key():
+            _completed_at  = datetime.now(timezone.utc)
+            _duration_ms   = int((time.monotonic() - _start_mono) * 1000)
+            _pipeline_type = path.lstrip("/").replace("run_", "").replace("_pipeline", "")
+            _run_config: dict = {}
+            if path in ("/run_k_anon_pipeline", "/run_chunkanon_pipeline"):
+                qi = payload.get("quasi_identifiers") or {}
+                _run_config = {
+                    "k":                payload.get("k"),
+                    "suppression_limit": payload.get("suppression_limit"),
+                    "quasi_identifiers": (qi.get("categorical") or []) + (qi.get("numerical") or []),
+                    "sensitive_column":  payload.get("sensitive_parameter"),
+                }
+            _fire_history("/p3dx/run-history", {
+                "username":      username or "anonymous",
+                "run_config":    _run_config,
+                "pipeline_type": _pipeline_type,
+                "status":        "completed" if resp.status_code == 200 else "failed",
+                "started_at":    _started_at.isoformat(),
+                "completed_at":  _completed_at.isoformat(),
+                "duration_ms":   _duration_ms,
+                "error_message": None if resp.status_code == 200 else f"HTTP {resp.status_code}",
+            })
+
+        return Response(
+            response=resp.content,
+            status=resp.status_code,
+            content_type=resp.headers.get("Content-Type", "application/json"),
+        )
+
+    except requests.exceptions.RequestException as e:
+        logging.error(f"Pipeline forwarding failed: {e}")
+        if _is_pipeline_run and _auth_api_key():
+            _fire_history("/p3dx/run-history", {
+                "username":      username or "anonymous",
+                "pipeline_type": path.lstrip("/").replace("run_", "").replace("_pipeline", ""),
+                "status":        "failed",
+                "started_at":    _started_at.isoformat(),
+                "completed_at":  datetime.now(timezone.utc).isoformat(),
+                "duration_ms":   int((time.monotonic() - _start_mono) * 1000),
+                "error_message": str(e),
+            })
+        return jsonify({
+            "title": "Broker Error",
+            "description": str(e)
+        }), 502
+
+
 @app.route("/enclave/deploy", methods=["POST"])
 def deploy_enclave():
     global is_app_running, state
@@ -115,6 +227,8 @@ def deploy_enclave():
             compose_url = COMPOSE_URLS.get("dp")
         elif application == "skald":
             compose_url = COMPOSE_URLS.get("skald")
+        elif application == "skald-dicom":
+            compose_url = COMPOSE_URLS.get("skald_dicom")
         else:
             return jsonify({
                 "title": "Error",
@@ -259,6 +373,77 @@ def proxy_status():
     return forward_request("GET", "/enclave/status")
 
 
+# Allowlist for the DICOM output download proxy. Only blobs in this exact
+# account+container, and only `.enc` files, can ever be fetched — this keeps the
+# endpoint from being abused as an open proxy / SSRF against arbitrary URLs.
+# Overridable via env if the output storage location changes.
+DICOM_OUTPUT_HOST      = os.getenv("DICOM_OUTPUT_HOST", "anondata2.blob.core.windows.net")
+DICOM_OUTPUT_CONTAINER = os.getenv("DICOM_OUTPUT_CONTAINER", "output-data")
+
+
+def _is_allowed_output_blob(blob_url: str) -> bool:
+    """True only for https URLs pointing at the known DICOM output container's
+    .enc blobs — no other host, no other container, no path traversal."""
+    try:
+        p = urlparse(blob_url)
+    except Exception:
+        return False
+    if p.scheme != "https" or p.netloc != DICOM_OUTPUT_HOST:
+        return False
+    prefix = DICOM_OUTPUT_CONTAINER + "/"
+    path = p.path.lstrip("/")
+    if not path.startswith(prefix):
+        return False
+    blob_name = path[len(prefix):]
+    return bool(blob_name) and ".." not in blob_name and blob_name.endswith(".enc")
+
+
+@app.route("/enclave/dicom-output", methods=["GET"])
+def dicom_output_download():
+    """Stream an encrypted DICOM output blob to the browser through this VM's
+    Managed Identity — no SAS and no account key ever reaches the client. The
+    blob stays encrypted end to end (the Fernet key never leaves Key Vault).
+    Requires an authenticated Bearer JWT and only serves `.enc` blobs from the
+    known output container.
+
+    UI usage: fetch this with the Authorization header, then trigger a download
+    from the returned blob (a plain <a download> won't work — it can't send the
+    Bearer token):
+        GET /enclave/dicom-output?url=<outputBlobUrl>   Authorization: Bearer <jwt>
+    """
+    if not _get_username_from_jwt():
+        return jsonify({"title": "Unauthorized", "description": "Authentication required."}), 401
+
+    blob_url = request.args.get("url", "")
+    if not _is_allowed_output_blob(blob_url):
+        return jsonify({"title": "Forbidden", "description": "Not an allowed DICOM output blob."}), 403
+
+    try:
+        upstream = get_blob_stream(blob_url, IMDS_CONFIG)
+    except requests.exceptions.HTTPError as e:
+        code = e.response.status_code if e.response is not None else 502
+        logging.error(f"DICOM blob fetch failed: HTTP {code}")
+        # 404 = blob genuinely missing (client-relevant); anything else is a
+        # server-side/storage problem surfaced as 502.
+        return jsonify({"title": "Download failed", "description": f"Storage returned {code}."}), (404 if code == 404 else 502)
+    except requests.exceptions.RequestException as e:
+        logging.error(f"DICOM blob fetch error: {e}")
+        return jsonify({"title": "Broker Error", "description": str(e)}), 502
+
+    filename = blob_url.rstrip("/").split("/")[-1]
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    if upstream.headers.get("Content-Length"):
+        headers["Content-Length"] = upstream.headers["Content-Length"]
+
+    # Stream in chunks so large DICOM files aren't buffered fully in memory.
+    return Response(
+        upstream.iter_content(chunk_size=256 * 1024),
+        status=200,
+        content_type=upstream.headers.get("Content-Type", "application/octet-stream"),
+        headers=headers,
+    )
+
+
 @app.route("/enclave/inference", methods=["GET"])
 def proxy_inference():
     return forward_request("GET", "/enclave/inference")
@@ -280,6 +465,116 @@ def proxy_reference_values():
             "title": "Key Vault Error",
             "description": str(e)
         }), 502
+
+
+@app.route("/run_dp_pipeline", methods=["POST"])
+def run_dp_pipeline():
+    return forward_pipeline_request("POST", "/run_dp_pipeline")
+
+
+@app.route("/run_k_anon_pipeline", methods=["POST"])
+def run_k_anon_pipeline():
+    return forward_pipeline_request("POST", "/run_k_anon_pipeline")
+
+
+@app.route("/run_chunkanon_pipeline", methods=["POST"])
+def run_chunkanon_pipeline():
+    return forward_pipeline_request("POST", "/run_chunkanon_pipeline")
+
+
+@app.route("/save_config", methods=["POST"])
+def save_config():
+    return forward_pipeline_request("POST", "/save_config", timeout=30)
+
+
+@app.route("/get_dataset_names", methods=["GET"])
+def get_dataset_names():
+    return forward_pipeline_request("GET", "/get_dataset_names", timeout=30)
+
+
+@app.route("/run/status", methods=["GET"])
+def run_status():
+    return forward_request("GET", "/run/status")
+
+
+@app.route("/run_dicom_pipeline", methods=["POST"])
+def run_dicom_pipeline():
+    return forward_pipeline_request("POST", "/run_dicom_pipeline")
+
+
+@app.route("/build-hierarchy", methods=["POST"])
+def build_hierarchy():
+    body       = request.get_json(silent=True) or {}
+    session_id = body.get("session_id")  # optional
+    columns    = body.get("columns", [])
+
+    session = get_session(session_id) if session_id else None
+
+    # columns may be {column, values} objects or bare strings
+    columns_payload = []
+    skipped = []
+    for col in columns:
+        if isinstance(col, dict) and col.get("values"):
+            columns_payload.append(col)
+        else:
+            name = col if isinstance(col, str) else col.get("column", "")
+            if session:
+                values = _get_unique_column_values(session["csv_bytes"], name)
+                if values is None:
+                    skipped.append(name)
+                    continue
+                columns_payload.append({"column": name, "values": values})
+            else:
+                skipped.append(name)
+
+    if not columns_payload:
+        return jsonify({"hierarchies": [], "skipped": skipped}), 200
+
+    primary  = _llm_url()
+    fallback = _llm_url_fallback()
+    timeout  = _llm_timeout()
+    try:
+        resp = requests.post(f"{primary}/build-hierarchy", json={"columns": columns_payload}, timeout=timeout)
+    except requests.exceptions.ConnectionError:
+        try:
+            resp = requests.post(f"{fallback}/build-hierarchy", json={"columns": columns_payload}, timeout=timeout)
+        except requests.exceptions.RequestException as e:
+            logging.error("LLM /build-hierarchy unreachable: %s", e)
+            return jsonify({"error": "LLM_UNAVAILABLE", "message": "Hierarchy service is unavailable. Retry or skip."}), 503
+    except requests.exceptions.Timeout:
+        return jsonify({"error": "LLM_UNAVAILABLE", "message": "Hierarchy service timed out. Retry or skip."}), 503
+    except requests.exceptions.RequestException as e:
+        logging.error("LLM /build-hierarchy error: %s", e)
+        return jsonify({"error": "LLM_UNAVAILABLE", "message": "Hierarchy service is unavailable. Retry or skip."}), 503
+
+    if resp.status_code == 503:
+        return jsonify({"error": "LLM_UNAVAILABLE", "message": "Ollama is not running. Retry or skip hierarchy generation."}), 503
+    if resp.status_code != 200:
+        logging.error("LLM /build-hierarchy non-200 %s", resp.status_code)
+        return jsonify({"error": "BUILD_FAILED", "message": "Failed to build hierarchies."}), 500
+
+    try:
+        llm_result = resp.json()
+    except Exception:
+        return jsonify({"error": "BUILD_FAILED", "message": "Invalid response from hierarchy service."}), 500
+
+    # Filter out entries where hierarchy is null or empty — never forward a null lattice
+    new_hierarchies = [
+        h for h in (llm_result.get("hierarchies") or [])
+        if h.get("column") and h.get("hierarchy")  # falsy = null, {}, or missing
+    ]
+
+    # Store in session if session_id was provided
+    if session:
+        existing = {h["column"]: h for h in session.get("categorical_hierarchies", [])}
+        for h in new_hierarchies:
+            existing[h["column"]] = h
+        session["categorical_hierarchies"] = list(existing.values())
+
+    return jsonify({
+        "hierarchies": new_hierarchies,
+        "skipped":     skipped,
+    }), 200
 
 
 @app.route("/health", methods=["GET"])
