@@ -8,6 +8,7 @@ import { Navigate } from "react-router-dom";
 import ChatPanel from "@/pages/PrivacyAssistant/ChatPanel";
 import { Box, Tooltip, Typography } from "@mui/material";
 import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
+import { useDevAttestation } from "@/hooks/useDevAttestation";
 
 // Privacy Assistant / chatbot are temporarily disabled for this build — flip
 // this back to true to restore the live chat panel (see also the matching
@@ -69,6 +70,10 @@ const ComingSoonChatHandle = () => (
 );
 
 const Router = () => {
+	// No-op unless VITE_DEV_ATTESTATION=1 in a dev build; compiled out of
+	// production bundles. See src/hooks/useDevAttestation.ts.
+	useDevAttestation();
+
 	return (
 		<>
 			<Navbar />

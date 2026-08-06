@@ -301,6 +301,28 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"public_key_pem": public_key_pem()})
                 return
 
+            if path == "/enclave/dev/attestation":
+                # Synthetic MAA claims in the real shape, so the UI's production
+                # extractPublicKeyFromJwtClaims() path runs unchanged. The claim
+                # value is base64(base64-DER-body), which is what the real
+                # attestation service publishes.
+                der_b64 = "".join(
+                    line for line in public_key_pem().splitlines()
+                    if not line.startswith("-----")
+                )
+                now = int(time.time())
+                self._json(200, {
+                    "iss": "http://localhost-mock-enclave",
+                    "iat": now,
+                    "exp": now + 3600,
+                    "x-ms-runtime": {
+                        "client-payload": {
+                            "public key": base64.b64encode(der_b64.encode()).decode(),
+                        }
+                    },
+                })
+                return
+
             self._error(404, f"No such endpoint: {path}")
         except UploadError as e:
             self._error(e.status, e.description)

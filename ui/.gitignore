@@ -36,3 +36,7 @@ dist-url-only/
 # Python bytecode from docs/reference and tools
 __pycache__/
 *.pyc
+
+# Local dev overrides (VITE_TEE_URL, VITE_DEV_ATTESTATION)
+.env.local
+.venv-mock/

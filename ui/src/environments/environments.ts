@@ -26,9 +26,28 @@ export const inference_visualizer = {
 	url: "https://dp.ppdx.iudx.org.in/inference_visualizer",
 };
 
+// Override with VITE_TEE_URL in .env.local to point the app at the local mock
+// enclave (tools/mock_enclave.py) instead of the deployed middleware.
 export const tee_url={
-	url:"https://flowgate.iudx.org.in",
+	url: import.meta.env.VITE_TEE_URL || "https://flowgate.iudx.org.in",
 }
+
+/**
+ * Local-development attestation stub.
+ *
+ * The TEE public key normally comes from a real MAA attestation token, which
+ * requires a deployed enclave — so nothing that encrypts to that key can be
+ * exercised on a laptop. With VITE_DEV_ATTESTATION=1 the app instead pulls
+ * synthetic claims (in the real MAA shape) from the mock enclave, so the
+ * production key-extraction path still runs for real; only the attestation
+ * itself is stubbed.
+ *
+ * Gated on import.meta.env.DEV, which Vite replaces with `false` in production
+ * builds — so this and everything it guards is dead-code-eliminated from `bun
+ * run build` output. It cannot be switched on in a deployed bundle.
+ */
+export const DEV_ATTESTATION =
+	import.meta.env.DEV && import.meta.env.VITE_DEV_ATTESTATION === "1";
 
 // Set to false once the privacy analysis service is stable
 export const PRIVACY_MOCK = false;
