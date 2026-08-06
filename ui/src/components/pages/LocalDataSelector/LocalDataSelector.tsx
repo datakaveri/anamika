@@ -5,6 +5,7 @@ import {
 	Alert,
 	Autocomplete,
 	Box,
+	Button,
 	CardHeader,
 	Chip,
 	Container,
@@ -15,6 +16,7 @@ import {
 	TextField,
 	Typography,
 } from "@mui/material";
+import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import { FormControlContext, FormValuesContext } from "@/components/pages";
 import FileUploader from "@/components/ReusableComponents/FileUploader/FileUploader";
 import DatasetPreview from "@/components/ReusableComponents/DatasetPreview/DatasetPreview";
@@ -46,6 +48,13 @@ import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import { resetTechniqueConfig } from "@/utils/configReset";
+import {
+	setDirectUploadEnabled,
+	resetDirectUpload,
+} from "@/store/directUpload/directUploadSlice";
+import { direct_upload } from "@/environments/environments";
+import { previewCsvHead, previewJsonHead, formatEstimatedRows } from "@/utils/headPreview";
+import { formatFileSize } from "@/utils/fileUtils";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import { readDicom } from "@/utils/dicom";
@@ -260,6 +269,24 @@ const SAMPLE_PREFILLED_CONFIGS: Record<string, Record<string, unknown>> = {
 	},
 };
 
+type DataSourceMode = "upload" | "existing" | "direct";
+
+// Formats accepted by direct upload. Excel and DICOM are read whole (they have
+// no meaningful head-slice preview), so their size caps in `direct_upload` are
+// deliberately tighter than CSV/JSON.
+const DIRECT_FORMATS: LocalDatasetFormat[] = ["csv", "json", "excel", "dicom"];
+
+const DIRECT_ACCEPT = ".csv,.json,.xlsx,.xls,.dcm";
+
+function detectFormat(fileName: string): LocalDatasetFormat | null {
+	const ext = fileName.toLowerCase().split(".").pop() ?? "";
+	if (ext === "csv") return "csv";
+	if (ext === "json") return "json";
+	if (ext === "xlsx" || ext === "xls") return "excel";
+	if (ext === "dcm") return "dicom";
+	return null;
+}
+
 const DOMAIN_COLOR: Record<string, "primary" | "success" | "warning" | "info" | "secondary"> = {
 	Healthcare: "primary",
 	Telangana: "success",
@@ -275,12 +302,18 @@ const LocalDataSelector = () => {
 	const dispatch = useDispatch();
 	const form = useContext(FormControlContext);
 	const values = useContext(FormValuesContext);
-	const [dataSourceMode, setDataSourceMode] = useState<"upload" | "existing">(
+	const [dataSourceMode, setDataSourceMode] = useState<DataSourceMode>(
 		CURATED_SAMPLES_ONLY ? "existing" : "upload"
 	);
 	const [isSampleLoading, setIsSampleLoading] = useState(false);
 	const [selectedSampleId, setSelectedSampleId] = useState<string | null>(null);
 	const [formatFilter, setFormatFilter] = useState<"all" | LocalDatasetFormat>("all");
+	const [directFileInfo, setDirectFileInfo] = useState<{
+		name: string;
+		size: number;
+		estimatedRows: number | null;
+		exactRows: boolean;
+	} | null>(null);
 
 	const datasetName = useSelector(getLocalDatasetName);
 	const isDataLoaded = useSelector(getLocalDatasetIsLoaded);
@@ -321,7 +354,10 @@ const LocalDataSelector = () => {
 		format?: LocalDatasetFormat,
 		sheets?: { name: string; rows: any[] }[],
 		columnsOverride?: string[],
-		columnTypesOverride?: Record<string, "int" | "float" | "string">
+		columnTypesOverride?: Record<string, "int" | "float" | "string">,
+		// Direct upload previews from a head slice, so `data` holds only the
+		// preview rows and the real row count has to be supplied separately.
+		rowCountOverride?: number | null
 	) => {
 		// A new dataset invalidates whatever technique config is in the form —
 		// column names from the previous dataset match nothing here. Without this,
@@ -348,7 +384,7 @@ const LocalDataSelector = () => {
 			setLocalDatasetMetadata({
 				fileName: normalizedFileName,
 				datasetName: datasetNameWithoutExt,
-				rowCount: data.length,
+				rowCount: rowCountOverride ?? data.length,
 				columnCount: (columnsOverride ?? Object.keys(data[0] || {})).length,
 				previewRows: data.slice(0, PREVIEW_ROWS_COUNT),
 				format,
@@ -522,9 +558,134 @@ const LocalDataSelector = () => {
 		}
 	};
 
+	/**
+	 * Direct upload: the whole file goes to the enclave, encrypted in the browser.
+	 *
+	 * We only take the File handle and a head-slice preview here — the file is NOT
+	 * parsed in full (see utils/headPreview.ts), and it is NOT uploaded yet. The
+	 * upload runs at the Encryption step, because the TEE public key we encrypt to
+	 * only exists once attestation has verified, which happens two steps later.
+	 * That is the correct trust ordering, not just a workaround: never encrypt to
+	 * a key you have not attested.
+	 */
+	const handleDirectFileSelect = async (file: File) => {
+		dispatch(clearLocalDataset());
+		setDirectFileInfo(null);
+
+		const format = detectFormat(file.name);
+		if (!format || !DIRECT_FORMATS.includes(format)) {
+			dispatch(
+				setLocalDatasetError(
+					`Unsupported file type. Direct upload accepts CSV, JSON, Excel, or DICOM.`
+				)
+			);
+			return;
+		}
+
+		const maxBytes = direct_upload.maxBytesByFormat[format];
+		if (file.size > maxBytes) {
+			dispatch(
+				setLocalDatasetError(
+					`This file is ${formatFileSize(file.size)}, over the ${formatFileSize(
+						maxBytes
+					)} limit for ${format.toUpperCase()} direct upload.`
+				)
+			);
+			return;
+		}
+		if (file.size === 0) {
+			dispatch(setLocalDatasetError("This file is empty."));
+			return;
+		}
+		if (Math.ceil(file.size / direct_upload.chunkSize) > direct_upload.maxChunks) {
+			dispatch(setLocalDatasetError("This file needs more chunks than the enclave allows."));
+			return;
+		}
+
+		setIsSampleLoading(true);
+		try {
+			localFileRef.file = file;
+			dispatch(resetDirectUpload());
+			dispatch(setDirectUploadEnabled(true));
+
+			if (format === "csv" || format === "json") {
+				const preview =
+					format === "csv"
+						? await previewCsvHead(file, direct_upload.previewBytes, PREVIEW_ROWS_COUNT)
+						: await previewJsonHead(file, direct_upload.previewBytes, PREVIEW_ROWS_COUNT);
+
+				if (!preview.rows.length) {
+					throw new Error("No readable records were found at the start of this file.");
+				}
+				applyLoadedData(
+					preview.rows,
+					file.name,
+					format,
+					undefined,
+					preview.columns,
+					undefined,
+					preview.estimatedRowCount
+				);
+				setDirectFileInfo({
+					name: file.name,
+					size: file.size,
+					estimatedRows: preview.estimatedRowCount,
+					exactRows: file.size <= direct_upload.previewBytes,
+				});
+			} else if (format === "excel") {
+				// No meaningful head-slice preview for a zip container — read it whole,
+				// which is why the Excel cap is much lower than CSV/JSON.
+				const buf = await file.arrayBuffer();
+				const wb = XLSX.read(new Uint8Array(buf), { type: "array" });
+				const allSheets = readWorkbookSheets(wb);
+				const previewSheets = allSheets.map((s) => ({
+					name: s.name,
+					rows: s.rows.slice(0, PREVIEW_ROWS_COUNT),
+				}));
+				applyLoadedData(
+					allSheets[0]?.rows ?? [],
+					file.name,
+					"excel",
+					previewSheets,
+					unionColumns(allSheets),
+					columnTypesAcrossSheets(allSheets)
+				);
+				setDirectFileInfo({
+					name: file.name,
+					size: file.size,
+					estimatedRows: allSheets[0]?.rows.length ?? null,
+					exactRows: true,
+				});
+			} else {
+				const buf = await file.arrayBuffer();
+				const { row } = readDicom(buf);
+				applyLoadedData([row], file.name, "dicom");
+				setDirectFileInfo({ name: file.name, size: file.size, estimatedRows: 1, exactRows: true });
+			}
+
+			// Nothing about this run touches Azure Blob — not the input, and not the
+			// output, which comes back encrypted to a key only this browser holds.
+			dispatch(setInputBlobUrl(""));
+			dispatch(setOutputContainerUrl(""));
+			dispatch(setKeyVaultUrl(""));
+		} catch (e) {
+			localFileRef.file = null;
+			dispatch(resetDirectUpload());
+			dispatch(
+				setLocalDatasetError(
+					e instanceof Error ? e.message : "Could not read the start of this file."
+				)
+			);
+		} finally {
+			setIsSampleLoading(false);
+		}
+	};
+
 	useEffect(() => {
 		dispatch(clearLocalDataset());
 		setSelectedSampleId(null);
+		setDirectFileInfo(null);
+		dispatch(resetDirectUpload());
 		if (dataSourceMode === "existing") {
 			handleSelectSample(VISIBLE_SAMPLE_DATASETS[0]);
 		} else {
@@ -541,7 +702,9 @@ const LocalDataSelector = () => {
 	}, [dataSourceMode]);
 
 	const handleNext = () => {
-		if (dataSourceMode === "existing" && selectedSampleId) {
+		// Direct upload supplies its own input reference and needs no output
+		// container or key vault, so the Data URLs step (5) has nothing to ask for.
+		if (dataSourceMode === "direct" || (dataSourceMode === "existing" && selectedSampleId)) {
 			dispatch(incrementByAmount(6));
 		} else {
 			dispatch(incrementByAmount(5));
@@ -556,7 +719,10 @@ const LocalDataSelector = () => {
 		}
 	};
 
-	const canProceed = isDataLoaded || Boolean(selectedSampleId);
+	const canProceed =
+		dataSourceMode === "direct"
+			? isDataLoaded && Boolean(directFileInfo)
+			: isDataLoaded || Boolean(selectedSampleId);
 
 	const filteredSampleDatasets =
 		formatFilter === "all"
@@ -574,7 +740,7 @@ const LocalDataSelector = () => {
 					</Typography>
 					<RadioGroup
 						value={dataSourceMode}
-						onChange={(e) => setDataSourceMode(e.target.value as "upload" | "existing")}
+						onChange={(e) => setDataSourceMode(e.target.value as DataSourceMode)}
 					>
 						<FormControlLabel
 							value="upload"
@@ -582,6 +748,26 @@ const LocalDataSelector = () => {
 							label={CURATED_SAMPLES_ONLY ? "Upload your own CSV" : "Upload sample data"}
 						/>
 						<FormControlLabel value="existing" control={<Radio />} label="Use existing sample data" />
+						<FormControlLabel
+							value="direct"
+							control={<Radio />}
+							label={
+								<Box>
+									<Typography variant="body2" component="span">
+										Upload full dataset to the enclave
+									</Typography>
+									<Typography
+										variant="caption"
+										color="text.secondary"
+										sx={{ display: "block", lineHeight: 1.35 }}
+									>
+										Encrypted in your browser and sent straight to the secure enclave —
+										no Azure storage needed. The result comes back encrypted for you to
+										download.
+									</Typography>
+								</Box>
+							}
+						/>
 					</RadioGroup>
 				</Box>
 
@@ -591,6 +777,70 @@ const LocalDataSelector = () => {
 						onError={handleError}
 						allowedFormats={CURATED_SAMPLES_ONLY ? ["csv"] : undefined}
 					/>
+				)}
+
+				{dataSourceMode === "direct" && (
+					<Box>
+						<Box
+							sx={{
+								border: "1.5px dashed",
+								borderColor: isDark ? "rgba(45,212,167,0.45)" : "#c7d2fe",
+								borderRadius: 2,
+								p: 3,
+								textAlign: "center",
+								background: isDark ? "rgba(14,20,32,0.55)" : "#f8faff",
+							}}
+						>
+							<Button
+								variant="contained"
+								component="label"
+								startIcon={<CloudUploadIcon />}
+								disabled={isSampleLoading}
+							>
+								{isSampleLoading ? "Reading…" : "Choose dataset file"}
+								<input
+									type="file"
+									hidden
+									accept={DIRECT_ACCEPT}
+									onChange={(e) => {
+										const file = e.target.files?.[0];
+										// Reset so re-picking the same file fires onChange again.
+										e.target.value = "";
+										if (file) void handleDirectFileSelect(file);
+									}}
+								/>
+							</Button>
+							<Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.5 }}>
+								CSV or JSON up to {formatFileSize(direct_upload.maxBytesByFormat.csv)} ·
+								Excel up to {formatFileSize(direct_upload.maxBytesByFormat.excel)} ·
+								DICOM up to {formatFileSize(direct_upload.maxBytesByFormat.dicom)}
+							</Typography>
+						</Box>
+
+						{directFileInfo && (
+							<Alert severity="success" sx={{ mt: 2 }}>
+								<strong>{directFileInfo.name}</strong> ({formatFileSize(directFileInfo.size)})
+								{directFileInfo.estimatedRows !== null && (
+									<>
+										{" · "}
+										{formatEstimatedRows(directFileInfo.estimatedRows, directFileInfo.exactRows)} rows
+									</>
+								)}
+								<Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
+									Only the first {formatFileSize(direct_upload.previewBytes)} was read for this
+									preview. The file is encrypted and uploaded at the Encryption step, once the
+									enclave has been attested.
+								</Typography>
+							</Alert>
+						)}
+
+						<Alert severity="info" sx={{ mt: 2 }}>
+							The anonymised result is encrypted with a key that never leaves this browser and
+							is kept only long enough for you to download it.{" "}
+							<strong>Download it before closing this tab</strong> — it cannot be recovered
+							afterwards.
+						</Alert>
+					</Box>
 				)}
 
 				{dataSourceMode === "existing" && (

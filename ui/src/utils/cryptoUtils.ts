@@ -347,7 +347,6 @@ export async function teePublicKeyFingerprint(pemKey: string): Promise<string> {
 	return sha256Hex(base64ToBytes(body) as unknown as BufferSource);
 }
 
-
 export function extractPublicKeyFromJwtClaims(claims: Record<string, any>): string {
 	try {
 		const runtime = claims['x-ms-runtime'];

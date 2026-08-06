@@ -33,3 +33,6 @@ rules.mdc
 data/
 dist-url-only/
 .claude/
+# Python bytecode from docs/reference and tools
+__pycache__/
+*.pyc

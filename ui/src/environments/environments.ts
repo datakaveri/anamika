@@ -48,6 +48,35 @@ export const PRIVACY_MOCK = false;
  * Enable with `VITE_AUTH_MOCK=true` in .env.local, then restart `bun dev`.
  */
 export const AUTH_MOCK = import.meta.env.VITE_AUTH_MOCK === "true";
+const MB = 1024 * 1024;
+
+// Direct upload: the whole dataset is chunked and encrypted in the browser, then
+// streamed to the enclave — Azure Blob is not involved on the input side.
+//
+// chunkSize drives peak browser memory: crypto.subtle.encrypt is one-shot and
+// allocates a fresh output buffer, so plaintext + ciphertext are both live at the
+// moment it returns. Peak is therefore 2 x chunkSize, and concurrency MUST stay 1.
+// See docs/direct-dataset-upload-plan.md sections 3.2/3.3.
+export const direct_upload = {
+	chunkSize: 64 * MB,
+	memoryBudgetBytes: 128 * MB,
+	maxChunks: 16,
+	/** Do not raise. This is the memory bound, not a performance knob. */
+	concurrency: 1,
+	retries: 3,
+	chunkTimeoutMs: 300_000,
+	/** Enforced in the UI, and again by middleware and enclave. */
+	maxBytesByFormat: {
+		csv: 100 * MB,
+		json: 100 * MB,
+		excel: 25 * MB,
+		dicom: 100 * MB,
+	} as Record<string, number>,
+	/** Bytes of the head slice parsed for preview. Never parse the whole file. */
+	previewBytes: 1 * MB,
+	/** Resume records older than this are discarded client-side. */
+	sessionTtlMs: 30 * 60 * 1000,
+} as const;
 
 export const issuer = {
 	url: "https://sharedeus2.eus2.attest.azure.net"

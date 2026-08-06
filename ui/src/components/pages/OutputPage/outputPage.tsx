@@ -10,7 +10,9 @@ import KAnonOutput from "./KAnonOutput";
 import DPOutput from "./DPOutput";
 import DicomOutput from "./DicomOutput";
 import ImageOutput from "./ImageOutput";
+import DirectOutput from "./DirectOutput";
 import { getLocalDatasetFormat } from "@/store/localDataset/localDatasetSlice";
+import { getIsDirectUpload } from "@/store/directUpload/directUploadSlice";
 import axios from "axios";
 import { tee_url } from "@/environments/environments";
 import { incrementByAmount } from "@/store/counter/counterSlice";
@@ -89,6 +91,11 @@ const OutputPage = () => {
 		datasetFormat === "dicom" ||
 		String(output?.application ?? "").toLowerCase() === "skald-dicom" ||
 		Boolean(output?.outputs?.dicom);
+
+	// Either the flag is still in Redux (same session) or the enclave reported a
+	// direct output — after a reload only the latter survives.
+	const isDirectUploadMode = useSelector(getIsDirectUpload);
+	const isDirectFlow = isDirectUploadMode || Boolean(output?.outputs?.direct);
 
 	// Pass 1 result: status.json has phase="awaiting_pass2", data lives in output.outputs
 	const isPass1Result =
@@ -384,6 +391,11 @@ const OutputPage = () => {
 	};
 
 	const renderSuccessState = () => {
+		// Direct upload produces an encrypted blob only this browser can read, so
+		// it gets its own view regardless of which pipeline produced it.
+		if (isDirectFlow) {
+			return <DirectOutput />;
+		}
 		if (isImageFlow) {
 			return <ImageOutput />;
 		}
