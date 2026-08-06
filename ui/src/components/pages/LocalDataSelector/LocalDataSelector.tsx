@@ -54,6 +54,7 @@ import {
 } from "@/store/directUpload/directUploadSlice";
 import { direct_upload } from "@/environments/environments";
 import { previewCsvHead, previewJsonHead, formatEstimatedRows } from "@/utils/headPreview";
+import { resetTechniqueConfig } from "@/utils/configReset";
 import { formatFileSize } from "@/utils/fileUtils";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
