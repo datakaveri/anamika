@@ -28,8 +28,22 @@ Both currently pass. The smoke test also asserts that a tampered chunk, a wrong 
 
 ### 1.1 nginx
 
+> **Topology correction.** An earlier draft of this block used
+> `proxy_pass https://enclave_upstream`, assuming nginx talks straight to the
+> enclave. The real path is:
+>
+> ```
+> browser → nginx (flowgate.iudx.org.in :443) → middleware Flask (127.0.0.1:4000) → enclave (core.tee.iudx.org.in)
+> ```
+>
+> nginx keeps `proxy_pass http://127.0.0.1:4000`; the **middleware** does the
+> enclave forwarding. Everything else in the block below still applies — the
+> streaming and body-size settings must hold on the browser→nginx→Flask hop,
+> which is where the 64 MiB bodies actually arrive.
+
 ```nginx
 # Chunked dataset upload — 64 MiB bodies, streamed, never spooled.
+# Place BEFORE the catch-all `location /`.
 location ~ ^/enclave/upload/ {
     client_max_body_size        80m;
     client_body_buffer_size     128k;
@@ -38,7 +52,7 @@ location ~ ^/enclave/upload/ {
     proxy_set_header            Connection "";
     proxy_read_timeout          300s;
     proxy_send_timeout          300s;
-    proxy_pass                  https://enclave_upstream;
+    proxy_pass                  http://127.0.0.1:4000;
 }
 
 # Encrypted output download — response side, also unbuffered.
@@ -47,9 +61,13 @@ location ~ ^/enclave/output/ {
     proxy_http_version          1.1;
     proxy_set_header            Connection "";
     proxy_read_timeout          300s;
-    proxy_pass                  https://enclave_upstream;
+    proxy_pass                  http://127.0.0.1:4000;
 }
 ```
+
+With `proxy_request_buffering off`, nginx may forward the body **without a
+`Content-Length`**, using chunked transfer encoding. The middleware must handle
+that — see §1.3 item 3.
 
 Three of these are load-bearing and will each break the feature on their own:
 
@@ -76,11 +94,18 @@ Also check for a WAF/CDN in front: Cloudflare's free/pro tiers cap request bodie
 
 1. **Validate the Bearer JWT on all six routes**, exactly as `/enclave/dicom-output` already does.
 2. **Propagate the caller's `sub`** to the enclave (header or mTLS identity). The enclave needs it for the ownership check in §2.5 — without it, user A can reference user B's `upload_id`.
-3. **Stream chunk bodies** — `request.stream`, never `request.get_data()`, which materialises the whole 64 MiB.
+3. **Stream chunk bodies** — `request.stream`, never `request.get_data()`, which materialises the whole 64 MiB. When forwarding with `requests`, pass `data=request.stream` and **set `Content-Length` only if the inbound request actually carried one**: with `proxy_request_buffering off`, nginx may forward using chunked encoding, and a blank `Content-Length` produces a malformed outbound request. Omit it in that case and let `requests` chunk.
+
+   The **output download must stream too** — `requests.get(..., stream=True)` with `Response(resp.iter_content(...))`, never `resp.content`. Buffering a 100 MB output in the middleware defeats the purpose, and it is an easy mistake because the same pattern is harmless on the tiny chunk-PUT responses beside it.
 4. **Reject oversized `total_bytes` at `init`**, before the upload starts. Belt and braces with the enclave check.
 5. **Abuse controls** — this accepts arbitrary bulk data: 1 concurrent upload session per user, a per-user bytes/hour quota, rate limiting on the chunk route.
-6. **CORS** — allow `PUT`, and headers `Authorization`, `Content-Type`, `X-Chunk-SHA256`.
+
+   Keep any session tracking **advisory, not authoritative**. The enclave owns session state; the middleware's copy exists only for quota and concurrency. A chunk PUT for an `upload_id` the middleware doesn't recognise must still be forwarded — otherwise a middleware restart kills every in-flight upload, and resume-after-reload (which never calls `init` again) fails.
+6. **CORS** — allow `PUT`, and headers `Authorization`, `Content-Type`, `X-Chunk-SHA256`. Two extras that are easy to miss:
+   - `Access-Control-Max-Age: 600` — the chunk PUT carries a custom header, so each one triggers a preflight; without caching that is an extra round trip per chunk.
+   - `Access-Control-Expose-Headers: Content-Disposition` — the **DICOM** download reads it for the filename. The direct-upload output does not (it takes the filename from the container header), so this is easy to drop when merging the two handlers.
 7. **Never log or persist** chunk bodies, `wrapped_key`, `output_wrapped_key`, or either IV.
+8. **gunicorn** — a single process with `--worker-class gthread --threads 8 --timeout 300`. Multiple *processes* would split the in-memory session/quota state; threads are what stop a ~60 s chunk stream blocking `/status` for everyone else.
 
 ### 1.4 The output download proxy
 
