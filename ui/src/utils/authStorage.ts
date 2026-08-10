@@ -95,3 +95,31 @@ export function isTokenExpired(token: string): boolean {
 	if (!payload || typeof payload.exp !== "number") return false;
 	return Date.now() >= payload.exp * 1000;
 }
+
+/** Seconds until the token expires; null if it carries no usable `exp`. */
+export function secondsUntilExpiry(token: string): number | null {
+	const payload = decodeJwtPayload(token);
+	if (!payload || typeof payload.exp !== "number") return null;
+	return Math.round(payload.exp - Date.now() / 1000);
+}
+
+/**
+ * The freshest usable token at the moment of the call.
+ *
+ * Redux holds whatever was read at bootstrap, but these tokens are short-lived
+ * (the IUDX access token is 300 s), and a long operation can easily outlive the
+ * one the page started with. Reading storage at call time means a token replaced
+ * mid-session — by another tab completing SSO, or pasted in during testing —
+ * takes effect immediately, instead of requiring a reload that would reset the
+ * wizard to step 1.
+ *
+ * Prefers stored over the fallback only when the stored one is genuinely usable,
+ * so a stale or malformed entry can never displace a good in-memory token.
+ */
+export function getUsableToken(fallback: string | null): string | null {
+	const stored = getStoredToken();
+	if (stored && isLikelyJwt(stored) && !isTokenExpired(stored)) {
+		return stored;
+	}
+	return fallback;
+}

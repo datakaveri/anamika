@@ -67,6 +67,7 @@ import DatasetUploadProgress from "@/components/ReusableComponents/DatasetUpload
 import { direct_upload, tee_url } from "@/environments/environments";
 import { hashFileHead } from "@/utils/headPreview";
 import { teePublicKeyFingerprint } from "@/utils/cryptoUtils";
+import { getUsableToken, secondsUntilExpiry } from "@/utils/authStorage";
 import {
 	idbDelete,
 	idbGetAll,
@@ -259,8 +260,21 @@ const LocalFileSelector = () => {
 			dispatch(setDirectUploadError("The enclave's public key is not available yet."));
 			return;
 		}
-		if (!accessToken) {
+		// Read the token at click time rather than using the one captured at
+		// bootstrap: these tokens last 300 s, so the page may well have started
+		// with one that has since expired.
+		const token = getUsableToken(accessToken);
+		if (!token) {
 			dispatch(setDirectUploadError("Your session has expired — please sign in again."));
+			return;
+		}
+		const remaining = secondsUntilExpiry(token);
+		if (remaining !== null && remaining < 60) {
+			dispatch(
+				setDirectUploadError(
+					`Your session expires in ${remaining}s — not enough time to upload. Sign in again, then retry.`
+				)
+			);
 			return;
 		}
 
@@ -277,7 +291,7 @@ const LocalFileSelector = () => {
 				file,
 				format: (datasetFormat ?? "csv") as PendingUploadRecord["format"],
 				teePublicKeyPem: encryptionState.teePublicKey,
-				accessToken,
+				accessToken: token,
 				teeBaseUrl: tee_url.url,
 				chunkSize: direct_upload.chunkSize,
 				retries: direct_upload.retries,

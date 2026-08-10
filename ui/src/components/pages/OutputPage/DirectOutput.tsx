@@ -17,6 +17,7 @@ import { selectAccessToken } from "@/store/auth/authSlice";
 import { getDirectUpload } from "@/store/directUpload/directUploadSlice";
 import { tee_url } from "@/environments/environments";
 import { formatFileSize } from "@/utils/fileUtils";
+import { getUsableToken } from "@/utils/authStorage";
 import {
 	downloadEncryptedOutput,
 	saveBlob,
@@ -103,8 +104,14 @@ const DirectOutput = () => {
 			setError("The enclave did not report an output location.");
 			return;
 		}
-		if (!accessToken) {
-			setError("Your session has expired — please sign in again.");
+		// Read at click time, not from the value captured when the page mounted:
+		// the pipeline runs for minutes between upload and download, and these
+		// tokens last 300 s, so the mounted one is very likely stale by now.
+		const token = getUsableToken(accessToken);
+		if (!token) {
+			setError(
+				"Your session has expired. Sign in again (or paste a fresh token) and click Download — the run is still here."
+			);
 			return;
 		}
 		if (!runId) {
@@ -132,7 +139,7 @@ const DirectOutput = () => {
 			const result = await downloadEncryptedOutput(
 				{
 					downloadUrl: `${tee_url.url}/enclave/output/download?url=${encodeURIComponent(outputUrl)}`,
-					accessToken,
+					accessToken: token,
 					outputKey: stored.key,
 				},
 				(receivedBytes, totalBytes) => {
