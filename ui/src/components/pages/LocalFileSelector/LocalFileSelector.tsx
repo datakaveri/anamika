@@ -598,16 +598,21 @@ const LocalFileSelector = () => {
 				dispatch(setDirectUploadRunId(directUpload.uploadId));
 				sessionStorage.setItem(DIRECT_RUN_ID_KEY, directUpload.uploadId);
 			}
+			// Read at call time: the bundle is sent minutes after the page loaded,
+			// and these tokens live 300 s.
+			const bundleToken = getUsableToken(accessToken);
 			if (encryptionState.encryptedBundleObject) {
 				await dispatch(
 					sendBundleToTee({
 						bundle: encryptionState.encryptedBundleObject,
-						accessToken,
+						accessToken: bundleToken,
 					})
 				).unwrap();
 			} else if (encryptionState.encryptedBundle) {
 				const parsedBundle = JSON.parse(encryptionState.encryptedBundle);
-				await dispatch(sendBundleToTee({ bundle: parsedBundle, accessToken })).unwrap();
+				await dispatch(
+					sendBundleToTee({ bundle: parsedBundle, accessToken: bundleToken })
+				).unwrap();
 			}
 			if (accessToken) {
 				dispatch(
