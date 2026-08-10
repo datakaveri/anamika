@@ -31,6 +31,32 @@ export default function AuthBootstrap({ children }: AuthBootstrapProps) {
 		const hash = parseHashFragment();
 
 		if (hash) {
+			// Validate before adopting. Previously anything here was accepted, so
+			// `#access_token=1` produced a session that looked authenticated (Launch
+			// enabled, token stored) but 401'd on every API call — the failure
+			// surfaced far from its cause. Real SSO always returns a JWT, so anything
+			// else is a mistake worth reporting loudly.
+			if (!isLikelyJwt(hash.access_token)) {
+				console.error(
+					"[auth] Ignoring #access_token — it is not a JWT (expected three " +
+						"dot-separated parts). Paste the full auth_access_token from the " +
+						"deployed app. A placeholder here logs you in but every request will " +
+						"fail with 401."
+				);
+				clearStoredToken();
+				window.history.replaceState(null, "", window.location.pathname + window.location.search);
+				dispatch(setUnauthenticated());
+				setReady(true);
+				return;
+			}
+			if (isTokenExpired(hash.access_token)) {
+				console.error("[auth] Ignoring #access_token — it has already expired.");
+				clearStoredToken();
+				window.history.replaceState(null, "", window.location.pathname + window.location.search);
+				dispatch(setUnauthenticated());
+				setReady(true);
+				return;
+			}
 			dispatch(setToken(hash.access_token));
 			setStoredToken(hash.access_token);
 			// The SSO callback has always sent this alongside the access token; it
