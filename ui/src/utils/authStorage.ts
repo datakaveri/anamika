@@ -51,6 +51,41 @@ export function decodeJwtPayload(token: string): Record<string, any> | null {
 }
 
 /**
+ * JWTs are base64URL, which uses `-` and `_` where standard base64 uses `+` and
+ * `/`, and drops padding. atob() understands only standard base64 and throws
+ * InvalidCharacterError on the others — and roughly 1 in 32 characters of real
+ * token data hits one, so a plain atob() fails on most genuine tokens.
+ */
+function base64UrlToBase64(value: string): string {
+	const padded = value.replace(/-/g, "+").replace(/_/g, "/");
+	return padded + "=".repeat((4 - (padded.length % 4)) % 4);
+}
+
+export function decodeJwtPayload(token: string): Record<string, any> | null {
+	try {
+		const parts = token.split(".");
+		if (parts.length !== 3) return null;
+		const payload = JSON.parse(atob(base64UrlToBase64(parts[1])));
+		return payload && typeof payload === "object" ? payload : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Structurally a JWT whose payload decodes.
+ *
+ * Needed because isTokenExpired() is deliberately lenient — it answers "has this
+ * expired?", and for anything it cannot parse the honest answer is "no". That
+ * makes a junk value like "1" look usable, so callers deciding whether to USE a
+ * stored token must check this too. A stray placeholder in localStorage would
+ * otherwise be adopted as the session token and every API call would 401.
+ */
+export function isLikelyJwt(token: string | null | undefined): boolean {
+	return Boolean(token) && decodeJwtPayload(token as string) !== null;
+}
+
+/**
  * True only when the token is a JWT with an `exp` claim that has passed.
  * A missing/unparseable `exp` returns false so we never trigger a redirect
  * loop on opaque tokens — absence of the token itself is handled separately.

@@ -10,6 +10,7 @@ import {
 	setStoredRefreshToken,
 	clearStoredRefreshToken,
 	isTokenExpired,
+	isLikelyJwt,
 } from "@/utils/authStorage";
 import { useTokenRenewal } from "./useTokenRenewal";
 import { sso_login_url, AUTH_MOCK, DEV_ACCESS_TOKEN } from "@/environments/environments";
@@ -40,11 +41,46 @@ export default function AuthBootstrap({ children }: AuthBootstrapProps) {
 			return;
 		}
 
+		// An explicitly configured dev token wins over whatever is in localStorage.
+		// Checked BEFORE the stored token on purpose: a stale placeholder there
+		// (a bare "1", say) would otherwise be adopted as the session and this
+		// branch would never run, making VITE_DEV_ACCESS_TOKEN silently do nothing
+		// while every request came back 401.
+		if (DEV_ACCESS_TOKEN) {
+			if (isTokenExpired(DEV_ACCESS_TOKEN)) {
+				console.warn(
+					"[dev] VITE_DEV_ACCESS_TOKEN has expired. Copy a fresh token from the " +
+						"deployed app (DevTools > Application > Local Storage > auth_access_token) " +
+						"into .env.local and restart the dev server."
+				);
+			} else if (!isLikelyJwt(DEV_ACCESS_TOKEN)) {
+				console.warn(
+					"[dev] VITE_DEV_ACCESS_TOKEN is not a JWT (expected three dot-separated " +
+						"parts). Copy the whole value of auth_access_token from the deployed app."
+				);
+			} else {
+				dispatch(setToken(DEV_ACCESS_TOKEN));
+				setStoredToken(DEV_ACCESS_TOKEN);
+				console.info("[dev] Using VITE_DEV_ACCESS_TOKEN. Not present in production builds.");
+				setReady(true);
+				return;
+			}
+		}
+
 		const stored = getStoredToken();
-		if (stored && !isTokenExpired(stored)) {
+		// isLikelyJwt as well as the expiry check: isTokenExpired answers "has this
+		// expired?", and for a value it cannot parse the honest answer is "no" — so
+		// on its own it lets junk through as a valid session.
+		if (stored && isLikelyJwt(stored) && !isTokenExpired(stored)) {
 			dispatch(setToken(stored));
 			setReady(true);
 			return;
+		}
+		if (stored && !isLikelyJwt(stored)) {
+			console.warn(
+				"[auth] Discarding a stored access token that is not a JWT. " +
+					"Sign in again to get a valid one."
+			);
 		}
 
 		// Missing or expired token. Clear the refresh token as well: renewal is
@@ -60,24 +96,12 @@ export default function AuthBootstrap({ children }: AuthBootstrapProps) {
 			window.location.hostname === "localhost" ||
 			window.location.hostname === "127.0.0.1";
 		if (isLocalhost) {
-			// A token pasted into .env.local lets localhost talk to the real
-			// middleware. Without one the app still loads, but every authenticated
-			// call returns 401 "Authentication required" — which reads like a bug in
-			// the feature under test rather than a missing local session.
-			if (DEV_ACCESS_TOKEN) {
-				if (isTokenExpired(DEV_ACCESS_TOKEN)) {
-					console.warn(
-						"[dev] VITE_DEV_ACCESS_TOKEN has expired. Copy a fresh token from the " +
-							"deployed app (DevTools > Application > Local Storage > auth_access_token) " +
-							"into .env.local and restart the dev server."
-					);
-				} else {
-					dispatch(setToken(DEV_ACCESS_TOKEN));
-					setStoredToken(DEV_ACCESS_TOKEN);
-					console.info("[dev] Using VITE_DEV_ACCESS_TOKEN. Not present in production builds.");
-					setReady(true);
-					return;
-				}
+			if (import.meta.env.DEV && !DEV_ACCESS_TOKEN) {
+				console.warn(
+					"[dev] No session on localhost. Authenticated calls will return 401 " +
+						'"Authentication required". Set VITE_DEV_ACCESS_TOKEN in .env.local to a ' +
+						"token copied from the deployed app, then restart the dev server."
+				);
 			}
 			// AUTH_MOCK remains localhost-only; it is useful for UI work without a
 			// live backend when no development token has been supplied.
