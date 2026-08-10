@@ -35,11 +35,59 @@ export interface UploadHandle {
 	cancel: () => void;
 }
 
+/**
+ * Turn an ErrorEvent into something a user or a bug report can act on.
+ *
+ * A module worker that fails to LOAD (bad URL, wrong MIME type, a transform that
+ * emitted browser-only code) reports a bare ErrorEvent with an empty `message` —
+ * the interesting details live in `filename`/`lineno` or in `error`. Reading
+ * only `message` is what produced the useless "Upload worker error: unknown".
+ */
+function describeWorkerError(e: ErrorEvent): string {
+	const parts = [
+		e.message,
+		e.error instanceof Error ? e.error.message : undefined,
+		e.filename ? `${e.filename}:${e.lineno}:${e.colno}` : undefined,
+	].filter(Boolean);
+
+	if (parts.length === 0) {
+		return (
+			"the upload worker could not start. The browser did not report a reason, " +
+			"which usually means the worker script itself failed to load. Check the " +
+			"browser console for the underlying error."
+		);
+	}
+	return parts.join(" — ");
+}
+
+/**
+ * Mirrors the fallback in encryptionUtils.ts: `?worker` construction can fail in
+ * environments where the bundler's worker URL doesn't resolve, so fall back to
+ * constructing the module worker directly before giving up.
+ */
+function createUploadWorker(): Worker {
+	try {
+		return new UploadWorker();
+	} catch (primaryError) {
+		try {
+			return new Worker(new URL("./datasetUploadWorker.ts", import.meta.url), {
+				type: "module",
+			});
+		} catch {
+			throw new Error(
+				`Could not start the upload worker: ${
+					primaryError instanceof Error ? primaryError.message : String(primaryError)
+				}`
+			);
+		}
+	}
+}
+
 export function startDatasetUpload(
 	request: Omit<Extract<DatasetUploadRequest, { type: "start" }>, "type">,
 	callbacks: UploadCallbacks
 ): UploadHandle {
-	const worker = new UploadWorker();
+	const worker = createUploadWorker();
 	let settled = false;
 
 	const promise = new Promise<{ uploadId: string; datasetRef: string; bytes: number }>(
@@ -76,7 +124,21 @@ export function startDatasetUpload(
 			worker.onerror = (e) => {
 				if (settled) return;
 				settled = true;
-				reject(new Error(`Upload worker error: ${e.message || "unknown"}`));
+				reject(new Error(`Upload failed — ${describeWorkerError(e)}`));
+				worker.terminate();
+			};
+
+			// Fires when a posted message can't be deserialised — most plausibly the
+			// session CryptoKeys. Without this the upload would hang silently.
+			worker.onmessageerror = () => {
+				if (settled) return;
+				settled = true;
+				reject(
+					new Error(
+						"Upload failed — the browser could not transfer the session keys to the page. " +
+							"This browser may not support passing CryptoKey objects between workers."
+					)
+				);
 				worker.terminate();
 			};
 		}

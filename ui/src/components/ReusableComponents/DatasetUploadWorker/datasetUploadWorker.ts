@@ -392,6 +392,26 @@ async function run(req: Extract<DatasetUploadRequest, { type: "start" }>) {
 	}
 }
 
+/**
+ * Catch anything that escapes the handlers above and report it over the message
+ * channel. Without these, an error thrown outside a try/catch — or a rejected
+ * promise in the async message handler — surfaces on the main thread as a bare
+ * ErrorEvent, which in a module worker frequently carries an empty `message`.
+ * That produces an unactionable "unknown" and hides the real cause.
+ */
+self.addEventListener("error", (event) => {
+	const e = event as ErrorEvent;
+	const where = e.filename ? ` (${e.filename}:${e.lineno}:${e.colno})` : "";
+	const what = e.message || (e.error instanceof Error ? e.error.message : "") || "unknown error";
+	post({ type: "error", error: `Upload worker crashed: ${what}${where}` });
+});
+
+self.addEventListener("unhandledrejection", (event) => {
+	const reason = (event as PromiseRejectionEvent).reason;
+	const what = reason instanceof Error ? reason.message : String(reason);
+	post({ type: "error", error: `Upload worker crashed: ${what}` });
+});
+
 self.onmessage = async (event: MessageEvent<DatasetUploadRequest>) => {
 	const data = event.data;
 	if (data.type === "cancel") {
