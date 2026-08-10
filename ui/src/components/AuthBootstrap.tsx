@@ -12,7 +12,7 @@ import {
 	isTokenExpired,
 } from "@/utils/authStorage";
 import { useTokenRenewal } from "./useTokenRenewal";
-import { sso_login_url, AUTH_MOCK } from "@/environments/environments";
+import { sso_login_url, AUTH_MOCK, DEV_ACCESS_TOKEN } from "@/environments/environments";
 import { ReactNode } from "react";
 
 interface AuthBootstrapProps {
@@ -60,9 +60,27 @@ export default function AuthBootstrap({ children }: AuthBootstrapProps) {
 			window.location.hostname === "localhost" ||
 			window.location.hostname === "127.0.0.1";
 		if (isLocalhost) {
-			// AUTH_MOCK is checked INSIDE the localhost branch, never outside it, so
-			// setting the env var in a real environment still cannot flip a deployed
-			// build into a logged-in state.
+			// A token pasted into .env.local lets localhost talk to the real
+			// middleware. Without one the app still loads, but every authenticated
+			// call returns 401 "Authentication required" — which reads like a bug in
+			// the feature under test rather than a missing local session.
+			if (DEV_ACCESS_TOKEN) {
+				if (isTokenExpired(DEV_ACCESS_TOKEN)) {
+					console.warn(
+						"[dev] VITE_DEV_ACCESS_TOKEN has expired. Copy a fresh token from the " +
+							"deployed app (DevTools > Application > Local Storage > auth_access_token) " +
+							"into .env.local and restart the dev server."
+					);
+				} else {
+					dispatch(setToken(DEV_ACCESS_TOKEN));
+					setStoredToken(DEV_ACCESS_TOKEN);
+					console.info("[dev] Using VITE_DEV_ACCESS_TOKEN. Not present in production builds.");
+					setReady(true);
+					return;
+				}
+			}
+			// AUTH_MOCK remains localhost-only; it is useful for UI work without a
+			// live backend when no development token has been supplied.
 			dispatch(AUTH_MOCK ? setDevMockAuth() : setUnauthenticated());
 			setReady(true);
 			return;

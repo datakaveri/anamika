@@ -30,6 +30,31 @@ So local testing needs the mock enclave plus a dev attestation stub.
 
 ---
 
+## Which backend to test against
+
+The middleware and TEE are now live, so there are two valid setups. Pick by what you're testing.
+
+### A. Against the live backends (preferred once they're deployed)
+
+`.env.local`:
+```
+VITE_DEV_ACCESS_TOKEN=<paste a token from the deployed app>
+```
+
+That's the only thing needed — `tee_url` already points at `flowgate.iudx.org.in`, and attestation works for real against the deployed enclave.
+
+**Why the token is needed at all:** `AuthBootstrap` deliberately skips the SSO redirect on localhost, because the SSO callback `redirect_uri` points at the deployed app and could never return to `localhost`. So the app loads with no bearer token, and every authenticated call comes back `401 {"description":"Authentication required."}` — which reads like a bug in whatever you're testing rather than a missing local session.
+
+To get one: open the deployed app, sign in, then DevTools → Application → Local Storage → copy `auth_access_token`. Paste it into `.env.local` and **restart the dev server** (Vite reads env files at startup).
+
+Tokens expire. If yours has, the console says so explicitly at startup instead of failing later with a 401.
+
+### B. Against the local mock (crypto and protocol work)
+
+Use this when you want to exercise upload/download without a live enclave, or when iterating on the crypto. See "Setup" below. The mock accepts any bearer token, so no dev token is needed.
+
+---
+
 ## Setup (one time)
 
 ```bash
@@ -133,6 +158,14 @@ grep -r "enclave/dev/attestation" dist/   # expect: no matches
 ```
 
 `VITE_TEE_URL` falls back to `https://flowgate.iudx.org.in` when unset, and `.env.local` is never committed. A production build with no env file behaves exactly as before.
+
+`VITE_DEV_ACCESS_TOKEN` is gated the same way, so a token can never be baked into a deployed bundle through it. Verify after a build:
+
+```bash
+grep -r "VITE_DEV_ACCESS_TOKEN" dist/    # expect: no matches
+```
+
+Still treat the token as a live credential while it's in `.env.local` — it is a real session for whoever issued it.
 
 The stub also deliberately dispatches the same `setVerified` action with claims in the real MAA shape rather than setting the public key directly, so `extractPublicKeyFromJwtClaims` and `useTeePublicKey` run exactly as they do in production. If that claim shape ever changes, local dev breaks too — which is what you want.
 

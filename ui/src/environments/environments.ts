@@ -49,6 +49,26 @@ export const tee_url={
 export const DEV_ATTESTATION =
 	import.meta.env.DEV && import.meta.env.VITE_DEV_ATTESTATION === "1";
 
+/**
+ * Local-development access token.
+ *
+ * AuthBootstrap deliberately skips the SSO redirect on localhost (the callback
+ * redirect_uri points at the deployed app, so the round trip could never return
+ * here). That is fine for UI work, but it leaves the app with no bearer token —
+ * so every authenticated call to the real middleware comes back
+ * 401 "Authentication required".
+ *
+ * Set VITE_DEV_ACCESS_TOKEN in .env.local to a token copied from the deployed
+ * app to test against live backends from localhost.
+ *
+ * Gated on import.meta.env.DEV, which Vite replaces with `false` in production
+ * builds, so this and everything it guards is dead-code-eliminated. A token can
+ * never be baked into a deployed bundle through this path.
+ */
+export const DEV_ACCESS_TOKEN: string | null = import.meta.env.DEV
+	? (import.meta.env.VITE_DEV_ACCESS_TOKEN as string) || null
+	: null;
+
 // Set to false once the privacy analysis service is stable
 export const PRIVACY_MOCK = false;
 
