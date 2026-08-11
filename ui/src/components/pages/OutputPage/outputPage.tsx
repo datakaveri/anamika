@@ -25,6 +25,8 @@ import { Pass1Response } from "@/types/skaldPassTypes";
 import "./outputPage.scss";
 
 const POLLING_INTERVAL = 3000; // 3 seconds
+// ~90s of grace for the enclave to encrypt and upload the output container.
+const MAX_DIRECT_OUTPUT_WAIT_TICKS = 30;
 const RUN_HISTORY_KEY = "spider.runHistory";
 const HISTORY_OUTPUT_MODE_KEY = "spider.historyOutputMode";
 const RUN_HISTORY_ENDPOINT = `${tee_url.url}/enclave/run-history`;
@@ -176,22 +178,43 @@ const OutputPage = () => {
 		void hydrateRunHistory();
 	}, [isHistoryOutputMode]);
 
+	// The enclave flips status to "success" when the pipeline finishes, but in
+	// direct mode it still has to encrypt the result and upload it to blob before
+	// outputs.direct exists. Stopping the moment status turns "success" catches
+	// that gap and leaves the page permanently showing "no output location",
+	// because nothing ever re-fetches. Keep polling until the block appears.
+	const awaitingDirectOutput =
+		isDirectFlow && output?.status === "success" && !output?.outputs?.direct;
+	const directWaitTicksRef = useRef(0);
+
 	useEffect(() => {
 		// Set up polling if status is processing
 		if (isHistoryOutputMode) return;
-		if (output?.status !== "processing") {
+		const isProcessing = output?.status === "processing";
+		if (!isProcessing && !awaitingDirectOutput) {
 			return;
 		}
-		hasRecordedSuccessRef.current = false;
+		if (isProcessing) {
+			hasRecordedSuccessRef.current = false;
+			directWaitTicksRef.current = 0;
+		}
 
 		const intervalId = setInterval(() => {
+			if (awaitingDirectOutput) {
+				directWaitTicksRef.current += 1;
+				// Bounded: if the block never arrives, stop rather than poll forever.
+				if (directWaitTicksRef.current > MAX_DIRECT_OUTPUT_WAIT_TICKS) {
+					clearInterval(intervalId);
+					return;
+				}
+			}
 			dispatch(fetchOutput());
 		}, POLLING_INTERVAL);
 
 		return () => {
 			clearInterval(intervalId);
 		};
-	}, [dispatch, isHistoryOutputMode, output?.status]);
+	}, [dispatch, isHistoryOutputMode, output?.status, awaitingDirectOutput]);
 
 	useEffect(() => {
 		if (isHistoryOutputMode) return;

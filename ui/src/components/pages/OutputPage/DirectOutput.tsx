@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import {
 	Alert,
 	AlertTitle,
@@ -12,7 +12,8 @@ import {
 } from "@mui/material";
 import DownloadIcon from "@mui/icons-material/Download";
 import LockOpenIcon from "@mui/icons-material/LockOpen";
-import { getOutput } from "@/store/output/outputSlice";
+import { fetchOutput, getOutput } from "@/store/output/outputSlice";
+import type { AppDispatch } from "@/store/store";
 import { selectAccessToken } from "@/store/auth/authSlice";
 import { getDirectUpload } from "@/store/directUpload/directUploadSlice";
 import { tee_url } from "@/environments/environments";
@@ -68,6 +69,7 @@ function formatExpiry(iso?: string): string | null {
 }
 
 const DirectOutput = () => {
+	const dispatch = useDispatch<AppDispatch>();
 	const output = useSelector(getOutput);
 	const accessToken = useSelector(selectAccessToken);
 	const directUpload = useSelector(getDirectUpload);
@@ -157,11 +159,24 @@ const DirectOutput = () => {
 	};
 
 	if (!outputUrl) {
+		// The pipeline reports success before the encrypted container has been
+		// uploaded, so this state is usually "not yet" rather than "never". Say so,
+		// and offer a manual re-check instead of presenting it as a failure.
 		return (
 			<Box sx={{ p: 3 }}>
-				<Alert severity="warning">
-					The enclave did not return an anonymised output location
-					(<code>outputs.direct.outputBlobUrl</code> was missing).
+				<Alert
+					severity="info"
+					action={
+						<Button size="small" color="inherit" onClick={() => dispatch(fetchOutput())}>
+							Check again
+						</Button>
+					}
+				>
+					<AlertTitle>Finalising the anonymised output</AlertTitle>
+					The run finished and the enclave is encrypting the result before making it
+					available. This page refreshes on its own — if it stays here for more than a
+					minute or two, the enclave did not publish an output location
+					(<code>outputs.direct.outputBlobUrl</code>).
 				</Alert>
 			</Box>
 		);
