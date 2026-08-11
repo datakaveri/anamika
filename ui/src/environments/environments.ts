@@ -97,7 +97,16 @@ const MB = 1024 * 1024;
 // moment it returns. Peak is therefore 2 x chunkSize, and concurrency MUST stay 1.
 // See docs/direct-dataset-upload-plan.md sections 3.2/3.3.
 export const direct_upload = {
-	chunkSize: 64 * MB,
+	/**
+	 * Plaintext bytes per chunk. Each PUT carries this plus a 16-byte GCM tag, so
+	 * it must sit under nginx's `client_max_body_size` on the upload route — a
+	 * larger value is rejected with a 413 before the request reaches the app.
+	 *
+	 * Override with VITE_DIRECT_CHUNK_SIZE (bytes) to fit a smaller server limit.
+	 * Note the enclave caps an upload at maxChunks, so a smaller chunk also lowers
+	 * the largest file that can be sent: max file = chunkSize * maxChunks.
+	 */
+	chunkSize: Number(import.meta.env.VITE_DIRECT_CHUNK_SIZE) || 64 * MB,
 	memoryBudgetBytes: 128 * MB,
 	maxChunks: 16,
 	/** Do not raise. This is the memory bound, not a performance knob. */

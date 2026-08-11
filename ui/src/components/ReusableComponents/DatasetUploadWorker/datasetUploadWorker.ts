@@ -67,6 +67,14 @@ class CancelledError extends Error {
 	}
 }
 
+/** An error that retrying cannot fix — retrying just delays the report. */
+class TerminalError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "TerminalError";
+	}
+}
+
 function assertNotCancelled() {
 	if (cancelled) throw new CancelledError();
 }
@@ -135,11 +143,21 @@ function putChunk(
 				return;
 			}
 			let description = `Chunk upload failed (HTTP ${xhr.status})`;
-			try {
-				const parsed = JSON.parse(xhr.responseText);
-				description = parsed?.description || parsed?.title || description;
-			} catch {
-				/* non-JSON error body — keep the status-based message */
+			if (xhr.status === 413) {
+				// nginx returns an HTML error page here, not the middleware's JSON, so
+				// there is nothing useful to parse — say what it actually means.
+				description =
+					`The server rejected this ${Math.round(body.length / 1024 / 1024)} MB chunk as too large ` +
+					`(HTTP 413). Its upload body limit is below the configured chunk size.`;
+				reject(new TerminalError(description));
+				return;
+			} else {
+				try {
+					const parsed = JSON.parse(xhr.responseText);
+					description = parsed?.description || parsed?.title || description;
+				} catch {
+					/* non-JSON error body — keep the status-based message */
+				}
 			}
 			reject(new Error(description));
 		};
@@ -172,6 +190,8 @@ async function withRetries<T>(
 			return await run();
 		} catch (e) {
 			if (e instanceof CancelledError) throw e;
+			// A 413 will fail identically every time — surface it immediately.
+			if (e instanceof TerminalError) throw new Error(`${label}: ${e.message}`);
 			lastError = e;
 			if (attempt < attempts - 1) {
 				// Exponential backoff: 1s, 2s, 4s...
