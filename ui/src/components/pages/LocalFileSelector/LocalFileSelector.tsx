@@ -268,11 +268,18 @@ const LocalFileSelector = () => {
 			dispatch(setDirectUploadError("Your session has expired — please sign in again."));
 			return;
 		}
+		// Scale the requirement to the file. A flat 60 s was wrong: it refused a
+		// 2 KB upload that needs about one second. Assume a pessimistic ~2 Mbps
+		// upstream plus handshake overhead, and never demand more than 45 s —
+		// beyond that the estimate says more about the link than the session, and
+		// a per-chunk 401 with a clear message beats refusing to try.
 		const remaining = secondsUntilExpiry(token);
-		if (remaining !== null && remaining < 60) {
+		const needed = Math.min(45, 8 + file.size / 250_000);
+		if (remaining !== null && remaining < needed) {
 			dispatch(
 				setDirectUploadError(
-					`Your session expires in ${remaining}s — not enough time to upload. Sign in again, then retry.`
+					`Your session expires in ${remaining}s, which is unlikely to cover a ` +
+						`${formatFileSize(file.size)} upload. Sign in again, then retry.`
 				)
 			);
 			return;
