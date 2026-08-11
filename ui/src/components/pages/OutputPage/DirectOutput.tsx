@@ -24,6 +24,8 @@ import {
 	saveBlob,
 } from "@/components/ReusableComponents/DatasetUploadWorker/datasetUploadClient";
 import { idbGet, idbSafe, STORE_OUTPUT_KEYS } from "@/utils/idb";
+import DatasetPreview from "@/components/ReusableComponents/DatasetPreview/DatasetPreview";
+import { previewCsvHead, previewJsonHead } from "@/utils/headPreview";
 import { DIRECT_RUN_ID_KEY } from "@/components/pages/LocalFileSelector/LocalFileSelector";
 
 /**
@@ -55,6 +57,9 @@ interface StoredOutputKey {
 	fileName?: string;
 }
 
+const PREVIEW_BYTES = 256 * 1024;
+const PREVIEW_ROWS = 10;
+
 const getDirectPayload = (output: unknown): DirectOutputPayload | undefined =>
 	(output as { outputs?: { direct?: DirectOutputPayload } })?.outputs?.direct;
 
@@ -82,6 +87,9 @@ const DirectOutput = () => {
 	const [total, setTotal] = useState<number | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [saved, setSaved] = useState(false);
+	const [previewRows, setPreviewRows] = useState<Record<string, unknown>[]>([]);
+	const [previewFormat, setPreviewFormat] = useState<"csv" | "json">("csv");
+	const [previewNote, setPreviewNote] = useState<string | null>(null);
 	const [expiresIn, setExpiresIn] = useState<string | null>(formatExpiry(payload?.expires_at));
 
 	// Redux state does not survive a reload, so fall back to the run id parked in
@@ -149,8 +157,31 @@ const DirectOutput = () => {
 					setTotal(totalBytes);
 				}
 			);
-			saveBlob(result.blob, result.filename || stored.fileName || "anonymised-output");
+			const name = result.filename || stored.fileName || "anonymised-output";
+			saveBlob(result.blob, name);
 			setSaved(true);
+
+			// Preview from a head slice of the decrypted Blob — never the whole thing.
+			// The output can be 100 MB; parsing it in full would cost far more memory
+			// than the decryption we just budgeted so carefully for.
+			try {
+				const isJson = /\.json$/i.test(name) || result.blob.type === "application/json";
+				const head = isJson
+					? await previewJsonHead(result.blob, PREVIEW_BYTES, PREVIEW_ROWS)
+					: await previewCsvHead(result.blob, PREVIEW_BYTES, PREVIEW_ROWS);
+				setPreviewFormat(isJson ? "json" : "csv");
+				setPreviewRows(head.rows);
+				setPreviewNote(
+					head.rows.length
+						? `First ${head.rows.length} row${head.rows.length === 1 ? "" : "s"} of the decrypted output.`
+						: null
+				);
+			} catch {
+				// A preview failure must never look like a download failure — the file
+				// is already saved and verified at this point.
+				setPreviewRows([]);
+				setPreviewNote("The file was saved, but could not be previewed here.");
+			}
 		} catch (e) {
 			setError(e instanceof Error ? e.message : "Download failed");
 		} finally {
@@ -244,6 +275,26 @@ const DirectOutput = () => {
 			{error && (
 				<Alert severity="error" sx={{ mb: 2 }}>
 					{error}
+				</Alert>
+			)}
+
+			{saved && previewRows.length > 0 && (
+				<Box sx={{ mb: 3 }}>
+					<Typography variant="subtitle2" sx={{ mb: 1 }}>
+						Anonymised output preview
+					</Typography>
+					{previewNote && (
+						<Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+							{previewNote}
+						</Typography>
+					)}
+					<DatasetPreview format={previewFormat} rows={previewRows} />
+				</Box>
+			)}
+
+			{saved && previewRows.length === 0 && previewNote && (
+				<Alert severity="info" sx={{ mb: 2 }}>
+					{previewNote}
 				</Alert>
 			)}
 

@@ -25,7 +25,7 @@ export async function hashFileHead(file: File, bytes: number): Promise<string> {
 	return sha256Hex(head);
 }
 
-async function readHeadText(file: File, bytes: number): Promise<string> {
+async function readHeadText(file: Blob, bytes: number): Promise<string> {
 	const buf = await file.slice(0, Math.min(bytes, file.size)).arrayBuffer();
 	// `fatal: false` so a multi-byte character split by the slice boundary
 	// degrades to a replacement char instead of throwing.
@@ -33,7 +33,7 @@ async function readHeadText(file: File, bytes: number): Promise<string> {
 }
 
 export async function previewCsvHead(
-	file: File,
+	file: Blob,
 	headBytes: number,
 	maxRows: number
 ): Promise<HeadPreview> {
@@ -76,7 +76,7 @@ export async function previewCsvHead(
  * JSON.parse()s each complete top-level object it closes.
  */
 export async function previewJsonHead(
-	file: File,
+	file: Blob,
 	headBytes: number,
 	maxRows: number
 ): Promise<HeadPreview> {
