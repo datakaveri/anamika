@@ -616,8 +616,20 @@ const LocalDataSelector = () => {
 			dispatch(setLocalDatasetError("This file is empty."));
 			return;
 		}
-		if (Math.ceil(file.size / direct_upload.chunkSize) > direct_upload.maxChunks) {
-			dispatch(setLocalDatasetError("This file needs more chunks than the enclave allows."));
+		// The enclave caps an upload at maxChunks, so the largest sendable file is
+		// chunkSize * maxChunks. Name both numbers: the previous message stated the
+		// limit without the values that produce it, which is useless once the chunk
+		// size has been overridden for testing.
+		const neededChunks = Math.ceil(file.size / direct_upload.chunkSize);
+		if (neededChunks > direct_upload.maxChunks) {
+			const maxFile = direct_upload.chunkSize * direct_upload.maxChunks;
+			dispatch(
+				setLocalDatasetError(
+					`This file is ${formatFileSize(file.size)} and would need ${neededChunks} chunks of ` +
+						`${formatFileSize(direct_upload.chunkSize)}, but the enclave accepts at most ` +
+						`${direct_upload.maxChunks} — a ${formatFileSize(maxFile)} limit at this chunk size.`
+				)
+			);
 			return;
 		}
 
