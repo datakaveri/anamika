@@ -49,7 +49,7 @@ const TECHNIQUE_STYLE_DARK: TechniqueStyleMap = {
 };
 
 
-const buildColTechniqueMap = (vals: any, dataType: string): Record<string, string> => {
+export const buildColTechniqueMap = (vals: any, dataType: string): Record<string, string> => {
 	const d = vals?.[dataType];
 	if (!d) return {};
 	const map: Record<string, string> = {};
@@ -111,7 +111,7 @@ const TechniqueTag = ({ technique }: { technique: string }) => {
 	);
 };
 
-const BeforeAfterCard = ({
+export const BeforeAfterCard = ({
 	beforeRows,
 	afterRows,
 	colTechniqueMap,
