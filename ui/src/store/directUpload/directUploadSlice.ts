@@ -27,7 +27,7 @@ export interface DirectUploadState {
 	resumableUploadId: string | null;
 }
 
-const initialState: DirectUploadState = {
+const blankState: DirectUploadState = {
 	enabled: false,
 	status: "idle",
 	uploadId: null,
@@ -41,6 +41,67 @@ const initialState: DirectUploadState = {
 	resumableUploadId: null,
 };
 
+/**
+ * Survive a reload.
+ *
+ * Without this, `enabled` is lost on any refresh and the bundle silently falls
+ * back to the blobUrls defaults — which are a real Azure blob
+ * (synthetic_profiles.csv.enc) and a real output container. Both are valid URLs,
+ * so nothing complains: the run succeeds, but against the WRONG DATASET and via
+ * the normal output path, with no `enclave://download` to trigger direct mode.
+ *
+ * That failure is invisible at every step, which is exactly why it needs to be
+ * impossible rather than merely unlikely.
+ */
+const PERSIST_KEY = "spider.directUploadState";
+
+function loadPersisted(): DirectUploadState {
+	try {
+		const raw = sessionStorage.getItem(PERSIST_KEY);
+		if (!raw) return { ...blankState };
+		const saved = JSON.parse(raw) as Partial<DirectUploadState>;
+		if (!saved || typeof saved !== "object" || !saved.enabled) return { ...blankState };
+		return {
+			...blankState,
+			enabled: true,
+			status: saved.status ?? "idle",
+			uploadId: saved.uploadId ?? null,
+			datasetRef: saved.datasetRef ?? null,
+			runId: saved.runId ?? null,
+			totalBytes: saved.totalBytes ?? 0,
+			totalChunks: saved.totalChunks ?? 0,
+			sentBytes: saved.status === "succeeded" ? saved.totalBytes ?? 0 : 0,
+		};
+	} catch {
+		return { ...blankState };
+	}
+}
+
+function persist(state: DirectUploadState): void {
+	try {
+		if (!state.enabled) {
+			sessionStorage.removeItem(PERSIST_KEY);
+			return;
+		}
+		sessionStorage.setItem(
+			PERSIST_KEY,
+			JSON.stringify({
+				enabled: state.enabled,
+				status: state.status,
+				uploadId: state.uploadId,
+				datasetRef: state.datasetRef,
+				runId: state.runId,
+				totalBytes: state.totalBytes,
+				totalChunks: state.totalChunks,
+			})
+		);
+	} catch {
+		/* private mode / storage full — persistence is best-effort */
+	}
+}
+
+const initialState: DirectUploadState = loadPersisted();
+
 export const directUploadSlice = createSlice({
 	name: "directUpload",
 	initialState,
@@ -48,8 +109,10 @@ export const directUploadSlice = createSlice({
 		setDirectUploadEnabled(state, action: PayloadAction<boolean>) {
 			state.enabled = action.payload;
 			if (!action.payload) {
-				return { ...initialState };
+				sessionStorage.removeItem(PERSIST_KEY);
+				return { ...blankState };
 			}
+			persist(state);
 		},
 		setDirectUploadStatus(state, action: PayloadAction<DirectUploadStatus>) {
 			state.status = action.payload;
@@ -64,6 +127,7 @@ export const directUploadSlice = createSlice({
 			state.uploadId = action.payload.uploadId;
 			state.totalChunks = action.payload.totalChunks;
 			state.totalBytes = action.payload.totalBytes;
+			persist(state);
 		},
 		setDirectUploadProgress(
 			state,
@@ -81,6 +145,7 @@ export const directUploadSlice = createSlice({
 			state.sentBytes = action.payload.bytes;
 			state.error = null;
 			state.resumableUploadId = null;
+			persist(state);
 		},
 		setDirectUploadError(state, action: PayloadAction<string>) {
 			state.status = "failed";
@@ -92,16 +157,20 @@ export const directUploadSlice = createSlice({
 		},
 		setDirectUploadRunId(state, action: PayloadAction<string>) {
 			state.runId = action.payload;
+			persist(state);
 		},
 		setResumableUploadId(state, action: PayloadAction<string | null>) {
 			state.resumableUploadId = action.payload;
 		},
 		/** Clear progress for a fresh attempt, but stay in direct-upload mode. */
 		restartDirectUpload() {
-			return { ...initialState, enabled: true };
+			const next = { ...blankState, enabled: true };
+			persist(next);
+			return next;
 		},
 		resetDirectUpload() {
-			return { ...initialState };
+			sessionStorage.removeItem(PERSIST_KEY);
+			return { ...blankState };
 		},
 	},
 });
