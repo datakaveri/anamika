@@ -61,8 +61,6 @@ interface StoredOutputKey {
 }
 
 const PREVIEW_BYTES = 256 * 1024;
-/** Above this, preview only on request rather than fetching automatically. */
-const AUTO_PREVIEW_MAX_BYTES = 50 * 1024 * 1024;
 const PREVIEW_ROWS = 10;
 
 const getDirectPayload = (output: unknown): DirectOutputPayload | undefined =>
@@ -224,20 +222,16 @@ const DirectOutput = () => {
 		}
 	};
 
-	// Preview without being asked, so the result is visible before deciding to
-	// save it. Size-guarded: auto-fetching a 100 MB container on page load would
-	// be a large transfer nobody requested, so above the threshold we wait for a
-	// click.
-	const outputBytes = payload?.bytes ?? 0;
-	const autoPreviewable =
-		Boolean(outputUrl) && outputBytes > 0 && outputBytes <= AUTO_PREVIEW_MAX_BYTES;
-
+	// Preview as soon as the output exists, with no click. Anyone on this page is
+	// here to get the result and will download it anyway, so fetching it up front
+	// is a prefetch rather than wasted transfer — and it means the anonymised data
+	// is simply visible, which is what the page is for.
 	useEffect(() => {
-		if (!autoPreviewable || autoPreviewTriedRef.current) return;
+		if (!outputUrl || autoPreviewTriedRef.current) return;
 		autoPreviewTriedRef.current = true;
 		void handlePreview();
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [autoPreviewable]);
+	}, [outputUrl]);
 
 	if (!outputUrl) {
 		// The pipeline reports success before the encrypted container has been
@@ -290,14 +284,14 @@ const DirectOutput = () => {
 					)}
 				</Box>
 				<Box sx={{ display: "flex", gap: 1 }}>
-					{previewRows.length === 0 && !autoPreviewable && (
+					{previewRows.length === 0 && !previewing && (
 						<Button
 							variant="outlined"
 							onClick={handlePreview}
-							disabled={previewing || downloading}
-							startIcon={previewing ? <CircularProgress size={16} /> : <VisibilityIcon />}
+							disabled={downloading}
+							startIcon={<VisibilityIcon />}
 						>
-							{previewing ? "Loading…" : "Preview"}
+							Retry preview
 						</Button>
 					)}
 					<Button
