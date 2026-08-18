@@ -1,4 +1,4 @@
-import { Box, Chip, MenuItem, Typography } from "@mui/material";
+import { Alert, Box, Chip, MenuItem, Typography } from "@mui/material";
 import { Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext, FormControlContext } from "@/components/pages/index";
@@ -8,6 +8,7 @@ import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 import { getAvailableColumnsForMasking } from "@/utils/getAvailableColumns";
 import { getLocalDatasetPreviewRows } from "@/store/localDataset/localDatasetSlice";
 import { CharacterSelector } from "./CharacterSelector";
+import { getIncompleteMaskingColumns } from "@/utils/maskingValidation";
 import "./Masking.scss";
 
 export const Masking = () => {
@@ -28,6 +29,10 @@ export const Masking = () => {
 
 	const base = `${values.data_type}.masking_params`;
 	const change = (column: string, field: string, value: unknown) => form.change(`${base}.${column}.${field}`, value);
+
+	// Selecting a column to mask does nothing on its own — the pipeline needs to
+	// know WHICH characters. Flag columns that would pass through unchanged.
+	const incompleteColumns = getIncompleteMaskingColumns(values, values.data_type);
 
 	return (
 		<div className="formComponent">
@@ -59,6 +64,21 @@ export const Masking = () => {
 					))}
 				</Select>
 			</InfoIconContainer>
+
+			{incompleteColumns.length > 0 && (
+				<Alert severity="warning" sx={{ mt: 2 }}>
+					<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+						{incompleteColumns.length === 1
+							? "1 column has no masking rule yet"
+							: `${incompleteColumns.length} columns have no masking rule yet`}
+					</Typography>
+					<Typography variant="body2">
+						Select at least one character position, or add a regex rule, for:{" "}
+						<strong>{incompleteColumns.join(", ")}</strong>. Without one, these values
+						are written to the output unchanged.
+					</Typography>
+				</Alert>
+			)}
 
 			{selectedMaskingColumns.length > 0 && (
 				<Box sx={{ mt: 3 }}>

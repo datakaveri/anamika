@@ -148,6 +148,27 @@ export const MOCK_PHASE2: Phase2Result = {
 		"DOB is masked to year-only to preserve clinical age context while reducing re-identification risk.",
 		"Diagnosis (including mental health conditions) is marked sensitive — exclude from any external share.",
 	],
+	categorical_hierarchies: {
+		BloodGroup: {
+			"A+": ["A", "*"], "A-": ["A", "*"],
+			"B+": ["B", "*"], "B-": ["B", "*"],
+			"O+": ["O", "*"], "O-": ["O", "*"],
+			"AB+": ["AB", "*"], "AB-": ["AB", "*"],
+		},
+		HospitalName: {
+			Apollo: ["Tier-1", "*"],
+			Fortis: ["Tier-1", "*"],
+			"Max Healthcare": ["Tier-1", "*"],
+			Manipal: ["Tier-2", "*"],
+			"*": ["Other", "*"],
+		},
+		DoctorID: {
+			D001: ["Senior", "*"],
+			D002: ["Senior", "*"],
+			D003: ["Senior", "*"],
+			"*": ["Other", "*"],
+		},
+	},
 };
 
 // ── healthcare_standard mock (correct column names) ──────────────────────────
@@ -295,6 +316,27 @@ export const MOCK_PHASE2_STANDARD: Phase2Result = {
 		"DateOfBirth is masked to year-only to preserve clinical age context.",
 		"Diagnosis and MedicationPrescribed are marked sensitive — exclude from any external share.",
 	],
+	categorical_hierarchies: {
+		Gender: {
+			M: ["Male", "*"], Male: ["Male", "*"],
+			F: ["Female", "*"], Female: ["Female", "*"],
+			Other: ["Other", "*"], "Non-binary": ["Other", "*"], "Prefer not to say": ["Other", "*"],
+		},
+		BloodGroup: {
+			"A+": ["A", "*"], "A-": ["A", "*"],
+			"B+": ["B", "*"], "B-": ["B", "*"],
+			"O+": ["O", "*"], "O-": ["O", "*"],
+			"AB+": ["AB", "*"], "AB-": ["AB", "*"],
+		},
+		HospitalName: {
+			Apollo: ["Tier-1", "*"],
+			Fortis: ["Tier-1", "*"],
+			"*": ["Other", "*"],
+		},
+		DoctorID: {
+			"*": ["All", "*"],
+		},
+	},
 };
 
 export const MOCK_CHAT: ChatResponse = {

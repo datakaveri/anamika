@@ -13,8 +13,8 @@ const initialState: SendBundleState = {
 
 export const sendBundleToTee = createAsyncThunk(
 	'sendBundleToTee',
-	async (bundle: string | object) => {
-		await sendBundleToTeeApi(bundle);
+	async ({ bundle, accessToken }: { bundle: string | object; accessToken: string | null }) => {
+		await sendBundleToTeeApi(bundle, accessToken);
 		return bundle;
 	}
 );

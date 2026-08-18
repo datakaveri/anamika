@@ -11,9 +11,15 @@ import { updateFormValues } from "@/store/pipeline/pipelineSlice";
 import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 import { deployEnclave } from "@/store/runTEE/deployEnclaveSlice";
+import { ENCLAVE_APP } from "@/store/runTEE/thunks/deployEnclaveThunk";
+import { getLocalDatasetFormat } from "@/store/localDataset/localDatasetSlice";
 import { clearJwt } from "@/store/fetchJWT/fetchJWTSlice";
 import { resetAttestation } from "@/store/attestationStatus/attestationStatusSlice";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
+import {
+	getIncompleteMaskingColumns,
+	describeMaskingIssue,
+} from "@/utils/maskingValidation";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ReplayIcon from "@mui/icons-material/Replay";
@@ -104,6 +110,23 @@ const Summary = () => {
 	delete finalOutput.fetch_url;
 	delete finalOutput.dataset_type;
 	delete finalOutput.dataset_name;
+
+	// Strip technique fields for any operation that was removed (deleted via the delete icon)
+	const activeOps: string[] = values.operations || [];
+	if (dataType && finalOutput[dataType]) {
+		const dt = finalOutput[dataType];
+		if (!activeOps.includes("suppress")) delete dt.suppress;
+		if (!activeOps.includes("hashing_with_salt")) delete dt.hashing_with_salt;
+		if (!activeOps.includes("encrypt")) { delete dt.encrypt; delete dt.encrypt_params; }
+		if (!activeOps.includes("masking")) { delete dt.masking; delete dt.masking_params; }
+		if (!activeOps.includes("tokenization")) delete dt.tokenization;
+		if (!activeOps.includes("charcloak")) delete dt.charcloak;
+		if (!activeOps.includes("SKALD")) {
+			delete dt.quasi_identifiers;
+			delete dt.generalize;
+			delete dt.categorical_hierarchies;
+		}
+	}
 
 	if (values.operations?.includes("dp") && dataType && finalOutput[dataType]) {
 		const dpConfig = finalOutput[dataType];
@@ -251,6 +274,7 @@ const Summary = () => {
 	const mergedValues = deepMerge(finalOutput, initialValues);
 
 	const dispatch = useDispatch<AppDispatch>();
+	const datasetFormat = useSelector(getLocalDatasetFormat);
 	const deployStatus = useSelector((state: RootState) => state.deployEnclave.status);
 	const deployError = useSelector((state: RootState) => state.deployEnclave.error);
 	const deployMessage = useSelector((state: RootState) => state.deployEnclave.message);
@@ -259,13 +283,29 @@ const Summary = () => {
 		dispatch(updateFormValues(mergedValues));
 	}, [dispatch, mergedValues]);
 
+	// A masked column with no character positions and no usable regex rule passes
+	// through untouched. The run would succeed and the output would still contain
+	// the sensitive field — so block it here rather than fail silently.
+	const incompleteMaskingColumns = getIncompleteMaskingColumns(values, values?.data_type);
+	const hasMaskingIssue = incompleteMaskingColumns.length > 0;
+
 	const handleRunApplication = async () => {
+		if (hasMaskingIssue) return;
 		try {
 			localStorage.setItem("formValues", JSON.stringify(mergedValues));
 			dispatch(clearJwt());
 			dispatch(resetAttestation());
-			await dispatch(deployEnclave(values.operations?.includes("dp"))).unwrap();
-			dispatch(incrementByAmount(values.operations?.includes("dp") ? 8 : 7));
+			const isDPFlow = values.operations?.includes("dp");
+			// DICOM is a SKALD variant pulled as a separate enclave app; DP flow is unaffected.
+			const application = isDPFlow
+				? ENCLAVE_APP.DP
+				: datasetFormat === "dicom"
+					? ENCLAVE_APP.SKALD_DICOM
+					: datasetFormat === "image"
+						? ENCLAVE_APP.SKALD_IMAGE
+						: ENCLAVE_APP.SKALD;
+			await dispatch(deployEnclave(application)).unwrap();
+			dispatch(incrementByAmount(isDPFlow ? 8 : 7));
 		} catch (error) {
 		}
 	};
@@ -301,6 +341,19 @@ const Summary = () => {
 			{deployMessage && (
 				<Alert severity="success" sx={{ mt: 2, mb: 2 }}>
 					{deployMessage}
+				</Alert>
+			)}
+
+			{hasMaskingIssue && (
+				<Alert severity="warning" sx={{ mt: 2, mb: 2 }}>
+					<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+						Masking is not configured yet
+					</Typography>
+					<Typography variant="body2">
+						{describeMaskingIssue(incompleteMaskingColumns)} Open the{" "}
+						<strong>Masking</strong> section above and select at least one character
+						position, or add a regex rule, for each of them.
+					</Typography>
 				</Alert>
 			)}
 
@@ -341,7 +394,7 @@ const Summary = () => {
 					}
 					onClick={handleRunApplication}
 					color="#009e5f"
-					disabled={deployStatus === "loading"}
+					disabled={deployStatus === "loading" || hasMaskingIssue}
 				>
 					{deployStatus === "loading" ? "Deploying..." : "Run the Application"}
 				</CustomButton>

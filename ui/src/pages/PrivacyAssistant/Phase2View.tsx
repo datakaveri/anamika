@@ -4,12 +4,14 @@ import {
 	Box,
 	Button,
 	Chip,
+	CircularProgress,
 	Collapse,
 	Divider,
 	MenuItem,
 	Select,
 	Typography,
 } from "@mui/material";
+import AccountTreeIcon from "@mui/icons-material/AccountTree";
 import DownloadIcon from "@mui/icons-material/Download";
 import ChatIcon from "@mui/icons-material/Chat";
 import WarningIcon from "@mui/icons-material/Warning";
@@ -17,13 +19,18 @@ import LinkIcon from "@mui/icons-material/Link";
 import { useDispatch, useSelector } from "react-redux";
 import {
 	addChatMessage,
+	getAllHierarchiesLoading,
+	getHierarchies,
 	getOverrides,
 	getPhase1Result,
 	getPhase2Result,
 	getSessionId,
+	runBuildAllHierarchies,
 	runChat,
 } from "@/store/privacyAssistant/privacyAssistantSlice";
+import { getLocalDatasetPreviewRows } from "@/store/localDataset/localDatasetSlice";
 import { TECHNIQUE_LABELS } from "@/types/privacyAssistantTypes";
+import HierarchiesPanel from "./HierarchiesPanel";
 
 const CONFIDENCE_COLOR: Record<string, "error" | "warning" | "info"> = {
 	high: "error",
@@ -212,6 +219,9 @@ const Phase2View = ({ onOpenChat }: Phase2ViewProps) => {
 	const phase2Result = useSelector(getPhase2Result);
 	const phase1Result = useSelector(getPhase1Result);
 	const overrides = useSelector(getOverrides);
+	const hierarchies = useSelector(getHierarchies);
+	const allHierarchiesLoading = useSelector(getAllHierarchiesLoading);
+	const previewRows = useSelector(getLocalDatasetPreviewRows) as Record<string, unknown>[];
 	const sessionId = useSelector(getSessionId);
 
 	if (!phase2Result) return null;
@@ -251,7 +261,13 @@ const Phase2View = ({ onOpenChat }: Phase2ViewProps) => {
 			.map(([col]) => col);
 
 	const buildConfigJson = () => {
-		const config = {
+		// Convert CategoricalHierarchy[] back to the lattice payload format.
+		// Keys are lowercased because SKALD looks them up that way; a mixed-case
+		// key silently reads as "no hierarchy" and collapses the column to "*".
+		const categoricalHierarchiesPayload: Record<string, Record<string, string[]>> = {};
+		hierarchies.forEach((h) => { categoricalHierarchiesPayload[h.column.toLowerCase()] = h.lattice; });
+
+		const config: Record<string, unknown> = {
 			suppress: getEffectiveCols("suppress"),
 			hashing_with_salt: getEffectiveCols("hashing_with_salt"),
 			encrypt: getEffectiveCols("encrypt"),
@@ -265,6 +281,9 @@ const Phase2View = ({ onOpenChat }: Phase2ViewProps) => {
 			sensitive: getEffectiveCols("sensitive"),
 			overrides,
 		};
+		if (Object.keys(categoricalHierarchiesPayload).length > 0) {
+			config.categorical_hierarchies = categoricalHierarchiesPayload;
+		}
 		const blob = new Blob([JSON.stringify(config, null, 2)], { type: "application/json" });
 		const url = URL.createObjectURL(blob);
 		const a = document.createElement("a");
@@ -275,6 +294,18 @@ const Phase2View = ({ onOpenChat }: Phase2ViewProps) => {
 	};
 
 	const hasQuasi = getEffectiveCols("quasi_categorical").length > 0 || getEffectiveCols("quasi_numerical").length > 0;
+	const categoricalQICols = getEffectiveCols("quasi_categorical");
+
+	const handleGenerateHierarchies = () => {
+		if (categoricalQICols.length === 0) return;
+		const columns = categoricalQICols.map((col) => ({
+			column: col,
+			values: Array.from(
+				new Set(previewRows.map((r) => String(r[col] ?? "")).filter(Boolean))
+			),
+		}));
+		(dispatch as any)(runBuildAllHierarchies(columns));
+	};
 
 	return (
 		<Box className="pa-phase-view">
@@ -400,6 +431,42 @@ const Phase2View = ({ onOpenChat }: Phase2ViewProps) => {
 							phase1Map={phase1Map}
 							onSendChat={handleSendChat}
 						/>
+						{/* Hierarchy generation — on-demand after suggest */}
+						{categoricalQICols.length > 0 && (
+							<>
+								<Divider sx={{ my: 1.5 }} />
+								{hierarchies.length === 0 && !allHierarchiesLoading && (
+									<Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+										<Button
+											variant="outlined"
+											size="small"
+											startIcon={<AccountTreeIcon />}
+											onClick={handleGenerateHierarchies}
+											disabled={previewRows.length === 0}
+											sx={{ textTransform: "none", fontWeight: 600 }}
+										>
+											Generate hierarchies
+										</Button>
+										<Typography variant="caption" color="text.secondary">
+											{previewRows.length === 0
+												? "Upload a dataset to generate generalisation hierarchies for categorical columns."
+												: `Builds generalisation hierarchies for ${categoricalQICols.length} categorical column${categoricalQICols.length !== 1 ? "s" : ""} via LLM — may take a few seconds.`}
+										</Typography>
+									</Box>
+								)}
+								{allHierarchiesLoading && (
+									<Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+										<CircularProgress size={18} />
+										<Typography variant="body2" color="text.secondary">
+											Building generalisation hierarchies…
+										</Typography>
+									</Box>
+								)}
+								{hierarchies.length > 0 && !allHierarchiesLoading && (
+									<HierarchiesPanel />
+								)}
+							</>
+						)}
 					</>
 				)}
 

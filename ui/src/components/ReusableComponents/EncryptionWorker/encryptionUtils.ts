@@ -118,7 +118,8 @@ export function createEncryptedBundle(
 		encryption: {
 			algorithm: 'Fernet',
 			keyWrapping: 'RSA-OAEP-SHA256',
-			description: 'Config and URLs encrypted with Fernet, key wrapped with RSA',
+			description:
+			'Config and URLs encrypted with Fernet, key wrapped with RSA. Output encrypted with AES-256-GCM under outputWrappedKey.',
 		},
 		payload: {
 			encryptedFiles: {
@@ -130,6 +131,12 @@ export function createEncryptedBundle(
 				outputContainerUrl: result.encryptedUrls.outputContainerUrl,
 			},
 			wrappedKey: result.encryptedFernetKey,
+			// Output direction: the enclave encrypts the anonymised result to this
+			// key so the browser can display it. runId binds the output container's
+			// AAD to this run.
+			outputWrappedKey: result.outputWrappedKey,
+			outputBaseIv: result.outputBaseIv,
+			runId: result.runId,
 		},
 		metadata: {
 			fileNames: {

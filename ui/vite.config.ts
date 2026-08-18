@@ -39,6 +39,7 @@ export default defineConfig({
 			"@emotion/react",
 			"@emotion/styled",
 			"prop-types",
+			"styled-components",
 		],
 	},
 

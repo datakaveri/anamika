@@ -1,13 +1,62 @@
 const KEY_ACCESS_TOKEN = "auth_access_token";
+const KEY_REFRESH_TOKEN = "auth_refresh_token";
 
 export function getStoredToken(): string | null {
-	return sessionStorage.getItem(KEY_ACCESS_TOKEN);
+	return localStorage.getItem(KEY_ACCESS_TOKEN);
 }
 
 export function setStoredToken(token: string): void {
-	sessionStorage.setItem(KEY_ACCESS_TOKEN, token);
+	localStorage.setItem(KEY_ACCESS_TOKEN, token);
 }
 
 export function clearStoredToken(): void {
-	sessionStorage.removeItem(KEY_ACCESS_TOKEN);
+	localStorage.removeItem(KEY_ACCESS_TOKEN);
+}
+
+export function getStoredRefreshToken(): string | null {
+	return localStorage.getItem(KEY_REFRESH_TOKEN);
+}
+
+/** Keycloak rotates the refresh token on every renewal, so always re-store it. */
+export function setStoredRefreshToken(token: string): void {
+	localStorage.setItem(KEY_REFRESH_TOKEN, token);
+}
+
+export function clearStoredRefreshToken(): void {
+	localStorage.removeItem(KEY_REFRESH_TOKEN);
+}
+
+/**
+ * JWTs are base64URL-encoded (RFC 7515) — `-`/`_` instead of `+`/`/`, no
+ * padding. Plain atob() only understands standard base64 and throws on `-`
+ * or `_`, which appear in the majority of real-world tokens (~1 in 32 chars).
+ */
+function base64UrlToBase64(value: string): string {
+	const padded = value.replace(/-/g, "+").replace(/_/g, "/");
+	return padded + "=".repeat((4 - (padded.length % 4)) % 4);
+}
+
+/**
+ * Decode a JWT's payload (second segment) into a plain object. Returns null
+ * if the token isn't a well-formed JWT or the payload isn't valid JSON —
+ * callers should fall back to a sensible default rather than throw.
+ */
+export function decodeJwtPayload(token: string): Record<string, any> | null {
+	try {
+		const payload = JSON.parse(atob(base64UrlToBase64(token.split(".")[1])));
+		return payload && typeof payload === "object" ? payload : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * True only when the token is a JWT with an `exp` claim that has passed.
+ * A missing/unparseable `exp` returns false so we never trigger a redirect
+ * loop on opaque tokens — absence of the token itself is handled separately.
+ */
+export function isTokenExpired(token: string): boolean {
+	const payload = decodeJwtPayload(token);
+	if (!payload || typeof payload.exp !== "number") return false;
+	return Date.now() >= payload.exp * 1000;
 }

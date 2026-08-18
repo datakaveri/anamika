@@ -1,6 +1,9 @@
 //Encryption Web Worker
 
 import {
+	generateAesKey,
+	generateBaseIv,
+	importAesGcmKey,
 	generateFernetKey,
 	encryptWithFernet,
 	importRSAPublicKey,
@@ -20,6 +23,7 @@ async function performEncryption(
 	request: EncryptionRequest
 ): Promise<EncryptionResponse> {
 	let fernetKeyBytes: Uint8Array | null = null;
+	let outputKeyRaw: Uint8Array | null = null;
 	let blobUrlBuffer: Uint8Array | null = null;
 	let keyVaultUrlBuffer: Uint8Array | null = null;
 	let outputContainerUrlBuffer: Uint8Array | null = null;
@@ -52,6 +56,23 @@ async function performEncryption(
 
 		const rsaPublicKey = await importRSAPublicKey(request.teePublicKey);
 
+		// A second, independent key for the OUTPUT direction. The enclave encrypts
+		// the anonymised result to it, so the browser can display the result without
+		// the shared dataset key ever leaving the enclave. Separate from the Fernet
+		// key on purpose: the browser and the enclave would otherwise both encrypt
+		// under one key, and an IV collision there is catastrophic for AES-GCM.
+		outputKeyRaw = generateAesKey();
+		const outputBaseIv = generateBaseIv();
+		const runId = crypto.randomUUID();
+		const outputWrappedKey = arrayBufferToBase64(
+			await encryptWithRSA(outputKeyRaw, rsaPublicKey)
+		);
+		// Non-extractable: it can decrypt, but its bytes can never be read back by
+		// JavaScript, so an XSS cannot exfiltrate it.
+		const outputKey = await importAesGcmKey(outputKeyRaw, ['decrypt']);
+		outputKeyRaw.fill(0);
+		outputKeyRaw = null;
+
 		const fernetKeyBuffer = fernetKeyBytes.buffer.slice(
 			fernetKeyBytes.byteOffset,
 			fernetKeyBytes.byteOffset + fernetKeyBytes.byteLength
@@ -73,7 +94,16 @@ async function performEncryption(
 					outputContainerUrl: encryptedOutputContainerUrl,
 				},
 				encryptedFernetKey: arrayBufferToBase64(encryptedFernetKey),
+				outputWrappedKey,
+				outputBaseIv: arrayBufferToBase64(
+					outputBaseIv.buffer.slice(
+						outputBaseIv.byteOffset,
+						outputBaseIv.byteOffset + outputBaseIv.byteLength
+					) as ArrayBuffer
+				),
+				runId,
 			},
+			outputKey,
 		};
 
 		return response;
@@ -99,6 +129,9 @@ async function performEncryption(
 			}
 			if (fernetKeyBytes) {
 				fernetKeyBytes.fill(0);
+			}
+			if (outputKeyRaw) {
+				outputKeyRaw.fill(0);
 			}
 		} catch {
 		}

@@ -170,7 +170,7 @@ const BeforeAfterCard = ({
 						<Chip size="small" label={`${rowCount} rows`} variant="outlined" sx={{ height: 20, fontSize: "0.68rem" }} />
 					</Box>
 				</Box>
-				<Box sx={{ display: "flex", border: "1px solid #e0e0e0", borderRadius: 1.5, overflow: "hidden" }}>
+				<Box sx={{ display: "flex", border: isDark ? "1px solid rgba(45,212,167,0.25)" : "1px solid #e0e0e0", borderRadius: 1.5, overflow: "hidden" }}>
 					{(["before", "after"] as const).map((t) => (
 						<Box
 							key={t}

@@ -136,9 +136,9 @@ const ReviewNeededPanel = ({ columns, onApply }: ReviewNeededPanelProps) => {
 											label="needs review"
 											size="small"
 											sx={{
-												backgroundColor: "#fef3c7",
-												color: "#92400e",
-												border: "1px solid #fcd34d",
+												backgroundColor: isDark ? "rgba(217,119,6,0.15)" : "#fef3c7",
+												color: isDark ? "#fde68a" : "#92400e",
+												border: isDark ? "1px solid rgba(217,119,6,0.4)" : "1px solid #fcd34d",
 												fontSize: "0.65rem",
 												height: 18,
 											}}
@@ -193,7 +193,7 @@ const ReviewNeededPanel = ({ columns, onApply }: ReviewNeededPanelProps) => {
 						</Typography>
 					)}
 					{applied && (
-						<Typography variant="caption" sx={{ color: "#15803d", fontWeight: 600 }}>
+						<Typography variant="caption" sx={{ color: isDark ? "#86efac" : "#15803d", fontWeight: 600 }}>
 							✓ Applied to configuration
 						</Typography>
 					)}

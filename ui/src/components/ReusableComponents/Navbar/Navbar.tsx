@@ -15,7 +15,7 @@ import Typography from "@mui/material/Typography";
 import "./Navbar.scss";
 import { useDispatch, useSelector } from "react-redux";
 import { incrementByAmount, resets } from "@/store/counter/counterSlice";
-import { clearToken, selectIsAuthenticated } from "@/store/auth/authSlice";
+import { clearToken, selectIsAuthenticated, selectIsDevMock } from "@/store/auth/authSlice";
 import { clearStoredToken } from "@/utils/authStorage";
 import { auth_ui_url } from "@/environments/environments";
 import { Link, useNavigate } from "react-router-dom";
@@ -42,6 +42,10 @@ function Navbar() {
 	const pageStep = useSelector((state: RootState) => state.counter.value);
 	const accessToken = useSelector((state: RootState) => state.auth.accessToken);
 	const isAuthenticated = useSelector(selectIsAuthenticated);
+	// The dev bypass makes isAuthenticated true so the flow is reachable, but it
+	// holds no token — keep Login offered so a real session can still be started
+	// when a TEE run is needed.
+	const isDevMock = useSelector(selectIsDevMock);
 	const [isDark, setIsDark] = useState(localStorage.getItem("ui-theme-mode") === "dark");
 	const [jwtDialogOpen, setJwtDialogOpen] = useState(false);
 	const [isScrolled, setIsScrolled] = useState(false);
@@ -203,7 +207,7 @@ const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
 						</Box>
 
 						<Box className="navbar-actions">
-							{isAuthenticated ? (
+							{isAuthenticated && !isDevMock ? (
 								<>
 									<Button
 										color="inherit"

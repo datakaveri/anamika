@@ -3,10 +3,14 @@ import { useTheme } from "@mui/material/styles";
 import { useDispatch, useSelector } from "react-redux";
 import { FormValuesContext } from "@/components/pages";
 import { AppDispatch, RootState } from "@/store/store";
-import { fetchOutput, getOutput, getOutputStatus } from "@/store/output/outputSlice";
+import { fetchOutput, getOutput, getOutputStatus, getOutputError } from "@/store/output/outputSlice";
+import { decodeJwtPayload } from "@/utils/authStorage";
 import { Box, Typography, Alert, Card, CardContent, Button, Skeleton } from "@mui/material";
 import KAnonOutput from "./KAnonOutput";
 import DPOutput from "./DPOutput";
+import DicomOutput from "./DicomOutput";
+import ImageOutput from "./ImageOutput";
+import { getLocalDatasetFormat } from "@/store/localDataset/localDatasetSlice";
 import axios from "axios";
 import { tee_url } from "@/environments/environments";
 import { incrementByAmount } from "@/store/counter/counterSlice";
@@ -60,6 +64,7 @@ const OutputPage = () => {
 	const values = useContext(FormValuesContext);
 	const output = useSelector(getOutput);
 	const status = useSelector(getOutputStatus);
+	const outputError = useSelector(getOutputError);
 	const pageStep = useSelector((state: RootState) => state.counter.value);
 	const isDPFlow = values?.operations?.includes("dp");
 	const hasRecordedSuccessRef = useRef(false);
@@ -74,6 +79,16 @@ const OutputPage = () => {
 	const selectedCell = useSelector(getSkaldSelectedCell);
 	const accessToken = useSelector(selectAccessToken);
 	const inputBlobUrl = useSelector(getInputBlobUrl);
+	const datasetFormat = useSelector(getLocalDatasetFormat);
+	const isImageFlow =
+		datasetFormat === "image" ||
+		String(output?.application ?? "").toLowerCase() === "skald-image" ||
+		Boolean(output?.outputs?.image);
+
+	const isDicomFlow =
+		datasetFormat === "dicom" ||
+		String(output?.application ?? "").toLowerCase() === "skald-dicom" ||
+		Boolean(output?.outputs?.dicom);
 
 	// Pass 1 result: status.json has phase="awaiting_pass2", data lives in output.outputs
 	const isPass1Result =
@@ -87,12 +102,8 @@ const OutputPage = () => {
 
 	const getUserKey = (token: string | null): string => {
 		if (!token) return "anonymous";
-		try {
-			const payload = JSON.parse(atob(token.split(".")[1]));
-			return payload.sub || payload.email || token.slice(0, 24);
-		} catch {
-			return token.slice(0, 24);
-		}
+		const payload = decodeJwtPayload(token);
+		return payload?.sub || payload?.email || token.slice(0, 24);
 	};
 
 	const handleConfigurePass2 = () => {
@@ -256,8 +267,10 @@ const OutputPage = () => {
 									width: 56,
 									height: 56,
 									borderRadius: "50%",
-									background: "linear-gradient(135deg, #eef2ff, #e0e7ff)",
-									border: "2px solid #6366f1",
+									background: isDark
+										? "linear-gradient(135deg, rgba(99,102,241,0.18), rgba(139,92,246,0.18))"
+										: "linear-gradient(135deg, #eef2ff, #e0e7ff)",
+									border: isDark ? "2px solid rgba(99,102,241,0.55)" : "2px solid #6366f1",
 									display: "flex",
 									alignItems: "center",
 									justifyContent: "center",
@@ -275,7 +288,7 @@ const OutputPage = () => {
 						{i < 3 && (
 							<Box sx={{ position: "relative", width: 52, height: 4, mx: 0.5, flexShrink: 0 }}>
 								{/* Track */}
-								<Box sx={{ position: "absolute", top: "50%", left: 0, right: 0, height: 2, background: "#c7d2fe", borderRadius: 1, transform: "translateY(-50%)" }} />
+								<Box sx={{ position: "absolute", top: "50%", left: 0, right: 0, height: 2, background: isDark ? "rgba(99,102,241,0.35)" : "#c7d2fe", borderRadius: 1, transform: "translateY(-50%)" }} />
 								{/* Moving packet */}
 								<Box
 									sx={{
@@ -371,6 +384,12 @@ const OutputPage = () => {
 	};
 
 	const renderSuccessState = () => {
+		if (isImageFlow) {
+			return <ImageOutput />;
+		}
+		if (isDicomFlow) {
+			return <DicomOutput />;
+		}
 		if (inferredDPFlow) {
 			return <DPOutput />;
 		}
@@ -468,6 +487,27 @@ const OutputPage = () => {
 					</Box>
 					{renderSuccessState()}
 				</>
+			) : status === "failed" ? (
+				// Distinct from "nothing has run": the request itself failed, and
+				// telling the user to run the pipeline when it may already have
+				// succeeded sends them to redo work for no reason.
+				<Box sx={{ p: 3 }}>
+					<Alert
+						severity="error"
+						action={
+							<Button size="small" color="inherit" onClick={() => dispatch(fetchOutput())}>
+								Retry
+							</Button>
+						}
+					>
+						<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+							Could not read the run status
+						</Typography>
+						<Typography variant="body2">
+							{outputError || "The enclave status service did not respond."}
+						</Typography>
+					</Alert>
+				</Box>
 			) : (
 				<Box sx={{ p: 3 }}>
 					<Typography variant="body1" color="text.secondary">

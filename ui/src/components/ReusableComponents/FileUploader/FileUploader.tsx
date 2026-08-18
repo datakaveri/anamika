@@ -1,0 +1,335 @@
+import { useRef, useState, DragEvent, ChangeEvent } from "react";
+import { Alert, Box, Chip, Typography } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
+import UploadFileIcon from "@mui/icons-material/UploadFile";
+import InsertDriveFileIcon from "@mui/icons-material/InsertDriveFile";
+import Papa from "papaparse";
+import * as XLSX from "xlsx";
+import { parseDicomBuffer, dicomToRow } from "@/utils/dicom";
+
+export type FileType = "csv" | "excel" | "json" | "dicom" | "image";
+
+export interface UploadedSheet {
+	name: string;
+	rows: Record<string, unknown>[];
+}
+
+interface FileUploaderProps {
+	onFileLoad: (
+		data: Record<string, unknown>[],
+		fileName: string,
+		file: File,
+		format: FileType,
+		/** All sheets, unsliced — only present for multi-sheet Excel uploads.
+		 * The UI never joins them; each sheet is passed through as-is so the
+		 * backend can join on a user-selected (or auto-detected) key. */
+		sheets?: UploadedSheet[]
+	) => void;
+	onError?: (msg: string) => void;
+	/** Restrict which formats can be uploaded. Defaults to all four. */
+	allowedFormats?: FileType[];
+}
+
+const ALL_FORMATS: FileType[] = ["csv", "excel", "json", "dicom", "image"];
+
+const EXTENSIONS: Record<FileType, string> = {
+	csv: ".csv",
+	excel: ".xlsx,.xls",
+	json: ".json",
+	dicom: ".dcm",
+	image: ".png,.jpg,.jpeg,.bmp,.tif,.tiff,.webp",
+};
+
+const LABEL: Record<FileType, string> = {
+	csv: "CSV",
+	excel: "Excel",
+	json: "JSON",
+	dicom: "DICOM",
+	image: "Image",
+};
+
+const FORMAT_DESCRIPTION: Record<FileType, string> = {
+	csv: "CSV",
+	excel: "Excel (.xlsx / .xls)",
+	json: "JSON",
+	dicom: "DICOM (.dcm)",
+	image: "Image (.png / .jpg / .webp / .tif)",
+};
+
+function describeFormats(formats: FileType[]): string {
+	const parts = formats.map((f) => FORMAT_DESCRIPTION[f]);
+	if (parts.length <= 1) return parts.join("");
+	return parts.slice(0, -1).join(", ") + ", or " + parts[parts.length - 1];
+}
+
+const COLOR: Record<FileType, "success" | "warning" | "info" | "secondary" | "primary"> = {
+	csv: "success",
+	excel: "warning",
+	json: "info",
+	dicom: "secondary",
+	image: "primary",
+};
+
+function detectType(name: string): FileType | null {
+	const ext = name.split(".").pop()?.toLowerCase() ?? "";
+	if (ext === "csv") return "csv";
+	if (ext === "xlsx" || ext === "xls") return "excel";
+	if (ext === "json") return "json";
+	if (ext === "dcm") return "dicom";
+	if (["png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp"].includes(ext)) return "image";
+	return null;
+}
+
+function flattenJson(raw: unknown): Record<string, unknown>[] | null {
+	if (Array.isArray(raw) && raw.length > 0 && typeof raw[0] === "object" && raw[0] !== null) {
+		return raw as Record<string, unknown>[];
+	}
+	if (typeof raw === "object" && raw !== null) {
+		// Find the first array-of-objects key
+		for (const val of Object.values(raw as Record<string, unknown>)) {
+			if (Array.isArray(val) && val.length > 0 && typeof val[0] === "object") {
+				return val as Record<string, unknown>[];
+			}
+		}
+	}
+	return null;
+}
+
+const FileUploader = ({
+	onFileLoad,
+	onError,
+	allowedFormats = ALL_FORMATS,
+}: FileUploaderProps) => {
+	const theme = useTheme();
+	const isDark = theme.palette.mode === "dark";
+	const accepted = allowedFormats.map((f) => EXTENSIONS[f]).join(",");
+	const inputRef = useRef<HTMLInputElement>(null);
+	const [dragOver, setDragOver] = useState(false);
+	const [loadedFile, setLoadedFile] = useState<{ name: string; type: FileType } | null>(null);
+	const [error, setError] = useState<string>("");
+
+	// Excel-specific: how many sheets the last uploaded workbook had (info only —
+	// all sheets are always emitted together; see UploadedSheet in props).
+	const [sheetCount, setSheetCount] = useState(0);
+
+	const emit = (
+		data: Record<string, unknown>[],
+		fileName: string,
+		file: File,
+		format: FileType,
+		sheets?: UploadedSheet[]
+	) => {
+		setError("");
+		onFileLoad(data, fileName, file, format, sheets);
+	};
+
+	const fail = (msg: string) => {
+		setError(msg);
+		onError?.(msg);
+	};
+
+	const processExcelWorkbook = (wb: XLSX.WorkBook, file: File) => {
+		const sheets: UploadedSheet[] = wb.SheetNames.map((name) => ({
+			name,
+			rows: XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[name], {
+				defval: "",
+			}),
+		}));
+		if (!sheets.some((s) => s.rows.length)) {
+			fail("Excel file has no data in any sheet");
+			return;
+		}
+		setSheetCount(sheets.length);
+		const baseName = file.name.replace(/\.(xlsx?)/i, "");
+		// `data` (first sheet's rows) drives filename/rowCount fallback only —
+		// the caller reads the full column set from `sheets`, not from `data`.
+		emit(sheets[0]?.rows ?? [], baseName, file, "excel", sheets);
+	};
+
+	const processFile = (file: File) => {
+		const type = detectType(file.name);
+		if (!type) {
+			fail(`Unsupported file type. Upload a ${accepted} file.`);
+			return;
+		}
+		if (!allowedFormats.includes(type)) {
+			fail(
+				`${LABEL[type]} isn't supported here — upload a ${accepted} file.`
+			);
+			return;
+		}
+
+		setLoadedFile({ name: file.name, type });
+		setSheetCount(0);
+		setError("");
+
+		if (type === "csv") {
+			Papa.parse(file, {
+				header: true,
+				skipEmptyLines: true,
+				complete: (res) => {
+					if (res.errors.length) { fail(`CSV parse error: ${res.errors[0].message}`); return; }
+					if (!res.data.length) { fail("CSV file is empty"); return; }
+					emit(res.data as Record<string, unknown>[], file.name.replace(/\.csv$/i, ""), file, "csv");
+				},
+				error: (err) => fail(`CSV read error: ${err.message}`),
+			});
+			return;
+		}
+
+		if (type === "image") {
+			// Nothing to parse: the enclave redacts pixels, and the browser only needs
+			// the File itself to render a preview. Emit a single descriptive row so
+			// downstream code that expects at least one row still works.
+			emit(
+				[{ file: file.name, size: file.size, type: file.type || "image" }],
+				file.name.replace(/\.(png|jpe?g|bmp|tiff?|webp)$/i, ""),
+				file,
+				"image"
+			);
+			return;
+		}
+
+		const reader = new FileReader();
+
+		if (type === "dicom") {
+			reader.onload = (e) => {
+				try {
+					const dataSet = parseDicomBuffer(e.target!.result as ArrayBuffer);
+					const row = dicomToRow(dataSet);
+					if (!Object.keys(row).length) {
+						fail("No readable DICOM tags found in this file");
+						return;
+					}
+					emit([row], file.name.replace(/\.dcm$/i, ""), file, "dicom");
+				} catch {
+					fail("Failed to parse DICOM file — is it a valid .dcm?");
+				}
+			};
+			reader.readAsArrayBuffer(file);
+			return;
+		}
+
+		if (type === "excel") {
+			reader.onload = (e) => {
+				try {
+					const data = new Uint8Array(e.target!.result as ArrayBuffer);
+					const wb = XLSX.read(data, { type: "array" });
+					if (!wb.SheetNames.length) { fail("Excel file has no sheets"); return; }
+					processExcelWorkbook(wb, file);
+				} catch {
+					fail("Failed to parse Excel file");
+				}
+			};
+			reader.readAsArrayBuffer(file);
+			return;
+		}
+
+		if (type === "json") {
+			reader.onload = (e) => {
+				try {
+					const raw = JSON.parse(e.target!.result as string);
+					const rows = flattenJson(raw);
+					if (!rows) {
+						fail(
+							"JSON must be an array of objects, or an object containing an array of objects."
+						);
+						return;
+					}
+					emit(rows, file.name.replace(/\.json$/i, ""), file, "json");
+				} catch {
+					fail("Invalid JSON file");
+				}
+			};
+			reader.readAsText(file);
+		}
+	};
+
+	const onInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+		const file = e.target.files?.[0];
+		if (file) processFile(file);
+		e.target.value = "";
+	};
+
+	const onDrop = (e: DragEvent<HTMLDivElement>) => {
+		e.preventDefault();
+		setDragOver(false);
+		const file = e.dataTransfer.files?.[0];
+		if (file) processFile(file);
+	};
+
+	const borderColor = dragOver
+		? isDark ? "#2dd4a7" : "#4f46e5"
+		: isDark ? "rgba(45,212,167,0.35)" : "#ccc";
+
+	return (
+		<Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+			<Box
+				onClick={() => inputRef.current?.click()}
+				onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+				onDragLeave={() => setDragOver(false)}
+				onDrop={onDrop}
+				sx={{
+					display: "flex",
+					flexDirection: "column",
+					alignItems: "center",
+					gap: 1.5,
+					p: 3,
+					border: `2px dashed ${borderColor}`,
+					borderRadius: 2,
+					bgcolor: dragOver
+						? (isDark ? "rgba(45,212,167,0.08)" : "rgba(79,70,229,0.04)")
+						: (isDark ? "rgba(18,25,38,0.7)" : "#f9f9f9"),
+					cursor: "pointer",
+					transition: "border-color 0.18s, background-color 0.18s",
+					"&:hover": {
+						borderColor: isDark ? "#2dd4a7" : "#4f46e5",
+						bgcolor: isDark ? "rgba(45,212,167,0.06)" : "rgba(79,70,229,0.02)",
+					},
+				}}
+			>
+				{loadedFile ? (
+					<>
+						<InsertDriveFileIcon sx={{ fontSize: 36, color: isDark ? "#2dd4a7" : "#4f46e5" }} />
+						<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+							<Typography variant="body2" fontWeight={500}>
+								{loadedFile.name}
+							</Typography>
+							<Chip
+								label={LABEL[loadedFile.type]}
+								size="small"
+								color={COLOR[loadedFile.type]}
+								sx={{ height: 18, fontSize: "0.65rem" }}
+							/>
+						</Box>
+						<Typography variant="caption" color="text.secondary">
+							Click or drop to replace
+						</Typography>
+					</>
+				) : (
+					<>
+						<UploadFileIcon sx={{ fontSize: 48, color: isDark ? "#2dd4a7" : "#666" }} />
+						<Typography variant="h6" sx={{ color: isDark ? "#dde6f0" : "inherit" }}>
+							Upload a file
+						</Typography>
+						<Typography variant="caption" color="text.secondary">
+							{describeFormats(allowedFormats)} — drag & drop or click
+						</Typography>
+					</>
+				)}
+				<input ref={inputRef} type="file" accept={accepted} hidden onChange={onInputChange} />
+			</Box>
+
+			{/* Multi-sheet Excel — all sheets are loaded together; browse them in the preview below. */}
+			{sheetCount > 1 && (
+				<Typography variant="caption" color="text.secondary">
+					{sheetCount} sheets found — all loaded; browse each in the preview below.
+				</Typography>
+			)}
+
+			{error && <Alert severity="error">{error}</Alert>}
+		</Box>
+	);
+};
+
+export default FileUploader;

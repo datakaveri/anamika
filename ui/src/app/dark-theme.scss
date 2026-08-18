@@ -136,3 +136,20 @@ html[data-theme="dark"] {
 [data-theme="dark"] .MuiCardHeader-root {
   color: #f8fafc;
 }
+
+/* InfoIconContainer sub-heading labels ("Masking attributes", "Encryption attributes", etc.) */
+[data-theme="dark"] .infoIconLabel {
+  color: var(--paper) !important;
+}
+
+/* CharacterSelector sample-value chip boxes */
+[data-theme="dark"] .masking-sample-chip {
+  background-color: var(--ink2) !important;
+  border-color: var(--line) !important;
+  color: var(--paper) !important;
+}
+
+/* CharacterSelector "no sample data" dashed border */
+[data-theme="dark"] .masking-no-sample {
+  border-color: var(--fog) !important;
+}

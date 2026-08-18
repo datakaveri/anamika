@@ -1,5 +1,5 @@
 import { createSlice, PayloadAction, createAsyncThunk } from '@reduxjs/toolkit';
-import { deployEnclaveApi, DeployEnclaveResponse } from './thunks/deployEnclaveThunk';
+import { deployEnclaveApi, DeployEnclaveResponse, EnclaveApplication } from './thunks/deployEnclaveThunk';
 
 export interface DeployEnclaveState {
 	status: 'idle' | 'loading' | 'succeeded' | 'failed';
@@ -15,8 +15,8 @@ const initialState: DeployEnclaveState = {
 
 export const deployEnclave: any = createAsyncThunk(
 	'deployEnclave/deploy',
-	async (isDPFlow: boolean): Promise<DeployEnclaveResponse> => {
-		const response = await deployEnclaveApi(isDPFlow);
+	async (application: EnclaveApplication): Promise<DeployEnclaveResponse> => {
+		const response = await deployEnclaveApi(application);
 		return response;
 	}
 );

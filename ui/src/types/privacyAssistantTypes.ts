@@ -33,6 +33,14 @@ export interface ContextInsight {
 	explanation: string;
 }
 
+export interface DatasetContext {
+	domain?: string;
+	overall_risk?: string;
+	k?: number;
+	suppression_limit?: number;
+	[key: string]: unknown;
+}
+
 export interface Phase1Result {
 	session_id: string;
 	phase: 1;
@@ -41,11 +49,22 @@ export interface Phase1Result {
 	sensitive_parameters: SensitiveParameter[];
 	context_insights: ContextInsight[];
 	notes: string[];
+	dataset_context?: DatasetContext;
 }
 
 export interface QuasiIdentifiers {
 	categorical: Array<{ column: string }>;
 	numerical: Array<{ column: string; type: string }>;
+}
+
+// lattice: rawValue → [level1, level2, ...]. A "*" key = catch-all (partial coverage).
+// Example: { "A+": ["A", "*"], "A-": ["A", "*"], "*": ["Other", "*"] }
+export type HierarchyLattice = Record<string, string[]>;
+
+export interface CategoricalHierarchy {
+	column: string;
+	coverage: "complete" | "partial";
+	lattice: HierarchyLattice;
 }
 
 export interface DerivativeColumnInfo {
@@ -81,6 +100,8 @@ export interface Phase2Result {
 	derivative_columns: Record<string, DerivativeColumnInfo>;
 	review_needed: string[];
 	notes: string[];
+	// Payload format: column → lattice (as returned by /suggest and submitted to pipeline)
+	categorical_hierarchies?: Record<string, HierarchyLattice>;
 }
 
 export interface ChatMessage {
@@ -134,12 +155,12 @@ export const SAMPLE_DATASETS: SampleDataset[] = [
 		url: "",
 	},
 	{
-		id: "hr_employee",
-		name: "HR — Employee Records",
-		description: "Payroll and employment data with PAN, bank account, salary",
-		scenario: "Tests: financial codes, salary routing, sensitive attributes",
-		domain: "HR",
-		url: "",
+		id: "telangana_ration",
+		name: "Telangana — Ration Card Data",
+		description: "Telangana synthetic ration card records with Aadhaar UIDs, caste, and location data",
+		scenario: "Tests: Aadhaar detection, caste as sensitive attribute, DPDPA 2023 compliance, address QI",
+		domain: "Telangana",
+		url: "https://anondata2.blob.core.windows.net/encrypted-data/telangana_ration.csv.enc",
 	},
 	{
 		id: "banking",

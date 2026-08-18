@@ -35,7 +35,7 @@ export const verifyJwtWithMAA = async (jwtToken: string): Promise<VerificationRe
 		jwks = jwksResponse.data;
 	}
 	
-	if (!jwks) {
+	if (!jwks) {	
 		const openIdConfigUrl = `${issuer.url}/.well-known/openid_configuration`;
 		try {
 			const openIdConfigResponse = await axios.get(openIdConfigUrl);

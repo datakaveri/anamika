@@ -20,6 +20,7 @@ import {
 	setPass1Result,
 } from "@/store/skaldPass/skaldPassSlice";
 import { selectAccessToken } from "@/store/auth/authSlice";
+import { decodeJwtPayload } from "@/utils/authStorage";
 import { getInputBlobUrl } from "@/store/blobUrls/blobUrlsSlice";
 import { PassMode, Pass1Response } from "@/types/skaldPassTypes";
 import "./SKALD.scss";
@@ -37,12 +38,8 @@ interface PendingPass2Entry {
 
 const getUserKey = (token: string | null): string => {
 	if (!token) return "anonymous";
-	try {
-		const payload = JSON.parse(atob(token.split(".")[1]));
-		return payload.sub || payload.email || token.slice(0, 24);
-	} catch {
-		return token.slice(0, 24);
-	}
+	const payload = decodeJwtPayload(token);
+	return payload?.sub || payload?.email || token.slice(0, 24);
 };
 
 const loadMatchingPending = (userId: string, datasetId: string): PendingPass2Entry | null => {

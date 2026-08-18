@@ -25,7 +25,9 @@ import {
 	getConfirmedIdentifiers,
 	getChatFollowups,
 	getChatHistory,
+	getBlobUrl,
 	getFilename,
+	getHierarchies,
 	getOverrides,
 	getPhase1Result,
 	getPhase2Result,
@@ -39,7 +41,12 @@ import {
 	persistSession,
 	SavedSession,
 } from "@/store/privacyAssistant/privacyAssistantSlice";
+import Papa from "papaparse";
 import { localFileRef } from "@/store/localDataset/localFileRef";
+import {
+	getLocalDatasetMetadata,
+	setLocalDatasetMetadata,
+} from "@/store/localDataset/localDatasetSlice";
 import { Phase2Result, SampleDataset } from "@/types/privacyAssistantTypes";
 import Phase2View from "./Phase2View";
 import SampleDatasetPicker from "./SampleDatasetPicker";
@@ -67,11 +74,15 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 	// Selectors for session persistence
 	const sessionId = useSelector(getSessionId);
 	const filename = useSelector(getFilename);
+	const blobUrl  = useSelector(getBlobUrl);
 	const phase1Result = useSelector(getPhase1Result);
 	const confirmedIdentifiers = useSelector(getConfirmedIdentifiers);
 	const overrides = useSelector(getOverrides);
 	const chatHistory = useSelector(getChatHistory);
 	const chatFollowups = useSelector(getChatFollowups);
+
+	const hierarchies = useSelector(getHierarchies);
+	const localDatasetMetadata = useSelector(getLocalDatasetMetadata);
 
 	const [selectedSample, setSelectedSample] = useState<SampleDataset | null>(null);
 	const [localFile, setLocalFile] = useState<File | null>(null);
@@ -92,24 +103,32 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 	// Persist session to localStorage whenever key state changes
 	useEffect(() => {
 		if (assistantPhase !== "idle") {
-			persistSession({
-				assistantPhase,
-				sessionId,
-				filename,
-				phase1Result,
-				phase2Result,
-				confirmedIdentifiers,
-				overrides,
-				chatHistory,
-				chatFollowups,
-				pendingUpdates: null,
-				loading: loading as any,
-				chatLoading: false,
-				error: undefined,
-				autoOpenModal: false,
-			});
+			persistSession(
+				{
+					assistantPhase,
+					sessionId,
+					filename,
+					blobUrl,
+					phase1Result,
+					phase2Result,
+					confirmedIdentifiers,
+					overrides,
+					liveOverrides: [],
+					chatHistory,
+					chatFollowups,
+					hierarchies,
+					hierarchyRefining: [],
+					allHierarchiesLoading: false,
+					pendingUpdates: null,
+					loading: loading as any,
+					chatLoading: false,
+					error: undefined,
+					autoOpenModal: false,
+				},
+				localDatasetMetadata,
+			);
 		}
-	}, [assistantPhase, chatHistory, overrides, confirmedIdentifiers, phase2Result]);
+	}, [assistantPhase, chatHistory, overrides, confirmedIdentifiers, phase2Result, localDatasetMetadata]);
 
 	const handleSelectSample = (sample: SampleDataset) => {
 		setSelectedSample(sample);
@@ -128,18 +147,56 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 		localFileRef.file = file;
 	};
 
+	// Populate localDataset preview rows for scans started inside this modal, so
+	// masking sample values / technique previews work and get persisted with the
+	// session. Best-effort — scan proceeds regardless.
+	const capturePreviewRows = (csvText: string, fileName: string) => {
+		Papa.parse(csvText, {
+			header: true,
+			skipEmptyLines: true,
+			preview: 10,
+			complete: (results) => {
+				const rows = (results.data as Record<string, unknown>[]) ?? [];
+				if (!rows.length) return;
+				dispatch(
+					setLocalDatasetMetadata({
+						fileName,
+						datasetName: fileName.replace(/\.csv$/i, ""),
+						rowCount: rows.length,
+						columnCount: Object.keys(rows[0] ?? {}).length,
+						previewRows: rows,
+					}),
+				);
+			},
+		});
+	};
+
 	const handleAnalyse = () => {
 		setSavedSession(null);
 		if (selectedSample) {
 			dispatch(runScanFromUrl({ url: selectedSample.url, name: selectedSample.name }) as any);
+			// Sample blobs are encrypted — use the bundled preview CSV instead
+			fetch(`/samples/${selectedSample.id}.csv`, { cache: "no-store" })
+				.then((r) => (r.ok ? r.text() : Promise.reject()))
+				.then((text) => capturePreviewRows(text, `${selectedSample.id}.csv`))
+				.catch(() => {});
 		} else if (localFile) {
 			dispatch(runScan(localFile) as any);
+			localFile
+				.text()
+				.then((text) => capturePreviewRows(text, localFile.name))
+				.catch(() => {});
 		}
 	};
 
 	const handleResumeSession = () => {
 		if (savedSession) {
 			dispatch(restoreSession(savedSession));
+			// Restore the dataset preview rows too — masking sample values and the
+			// technique previews depend on them
+			if (savedSession.localDataset?.previewRows?.length) {
+				dispatch(setLocalDatasetMetadata(savedSession.localDataset));
+			}
 			setSavedSession(null);
 		}
 	};

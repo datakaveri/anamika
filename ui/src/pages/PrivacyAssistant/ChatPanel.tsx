@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect, useMemo } from "react";
 import {
 	Box,
 	Button,
@@ -13,7 +13,6 @@ import {
 } from "@mui/material";
 import SendIcon from "@mui/icons-material/Send";
 import ChatIcon from "@mui/icons-material/Chat";
-import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import { useDispatch, useSelector } from "react-redux";
 import {
 	addChatMessage,
@@ -28,6 +27,12 @@ import {
 	runChat,
 } from "@/store/privacyAssistant/privacyAssistantSlice";
 import { ChatUpdate } from "@/types/privacyAssistantTypes";
+
+const generateUUID = () =>
+	"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+		const r = (Math.random() * 16) | 0;
+		return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+	});
 
 interface ChatPanelProps {
 	open?: boolean;
@@ -48,14 +53,17 @@ const ChatPanel = ({ open = true, zIndex = 1400 }: ChatPanelProps) => {
 	const [minimized, setMinimized] = useState(true);
 	const bottomRef = useRef<HTMLDivElement>(null);
 
-	const isActive = assistantPhase === "phase2_review";
+	const hasScanSession = assistantPhase === "phase2_review";
 	const isAnalysing = ANALYSING_PHASES.has(assistantPhase);
 
-	// Auto-expand when analysis completes; minimize when session resets
+	// Stable fallback session ID for general chat (no scan context)
+	const fallbackSessionId = useMemo(() => generateUUID(), []);
+	const effectiveSessionId = sessionId ?? fallbackSessionId;
+
+	// Auto-expand when scan completes
 	useEffect(() => {
-		if (isActive) setMinimized(false);
-		if (assistantPhase === "idle") setMinimized(true);
-	}, [assistantPhase]);
+		if (hasScanSession) setMinimized(false);
+	}, [hasScanSession]);
 
 	useEffect(() => {
 		bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -67,10 +75,10 @@ const ChatPanel = ({ open = true, zIndex = 1400 }: ChatPanelProps) => {
 	}, [chatHistory.length]);
 
 	const sendMessage = (text: string) => {
-		if (!sessionId || !text.trim() || chatLoading) return;
+		if (!text.trim() || chatLoading) return;
 		dispatch(addChatMessage({ role: "user", content: text }));
 		setInputValue("");
-		dispatch(runChat({ sessionId, message: text }) as any);
+		dispatch(runChat({ sessionId: effectiveSessionId, message: text }) as any);
 	};
 
 	const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -86,8 +94,10 @@ const ChatPanel = ({ open = true, zIndex = 1400 }: ChatPanelProps) => {
 
 	if (!open) return null;
 
-	const tabColor = isActive ? "#1e1b4b" : isAnalysing ? "#4338ca" : "#6b7280";
+	const tabColor = hasScanSession ? "#1e1b4b" : isAnalysing ? "#4338ca" : "#374151";
 
+	// Panel total width = 48px handle + 352px content = 400px
+	// Minimized: slide 352px right so only the 48px handle peeks out at the right edge
 	return (
 		<Box
 			sx={{
@@ -95,36 +105,35 @@ const ChatPanel = ({ open = true, zIndex = 1400 }: ChatPanelProps) => {
 				right: 0,
 				top: 64,
 				bottom: 0,
+				width: 400,
 				zIndex,
-				overflow: "hidden",
-				width: minimized ? 48 : 400,
-				transition: "width 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
+				display: "flex",
+				transform: minimized ? "translateX(352px)" : "translateX(0)",
+				transition: "transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
 				pointerEvents: "none",
 			}}
 		>
-			{/* Minimize tab — always visible as the leftmost 48px strip */}
+			{/* Handle — left 48px × 120px pill, vertically centred */}
 			<Box
 				onClick={() => setMinimized((v) => !v)}
 				sx={{
-					position: "absolute",
-					left: 0,
-					top: "50%",
-					transform: "translateY(-50%)",
 					width: 48,
 					height: 120,
-					bgcolor: tabColor,
-					borderRadius: "8px 0 0 8px",
+					flexShrink: 0,
+					alignSelf: "center",
 					display: "flex",
 					flexDirection: "column",
 					alignItems: "center",
 					justifyContent: "center",
 					gap: 1,
+					bgcolor: tabColor,
+					borderRadius: "8px 0 0 8px",
 					cursor: "pointer",
 					pointerEvents: "all",
 					boxShadow: "-4px 0 12px rgba(0,0,0,0.25)",
 					"&:hover": { filter: "brightness(1.2)" },
 					transition: "background 0.2s",
-					zIndex: 1,
+					position: "relative",
 				}}
 			>
 				<ChatIcon sx={{ color: "white", fontSize: 20 }} />
@@ -139,14 +148,14 @@ const ChatPanel = ({ open = true, zIndex = 1400 }: ChatPanelProps) => {
 						userSelect: "none",
 					}}
 				>
-					{minimized ? "Chat" : "Minimise"}
+					{minimized ? "Chat" : "Close"}
 				</Typography>
 				{minimized && pendingUpdates && pendingUpdates.length > 0 && (
 					<Box
 						sx={{
 							position: "absolute",
-							top: 6,
-							right: 6,
+							top: 8,
+							left: 8,
 							width: 10,
 							height: 10,
 							bgcolor: "#ef4444",
@@ -156,14 +165,10 @@ const ChatPanel = ({ open = true, zIndex = 1400 }: ChatPanelProps) => {
 				)}
 			</Box>
 
-			{/* Main panel — sits to the right of the 48px tab */}
+			{/* Content panel — right 352px */}
 			<Box
 				sx={{
-					position: "absolute",
-					left: 48,
-					top: 0,
-					bottom: 0,
-					width: 352,
+					flex: 1,
 					display: "flex",
 					flexDirection: "column",
 					background: "rgba(10, 8, 35, 0.90)",
@@ -172,6 +177,7 @@ const ChatPanel = ({ open = true, zIndex = 1400 }: ChatPanelProps) => {
 					borderLeft: "1px solid rgba(255,255,255,0.07)",
 					boxShadow: "-4px 0 40px rgba(0,0,0,0.45)",
 					pointerEvents: "all",
+					overflow: "hidden",
 				}}
 			>
 				{/* Header */}
@@ -179,58 +185,28 @@ const ChatPanel = ({ open = true, zIndex = 1400 }: ChatPanelProps) => {
 					<Typography variant="subtitle1" fontWeight={700}>
 						Privacy Assistant
 					</Typography>
-					<Tooltip title="Minimise">
-						<IconButton size="small" onClick={() => setMinimized(true)} sx={{ color: "white" }}>
-							<ChevronRightIcon />
-						</IconButton>
-					</Tooltip>
 				</Box>
 
-				{/* Inactive / analysing placeholder */}
-				{!isActive && (
-					<Box
-						sx={{
-							flex: 1,
-							display: "flex",
-							flexDirection: "column",
-							alignItems: "center",
-							justifyContent: "center",
-							p: 3,
-							opacity: 0.65,
-						}}
-					>
-						{isAnalysing ? (
-							<>
-								<CircularProgress size={28} sx={{ mb: 1.5, color: "rgba(255,255,255,0.6)" }} />
-								<Typography variant="body2" textAlign="center" fontWeight={600} sx={{ color: "rgba(255,255,255,0.55)" }}>
-									Analysis in progress…
-								</Typography>
-								<Typography variant="caption" textAlign="center" sx={{ mt: 0.5, color: "rgba(255,255,255,0.35)" }}>
-									Chat will be ready once the scan completes.
-								</Typography>
-							</>
-						) : (
-							<>
-								<ChatIcon sx={{ fontSize: 40, color: "rgba(255,255,255,0.25)", mb: 1.5 }} />
-								<Typography variant="body2" textAlign="center" fontWeight={600} sx={{ color: "rgba(255,255,255,0.55)" }}>
-									Chat not active
-								</Typography>
-								<Typography variant="caption" textAlign="center" sx={{ mt: 0.5, color: "rgba(255,255,255,0.35)" }}>
-									Run a Privacy Assistant scan to enable the chat.
-								</Typography>
-							</>
-						)}
+				{/* Analysing spinner */}
+				{isAnalysing && (
+					<Box sx={{ px: 3, py: 1.5, borderBottom: "1px solid rgba(255,255,255,0.07)", display: "flex", alignItems: "center", gap: 1 }}>
+						<CircularProgress size={14} sx={{ color: "rgba(255,255,255,0.5)" }} />
+						<Typography variant="caption" sx={{ color: "rgba(255,255,255,0.45)" }}>
+							Analysis in progress — chat will have full context once done.
+						</Typography>
 					</Box>
 				)}
 
-				{/* Messages — only when active */}
-				{isActive && (
+				{/* Messages */}
+				{!isAnalysing && (
 					<>
 						<Box className="chat-panel-messages">
 							{chatHistory.length === 0 && (
 								<Box className="chat-empty-state">
 									<Typography variant="body2" sx={{ color: "rgba(255,255,255,0.5)", textAlign: "center" }}>
-										Ask me anything about your dataset's privacy risks, the suggested techniques, or why a column was flagged.
+										{hasScanSession
+											? "Ask me anything about your dataset's privacy risks, the suggested techniques, or why a column was flagged."
+											: "Ask me anything about differential privacy, TEE anonymisation, or data protection. Run a Privacy Assistant scan for dataset-specific context."}
 									</Typography>
 								</Box>
 							)}

@@ -104,16 +104,6 @@ export const CharacterSelector = ({
 		[sampleValues]
 	);
 
-	if (sampleValues.length === 0) {
-		return (
-			<Box sx={{ mt: 2, p: 2, border: "1px dashed #ccc", borderRadius: 1 }}>
-				<Typography variant="body2" color="text.secondary">
-					No sample data available for column "{column}"
-				</Typography>
-			</Box>
-		);
-	}
-
 	return (
 		<Card sx={{ mt: 2, mb: 2 }}>
 			<CardContent>
@@ -121,55 +111,65 @@ export const CharacterSelector = ({
 					{column}
 				</Typography>
 
-				{displaySamples.length > 0 && (
-					<Box sx={{ mb: 3 }}>
-						<Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-							Sample values:
+				{sampleValues.length === 0 ? (
+					<Box className="masking-no-sample" sx={{ mb: 3, p: 1.5, border: "1px dashed #ccc", borderRadius: 1 }}>
+						<Typography variant="body2" color="text.secondary">
+							No sample data — character-index selection unavailable. Upload a dataset to enable it.
 						</Typography>
-						<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-							{displaySamples.map((sample, idx) => (
-								<Box key={idx} sx={{ p: 1, border: "1px solid", borderColor: "divider", borderRadius: 1, bgcolor: "grey.100", fontFamily: "monospace" }}>
-									{sample}
-								</Box>
-							))}
-						</Box>
 					</Box>
-				)}
-
-				{maxLength > 0 && (
-					<Box sx={{ mb: 3 }}>
-						<Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-							Click characters to select positions to mask (index-based)
-						</Typography>
-						<Box className="masking-character-row">
-							{Array.from(referenceString).map((char, zeroBasedIndex) => {
-								const oneBasedIndex = zeroBasedIndex + 1;
-								const isSelected = selectedIndices.includes(oneBasedIndex);
-								return (
-									<Box
-										key={zeroBasedIndex}
-										className={`masking-character-cell ${isSelected ? "selected" : ""}`}
-										onClick={() => handleCharacterClick(zeroBasedIndex)}
-										title={`Index ${oneBasedIndex}`}
-									>
-										<Box className="masking-character-content">
-											{isSelected ? (
-												<CloseIcon fontSize="small" />
-											) : (
-												char
-											)}
+				) : (
+					<>
+						{displaySamples.length > 0 && (
+							<Box sx={{ mb: 3 }}>
+								<Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+									Sample values:
+								</Typography>
+								<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+									{displaySamples.map((sample, idx) => (
+										<Box key={idx} className="masking-sample-chip" sx={{ p: 1, border: "1px solid", borderColor: "divider", borderRadius: 1, bgcolor: "grey.100", fontFamily: "monospace" }}>
+											{sample}
 										</Box>
-										<Box className="masking-character-index">{oneBasedIndex}</Box>
-									</Box>
-								);
-							})}
-						</Box>
-						{selectedIndices.length > 0 && (
-							<Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>
-								Selected indices: [{selectedIndices.join(", ")}]
-							</Typography>
+									))}
+								</Box>
+							</Box>
 						)}
-					</Box>
+
+						{maxLength > 0 && (
+							<Box sx={{ mb: 3 }}>
+								<Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+									Click characters to select positions to mask (index-based)
+								</Typography>
+								<Box className="masking-character-row">
+									{Array.from(referenceString).map((char, zeroBasedIndex) => {
+										const oneBasedIndex = zeroBasedIndex + 1;
+										const isSelected = selectedIndices.includes(oneBasedIndex);
+										return (
+											<Box
+												key={zeroBasedIndex}
+												className={`masking-character-cell ${isSelected ? "selected" : ""}`}
+												onClick={() => handleCharacterClick(zeroBasedIndex)}
+												title={`Index ${oneBasedIndex}`}
+											>
+												<Box className="masking-character-content">
+													{isSelected ? (
+														<CloseIcon fontSize="small" />
+													) : (
+														char
+													)}
+												</Box>
+												<Box className="masking-character-index">{oneBasedIndex}</Box>
+											</Box>
+										);
+									})}
+								</Box>
+								{selectedIndices.length > 0 && (
+									<Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>
+										Selected indices: [{selectedIndices.join(", ")}]
+									</Typography>
+								)}
+							</Box>
+						)}
+					</>
 				)}
 
 				<Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: 3 }}>

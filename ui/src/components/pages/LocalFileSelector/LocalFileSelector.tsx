@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useContext } from "react";
+import { useState, useEffect, useRef, useContext, useMemo } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { FormValuesContext } from "@/components/pages";
 import {
@@ -37,8 +37,14 @@ import { setUseGeneratedConfig, setValidationError } from "@/store/fileSelection
 import { useTeePublicKey } from "@/hooks/useTeePublicKey";
 import type { FileMetadata } from "@/types/fileTypes";
 import { formatFileSize, downloadFile, getErrorMessage, validateUrl } from "@/utils/fileUtils";
+import { buildSkaldImageConfig, readSkaldImageState } from "@/utils/skaldImageConfig";
 import { clearOutput } from "@/store/output/outputSlice";
 import { getInputBlobUrl, getOutputContainerUrl, getKeyVaultUrl } from "@/store/blobUrls/blobUrlsSlice";
+import {
+	getLocalDatasetFormat,
+	getLocalDatasetName,
+	getLocalDatasetFileName,
+} from "@/store/localDataset/localDatasetSlice";
 import "../styles.scss";
 import "./LocalFileSelector.scss";
 
@@ -65,6 +71,46 @@ const LocalFileSelector = () => {
 	const outputContainerUrl = useSelector(getOutputContainerUrl);
 
 	const configBufferRef = useRef<ArrayBuffer | null>(null);
+
+	// DICOM has no per-column config. We still send a minimal config through the
+	// same encrypt → send-bundle pipeline so the enclave receives a well-formed
+	// bundle; the DICOM enclave de-identifies using its own policy and ignores
+	// the technique fields a SKALD config would carry.
+	const datasetFormat = useSelector(getLocalDatasetFormat);
+	const datasetName = useSelector(getLocalDatasetName);
+	const datasetFileName = useSelector(getLocalDatasetFileName);
+	const isDicom = datasetFormat === "dicom";
+	const isImage = datasetFormat === "image";
+
+	// Image de-identification sends pipeline_config.json, built from the panel on
+	// the previous step. buildSkaldImageConfig throws rather than emitting anything
+	// the enclave would have to interpret — the fixed half (temp_dir, ocr, ...) is
+	// not user-settable, by design.
+	const imageConfig = useMemo(() => {
+		const state = readSkaldImageState(values?.[values?.data_type]?.skald_image);
+		const json = JSON.stringify(buildSkaldImageConfig(state));
+		const bytes = new TextEncoder().encode(json);
+		return {
+			fileName: "pipeline_config.json",
+			fileSize: bytes.byteLength,
+			arrayBuffer: bytes.buffer as ArrayBuffer,
+		};
+	}, [values]);
+
+	const dicomConfig = useMemo(() => {
+		const json = JSON.stringify({
+			data_type: datasetName || "dicom",
+			dataset_name: datasetFileName || "",
+			operations: ["dicom_deidentify"],
+			format: "dicom",
+		});
+		const bytes = new TextEncoder().encode(json);
+		return {
+			fileName: "dicom-config.json",
+			fileSize: bytes.byteLength,
+			arrayBuffer: bytes.buffer as ArrayBuffer,
+		};
+	}, [datasetName, datasetFileName]);
 
 	useEffect(() => {
 		return () => {
@@ -124,7 +170,7 @@ const LocalFileSelector = () => {
 
 
 	const handleEncrypt = async () => {
-		if (!(fileSelectionState.useGeneratedConfig ? formValues : configMetadata)) {
+		if (!isDicom && !isImage && !(fileSelectionState.useGeneratedConfig ? formValues : configMetadata)) {
 			dispatch(setValidationError("Please provide configuration before encrypting"));
 			return;
 		}
@@ -157,7 +203,11 @@ const LocalFileSelector = () => {
 			return;
 		}
 
-		const configFile = fileSelectionState.useGeneratedConfig 
+		const configFile = isDicom
+			? dicomConfig
+			: isImage
+			? imageConfig
+			: fileSelectionState.useGeneratedConfig
 			? {
 				fileName: 'generated-config.json',
 				fileSize: new TextEncoder().encode(JSON.stringify(formValues)).byteLength,
@@ -188,10 +238,15 @@ const LocalFileSelector = () => {
 	const handleSendToTee = async () => {
 		try {
 			if (encryptionState.encryptedBundleObject) {
-				await dispatch(sendBundleToTee(encryptionState.encryptedBundleObject)).unwrap();
+				await dispatch(
+					sendBundleToTee({
+						bundle: encryptionState.encryptedBundleObject,
+						accessToken,
+					})
+				).unwrap();
 			} else if (encryptionState.encryptedBundle) {
 				const parsedBundle = JSON.parse(encryptionState.encryptedBundle);
-				await dispatch(sendBundleToTee(parsedBundle)).unwrap();
+				await dispatch(sendBundleToTee({ bundle: parsedBundle, accessToken })).unwrap();
 			}
 			if (accessToken) {
 				dispatch(
@@ -214,7 +269,11 @@ const LocalFileSelector = () => {
 	};
 
 	const isAttestationVerified = attestationState.status === 'verified';
-	const currentConfig: { fileName: string; fileSize: number } | null = fileSelectionState.useGeneratedConfig 
+	const currentConfig: { fileName: string; fileSize: number } | null = isDicom
+		? { fileName: dicomConfig.fileName, fileSize: dicomConfig.fileSize }
+		: isImage
+		? { fileName: imageConfig.fileName, fileSize: imageConfig.fileSize }
+		: fileSelectionState.useGeneratedConfig
 		? {
 			fileName: 'generated-config.json',
 			fileSize: formValues ? new TextEncoder().encode(JSON.stringify(formValues)).byteLength : 0,
@@ -222,7 +281,7 @@ const LocalFileSelector = () => {
 		: configMetadata ? { fileName: configMetadata.fileName, fileSize: configMetadata.fileSize } : null;
 
 	const allInputsReady = Boolean(
-		(fileSelectionState.useGeneratedConfig ? formValues : configMetadata) &&
+		(isDicom || isImage || (fileSelectionState.useGeneratedConfig ? formValues : configMetadata)) &&
 		blobUrl.trim() &&
 		keyVaultUrl.trim() &&
 		outputContainerUrl.trim() &&
@@ -248,6 +307,18 @@ const LocalFileSelector = () => {
 								Pipeline Configuration
 							</Typography>
 
+							{isImage ? (
+								<Alert severity="info" className="local-file-selector__config-alert">
+									pipeline_config.json is generated from the Image De-identification panel.
+									Paths, OCR and model settings are fixed by the enclave and are not
+									configurable.
+								</Alert>
+							) : isDicom ? (
+								<Alert severity="info" className="local-file-selector__config-alert">
+									A minimal DICOM config is generated automatically — no pipeline
+									configuration is needed. The file is de-identified inside the enclave.
+								</Alert>
+							) : (
 							<Paper elevation={1} className="local-file-selector__config-paper">
 								<Box className="local-file-selector__config-header">
 									<Typography variant="subtitle1">
@@ -294,6 +365,7 @@ const LocalFileSelector = () => {
 									/>
 								)}
 							</Paper>
+							)}
 
 							{!fileSelectionState.useGeneratedConfig && configMetadata && (
 								<Alert severity="success" className="local-file-selector__config-alert">

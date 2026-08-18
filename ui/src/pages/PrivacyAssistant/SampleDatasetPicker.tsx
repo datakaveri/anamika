@@ -6,7 +6,7 @@ import { SampleDataset, SAMPLE_DATASETS } from "@/types/privacyAssistantTypes";
 
 const DOMAIN_COLOR: Record<string, "primary" | "success" | "warning" | "info" | "secondary"> = {
 	Healthcare: "primary",
-	HR: "success",
+	Telangana: "success",
 	Banking: "warning",
 	Research: "info",
 	Ecommerce: "secondary",
