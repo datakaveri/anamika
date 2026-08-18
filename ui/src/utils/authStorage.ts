@@ -27,30 +27,6 @@ export function clearStoredRefreshToken(): void {
 }
 
 /**
- * JWTs are base64URL-encoded (RFC 7515) — `-`/`_` instead of `+`/`/`, no
- * padding. Plain atob() only understands standard base64 and throws on `-`
- * or `_`, which appear in the majority of real-world tokens (~1 in 32 chars).
- */
-function base64UrlToBase64(value: string): string {
-	const padded = value.replace(/-/g, "+").replace(/_/g, "/");
-	return padded + "=".repeat((4 - (padded.length % 4)) % 4);
-}
-
-/**
- * Decode a JWT's payload (second segment) into a plain object. Returns null
- * if the token isn't a well-formed JWT or the payload isn't valid JSON —
- * callers should fall back to a sensible default rather than throw.
- */
-export function decodeJwtPayload(token: string): Record<string, any> | null {
-	try {
-		const payload = JSON.parse(atob(base64UrlToBase64(token.split(".")[1])));
-		return payload && typeof payload === "object" ? payload : null;
-	} catch {
-		return null;
-	}
-}
-
-/**
  * JWTs are base64URL, which uses `-` and `_` where standard base64 uses `+` and
  * `/`, and drops padding. atob() understands only standard base64 and throws
  * InvalidCharacterError on the others — and roughly 1 in 32 characters of real
