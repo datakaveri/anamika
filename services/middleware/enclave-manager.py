@@ -6,10 +6,10 @@ import json
 import logging
 import time
 from datetime import datetime, timezone
-from urllib.parse import urlparse
 from flask_cors import CORS
-from azure_helpers import fetch_keyvault_secret, get_blob_stream
+from azure_helpers import fetch_keyvault_secret, get_blob_stream, is_allowed_output_blob
 from routes.privacy import register_privacy_routes, get_session, normalize_hierarchies, _get_unique_column_values, _llm_url, _llm_url_fallback, _llm_timeout, _fire_history, _auth_api_key
+from routes.upload import register_upload_routes
 
 app = Flask(__name__)
 
@@ -22,7 +22,7 @@ CORS(
                 "https://spider.p3dx.iudx.org.in"
             ],
             "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
-            "allow_headers": ["Content-Type", "Authorization", "X-Requested-With"],
+            "allow_headers": ["Content-Type", "Authorization", "X-Requested-With", "X-Chunk-SHA256"],
             "expose_headers": ["Content-Type", "Authorization", "Content-Disposition"],
             "supports_credentials": True,
             "max_age": 3600
@@ -55,6 +55,8 @@ def load_stuff():
 
 
 ENCLAVE_131_BASE, MAA_URL, COMPOSE_URLS, KEYVAULT_CONFIG, IMDS_CONFIG = load_stuff()
+
+register_upload_routes(app, ENCLAVE_131_BASE)
 
 state = {
     "step": 0,
@@ -229,6 +231,8 @@ def deploy_enclave():
             compose_url = COMPOSE_URLS.get("skald")
         elif application == "skald-dicom":
             compose_url = COMPOSE_URLS.get("skald_dicom")
+        elif application == "skald-image":
+            compose_url = COMPOSE_URLS.get("skald_image")
         else:
             return jsonify({
                 "title": "Error",
@@ -365,7 +369,28 @@ def proxy_bundle():
 
 @app.route("/enclave/bundle/upload", methods=["POST"])
 def proxy_bundle_upload():
-    return forward_request("POST", "/enclave/bundle/upload")
+    """Forward the encrypted config bundle, injecting X-User-Sub when known so
+    the enclave's direct-upload ownership check (comparing this to the upload
+    session's user_sub — see backend-changes-direct-upload.md §2.5) can run.
+    Non-direct-upload bundles are unaffected either way."""
+    url = f"{ENCLAVE_131_BASE}/enclave/bundle/upload"
+    payload = request.get_json(silent=True) or {}
+    user_sub = _get_username_from_jwt()
+
+    headers = {"Content-Type": "application/json"}
+    if user_sub:
+        headers["X-User-Sub"] = user_sub
+
+    try:
+        resp = requests.post(url, json=payload, headers=headers, timeout=30)
+        return Response(
+            response=resp.content,
+            status=resp.status_code,
+            content_type=resp.headers.get("Content-Type", "application/json"),
+        )
+    except requests.exceptions.RequestException as e:
+        logging.error(f"Bundle upload forwarding failed: {e}")
+        return jsonify({"title": "Broker Error", "description": str(e)}), 502
 
 
 @app.route("/enclave/status", methods=["GET"])
@@ -373,61 +398,35 @@ def proxy_status():
     return forward_request("GET", "/enclave/status")
 
 
-# Allowlist for the DICOM output download proxy. Only blobs in this exact
-# account+container, and only `.enc` files, can ever be fetched — this keeps the
-# endpoint from being abused as an open proxy / SSRF against arbitrary URLs.
-# Overridable via env if the output storage location changes.
-DICOM_OUTPUT_HOST      = os.getenv("DICOM_OUTPUT_HOST", "anondata2.blob.core.windows.net")
-DICOM_OUTPUT_CONTAINER = os.getenv("DICOM_OUTPUT_CONTAINER", "output-data")
+def _stream_output_blob(blob_url: str):
+    """Shared handler for /enclave/dicom-output and /enclave/output/download:
+    JWT-guard, SSRF-allowlist (is_allowed_output_blob, azure_helpers.py), then
+    stream the blob to the browser through this VM's Managed Identity — no SAS
+    and no account key ever reaches the client. The blob stays encrypted end
+    to end (the decryption key never leaves Key Vault / the enclave). Genuinely
+    streams via get_blob_stream()'s stream=True response — never buffers the
+    whole (potentially 100+ MB) body in this process.
 
-
-def _is_allowed_output_blob(blob_url: str) -> bool:
-    """True only for https URLs pointing at the known DICOM output container's
-    .enc blobs — no other host, no other container, no path traversal."""
-    try:
-        p = urlparse(blob_url)
-    except Exception:
-        return False
-    if p.scheme != "https" or p.netloc != DICOM_OUTPUT_HOST:
-        return False
-    prefix = DICOM_OUTPUT_CONTAINER + "/"
-    path = p.path.lstrip("/")
-    if not path.startswith(prefix):
-        return False
-    blob_name = path[len(prefix):]
-    return bool(blob_name) and ".." not in blob_name and blob_name.endswith(".enc")
-
-
-@app.route("/enclave/dicom-output", methods=["GET"])
-def dicom_output_download():
-    """Stream an encrypted DICOM output blob to the browser through this VM's
-    Managed Identity — no SAS and no account key ever reaches the client. The
-    blob stays encrypted end to end (the Fernet key never leaves Key Vault).
-    Requires an authenticated Bearer JWT and only serves `.enc` blobs from the
-    known output container.
-
-    UI usage: fetch this with the Authorization header, then trigger a download
-    from the returned blob (a plain <a download> won't work — it can't send the
-    Bearer token):
-        GET /enclave/dicom-output?url=<outputBlobUrl>   Authorization: Bearer <jwt>
+    UI usage: fetch with the Authorization header, then trigger a download
+    from the returned blob (a plain <a download> won't work — it can't send
+    the Bearer token).
     """
     if not _get_username_from_jwt():
         return jsonify({"title": "Unauthorized", "description": "Authentication required."}), 401
 
-    blob_url = request.args.get("url", "")
-    if not _is_allowed_output_blob(blob_url):
-        return jsonify({"title": "Forbidden", "description": "Not an allowed DICOM output blob."}), 403
+    if not is_allowed_output_blob(blob_url):
+        return jsonify({"title": "Forbidden", "description": "Not an allowed output blob."}), 403
 
     try:
         upstream = get_blob_stream(blob_url, IMDS_CONFIG)
     except requests.exceptions.HTTPError as e:
         code = e.response.status_code if e.response is not None else 502
-        logging.error(f"DICOM blob fetch failed: HTTP {code}")
+        logging.error(f"Output blob fetch failed: HTTP {code}")
         # 404 = blob genuinely missing (client-relevant); anything else is a
         # server-side/storage problem surfaced as 502.
         return jsonify({"title": "Download failed", "description": f"Storage returned {code}."}), (404 if code == 404 else 502)
     except requests.exceptions.RequestException as e:
-        logging.error(f"DICOM blob fetch error: {e}")
+        logging.error(f"Output blob fetch error: {e}")
         return jsonify({"title": "Broker Error", "description": str(e)}), 502
 
     filename = blob_url.rstrip("/").split("/")[-1]
@@ -435,13 +434,29 @@ def dicom_output_download():
     if upstream.headers.get("Content-Length"):
         headers["Content-Length"] = upstream.headers["Content-Length"]
 
-    # Stream in chunks so large DICOM files aren't buffered fully in memory.
+    # Stream in chunks so large outputs aren't buffered fully in memory.
     return Response(
         upstream.iter_content(chunk_size=256 * 1024),
         status=200,
         content_type=upstream.headers.get("Content-Type", "application/octet-stream"),
         headers=headers,
     )
+
+
+@app.route("/enclave/dicom-output", methods=["GET"])
+def dicom_output_download():
+    """GET /enclave/dicom-output?url=<outputBlobUrl>   Authorization: Bearer <jwt>"""
+    return _stream_output_blob(request.args.get("url", ""))
+
+
+@app.route("/enclave/output/download", methods=["GET"])
+def direct_upload_output_download():
+    """Direct-upload output download — generalizes dicom_output_download above
+    to the direct-upload feature's `<run_id>.enc` output containers, which
+    live in the same allowlisted account+container.
+    GET /enclave/output/download?url=<outputBlobUrl>   Authorization: Bearer <jwt>
+    """
+    return _stream_output_blob(request.args.get("url", ""))
 
 
 @app.route("/enclave/inference", methods=["GET"])

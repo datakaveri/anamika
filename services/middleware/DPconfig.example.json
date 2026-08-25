@@ -15,7 +15,8 @@
   "compose_urls": {
     "dp": "https://raw.githubusercontent.com/datakaveri/Docker-Compose/main/differential-privacy/docker-compose.yml",
     "skald": "https://raw.githubusercontent.com/datakaveri/Docker-Compose/main/skald/docker-compose.yml",
-    "skald_dicom": "https://raw.githubusercontent.com/datakaveri/Docker-Compose/main/skald-dicom/docker-compose.yml"
+    "skald_dicom": "https://raw.githubusercontent.com/datakaveri/Docker-Compose/main/skald-dicom/docker-compose.yml",
+    "skald_image": "https://raw.githubusercontent.com/datakaveri/Docker-Compose/main/skald-image/docker-compose.yml"
   },
   "azure_keyvault": {
     "secret_url": "https://<vault-name>.vault.azure.net/secrets/<secret-name>/<version>",

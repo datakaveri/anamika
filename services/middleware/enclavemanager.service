@@ -4,7 +4,7 @@ Description=AMD enclave manager systemd service
 [Service]
 User=azureuser
 WorkingDirectory=/home/azureuser/p3dx-middleware
-ExecStart=/home/azureuser/.env/enclaveManager/bin/gunicorn --timeout 300 --access-logfile - --error-logfile - -b 0.0.0.0:4000 enclave-manager:app
+ExecStart=/home/azureuser/.env/enclaveManager/bin/gunicorn --threads 8 --timeout 300 --access-logfile - --error-logfile - -b 0.0.0.0:4000 enclave-manager:app
 Restart=always
 
 [Install]

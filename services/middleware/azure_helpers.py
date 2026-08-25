@@ -1,5 +1,33 @@
+import os
 import requests
 import logging
+from urllib.parse import urlparse
+
+# Allowlist for the output-blob download proxies (/enclave/dicom-output and
+# /enclave/output/download). Both write `<id>.enc` into the same account +
+# container, so one allowlist covers both. Only blobs in this exact
+# account+container, and only `.enc` files, can ever be fetched — this keeps
+# the endpoints from being abused as an open proxy / SSRF against arbitrary
+# URLs. Overridable via env if the output storage location changes.
+OUTPUT_BLOB_HOST      = os.getenv("DICOM_OUTPUT_HOST", "anondata2.blob.core.windows.net")
+OUTPUT_BLOB_CONTAINER = os.getenv("DICOM_OUTPUT_CONTAINER", "output-data")
+
+
+def is_allowed_output_blob(blob_url: str) -> bool:
+    """True only for https URLs pointing at the known output container's
+    .enc blobs — no other host, no other container, no path traversal."""
+    try:
+        p = urlparse(blob_url)
+    except Exception:
+        return False
+    if p.scheme != "https" or p.netloc != OUTPUT_BLOB_HOST:
+        return False
+    prefix = OUTPUT_BLOB_CONTAINER + "/"
+    path = p.path.lstrip("/")
+    if not path.startswith(prefix):
+        return False
+    blob_name = path[len(prefix):]
+    return bool(blob_name) and ".." not in blob_name and blob_name.endswith(".enc")
 
 
 def get_managed_identity_token(imds_config):
