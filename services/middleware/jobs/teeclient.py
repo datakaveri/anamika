@@ -143,6 +143,11 @@ class TeeClient:
     def upload_chunk(self, job_id: str, owner_sub: str, index: int, sha256: str) -> None:
         """Stream one spooled chunk to the enclave.
 
+        `sha256` must be the digest of the PLAINTEXT, not of the ciphertext we
+        stored. The enclave decrypts first and checks the result against this
+        header, so sending our own ciphertext digest makes every chunk fail with
+        a 400 that says nothing about the cause.
+
         The file object is handed to `requests` directly so the body flows
         disk -> socket without passing through the heap. Content-Length is left
         unset for the same reason as the old proxy path: `requests` falls back to

@@ -46,6 +46,8 @@ class Scheduler:
         self._dispatch_lock = threading.Lock()
         #: tee_id -> monotonic timestamp of last identity poll.
         self._last_poll: dict[str, float] = {}
+        #: job_id -> monotonic timestamp of last liveness poll for a RUNNING job.
+        self._last_liveness: dict[str, float] = {}
         #: TEEs we have asked Azure to start, so we don't spam the control plane
         #: while a VM boots.
         self._starting: dict[str, float] = {}
@@ -92,13 +94,12 @@ class Scheduler:
         self._manage_power()
 
     def _reclaim(self) -> None:
-        """Fail or requeue jobs whose TEE stopped reporting, and free their TEEs."""
-        for job in store.jobs_stalled_in(model.RUNNING, config.JOB_TIMEOUT_SECONDS):
-            self._requeue_or_fail(job, "no completion callback before timeout")
+        """Free TEEs held by jobs that are genuinely dead — and only those."""
+        self._check_running_liveness()
 
         # A dispatch that died mid-push leaves DISPATCHING behind. The thread is
         # gone; nothing will ever advance it.
-        for job in store.jobs_stalled_in(model.DISPATCHING, config.JOB_TIMEOUT_SECONDS):
+        for job in store.jobs_stalled_in(model.DISPATCHING, config.JOB_STALL_SECONDS):
             with self._dispatch_lock:
                 live = self._dispatching.get(job["job_id"])
             if live is None or not live.is_alive():
@@ -108,6 +109,62 @@ class Scheduler:
             self._terminate(job, model.FAILED, "upload abandoned")
         for job in store.jobs_stalled_in(model.CREATED, config.UPLOAD_TTL_SECONDS):
             self._terminate(job, model.FAILED, "never uploaded")
+
+    def _check_running_liveness(self) -> None:
+        """Poll running enclaves and fail only the ones that have gone silent.
+
+        Anonymisation can run for hours, so elapsed time says nothing about
+        health. What matters is whether the enclave still answers and still
+        reports itself mid-pipeline. Every such answer resets the stall clock,
+        so a long job is never killed for being long — only for being dead.
+
+        The poll is deliberately infrequent (default 5 min): a status call on a
+        busy enclave competes with the pipeline for a small VM's CPU.
+        """
+        now = time.monotonic()
+        for job in store.jobs_in_state(model.RUNNING):
+            job_id = job["job_id"]
+
+            if config.JOB_MAX_RUNTIME_SECONDS and job["started_at"]:
+                if store.now() - job["started_at"] > config.JOB_MAX_RUNTIME_SECONDS:
+                    self._requeue_or_fail(job, "exceeded the absolute runtime ceiling")
+                    continue
+
+            if now - self._last_liveness.get(job_id, 0) < config.JOB_POLL_SECONDS:
+                # Not due for a poll. Fall through to the stall check so a job
+                # whose TEE vanished still gets reaped.
+                pass
+            else:
+                self._last_liveness[job_id] = now
+                if self._job_alive(job):
+                    # Touching updated_at is what resets the stall window.
+                    store.set_fields(job_id)
+                    continue
+
+            if store.now() - job["updated_at"] > config.JOB_STALL_SECONDS:
+                self._requeue_or_fail(
+                    job,
+                    f"no completion callback and no sign of life for "
+                    f"{config.JOB_STALL_SECONDS}s",
+                )
+
+    def _job_alive(self, job: dict) -> bool:
+        """True if the enclave still answers and still looks busy with this job."""
+        tee = store.get_tee(job["tee_id"]) if job["tee_id"] else None
+        if tee is None:
+            return False
+        client = TeeClient(tee["tee_id"], tee["base_url"])
+        try:
+            state = client.state()
+        except TeeError:
+            return False
+        step = int(state.get("step", 0) or 0)
+        # A stamped job_id that isn't ours means the enclave moved on to
+        # something else and our job is never coming back.
+        reported = state.get("job_id")
+        if reported and reported != job["job_id"]:
+            return False
+        return 0 < step <= 11
 
     def _expire_unkeyed(self) -> None:
         """Release TEEs held by jobs whose browser never posted a wrapped key.
@@ -145,6 +202,17 @@ class Scheduler:
             if tee["power_state"] == "running":
                 log.warning("registry: %s unreachable: %s", tee_id, e)
                 store.update_tee(tee_id, health="unreachable")
+            # Reconcile against the control plane. Without this a TEE that we
+            # asked to deallocate stays 'deallocating' forever — it never
+            # answers again, so nothing else would ever correct the record, and
+            # `startable_tees` (which wants 'deallocated') would never pick it
+            # up. The fleet would quietly shrink by one machine per power cycle.
+            if tee["azure_vm_id"] and tee["power_state"] != "deallocated":
+                actual = azure_compute.power_state(tee["azure_vm_id"])
+                if actual != tee["power_state"]:
+                    log.warning("registry: %s power state %s -> %s",
+                                tee_id, tee["power_state"], actual)
+                    store.update_tee(tee_id, power_state=actual)
             return
 
         self._starting.pop(tee_id, None)
@@ -221,12 +289,13 @@ class Scheduler:
 
     def _assign(self) -> None:
         for job in store.jobs_in_state(model.QUEUED):
-            tee_id = store.claim_tee_for_job(job["job_id"], config.KEY_TTL_SECONDS)
-            if tee_id is None:
+            claim = store.claim_tee_for_job(job["job_id"], config.KEY_TTL_SECONDS)
+            if claim is None:
                 # Nothing free. Queue is FIFO, so stop rather than letting a
                 # later job jump ahead into a TEE that frees up mid-scan.
                 break
-            log.warning("assigned job %s -> %s", job["job_id"], tee_id)
+            tee_id, state = claim
+            log.warning("assigned job %s -> %s (%s)", job["job_id"], tee_id, state)
 
     def _dispatch_ready(self) -> None:
         for job in store.jobs_in_state(model.KEYED):
@@ -332,10 +401,16 @@ class Scheduler:
 
     def _push_payload(self, client: TeeClient, job: dict, keys: dict) -> None:
         job_id = job["job_id"]
+        # Plaintext digests: what the enclave checks each chunk against after
+        # decrypting, and what it rebuilds the digest root from.
         digests = store.chunk_digests(job_id)
         if len(digests) != job["chunk_count"]:
             raise TeeError(
                 f"spool holds {len(digests)} of {job['chunk_count']} chunks"
+            )
+        if any(d is None for d in digests):
+            raise TeeError(
+                "some chunks have no plaintext digest; the enclave would reject them"
             )
 
         client.upload_init(job_id, job["owner_sub"], {
@@ -370,13 +445,31 @@ class Scheduler:
         }
         if job["urls_ciphertext"]:
             payload["encryptedUrls"] = _json_text(job["urls_ciphertext"])
-        if keys["output_wrapped_key"]:
+
+        # Per-run output encryption needs all THREE of outputWrappedKey,
+        # outputBaseIv and runId — the enclave's decrypt_bundle checks for the
+        # set, and silently falls back to the shared Key Vault Fernet key if any
+        # is missing. That fallback is not a safe default here: it would encrypt
+        # a user's results under a key every enclave and every other tenant's
+        # job can read, which is the multi-tenancy hole this design exists to
+        # close. Send all three or none.
+        if keys["output_wrapped_key"] and job["output_base_iv"]:
             payload["outputWrappedKey"] = _b64(keys["output_wrapped_key"])
+            payload["outputBaseIv"] = job["output_base_iv"]
+            payload["runId"] = job["job_id"]
+        elif keys["output_wrapped_key"]:
+            log.warning(
+                "job %s has an output key but no output_base_iv; the enclave would "
+                "fall back to the shared dataset key, so it is being withheld",
+                job["job_id"],
+            )
+
         return {
             "version": "1.0",
             "job_id": job["job_id"],
             "encryption": {"algorithm": "Fernet", "keyWrapping": "RSA-OAEP-SHA256"},
             "payload": payload,
+            "metadata": {"fileNames": {"config": "generated-config.json"}},
         }
 
     # ── Terminal handling ─────────────────────────────────────────────────────
@@ -389,8 +482,9 @@ class Scheduler:
         fleet, taking each TEE down a deploy at a time.
         """
         job_id = job["job_id"]
-        if job["tee_id"]:
-            store.release_tee(job["tee_id"])
+        failed_tee = job["tee_id"]
+        if failed_tee:
+            store.release_tee(failed_tee)
 
         attempts = store.bump_attempts(job_id)
         if attempts >= config.MAX_ATTEMPTS:
@@ -402,10 +496,15 @@ class Scheduler:
         except (model.IllegalTransition, KeyError):
             log.warning("could not requeue %s from %s", job_id, job["state"])
             return
-        # The wrapped key was for the TEE we just released and is useless now.
-        # The browser must wrap again for whichever TEE comes next.
-        store.drop_wrapped_keys(job_id)
-        log.warning("requeued job %s (attempt %d): %s", job_id, attempts, reason)
+        # Drop only the key for the TEE that just failed us. A job wrapped for
+        # the whole fleet keeps the rest and retries elsewhere with no browser
+        # involvement; a job wrapped for one TEE ends up with none, and parks in
+        # ASSIGNED until its browser wraps again.
+        if failed_tee:
+            store.drop_wrapped_key(job_id, failed_tee)
+        remaining = len(store.wrapped_key_tees(job_id))
+        log.warning("requeued job %s (attempt %d, %d wrapped keys left): %s",
+                    job_id, attempts, remaining, reason)
 
     def _terminate(self, job: dict, state: str, reason: str) -> None:
         job_id = job["job_id"]

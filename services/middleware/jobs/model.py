@@ -42,7 +42,10 @@ HOLDS_SPOOL = frozenset({UPLOADING, QUEUED, ASSIGNED, KEYED, DISPATCHING, RUNNIN
 _TRANSITIONS: dict[str, frozenset[str]] = {
     CREATED:     frozenset({UPLOADING, QUEUED, CANCELLED, FAILED}),
     UPLOADING:   frozenset({QUEUED, CANCELLED, FAILED}),
-    QUEUED:      frozenset({ASSIGNED, CANCELLED, FAILED}),
+    # QUEUED -> KEYED skips ASSIGNED entirely: when the browser wrapped at
+    # submit, there is nothing to wait for and the job is dispatchable the
+    # moment a TEE it holds a key for comes free.
+    QUEUED:      frozenset({ASSIGNED, KEYED, CANCELLED, FAILED}),
     # ASSIGNED -> QUEUED is the requeue path when a TEE dies before dispatch.
     ASSIGNED:    frozenset({KEYED, QUEUED, EXPIRED, CANCELLED, FAILED}),
     KEYED:       frozenset({DISPATCHING, QUEUED, CANCELLED, FAILED}),

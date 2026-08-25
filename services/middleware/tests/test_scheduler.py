@@ -34,7 +34,7 @@ os.environ.setdefault("FLEET_CONFIG_PATH", os.path.join(_TMP, "fleet.json"))
 
 from flask import Flask  # noqa: E402
 
-from jobs import config, model, spool, store  # noqa: E402
+from jobs import azure_compute, config, model, spool, store  # noqa: E402
 from jobs.scheduler import Scheduler  # noqa: E402
 from jobs.teeclient import public_key_fingerprint  # noqa: E402
 from routes.jobs import register_job_routes  # noqa: E402
@@ -68,11 +68,17 @@ class SchedulerTestCase(unittest.TestCase):
         # store keeps one connection per thread; drop this thread's so the new
         # DB_PATH takes effect rather than reusing the previous case's handle.
         store._local.__dict__.clear()
+        # Reset every tunable a test might have moved — config is module state
+        # and unittest gives no isolation for it.
         config.KEY_TTL_SECONDS = 600
         config.MAX_ATTEMPTS = 3
         config.TICK_SECONDS = 0.05
         config.IDENTITY_POLL_SECONDS = 0
         config.IDLE_DEALLOCATE_SECONDS = 10_000  # never deallocate mid-test
+        config.JOB_POLL_SECONDS = 300
+        config.JOB_STALL_SECONDS = 3600
+        config.JOB_MAX_RUNTIME_SECONDS = 0
+        config.UPLOAD_TTL_SECONDS = 1800
 
         self.app = Flask(__name__)
         self.app.config["TESTING"] = True
@@ -148,11 +154,15 @@ class SchedulerTestCase(unittest.TestCase):
         )
         self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
         for index, chunk in enumerate(chunks):
+            # Two digests: the buffer verifies the ciphertext one, the enclave
+            # verifies the plaintext one after decrypting. These fixtures do not
+            # actually encrypt, so both are the same bytes here.
             resp = self.client.put(
                 f"/jobs/{job_id}/upload/chunk/{index}",
                 data=chunk,
                 headers={**auth_headers(sub),
-                         "X-Chunk-SHA256": hashlib.sha256(chunk).hexdigest()},
+                         "X-Chunk-SHA256": hashlib.sha256(chunk).hexdigest(),
+                         "X-Chunk-Plaintext-SHA256": hashlib.sha256(chunk).hexdigest()},
             )
             self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
         resp = self.client.post(f"/jobs/{job_id}/upload/complete", json={},
@@ -335,6 +345,135 @@ class TestUploadPath(SchedulerTestCase):
         self.assertIn("Missing chunks", resp.get_json()["description"])
 
 
+class TestWrapAtSubmit(SchedulerTestCase):
+    """Wrapping for the whole fleet up front means the browser is never needed
+    again after submit — the tab can close during the queue wait."""
+
+    n_tees = 3
+
+    def fleet_keys(self, sub: str = "user-a") -> list[dict]:
+        resp = self.client.get("/fleet/keys", headers=auth_headers(sub))
+        self.assertEqual(resp.status_code, 200)
+        return resp.get_json()["tees"]
+
+    def wrapped_for_all(self, sub: str = "user-a") -> dict:
+        """What the browser would send: one wrapped key per attested TEE."""
+        return {
+            tee["tee_id"]: {
+                "key_fingerprint": tee["key_fingerprint"],
+                "wrapped_key": base64.b64encode(b"\xab" * 256).decode(),
+                "output_wrapped_key": base64.b64encode(b"\xcd" * 256).decode(),
+            }
+            for tee in self.fleet_keys(sub)
+        }
+
+    def submit(self, sub: str = "user-a", wrapped_keys: dict | None = None) -> str:
+        body = {
+            "application": "skald",
+            "ingest_mode": model.INGEST_BLOB,
+            "config_ciphertext": "gAAAAA-fake-fernet-token",
+            "wrapped_keys": self.wrapped_for_all(sub) if wrapped_keys is None else wrapped_keys,
+        }
+        resp = self.client.post("/jobs", json=body, headers=auth_headers(sub))
+        self.assertEqual(resp.status_code, 201, resp.get_data(as_text=True))
+        return resp.get_json()["job_id"]
+
+    def test_fleet_keys_carry_the_attestation_token(self):
+        """The client must be able to verify each key against its own token
+        rather than trusting this service to hand out honest keys."""
+        self.pump(2)
+        keys = self.fleet_keys()
+        self.assertEqual(len(keys), 3)
+        for entry in keys:
+            self.assertTrue(entry["public_key_pem"])
+            self.assertTrue(entry["maa_jwt"], "a key without its token is unverifiable")
+            self.assertGreater(entry["jwt_exp"], store.now())
+
+    def test_prewrapped_job_skips_assigned_entirely(self):
+        self.pump(2)
+        job_id = self.submit()
+        self.assertEqual(len(store.wrapped_key_tees(job_id)), 3)
+
+        self.assertTrue(self.settle(lambda: self.state_of(job_id) == model.RUNNING),
+                        f"stuck in {self.state_of(job_id)}")
+        states = [e["state"] for e in store.list_events(job_id)]
+        self.assertNotIn(model.ASSIGNED, states,
+                         "a pre-wrapped job must never wait on the browser")
+        self.assertIn(model.KEYED, states)
+
+    def test_queued_prewrapped_job_runs_with_no_further_client_contact(self):
+        """The whole point: submit four jobs to three TEEs, never touch the API
+        again, and watch all four finish."""
+        self.pump(2)
+        job_ids = [self.submit(f"user-{i}") for i in range(4)]
+
+        self.settle(lambda: sum(1 for j in job_ids
+                                if self.state_of(j) == model.RUNNING) >= 3)
+        self.assertEqual(sum(1 for j in job_ids if self.state_of(j) == model.QUEUED), 1)
+
+        for _ in range(20):
+            for job_id in job_ids:
+                if self.state_of(job_id) == model.RUNNING and job_id in self.mocks_completed():
+                    self.scheduler.complete(job_id, "https://example.invalid/o.enc", None)
+            self.pump(2)
+            time.sleep(0.02)
+            if all(self.state_of(j) == model.COMPLETED for j in job_ids):
+                break
+
+        self.assertTrue(all(self.state_of(j) == model.COMPLETED for j in job_ids),
+                        f"states: {[self.state_of(j) for j in job_ids]}")
+
+    def test_requeue_keeps_keys_for_the_other_tees(self):
+        """A failure on one TEE must not strand a job whose browser has closed —
+        it should retry on a TEE it is still wrapped for."""
+        self.pump(2)
+        job_id = self.submit()
+        self.settle(lambda: self.state_of(job_id) == model.RUNNING)
+
+        failed_tee = store.get_job(job_id)["tee_id"]
+        self.scheduler._requeue_or_fail(store.get_job(job_id), "simulated failure")
+
+        remaining = store.wrapped_key_tees(job_id)
+        self.assertNotIn(failed_tee, remaining)
+        self.assertEqual(len(remaining), 2)
+        self.assertTrue(self.settle(lambda: self.state_of(job_id) == model.RUNNING),
+                        "should have retried on another TEE without the browser")
+        self.assertNotEqual(store.get_job(job_id)["tee_id"], failed_tee)
+
+    def test_rotated_tee_is_skipped_not_dispatched_to(self):
+        self.pump(2)
+        job_id = self.submit()
+
+        # Rotate one TEE and confirm the job lands on one of the others.
+        self.mocks[0].rotate_key()
+        self.pump(2)
+        self.settle(lambda: self.state_of(job_id) in (model.RUNNING, model.KEYED))
+        self.assertNotEqual(store.get_job(job_id)["tee_id"], "tee-1")
+
+    def test_keys_for_unknown_tees_are_rejected(self):
+        self.pump(2)
+        resp = self.client.post("/jobs", json={
+            "application": "skald",
+            "ingest_mode": model.INGEST_BLOB,
+            "config_ciphertext": "gAAAAA-fake",
+            "wrapped_keys": {"tee-99": {
+                "wrapped_key": base64.b64encode(b"\x00" * 256).decode()}},
+        }, headers=auth_headers("user-a"))
+        self.assertEqual(resp.status_code, 409)
+        self.assertIn("Re-fetch", resp.get_json()["description"])
+
+    def test_wrong_sized_key_is_rejected_at_submit(self):
+        self.pump(2)
+        keys = self.wrapped_for_all()
+        first = sorted(keys)[0]
+        keys[first]["wrapped_key"] = base64.b64encode(b"\x00" * 16).decode()
+        resp = self.client.post("/jobs", json={
+            "application": "skald", "ingest_mode": model.INGEST_BLOB,
+            "config_ciphertext": "gAAAAA-fake", "wrapped_keys": keys,
+        }, headers=auth_headers("user-a"))
+        self.assertEqual(resp.status_code, 400)
+
+
 class TestOwnership(SchedulerTestCase):
     n_tees = 1
 
@@ -468,21 +607,58 @@ class TestFailureHandling(SchedulerTestCase):
         self.assertIsNone(store.get_wrapped_key(job_id, "tee-1"))
 
 
-class TestTimeout(SchedulerTestCase):
+class TestLiveness(SchedulerTestCase):
+    """A running job is judged on liveness, not elapsed time.
+
+    Anonymisation legitimately runs for hours, so the reaper must only fire when
+    an enclave has actually gone silent — never merely because a job is long.
+    """
+
     n_tees = 1
     fail_modes = {"tee-1": "silent"}
 
-    def test_running_job_with_no_callback_times_out(self):
-        config.JOB_TIMEOUT_SECONDS = 0
+    def test_dead_enclave_is_reaped(self):
+        config.JOB_POLL_SECONDS = 0
+        config.JOB_STALL_SECONDS = 0
         config.MAX_ATTEMPTS = 1
         job_id = self.create_job("user-a")
         self.pump(3)
         self.supply_key(job_id)
+        self.settle(lambda: self.state_of(job_id) == model.RUNNING)
+
+        self.mocks[0].stop()  # enclave goes away entirely
         self.assertTrue(
             self.settle(lambda: self.state_of(job_id) == model.FAILED),
             f"expected FAILED, got {self.state_of(job_id)}",
         )
-        self.assertIn("callback", store.get_job(job_id)["error"])
+        self.assertIn("no sign of life", store.get_job(job_id)["error"])
+
+    def test_long_running_job_is_not_killed_while_it_reports_progress(self):
+        """The regression that matters: a job running far longer than the stall
+        window must survive, because the enclave keeps answering."""
+        config.JOB_POLL_SECONDS = 0
+        config.JOB_STALL_SECONDS = 1
+        config.MAX_ATTEMPTS = 1
+
+        job_id = self.create_job("user-a")
+        self.pump(3)
+        self.supply_key(job_id)
+        self.settle(lambda: self.state_of(job_id) == model.RUNNING)
+        # Only now pin the enclave busy: setting it earlier would mark the TEE
+        # unassignable and the job would never leave the queue.
+        self.mocks[0].force_busy = True
+
+        # Well past JOB_STALL_SECONDS, with the enclave reporting mid-pipeline
+        # throughout. Backdating updated_at proves the liveness poll is what
+        # keeps the job alive, not a fresh timestamp from some other write.
+        store.set_fields(job_id, updated_at=store.now() - 10_000)
+        self.pump(3)
+        self.assertEqual(self.state_of(job_id), model.RUNNING,
+                         "a live enclave's long job must not be reaped")
+
+    def test_absolute_ceiling_is_off_by_default(self):
+        self.assertEqual(config.JOB_MAX_RUNTIME_SECONDS, 0,
+                         "an absolute runtime cap would kill legitimate multi-hour runs")
 
 
 class TestDurability(SchedulerTestCase):
@@ -562,14 +738,142 @@ class TestCallback(SchedulerTestCase):
         self.supply_key(job_id)
         self.settle(lambda: self.state_of(job_id) == model.RUNNING)
 
-        self.mocks[0].run_seconds = 30  # still working, and will be for a while
-        self.mocks[0].concurrent_jobs = 1
+        self.mocks[0].force_busy = True   # enclave insists it is still working
         self.scheduler.complete(job_id, "https://example.invalid/out.enc", None)
 
         next_job = self.create_job("user-b")
         self.pump(5)
         self.assertEqual(self.state_of(next_job), model.QUEUED)
         self.assertEqual(store.get_tee("tee-1")["health"], "busy")
+
+
+class TestBundleShape(SchedulerTestCase):
+    """The bundle handed to the enclave must satisfy its decrypt contract.
+
+    These are silent-fallback traps: the enclave does not reject a partial
+    bundle, it quietly does something less safe.
+    """
+
+    n_tees = 1
+
+    def test_per_run_output_key_is_sent_complete_or_not_at_all(self):
+        """The enclave enables per-run output encryption only when
+        outputWrappedKey, outputBaseIv and runId are ALL present. Send two of
+        three and it silently encrypts the user's results under the shared Key
+        Vault key that every tenant can read."""
+        job_id = self.create_job("user-a")
+        self.pump(3)
+        self.supply_key(job_id)
+        job = store.get_job(job_id)
+        keys = store.get_wrapped_key(job_id, job["tee_id"])
+
+        bundle = self.scheduler._build_bundle(job, keys)["payload"]
+        trio = {"outputWrappedKey", "outputBaseIv", "runId"}
+        present = trio & bundle.keys()
+        self.assertIn(len(present), (0, 3),
+                      f"partial per-run output key set: {sorted(present)}")
+        self.assertEqual(bundle["runId"], job_id)
+
+    def test_output_key_withheld_when_base_iv_missing(self):
+        job_id = self.create_job("user-a")
+        self.pump(3)
+        self.supply_key(job_id)
+        store.set_fields(job_id, output_base_iv=None)
+        job = store.get_job(job_id)
+        keys = store.get_wrapped_key(job_id, job["tee_id"])
+
+        bundle = self.scheduler._build_bundle(job, keys)["payload"]
+        self.assertNotIn("outputWrappedKey", bundle,
+                         "an unusable output key must be withheld, not half-sent")
+
+    def test_bundle_carries_config_and_wrapped_key(self):
+        job_id = self.create_job("user-a")
+        self.pump(3)
+        self.supply_key(job_id)
+        job = store.get_job(job_id)
+        keys = store.get_wrapped_key(job_id, job["tee_id"])
+
+        bundle = self.scheduler._build_bundle(job, keys)
+        self.assertEqual(bundle["version"], "1.0")
+        self.assertIn("config", bundle["payload"]["encryptedFiles"])
+        self.assertTrue(bundle["payload"]["wrappedKey"])
+        # decrypt_bundle names the config file from here; without it the enclave
+        # falls back to a generic name the pipeline config may not expect.
+        self.assertIn("config", bundle["metadata"]["fileNames"])
+
+
+class TestPowerReconciliation(SchedulerTestCase):
+    """A powered-off TEE must come back to the fleet.
+
+    Once deallocated it never answers again, so nothing but the control plane
+    can correct its recorded state. Miss that and the fleet loses a machine per
+    power cycle, silently.
+    """
+
+    n_tees = 1
+
+    def setUp(self):
+        super().setUp()
+        self._real_power_state = azure_compute.power_state
+        azure_compute.power_state = lambda vm_id: self.reported_power
+        self.reported_power = "deallocated"
+        store.update_tee("tee-1", azure_vm_id="/fake/vm/kanon-tee-1")
+
+    def tearDown(self):
+        azure_compute.power_state = self._real_power_state
+        super().tearDown()
+
+    def test_deallocating_tee_becomes_deallocated_and_startable(self):
+        store.update_tee("tee-1", power_state="deallocating")
+        self.mocks[0].stop()  # a deallocated TEE stops answering
+
+        self.pump(2)
+        self.assertEqual(store.get_tee("tee-1")["power_state"], "deallocated")
+        self.assertEqual([t["tee_id"] for t in store.startable_tees()], ["tee-1"],
+                         "a deallocated TEE must be eligible to start again")
+
+    def test_queued_job_starts_a_deallocated_tee(self):
+        store.update_tee("tee-1", power_state="deallocated")
+        self.mocks[0].stop()
+        started = []
+        real_start = azure_compute.start
+        azure_compute.start = lambda vm_id: started.append(vm_id)
+        try:
+            self.create_job("user-a")
+            self.pump(2)
+        finally:
+            azure_compute.start = real_start
+        self.assertEqual(len(started), 1, "queue pressure should power on a TEE")
+
+
+class TestRouteRegistration(unittest.TestCase):
+    """The job routes must coexist with the legacy ones on a single app.
+
+    Flask keys endpoints by view-function name, so two blueprint-less modules
+    that both define `upload_init` collide at import — the app refuses to boot.
+    Registering the job routes on a bare app (as every other test here does)
+    cannot catch that, which is exactly how it reached a deployed service.
+    """
+
+    def test_job_routes_coexist_with_legacy_upload_routes(self):
+        from routes.upload import register_upload_routes
+
+        app = Flask(__name__)
+        register_upload_routes(app, "http://enclave.invalid:4000")
+        register_job_routes(app, Scheduler(COMPOSE_URLS))  # must not raise
+
+        rules = {r.rule for r in app.url_map.iter_rules()}
+        self.assertIn("/jobs", rules)
+        self.assertIn("/jobs/<job_id>/upload/init", rules)
+        self.assertIn("/enclave/upload/init", rules)
+
+    def test_registering_twice_is_a_clean_error(self):
+        """Guards the inverse mistake: the same routes registered twice should
+        fail loudly at boot rather than silently shadowing one another."""
+        app = Flask(__name__)
+        register_job_routes(app, Scheduler(COMPOSE_URLS))
+        with self.assertRaises(AssertionError):
+            register_job_routes(app, Scheduler(COMPOSE_URLS))
 
 
 class TestModelInvariants(unittest.TestCase):

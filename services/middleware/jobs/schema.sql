@@ -76,12 +76,24 @@ CREATE TABLE IF NOT EXISTS job_wrapped_keys (
 -- chunk_digest_root() in the enclave's enclave_direct_upload.py). Keeping the
 -- digests here rather than in sidecar files means /status and resume-after-
 -- reload are plain queries.
+-- Two digests per chunk, because two different parties need to check different
+-- things and neither can do the other's job:
+--
+--   sha256           of the CIPHERTEXT. What we can verify ourselves, since it
+--                    is the only form of the chunk we ever hold.
+--   plaintext_sha256 of the PLAINTEXT. Opaque to us — we have no key — but it
+--                    is what the enclave checks after decrypting, and what the
+--                    digest root is built from. We relay it untouched.
+--
+-- Using the ciphertext digest for the root would make the enclave reject every
+-- chunk, since it hashes what it decrypted.
 CREATE TABLE IF NOT EXISTS job_chunks (
-    job_id      TEXT NOT NULL REFERENCES jobs(job_id) ON DELETE CASCADE,
-    idx         INTEGER NOT NULL,
-    sha256      TEXT NOT NULL,
-    bytes       INTEGER NOT NULL,
-    received_at INTEGER NOT NULL,
+    job_id           TEXT NOT NULL REFERENCES jobs(job_id) ON DELETE CASCADE,
+    idx              INTEGER NOT NULL,
+    sha256           TEXT NOT NULL,
+    plaintext_sha256 TEXT,
+    bytes            INTEGER NOT NULL,
+    received_at      INTEGER NOT NULL,
     PRIMARY KEY (job_id, idx)
 );
 

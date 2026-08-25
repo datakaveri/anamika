@@ -60,6 +60,10 @@ class MockEnclave:
         self.completed: list[str] = []
         self.concurrent_jobs = 0
         self.max_concurrent_jobs = 0
+        #: Pin /enclave/state to "busy" regardless of real activity. Lets a test
+        #: assert on the scheduler's busy handling without racing the mock's own
+        #: run thread, which finishes in milliseconds.
+        self.force_busy = False
 
         self._lock = threading.Lock()
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
@@ -134,7 +138,7 @@ class MockEnclave:
                     # mid-pipeline, 11 complete. The scheduler reads this to
                     # avoid deploying onto an enclave that is still working.
                     with mock._lock:
-                        busy = mock.concurrent_jobs > 0
+                        busy = mock.force_busy or mock.concurrent_jobs > 0
                     return self._send(200, {
                         "step": 10 if busy else 0,
                         "maxSteps": 11,

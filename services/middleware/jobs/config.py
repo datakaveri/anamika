@@ -25,9 +25,22 @@ TICK_SECONDS = float(os.getenv("SCHED_TICK_SECONDS", "2"))
 #: not hold a confidential VM indefinitely.
 KEY_TTL_SECONDS = int(os.getenv("SCHED_KEY_TTL_SECONDS", "600"))
 
-#: Wall-clock ceiling on a RUNNING job with no completion callback. The enclave
-#: pipeline itself is the slow part; this only catches a dead TEE.
-JOB_TIMEOUT_SECONDS = int(os.getenv("SCHED_JOB_TIMEOUT_SECONDS", "3600"))
+#: How often to ask a running enclave whether it is still alive.
+#: Anonymisation legitimately runs for hours, so a running job is judged on
+#: *liveness*, not elapsed time — each successful poll that shows the pipeline
+#: in flight resets the stall clock below.
+JOB_POLL_SECONDS = int(os.getenv("SCHED_JOB_POLL_SECONDS", "300"))
+
+#: Fail a RUNNING job only after this long with no sign of life — no completion
+#: callback and no successful liveness poll. This is a dead-TEE detector, not a
+#: runtime budget: a job that has been computing for six hours and still answers
+#: its status poll is healthy and is left alone.
+JOB_STALL_SECONDS = int(os.getenv("SCHED_JOB_STALL_SECONDS", "3600"))
+
+#: Absolute ceiling on total runtime regardless of liveness. Disabled by default
+#: (0) precisely because jobs can legitimately run for hours; set it only if a
+#: runaway pipeline ever needs bounding.
+JOB_MAX_RUNTIME_SECONDS = int(os.getenv("SCHED_JOB_MAX_RUNTIME_SECONDS", "0"))
 
 #: A CREATED/UPLOADING job the browser abandoned mid-upload.
 UPLOAD_TTL_SECONDS = int(os.getenv("SCHED_UPLOAD_TTL_SECONDS", "1800"))

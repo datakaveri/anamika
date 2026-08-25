@@ -11,6 +11,8 @@ from datetime import datetime, timezone, timedelta
 import requests
 from flask import jsonify, request, Response
 
+import net_guard
+
 
 # ── Config ────────────────────────────────────────────────────────────────────
 
@@ -52,11 +54,15 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _make_session(filename: str, csv_bytes: bytes) -> dict:
+def _make_session(filename: str, csv_bytes: bytes, owner_sub: str | None = None) -> dict:
     sid = str(uuid.uuid4())
     now = _now()
     session = {
         "session_id":            sid,
+        # Whoever uploaded the dataset. Sessions hold the raw CSV and the
+        # generated config, so without an owner a session id is a bearer token
+        # for someone else's data — and ids travel in URLs, logs and history.
+        "owner_sub":             owner_sub,
         "created_at":            now.isoformat(),
         "expires_at":            (now + timedelta(hours=_session_ttl_hours())).isoformat(),
         "filename":              filename,
@@ -88,6 +94,24 @@ def _get_session(session_id: str) -> dict | None:
         # Refresh TTL on every access
         session["expires_at"] = (_now() + timedelta(hours=_session_ttl_hours())).isoformat()
         return session
+
+
+def _get_owned_session(session_id: str, owner_sub: str | None) -> dict | None:
+    """A session, but only for the caller who created it.
+
+    Returns None both when the session is missing and when it belongs to someone
+    else, so callers answer 404 either way — confirming that a session id exists
+    is itself a leak.
+
+    Sessions created before ownership was recorded have `owner_sub` None and are
+    readable by their creator's absence of identity; they expire within the TTL.
+    """
+    session = _get_session(session_id)
+    if session is None:
+        return None
+    if session.get("owner_sub") != owner_sub:
+        return None
+    return session
 
 
 def _purge_expired():
@@ -430,10 +454,17 @@ def register_privacy_routes(app):
             filename    = dataset_url.rstrip("/").split("/")[-1] or "dataset.csv"
             if not filename.lower().endswith(".csv"):
                 filename = "dataset.csv"
+            # Fetched through net_guard, never with a bare requests.get: this is a
+            # request made from inside the trust boundary to an address the caller
+            # chose. Unguarded it reaches IMDS at 169.254.169.254 and hands out a
+            # managed-identity token — and this host's identity can power fleet
+            # VMs — as well as the enclaves themselves on the private network.
             try:
-                dl = requests.get(dataset_url, timeout=30)
-                dl.raise_for_status()
-                csv_bytes = dl.content
+                csv_bytes = net_guard.fetch(dataset_url, timeout=30, max_bytes=MAX_FILE_SIZE)
+            except net_guard.BlockedURL as e:
+                logging.warning("dataset_url rejected: %s", e)
+                return jsonify({"error": "INVALID_FILE",
+                                "message": f"That dataset URL is not permitted: {e}"}), 400
             except requests.exceptions.Timeout:
                 return jsonify({"error": "INVALID_FILE", "message": "Timed out downloading dataset URL."}), 400
             except requests.exceptions.RequestException as e:
@@ -468,12 +499,15 @@ def register_privacy_routes(app):
         except Exception:
             return jsonify({"error": "SCAN_FAILED", "message": "Failed to analyse dataset."}), 500
 
-        logging.warning("[SCAN] RAW LLM response: %s", json.dumps(llm_result, indent=2))
+        # Payload deliberately not logged: it carries column names and sampled
+        # dataset content, and WARNING is always on in production.
+        logging.debug("[SCAN] LLM response: %d keys", len(llm_result or {}))
 
         llm_result = _normalize_phase1(llm_result)
 
         row_count, column_count = _csv_counts(csv_bytes)
-        session = _make_session(filename, csv_bytes)
+        session = _make_session(filename, csv_bytes,
+                                owner_sub=_extract_username_from_request())
         session["phase1_result"]     = llm_result
         session["phase"]             = 1
         session["k"]                 = llm_result.get("k")
@@ -496,7 +530,8 @@ def register_privacy_routes(app):
         }
         if "dataset_context" in llm_result:
             out["dataset_context"] = llm_result["dataset_context"]
-        logging.warning("[SCAN] OUT to UI: %s", json.dumps(out, indent=2))
+        logging.debug("[SCAN] responding with %d candidates",
+                      len((out or {}).get("individual_candidates", [])))
 
         # Record agent analysis in authVM history
         _conf_map = {"high": 0.95, "medium": 0.80, "low": 0.60}
@@ -565,7 +600,7 @@ def register_privacy_routes(app):
         except Exception:
             return jsonify({"error": "LLM_UNAVAILABLE", "message": "Suggestion service is unavailable."}), 502
 
-        logging.warning("[SUGGEST] RAW LLM response: %s", json.dumps(llm_result, indent=2))
+        logging.debug("[SUGGEST] LLM response: %d keys", len(llm_result or {}))
 
         session["phase2_result"]            = llm_result
         session["confirmed_identifiers"]    = confirmed_identifiers
@@ -602,7 +637,7 @@ def register_privacy_routes(app):
         }
         if "dataset_context" in llm_result:
             out["dataset_context"] = llm_result["dataset_context"]
-        logging.warning("[SUGGEST] OUT to UI: %s", json.dumps(out, indent=2))
+        logging.debug("[SUGGEST] responding with %d keys", len(out or {}))
 
         # Build suggestions summary from all technique buckets
         _suggestions: dict = {}
@@ -862,7 +897,9 @@ def register_privacy_routes(app):
     # ── GET /privacy/session/<session_id> ─────────────────────────────────────
     @app.route("/privacy/session/<session_id>", methods=["GET"])
     def privacy_session(session_id):
-        session = _get_session(session_id)
+        # Owner-scoped: a session carries the raw uploaded CSV and the derived
+        # config, so an unguarded id is a bearer token for another user's data.
+        session = _get_owned_session(session_id, _extract_username_from_request())
         if not session:
             return jsonify({"error": "SESSION_NOT_FOUND", "message": "Session not found or expired."}), 404
 
@@ -882,7 +919,7 @@ def register_privacy_routes(app):
     # ── GET /privacy/config/<session_id> ──────────────────────────────────────
     @app.route("/privacy/config/<session_id>", methods=["GET"])
     def privacy_config(session_id):
-        session = _get_session(session_id)
+        session = _get_owned_session(session_id, _extract_username_from_request())
         if not session:
             return jsonify({"error": "SESSION_NOT_FOUND", "message": "Session not found or expired."}), 404
 

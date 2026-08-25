@@ -59,11 +59,13 @@ def _ceil_div(a: int, b: int) -> int:
 def _digest_root(digests: list[str]) -> str:
     """SHA-256 over the concatenated raw per-chunk digests, in index order.
 
-    Must stay byte-identical to chunk_digest_root() in the enclave's
-    enclave_direct_upload.py and chunkDigestRoot() in the browser. We recompute
-    it rather than trusting the client's value so a client that miscomputes it
-    fails here, with a clear error, instead of inside an enclave 20 minutes
-    later.
+    Fed with the PLAINTEXT digests, because the enclave rebuilds this from what
+    it decrypted. Must stay byte-identical to chunk_digest_root() in the
+    enclave's enclave_direct_upload.py and chunkDigestRoot() in the browser.
+
+    We recompute rather than trusting the client's value so a client that
+    miscomputes it fails here, with a clear error, instead of inside an enclave
+    much later.
     """
     joined = b"".join(bytes.fromhex(h) for h in digests)
     return hashlib.sha256(joined).hexdigest()
@@ -85,10 +87,82 @@ def register_job_routes(app, scheduler):
             return None, _err("Not found", "No such job.", 404)
         return job, None
 
+    def _store_wrapped_keys(job_id: str, wrapped_keys) -> tuple[int, object]:
+        """Record keys the browser wrapped for one or more TEEs.
+
+        Returns (count_stored, error_response_or_None). A key for an unknown TEE,
+        or one whose fingerprint no longer matches, is skipped rather than
+        rejected — the fleet may have rotated between the client fetching keys
+        and submitting, and the remaining keys are still perfectly usable.
+        """
+        if not isinstance(wrapped_keys, dict):
+            return 0, _err("Invalid body", "wrapped_keys must be an object keyed by tee_id.", 400)
+
+        stored = 0
+        for tee_id, entry in wrapped_keys.items():
+            tee = store.get_tee(tee_id)
+            if tee is None or not tee["key_fingerprint"]:
+                continue
+            if not isinstance(entry, dict):
+                return 0, _err("Invalid body",
+                               f"wrapped_keys[{tee_id}] must be an object.", 400)
+            claimed = entry.get("key_fingerprint")
+            if claimed and claimed != tee["key_fingerprint"]:
+                continue
+            try:
+                wrapped = base64.b64decode(entry["wrapped_key"], validate=True)
+                output_wrapped = (base64.b64decode(entry["output_wrapped_key"], validate=True)
+                                  if entry.get("output_wrapped_key") else None)
+            except (KeyError, binascii.Error, ValueError):
+                return 0, _err("Invalid body",
+                               f"wrapped_keys[{tee_id}].wrapped_key must be base64.", 400)
+            if len(wrapped) != WRAPPED_KEY_BYTES:
+                return 0, _err("Invalid wrapped key",
+                               f"wrapped_keys[{tee_id}] must be {WRAPPED_KEY_BYTES} bytes "
+                               "of RSA-OAEP output.", 400)
+            store.put_wrapped_key(job_id, tee_id, wrapped, output_wrapped,
+                                  tee["key_fingerprint"])
+            stored += 1
+        return stored, None
+
+    # ── Fleet keys ────────────────────────────────────────────────────────────
+
+    @app.route("/fleet/keys", methods=["GET"])
+    def job_fleet_keys():
+        """Public keys and attestation tokens for every currently attested TEE.
+
+        The browser calls this *before* creating a job, verifies each `maa_jwt`,
+        and wraps its data key once per TEE. Submitting all of those with the job
+        is what lets the user close the tab: the scheduler can then dispatch to
+        whichever TEE frees up without the browser being present.
+
+        **The client must verify each token and take the public key from it**,
+        using `public_key_pem` here only to check the two agree. If a client
+        wraps against these keys on our say-so, this service becomes a key
+        distributor able to substitute its own key and read every dataset — the
+        one thing the architecture is built to prevent. We return the tokens
+        precisely so that trust is never required.
+        """
+        _, unauthorized = _owner_or_401()
+        if unauthorized:
+            return unauthorized
+        keys = [
+            {
+                "tee_id": t["tee_id"],
+                "public_key_pem": t["public_key_pem"],
+                "key_fingerprint": t["key_fingerprint"],
+                "maa_jwt": t["maa_jwt"],
+                "jwt_exp": t["jwt_exp"],
+            }
+            for t in store.list_tees()
+            if t["enabled"] and t["public_key_pem"] and (t["jwt_exp"] or 0) > store.now()
+        ]
+        return jsonify({"tees": keys, "count": len(keys)}), 200
+
     # ── Create ────────────────────────────────────────────────────────────────
 
     @app.route("/jobs", methods=["POST"])
-    def create_job():
+    def job_create():
         owner_sub, unauthorized = _owner_or_401()
         if unauthorized:
             return unauthorized
@@ -123,16 +197,30 @@ def register_job_routes(app, scheduler):
             output_base_iv=body.get("output_base_iv"),
             filename=body.get("filename"),
         )
+        wrapped_count = 0
+        if body.get("wrapped_keys"):
+            wrapped_count, key_error = _store_wrapped_keys(job_id, body["wrapped_keys"])
+            if key_error:
+                return key_error
+            if wrapped_count == 0:
+                # Every key was for a TEE we don't know or that has since
+                # rotated. Say so rather than silently degrading to the
+                # keep-your-tab-open path.
+                return _err("No usable keys",
+                            "None of the supplied wrapped_keys match a currently "
+                            "attested TEE. Re-fetch /fleet/keys and wrap again.", 409)
+
         return jsonify({
             "job_id": job_id,
             "state": store.get_job(job_id)["state"],
             "ingest_mode": ingest_mode,
+            "wrapped_for": sorted(store.wrapped_key_tees(job_id)),
         }), 201
 
     # ── Upload ────────────────────────────────────────────────────────────────
 
     @app.route("/jobs/<job_id>/upload/init", methods=["POST"])
-    def upload_init(job_id):
+    def job_upload_init(job_id):
         owner_sub, unauthorized = _owner_or_401()
         if unauthorized:
             return unauthorized
@@ -174,21 +262,28 @@ def register_job_routes(app, scheduler):
             return _err("Invalid body", "base_iv is required.", 400)
 
         spool.create(job_id)
-        store.set_fields(
-            job_id,
+        fields = dict(
             total_bytes=total_bytes, chunk_size=chunk_size, chunk_count=total_chunks,
             base_iv=base_iv,
             output_base_iv=body.get("output_base_iv") or job["output_base_iv"],
             filename=body.get("filename") or job["filename"],
             spool_path=spool.job_dir(job_id),
         )
+        # Accepted here as well as at creation, because an upload-mode job's
+        # blobUrl has to name its own upload ("enclave://upload/<job_id>") and
+        # the client cannot know the job_id until we have minted it. This is the
+        # first call after creation, so it is the earliest point the client can
+        # encrypt that URL. Still opaque to us — we store the ciphertext.
+        if body.get("urls_ciphertext"):
+            fields["urls_ciphertext"] = str(body["urls_ciphertext"]).encode("utf-8")
+        store.set_fields(job_id, **fields)
         if job["state"] == model.CREATED:
             store.set_state(job_id, model.UPLOADING, detail="upload started")
         return jsonify({"job_id": job_id, "total_chunks": total_chunks,
                         "received": store.received_chunks(job_id)}), 200
 
     @app.route("/jobs/<job_id>/upload/chunk/<int:index>", methods=["PUT"])
-    def upload_chunk(job_id, index):
+    def job_upload_chunk(job_id, index):
         owner_sub, unauthorized = _owner_or_401()
         if unauthorized:
             return unauthorized
@@ -201,6 +296,15 @@ def register_job_routes(app, scheduler):
         sha = request.headers.get("X-Chunk-SHA256")
         if not sha:
             return _err("Missing header", "X-Chunk-SHA256 is required.", 400)
+        # The enclave verifies the decrypted chunk against this and builds the
+        # whole-file commitment from it. We cannot check it — we have no key —
+        # but without it the enclave rejects every chunk, so require it here
+        # rather than failing at dispatch.
+        plaintext_sha = request.headers.get("X-Chunk-Plaintext-SHA256")
+        if not plaintext_sha:
+            return _err("Missing header",
+                        "X-Chunk-Plaintext-SHA256 is required: the enclave checks "
+                        "the decrypted chunk against it.", 400)
         if index < 0 or index >= (job["chunk_count"] or MAX_CHUNKS):
             return _err("Invalid index", "Chunk index out of range.", 400)
 
@@ -228,12 +332,12 @@ def register_job_routes(app, scheduler):
             logging.error("spool write failed for job %s chunk %s: %s", job_id, index, e)
             return _err("Storage error", "Could not store the chunk.", 507)
 
-        store.record_chunk(job_id, index, digest, nbytes)
+        store.record_chunk(job_id, index, digest, nbytes, plaintext_sha.lower())
         store.set_fields(job_id)  # touch updated_at so the sweeper sees progress
         return jsonify({"received": index, "bytes": nbytes}), 200
 
     @app.route("/jobs/<job_id>/upload/status", methods=["GET"])
-    def upload_status(job_id):
+    def job_upload_status(job_id):
         owner_sub, unauthorized = _owner_or_401()
         if unauthorized:
             return unauthorized
@@ -248,7 +352,7 @@ def register_job_routes(app, scheduler):
         }), 200
 
     @app.route("/jobs/<job_id>/upload/complete", methods=["POST"])
-    def upload_complete(job_id):
+    def job_upload_complete(job_id):
         owner_sub, unauthorized = _owner_or_401()
         if unauthorized:
             return unauthorized
@@ -279,7 +383,7 @@ def register_job_routes(app, scheduler):
     # ── Status ────────────────────────────────────────────────────────────────
 
     @app.route("/jobs/<job_id>", methods=["GET"])
-    def get_job(job_id):
+    def job_get(job_id):
         owner_sub, unauthorized = _owner_or_401()
         if unauthorized:
             return unauthorized
@@ -318,7 +422,7 @@ def register_job_routes(app, scheduler):
         return jsonify(body), 200
 
     @app.route("/jobs", methods=["GET"])
-    def list_jobs():
+    def job_list():
         owner_sub, unauthorized = _owner_or_401()
         if unauthorized:
             return unauthorized
@@ -326,7 +430,7 @@ def register_job_routes(app, scheduler):
         return jsonify({"jobs": store.list_jobs(owner_sub, limit)}), 200
 
     @app.route("/jobs/<job_id>/events", methods=["GET"])
-    def job_events(job_id):
+    def job_event_list(job_id):
         owner_sub, unauthorized = _owner_or_401()
         if unauthorized:
             return unauthorized
@@ -338,7 +442,7 @@ def register_job_routes(app, scheduler):
     # ── Key handoff ───────────────────────────────────────────────────────────
 
     @app.route("/jobs/<job_id>/key", methods=["POST"])
-    def submit_key(job_id):
+    def job_submit_key(job_id):
         """Accept the data key, wrapped by the browser for the assigned TEE.
 
         This is the moment the job becomes runnable. We store opaque RSA-OAEP
@@ -392,7 +496,7 @@ def register_job_routes(app, scheduler):
     # ── Cancel ────────────────────────────────────────────────────────────────
 
     @app.route("/jobs/<job_id>", methods=["DELETE"])
-    def cancel_job(job_id):
+    def job_cancel(job_id):
         owner_sub, unauthorized = _owner_or_401()
         if unauthorized:
             return unauthorized
@@ -434,7 +538,7 @@ def register_job_routes(app, scheduler):
     # ── Fleet ─────────────────────────────────────────────────────────────────
 
     @app.route("/fleet", methods=["GET"])
-    def fleet():
+    def job_fleet():
         """Operational view. Deliberately excludes maa_jwt — it is large, and it
         belongs to whichever browser is verifying an assignment, not to a
         dashboard."""
