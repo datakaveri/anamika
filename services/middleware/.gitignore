@@ -4,6 +4,19 @@
 # Local config with real secrets — never commit. See DPconfig.example.json for the shape.
 DPconfig.json
 
+# Fleet topology: Azure resource IDs and internal addresses. See fleet.example.json.
+fleet.json
+
+# Local job store / spool when running outside the deployment paths.
+*.db
+*.db-wal
+*.db-shm
+var/
+
+# Local virtualenv.
+.venv/
+venv/
+
 # Local working docs / notes — kept out of the repo, still visible in the editor.
 Direct-upload.md
 backend-changes-direct-upload.md

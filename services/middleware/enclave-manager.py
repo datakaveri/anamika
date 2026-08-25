@@ -597,5 +597,20 @@ def health():
     return jsonify({"status": "broker-ok"}), 200
 
 
+# ── Job scheduler ─────────────────────────────────────────────────────────────
+#
+# Registered last so the routes above keep their current behaviour and the new
+# /jobs surface sits alongside them during cutover. The scheduler thread starts
+# at import, which is correct under gunicorn's single worker — see the worker
+# note in jobs/scheduler.py before changing the worker count.
+
+from jobs.scheduler import Scheduler          # noqa: E402  (after app construction)
+from routes.jobs import register_job_routes   # noqa: E402
+
+scheduler = Scheduler(COMPOSE_URLS)
+register_job_routes(app, scheduler)
+scheduler.start()
+
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=4000)

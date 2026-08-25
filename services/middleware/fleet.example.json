@@ -1,0 +1,29 @@
+{
+  "_comment": [
+    "Copy to fleet.json (gitignored) and fill in. One entry per TEE.",
+    "",
+    "tee_id      stable name; appears in job records and /fleet, so don't renumber",
+    "base_url    enclave manager, reachable from this host. On the built-out",
+    "            fleet these are private addresses inside snet-tee -- the TEEs",
+    "            have no public IPs and nothing but this middleware can reach",
+    "            port 4000.",
+    "azure_vm_id full ARM resource ID. Omit to disable power management for that",
+    "            TEE (it will be assumed always-on and never started/deallocated),",
+    "            which is what you want for a mock or a manually-managed box.",
+    "",
+    "For local development against tools/mock_enclave.py, point base_url at",
+    "127.0.0.1 and set AZURE_COMPUTE_DRY_RUN=1 so power operations no-op."
+  ],
+  "tees": [
+    {
+      "tee_id": "tee-1",
+      "base_url": "https://10.30.1.4:4000",
+      "azure_vm_id": "/subscriptions/902ee2fd-215d-4bc1-b2be-fbc3fd285245/resourceGroups/TEE-Fleet/providers/Microsoft.Compute/virtualMachines/kanon-tee-1"
+    },
+    {
+      "tee_id": "tee-2",
+      "base_url": "https://10.30.1.5:4000",
+      "azure_vm_id": "/subscriptions/902ee2fd-215d-4bc1-b2be-fbc3fd285245/resourceGroups/TEE-Fleet/providers/Microsoft.Compute/virtualMachines/kanon-tee-2"
+    }
+  ]
+}

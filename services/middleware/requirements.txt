@@ -1,0 +1,11 @@
+# The upstream repo shipped no requirements file — dependencies lived only in
+# the venv on the deployment VM. Pinning them here so the fleet's middleware is
+# reproducible rather than archaeological.
+Flask>=3.0,<4.0
+Flask-Cors>=4.0
+requests>=2.31.0
+gunicorn>=22.0.0
+
+# Only imported when JWT_VERIFY=1. Installed unconditionally so turning
+# verification on is an env change and not also a deploy.
+PyJWT[crypto]>=2.8.0
