@@ -37,7 +37,7 @@ from flask import Flask  # noqa: E402
 
 from jobs import azure_compute, config, model, spool, store  # noqa: E402
 from jobs.scheduler import Scheduler  # noqa: E402
-from jobs.teeclient import TeeError, public_key_fingerprint  # noqa: E402
+from jobs.teeclient import TeeClient, TeeError, public_key_fingerprint  # noqa: E402
 from routes.jobs import register_job_routes  # noqa: E402
 from tests.mock_enclave import MockEnclave  # noqa: E402
 from tests.test_ratls import EnclaveStub, make_cert  # noqa: E402
@@ -509,6 +509,49 @@ class TestAttestAndRekeyIsReachable(SchedulerTestCase):
         """No key may be produced for an enclave whose attestation does not
         verify — the stub's placeholder token never will."""
         self.assertIn("attestation", self._run().lower())
+
+
+class TestAttestationHappensAfterDeploy(SchedulerTestCase):
+    """Ordering, and it is load-bearing.
+
+    `deploy` mints the enclave's keypair for the run — that is what ephemeral
+    per-run keys mean. So attesting *before* it wraps the data key for a key
+    deploy then discards, and the enclave rejects a bundle it cannot decrypt.
+    That shipped, and cost a real job three requeues and a bare 400 from
+    /enclave/bundle/upload that named the symptom rather than the cause.
+
+    Nothing else in this file catches it: the mock enclave accepts any bundle,
+    so only the call order can be asserted.
+    """
+
+    def test_deploy_runs_before_the_key_is_wrapped(self):
+        order: list[str] = []
+        real_deploy = TeeClient.deploy
+
+        def spy_deploy(client_self, *a, **kw):
+            order.append("deploy")
+            return real_deploy(client_self, *a, **kw)
+
+        def spy_rekey(scheduler_self, tee, stored):
+            order.append("attest_and_rekey")
+            return {"wrapped_key": b"\xab" * 256,
+                    "output_wrapped_key": b"\xcd" * 256,
+                    "key_fingerprint": "stub"}
+
+        patch.stopall()
+        with patch.object(TeeClient, "deploy", spy_deploy), \
+             patch.object(Scheduler, "_attest_and_rekey", spy_rekey):
+            job_id = self.create_job()
+            self.settle(lambda: self.state_of(job_id) in
+                        (model.RUNNING, model.FAILED, model.COMPLETED))
+
+        self.assertIn("deploy", order, "the job never reached deploy")
+        self.assertIn("attest_and_rekey", order, "the job never attested")
+        self.assertLess(
+            order.index("deploy"), order.index("attest_and_rekey"),
+            "attested before deploy — the key would be wrapped for a keypair "
+            f"deploy then replaces (call order: {order})",
+        )
 
 
 class TestOwnership(SchedulerTestCase):

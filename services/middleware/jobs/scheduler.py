@@ -373,16 +373,6 @@ class Scheduler:
             self._requeue_or_fail(job, "job has no wrapped key")
             return
 
-        # Attest the enclave and re-key for it. Everything security-relevant
-        # about this dispatch happens inside here; see _attest_and_rekey.
-        try:
-            keys = self._attest_and_rekey(tee, stored)
-        except Exception as e:
-            # Fail closed. An enclave that cannot prove what it is does not get
-            # a key, and the job goes back on the queue for a different machine.
-            self._requeue_or_fail(job, f"enclave attestation failed: {e}")
-            return
-
         client = TeeClient(tee["tee_id"], tee["base_url"])
         try:
             store.set_state(job_id, model.DISPATCHING, detail=f"pushing to {tee['tee_id']}")
@@ -396,6 +386,21 @@ class Scheduler:
 
             client.deploy(compose_url, job_id)
 
+            # Attest and re-key AFTER the deploy, and the order is not arbitrary.
+            #
+            # `deploy` mints the enclave's keypair for this run — that is what
+            # "ephemeral per-run keys" means. Attesting first therefore wraps the
+            # data key for a key that deploy then throws away, and the enclave
+            # rejects the bundle it cannot decrypt. That failed three times per
+            # job with a bare `400` from /enclave/bundle/upload, which named the
+            # symptom and not the cause.
+            #
+            # Attesting here is also the stronger position: the deploy extends
+            # the application image digest into PCR11, so a token minted now
+            # describes the enclave *with this job's image loaded*, where one
+            # minted earlier could only describe the machine before it.
+            keys = self._attest_and_rekey(tee, stored)
+
             if job["ingest_mode"] == model.INGEST_UPLOAD:
                 self._push_payload(client, job, keys)
 
@@ -404,7 +409,10 @@ class Scheduler:
             store.set_state(job_id, model.RUNNING, started_at=store.now(),
                             detail=f"running on {tee['tee_id']}")
             log.warning("dispatched job %s to %s", job_id, tee["tee_id"])
-        except (TeeError, OSError) as e:
+        except (TeeError, OSError, ratls.RaTlsError) as e:
+            # RaTlsError included deliberately: attestation now happens inside
+            # this block, and it must fail closed like any other dispatch
+            # failure — requeue onto a different machine, never send the key.
             client.upload_abort(job_id, job["owner_sub"])
             self._requeue_or_fail(store.get_job(job_id) or job, f"dispatch failed: {e}")
         finally:
