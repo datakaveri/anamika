@@ -64,9 +64,50 @@ def connect() -> sqlite3.Connection:
 
 
 def init_db() -> None:
-    """Apply the schema. Idempotent — every statement is CREATE ... IF NOT EXISTS."""
+    """Apply the schema, then migrate a database created by an older build.
+
+    Idempotent — every schema statement is CREATE ... IF NOT EXISTS. But that is
+    exactly why a migration step is needed: `CREATE TABLE IF NOT EXISTS` silently
+    does nothing when the table exists with the *old* columns, so a service
+    deployed over an existing database comes up looking healthy and then fails
+    on the first write with "no such column". That is a bad way to find out.
+    """
+    conn = connect()
     with open(_schema_path()) as f:
-        connect().executescript(f.read())
+        conn.executescript(f.read())
+    _migrate(conn)
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Bring an older `jobs` table up to the current shape.
+
+    Only additive: columns are added, never dropped. Leaving the retired ones
+    (`key_deadline`) in place costs a few bytes per row and avoids the
+    table-rebuild dance SQLite needs for a DROP COLUMN — and nothing reads them.
+    """
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
+    for column, decl in (("wrapped_key", "BLOB"), ("output_wrapped_key", "BLOB")):
+        if column not in existing:
+            conn.execute(f"ALTER TABLE jobs ADD COLUMN {column} {decl}")
+            logging.warning("migrated jobs table: added %s", column)
+
+    # Jobs from the old design carry keys wrapped for a *processing enclave*, in
+    # a table that no longer has a reader. The middleware cannot open those —
+    # they were wrapped under a key it never held — so there is nothing to
+    # migrate and no way to rescue them. Say so rather than leaving the rows to
+    # look like usable state.
+    legacy = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='job_wrapped_keys'"
+    ).fetchone()
+    if legacy:
+        stranded = conn.execute("SELECT COUNT(*) AS n FROM job_wrapped_keys").fetchone()["n"]
+        if stranded:
+            logging.warning(
+                "%d wrapped key(s) from the previous per-TEE design cannot be "
+                "migrated — they were wrapped for enclave keys this middleware "
+                "never held. Those jobs must be re-submitted.", stranded
+            )
+        conn.execute("DROP TABLE job_wrapped_keys")
 
 
 def now() -> int:

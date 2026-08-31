@@ -84,3 +84,31 @@ def load_fleet() -> list[dict]:
         if missing:
             raise RuntimeError(f"fleet entry {entry!r} is missing {sorted(missing)}")
     return fleet
+
+
+#: Reference values the middleware checks every processing enclave against.
+#: Absent by default — see the note on Scheduler._reference and plan risk R3.
+FLEET_REFERENCE_PATH = os.getenv(
+    "FLEET_REFERENCE_PATH", os.path.join(_HERE, "fleet-reference.json")
+)
+
+
+def load_fleet_reference():
+    """Reference values for the processing fleet, or None if unpublished.
+
+    Returns None rather than raising when the file is missing: the fleet has to
+    be able to run before its reference values exist, which is the situation
+    during bring-up and after any enclave code change. `attest.py` is the one
+    that decides what None means, and it warns on every single use rather than
+    letting an unmeasured verification pass quietly.
+    """
+    if not os.path.exists(FLEET_REFERENCE_PATH):
+        logging.warning(
+            "no fleet reference values at %s — enclaves will be verified as "
+            "genuine SEV-SNP but NOT as ours running our code",
+            FLEET_REFERENCE_PATH,
+        )
+        return None
+    import attest
+    with open(FLEET_REFERENCE_PATH) as fh:
+        return attest.ReferenceValues.from_json(fh.read())

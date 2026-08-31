@@ -37,9 +37,10 @@ from flask import Flask  # noqa: E402
 
 from jobs import azure_compute, config, model, spool, store  # noqa: E402
 from jobs.scheduler import Scheduler  # noqa: E402
-from jobs.teeclient import public_key_fingerprint  # noqa: E402
+from jobs.teeclient import TeeError, public_key_fingerprint  # noqa: E402
 from routes.jobs import register_job_routes  # noqa: E402
 from tests.mock_enclave import MockEnclave  # noqa: E402
+from tests.test_ratls import EnclaveStub, make_cert  # noqa: E402
 
 COMPOSE_URLS = {app: f"https://example.invalid/{app}/docker-compose.yml"
                 for app in model.APPLICATIONS}
@@ -450,6 +451,64 @@ class TestWrapForMiddleware(SchedulerTestCase):
         open. A 404 is the intended signal to move to GET /attestation."""
         resp = self.client.get("/fleet/keys", headers=auth_headers("user-a"))
         self.assertEqual(resp.status_code, 404)
+
+
+class TestAttestAndRekeyIsReachable(SchedulerTestCase):
+    """Exercise the real _attest_and_rekey, not the stub.
+
+    Every other case here replaces that method, which is reasonable — it needs a
+    vTPM and a live enclave. But it meant nothing ever executed its body, and a
+    plain `self._reference` typo shipped: on hardware the scheduler assigned the
+    job, failed closed three times with `'Scheduler' object has no attribute
+    '_reference'`, and gave up. Fail-closed worked; the fleet could not run.
+
+    Pointing the method at a *dead port* does not catch that — the connection
+    error fires long before the attribute is touched, which is exactly what the
+    first version of this test did, and it passed happily with the bug
+    reintroduced. So it needs a TLS server that actually completes a handshake
+    and answers /enclave/attest, driving execution all the way into the verifier
+    callback where the attribute is read.
+    """
+
+    def setUp(self):
+        super().setUp()
+        patch.stopall()          # undo the class-wide _attest_and_rekey stub
+        self.stub = EnclaveStub(self.tls_cert, self.tls_key)
+        self.stub.__enter__()
+        self.addCleanup(self.stub.__exit__, None, None, None)
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tls_dir = tempfile.mkdtemp(prefix="sched-tls-")
+        cls.tls_cert, cls.tls_key, cls.tls_spki = make_cert(cls.tls_dir, "enclave")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tls_dir, ignore_errors=True)
+
+    def _run(self):
+        scheduler = Scheduler(COMPOSE_URLS)
+        config.RATLS_PORT = self.stub.port
+        tee = {"tee_id": "tee-1", "base_url": "http://127.0.0.1:9"}
+        stored = {"wrapped_key": b"\xab" * 256, "output_wrapped_key": None}
+        with self.assertRaises(Exception) as ctx:
+            scheduler._attest_and_rekey(tee, stored)
+        return str(ctx.exception)
+
+    def test_body_executes_without_a_typo(self):
+        """The stub's token will not verify — that is fine and expected. What
+        matters is *how* it fails: on attestation, not on the method tripping
+        over its own attributes."""
+        message = self._run()
+        for broken in ("has no attribute", "AttributeError", "NameError",
+                       "is not defined"):
+            self.assertNotIn(broken, message,
+                             f"_attest_and_rekey has a bug in its own body: {message}")
+
+    def test_it_fails_closed_on_an_unverifiable_token(self):
+        """No key may be produced for an enclave whose attestation does not
+        verify — the stub's placeholder token never will."""
+        self.assertIn("attestation", self._run().lower())
 
 
 class TestOwnership(SchedulerTestCase):

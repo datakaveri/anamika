@@ -63,6 +63,17 @@ class Scheduler:
         #: TEEs we have asked Azure to start, so we don't spam the control plane
         #: while a VM boots.
         self._starting: dict[str, float] = {}
+        #: Reference values every processing enclave is checked against at
+        #: dispatch: launch measurement, boot PCRs, and the PCR15 that says which
+        #: enclave-manager code is running.
+        #:
+        #: None means hardware-only verification — genuine non-debuggable SEV-SNP
+        #: with a nonce bound to this channel, but nothing proving it is *our*
+        #: enclave running *our* code. attest.py warns loudly about that on every
+        #: use, and ATTEST_REQUIRE_REFERENCE=1 turns it into a refusal. Publish
+        #: the fleet reference values and point FLEET_REFERENCE_PATH at them to
+        #: close it.
+        self._reference = config.load_fleet_reference()
 
     # ── Lifecycle ─────────────────────────────────────────────────────────────
 
