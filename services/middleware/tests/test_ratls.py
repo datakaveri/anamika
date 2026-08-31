@@ -21,6 +21,7 @@ import sys
 import threading
 import time
 import unittest
+from types import SimpleNamespace
 
 from OpenSSL import SSL
 
@@ -82,9 +83,14 @@ class EnclaveStub:
     stdlib server could never verify that property.
     """
 
-    def __init__(self, cert_path: str, key_path: str):
+    def __init__(self, cert_path: str, key_path: str, token_for=None):
         self.received: list = []
         self.bindings: list = []
+        self.nonces: list = []
+        #: How this stub answers /enclave/attest. Overridden by tests that need
+        #: a token bound to a *different* nonce than the one requested — which
+        #: is exactly what a relayed attestation looks like.
+        self.token_for = token_for or (lambda nonce: f"token-for-{nonce}")
         self._stop = threading.Event()
 
         self.context = SSL.Context(SSL.TLS_SERVER_METHOD)
@@ -129,27 +135,48 @@ class EnclaveStub:
                 conn.export_keying_material(ratls.EXPORTER_LABEL, ratls.EXPORTER_LENGTH)
             ).decode())
 
+            # Persistent connection: a dispatch is two requests (attest, then
+            # deposit) over one TLS session, because the binding that
+            # authenticates the second belongs to the session the first was
+            # verified against. A stub that served one request and closed would
+            # make that impossible to test.
             data = b""
-            while b"\r\n\r\n" not in data:
-                chunk = _pump(lambda: conn.recv(4096), raw, 10)
-                if not chunk:
-                    return
-                data += chunk
-            head, _, rest = data.partition(b"\r\n\r\n")
-            length = 0
-            for line in head.split(b"\r\n"):
-                if line.lower().startswith(b"content-length:"):
-                    length = int(line.split(b":")[1])
-            while len(rest) < length:
-                rest += _pump(lambda: conn.recv(4096), raw, 10)
-            if rest:
-                self.received.append(json.loads(rest))
+            while True:
+                while b"\r\n\r\n" not in data:
+                    chunk = _pump(lambda: conn.recv(4096), raw, 10)
+                    if not chunk:
+                        return
+                    data += chunk
 
-            body = json.dumps({"ok": True}).encode()
-            conn.sendall(
-                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                + f"Content-Length: {len(body)}\r\n\r\n".encode() + body
-            )
+                head, _, rest = data.partition(b"\r\n\r\n")
+                path = head.split(b" ")[1].decode() if b" " in head else ""
+                length = 0
+                for line in head.split(b"\r\n"):
+                    if line.lower().startswith(b"content-length:"):
+                        length = int(line.split(b":")[1])
+                while len(rest) < length:
+                    rest += _pump(lambda: conn.recv(4096), raw, 10)
+                payload = json.loads(rest[:length]) if length else {}
+                data = rest[length:]
+
+                if path == "/enclave/attest":
+                    # A real enclave mints an MAA token here. The stub records
+                    # the nonce it was asked for so a test can prove the
+                    # middleware derived it from this connection's binding, and
+                    # hands back a placeholder — the token's *contents* are
+                    # attest.py's business, not this module's.
+                    self.nonces.append(payload.get("nonce"))
+                    body = json.dumps(
+                        {"maa_jwt": self.token_for(payload.get("nonce"))}
+                    ).encode()
+                else:
+                    self.received.append(payload)
+                    body = json.dumps({"ok": True}).encode()
+
+                conn.sendall(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                    + f"Content-Length: {len(body)}\r\n\r\n".encode() + body
+                )
         except Exception:
             pass
         finally:
@@ -197,12 +224,36 @@ class RaTlsTestCase(unittest.TestCase):
         pass
 
 
+class Verifier:
+    """Stands in for `attest.verify` with the same contract.
+
+    Real verification is `attest.py`'s job and is tested exhaustively there
+    against signed tokens. What matters *here* is only the part `ratls` is
+    responsible for: that the nonce demanded is the one derived from this
+    channel, and that the key it returns is the one the transport is checked
+    against.
+    """
+
+    def __init__(self, public_key: str):
+        self.public_key = public_key
+        self.seen_nonces: list = []
+
+    def __call__(self, token, *, nonce):
+        self.seen_nonces.append(nonce)
+        # A real verifier fails here when the token was minted for a different
+        # nonce. The stub encodes the nonce into the token, so this is the same
+        # comparison over a simpler token format.
+        if token != f"token-for-{nonce}":
+            raise ValueError("nonce mismatch: token was minted for another channel")
+        return SimpleNamespace(public_key=self.public_key, nonce=nonce)
+
+
 class TestCertificateBinding(RaTlsTestCase):
     """The check that turns TLS into RA-TLS."""
 
-    def test_channel_opens_when_the_cert_key_is_the_attested_key(self):
+    def test_channel_opens_and_derives_a_binding(self):
         with EnclaveStub(self.cert, self.key) as server:
-            conn, binding = ratls.open_channel("127.0.0.1", server.port, self.spki)
+            conn, binding = ratls.open_channel("127.0.0.1", server.port)
             try:
                 self.assertTrue(binding)
                 self.assertEqual(len(base64.b64decode(binding)), ratls.EXPORTER_LENGTH)
@@ -213,9 +264,14 @@ class TestCertificateBinding(RaTlsTestCase):
         """A perfectly valid TLS server that is simply not the attested enclave.
         Without this check the connection succeeds and the key is handed to it."""
         with EnclaveStub(self.other_cert, self.other_key) as server:
-            with self.assertRaises(ratls.RaTlsError) as ctx:
-                ratls.open_channel("127.0.0.1", server.port, self.spki)
-            self.assertIn("not the attested key", str(ctx.exception))
+            conn, binding = ratls.open_channel("127.0.0.1", server.port)
+            try:
+                with self.assertRaises(ratls.RaTlsError) as ctx:
+                    ratls.attest_channel(conn, "127.0.0.1", binding,
+                                         Verifier(self.spki))
+                self.assertIn("not the attested key", str(ctx.exception))
+            finally:
+                ratls._close(conn)
 
     def test_spki_matches_what_the_enclave_would_publish(self):
         """The middleware compares against a base64 DER SPKI taken from the
@@ -232,7 +288,7 @@ class TestChannelBinding(RaTlsTestCase):
 
     def test_binding_is_derived_and_stable_within_a_connection(self):
         with EnclaveStub(self.cert, self.key) as server:
-            conn, binding = ratls.open_channel("127.0.0.1", server.port, self.spki)
+            conn, binding = ratls.open_channel("127.0.0.1", server.port)
             try:
                 self.assertEqual(binding, ratls.channel_binding(conn))
             finally:
@@ -242,8 +298,8 @@ class TestChannelBinding(RaTlsTestCase):
         """If it did not, it would be useless as a per-session binding — an
         attacker could reuse one from an earlier handshake."""
         with EnclaveStub(self.cert, self.key) as server:
-            conn_a, binding_a = ratls.open_channel("127.0.0.1", server.port, self.spki)
-            conn_b, binding_b = ratls.open_channel("127.0.0.1", server.port, self.spki)
+            conn_a, binding_a = ratls.open_channel("127.0.0.1", server.port)
+            conn_b, binding_b = ratls.open_channel("127.0.0.1", server.port)
             try:
                 self.assertNotEqual(binding_a, binding_b)
             finally:
@@ -253,13 +309,13 @@ class TestChannelBinding(RaTlsTestCase):
     def test_both_ends_derive_the_same_binding(self):
         """The property the whole channel binding rests on.
 
-        The enclave attests to a binding it computed from its side; the
-        middleware checks it against one computed from ours. If the two ends
-        ever disagreed, every dispatch would fail — and no amount of testing
-        the client alone would reveal it.
+        The middleware derives the attestation nonce from its side of the
+        channel; the enclave must derive the identical value from its own, or
+        every dispatch fails. No amount of testing the client alone reveals a
+        disagreement here.
         """
         with EnclaveStub(self.cert, self.key) as server:
-            conn, client_binding = ratls.open_channel("127.0.0.1", server.port, self.spki)
+            conn, client_binding = ratls.open_channel("127.0.0.1", server.port)
             ratls._close(conn)
             for _ in range(50):
                 if server.bindings:
@@ -268,45 +324,55 @@ class TestChannelBinding(RaTlsTestCase):
         self.assertEqual(len(server.bindings), 1, "server never completed a handshake")
         self.assertEqual(client_binding, server.bindings[0])
 
-    def test_a_binding_the_enclave_attested_is_accepted(self):
-        """The happy path: the enclave publishes the digest of its own binding,
-        and the middleware accepts the channel it belongs to."""
-        with EnclaveStub(self.cert, self.key) as server:
-            conn, binding = ratls.open_channel("127.0.0.1", server.port, self.spki)
-            ratls._close(conn)
-            for _ in range(50):
-                if server.bindings:
-                    break
-                time.sleep(0.05)
-            attested = ratls.expected_binding_digest(server.bindings[0])
-            self.assertEqual(attested, ratls.expected_binding_digest(binding))
+    def test_the_nonce_demanded_is_this_channels_binding(self):
+        """The heart of the corrected design.
 
-    def test_a_binding_from_an_earlier_session_is_refused(self):
-        """Replay: a genuine digest, but for a TLS session that has ended.
-        Each handshake derives a fresh value, so it cannot be reused."""
+        An earlier version took the attestation *before* connecting and looked
+        for a binding inside it — which could never be there, because the TLS
+        exporter does not exist until the handshake finishes. The nonce is now
+        derived from the live channel, so this asserts the value the enclave is
+        asked to attest is genuinely this session's.
+        """
         with EnclaveStub(self.cert, self.key) as server:
-            conn, binding = ratls.open_channel("127.0.0.1", server.port, self.spki)
-            stale = ratls.expected_binding_digest(binding)
-            ratls._close(conn)
+            conn, binding = ratls.open_channel("127.0.0.1", server.port)
+            try:
+                verifier = Verifier(self.spki)
+                ratls.attest_channel(conn, "127.0.0.1", binding, verifier)
+            finally:
+                ratls._close(conn)
 
-            with self.assertRaises(ratls.RaTlsError) as ctx:
-                ratls.open_channel("127.0.0.1", server.port, self.spki,
-                                   attested_binding=stale)
-            self.assertIn("channel binding mismatch", str(ctx.exception))
+        self.assertEqual(server.nonces, [ratls.binding_nonce(binding)])
+        self.assertEqual(verifier.seen_nonces, [ratls.binding_nonce(binding)])
+        # And the enclave's own view of the channel produces the same nonce.
+        self.assertEqual(server.nonces[0], ratls.binding_nonce(server.bindings[0]))
 
-    def test_wrong_binding_is_refused(self):
-        with EnclaveStub(self.cert, self.key) as server:
-            with self.assertRaises(ratls.RaTlsError) as ctx:
-                ratls.open_channel("127.0.0.1", server.port, self.spki,
-                                   attested_binding="00" * 32)
-            self.assertIn("relay", str(ctx.exception).lower())
+    def test_a_token_for_another_channel_is_refused(self):
+        """Relay: the attacker terminates TLS himself and forwards a genuine
+        token minted for a different session. Its nonce belongs to that session,
+        not this one."""
+        stale = ratls.binding_nonce("a binding from somebody else's connection")
+        with EnclaveStub(self.cert, self.key,
+                         token_for=lambda nonce: f"token-for-{stale}") as server:
+            conn, binding = ratls.open_channel("127.0.0.1", server.port)
+            try:
+                with self.assertRaises(ratls.RaTlsError) as ctx:
+                    ratls.attest_channel(conn, "127.0.0.1", binding,
+                                         Verifier(self.spki))
+                self.assertIn("nonce mismatch", str(ctx.exception).lower())
+            finally:
+                ratls._close(conn)
+
+    def test_binding_nonce_is_a_stable_digest(self):
+        self.assertEqual(ratls.binding_nonce("abc"), ratls.binding_nonce("abc"))
+        self.assertNotEqual(ratls.binding_nonce("abc"), ratls.binding_nonce("abd"))
+        self.assertEqual(len(ratls.binding_nonce("abc")), 64)
 
 
 class TestKeyDeposit(RaTlsTestCase):
     def test_keys_arrive_over_the_verified_channel(self):
         data_key, output_key = os.urandom(32), os.urandom(32)
         with EnclaveStub(self.cert, self.key) as server:
-            ratls.deposit_keys("127.0.0.1", server.port, self.spki,
+            ratls.deposit_keys("127.0.0.1", server.port, Verifier(self.spki),
                                "job-123", data_key, output_key)
         self.assertEqual(len(server.received), 1)
         got = server.received[0]
@@ -315,24 +381,39 @@ class TestKeyDeposit(RaTlsTestCase):
         self.assertEqual(base64.b64decode(got["output_key"]), output_key)
 
     def test_no_key_is_sent_to_an_unverified_peer(self):
-        """The whole point. A failed binding check must happen before any key
+        """The whole point. The identity check must happen before any key
         material reaches the socket."""
         with EnclaveStub(self.other_cert, self.other_key) as server:
             with self.assertRaises(ratls.RaTlsError):
-                ratls.deposit_keys("127.0.0.1", server.port, self.spki,
+                ratls.deposit_keys("127.0.0.1", server.port, Verifier(self.spki),
                                    "job-123", os.urandom(32), None)
         self.assertEqual(server.received, [],
                          "key material reached an unverified peer")
 
+    def test_no_key_is_sent_when_attestation_fails(self):
+        """A peer holding the right key whose attestation does not verify — a
+        compromised enclave running modified code would look exactly like
+        this."""
+        def refuse(token, *, nonce):
+            raise ValueError("PCR15 mismatch")
+
+        with EnclaveStub(self.cert, self.key) as server:
+            with self.assertRaises(ratls.RaTlsError):
+                ratls.deposit_keys("127.0.0.1", server.port, refuse,
+                                   "job-123", os.urandom(32), None)
+        self.assertEqual(server.received, [],
+                         "key material was sent despite a failed attestation")
+
     def test_output_key_is_optional(self):
         with EnclaveStub(self.cert, self.key) as server:
-            ratls.deposit_keys("127.0.0.1", server.port, self.spki,
+            ratls.deposit_keys("127.0.0.1", server.port, Verifier(self.spki),
                                "job-456", os.urandom(32), None)
         self.assertNotIn("output_key", server.received[0])
 
     def test_unreachable_enclave_raises_rather_than_hanging(self):
         with self.assertRaises(Exception):
-            ratls.deposit_keys("127.0.0.1", 1, self.spki, "job", os.urandom(32), None)
+            ratls.deposit_keys("127.0.0.1", 1, Verifier(self.spki), "job",
+                               os.urandom(32), None)
 
 
 if __name__ == "__main__":

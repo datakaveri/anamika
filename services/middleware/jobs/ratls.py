@@ -7,19 +7,32 @@ cannot help either — the enclave's key is generated per run inside the enclave
 and no CA has ever seen it.
 
 So the certificate is bound to the attestation instead. The enclave generates its
-per-run keypair, publishes the public half inside its MAA token, and serves TLS
-with a self-signed certificate for that same key. The middleware then:
+per-run keypair, serves TLS with a self-signed certificate for it, and publishes
+the public half inside its MAA token. The middleware then:
 
-    1. verifies the attestation      (attest.verify — signature, SNP, PCRs, nonce)
-    2. opens TLS and takes the peer certificate
-    3. checks the certificate's SPKI equals the key from inside the token
-    4. checks the channel binding the enclave attested to matches this channel
-    5. only then sends the key
+    1. opens TLS and derives this connection's channel binding
+    2. asks the enclave to attest with nonce = sha256(that binding)
+    3. verifies the token   (signature, issuer, SNP, non-debuggable, PCR15)
+    4. checks the nonce equals sha256 of *its own* binding
+    5. checks the peer certificate's SPKI equals the key inside the token
+    6. only then sends the key
 
-Step 3 is what makes it RA-TLS: without it you have an encrypted channel to
-whoever answered the port. Step 4 closes the remaining gap, where an attacker
-relays a genuine enclave's attestation while terminating TLS itself — the
-binding is derived from the live TLS session, so a relayed one will not match.
+**The ordering here is the whole design, and it is not the obvious one.** The
+first version of this module took the attestation *before* connecting and then
+compared a binding value carried inside it. That cannot work: the TLS exporter
+does not exist until the handshake completes, so no token minted beforehand
+could possibly contain it. The binding was structurally guaranteed to be absent,
+which is the kind of check that looks rigorous and verifies nothing.
+
+Deriving the nonce from the finished channel inverts it and gets both properties
+from a single token. Step 5 is what makes it RA-TLS rather than TLS to whoever
+answered the port. Step 4 closes the relay gap: an attacker who terminates TLS
+himself and forwards a genuine enclave's attestation gets a token whose nonce
+belongs to a different TLS session, and the comparison fails.
+
+The cost is that the token must be minted per connection — an MAA round trip on
+every dispatch, and it cannot be cached, because a cached token is by definition
+one bound to someone else's channel.
 
 Implementation note. The binding is RFC 9266 `tls-exporter`, not `tls-unique`:
 TLS 1.3 removed tls-unique, and Python's stdlib `ssl` only offers that one. The
@@ -73,11 +86,12 @@ def channel_binding(conn: SSL.Connection) -> str:
     return base64.b64encode(material).decode()
 
 
-def expected_binding_digest(binding: str) -> str:
-    """What the enclave should have attested: sha256 of the binding, hex.
+def binding_nonce(binding: str) -> str:
+    """The attestation nonce for a channel: sha256 of its binding, hex.
 
-    Hashed rather than sent raw so the value in the attestation payload is a
-    fixed size and reveals nothing about the session keys.
+    Hashed rather than sent raw so the value that ends up inside a signed token
+    is a fixed size and reveals nothing about the session keys. Both ends
+    compute it from their own view of the connection, so it never travels.
     """
     return hashlib.sha256(binding.encode()).hexdigest()
 
@@ -148,33 +162,57 @@ def verify_peer_key(conn: SSL.Connection, attested_public_key: str) -> None:
         )
 
 
-def open_channel(host: str, port: int, attested_public_key: str,
-                 attested_binding: str | None = None) -> tuple[SSL.Connection, str]:
-    """Open TLS to an enclave and tie it to a verified attestation.
+def open_channel(host: str, port: int) -> tuple[SSL.Connection, str]:
+    """Open TLS to an enclave and derive this connection's channel binding.
 
-    `attested_public_key` must come from `attest.verify(...).public_key` — i.e.
-    from inside a signed token, never from a registry or a config file.
-
-    `attested_binding` is the channel-binding digest the enclave published. When
-    given it must match this connection. It is optional only so cert-key binding
-    can be brought up first; production callers pass it.
+    The connection is *not* trusted at this point — the certificate is
+    self-signed by something that answered the port. `attest_channel` below is
+    what turns it into a channel to a known enclave, and nothing may be sent
+    until it has run.
     """
     conn = _connect(host, port)
     try:
-        verify_peer_key(conn, attested_public_key)
-
-        binding = channel_binding(conn)
-        if attested_binding is not None:
-            actual = expected_binding_digest(binding)
-            if actual != attested_binding.strip().lower():
-                raise RaTlsError(
-                    "channel binding mismatch — the attestation belongs to a "
-                    "different TLS session, which is what a relay looks like"
-                )
-        return conn, binding
+        return conn, channel_binding(conn)
     except Exception:
         _close(conn)
         raise
+
+
+def attest_channel(conn: SSL.Connection, host: str, binding: str, verify):
+    """Make the enclave prove, over this channel, that it is this channel.
+
+    `verify` is called as `verify(token, nonce=...)` and must be
+    `attest.verify` or something with its contract: it checks the MAA signature
+    against the pinned issuer, that the guest is genuine non-debuggable SEV-SNP,
+    the code identity, and that the nonce is the one we demanded. It returns the
+    verified attestation, whose `public_key` is the only key we will trust.
+
+    Returns that verified attestation. Raises rather than returning a failure —
+    there is no degraded mode in which a key still gets sent.
+    """
+    nonce = binding_nonce(binding)
+
+    status, body = post_json(conn, host, "/enclave/attest", {"nonce": nonce})
+    if status != 200:
+        raise RaTlsError(f"enclave would not attest: HTTP {status}")
+    try:
+        token = json.loads(body)["maa_jwt"]
+    except (ValueError, KeyError, TypeError) as e:
+        raise RaTlsError(f"enclave's attestation response was unusable: {e}") from e
+
+    try:
+        # The nonce is checked *inside* verify, against the value we just
+        # derived from this TLS session. That single comparison is what makes a
+        # relayed or replayed token useless.
+        verified = verify(token, nonce=nonce)
+    except Exception as e:
+        raise RaTlsError(f"enclave attestation rejected: {e}") from e
+
+    # And this ties the verified identity to the transport. Without it the
+    # attestation could be genuine and still describe a different machine than
+    # the one holding the other end of this socket.
+    verify_peer_key(conn, verified.public_key)
+    return verified
 
 
 def post_json(conn: SSL.Connection, host: str, path: str, body: dict) -> tuple[int, bytes]:
@@ -185,46 +223,78 @@ def post_json(conn: SSL.Connection, host: str, path: str, body: dict) -> tuple[i
     pool, retry, or reconnect would silently break that tie.
     """
     payload = json.dumps(body).encode()
+    # Keep-alive, and it is not an optimisation. A dispatch makes two requests —
+    # attest, then deposit — and they MUST share one TLS connection, because the
+    # channel binding that authenticates the second is derived from the session
+    # the first was verified against. Sending `Connection: close` here would
+    # tear that down between them and quietly reduce the deposit to an
+    # unauthenticated request on a fresh channel.
     request = (
         f"POST {path} HTTP/1.1\r\n"
         f"Host: {host}\r\n"
         "Content-Type: application/json\r\n"
-        f"Content-Length: {len(payload)}\r\n"
-        "Connection: close\r\n\r\n"
+        f"Content-Length: {len(payload)}\r\n\r\n"
     ).encode() + payload
 
     sock = getattr(conn, "_ratls_socket", None)
+
+    def read_more(buffer: bytes) -> bytes:
+        try:
+            data = _drive(lambda: conn.recv(8192), sock, IO_TIMEOUT, f"reading {path}")
+        except SSL.ZeroReturnError:
+            return b""
+        except SSL.SysCallError:
+            # Peer closed without a clean TLS shutdown. Whatever arrived is all
+            # there is.
+            return b""
+        return data
+
     try:
         _drive(lambda: conn.sendall(request), sock, IO_TIMEOUT, f"POST {path}")
-        chunks = []
-        while True:
-            try:
-                data = _drive(lambda: conn.recv(8192), sock, IO_TIMEOUT, f"reading {path}")
-            except SSL.ZeroReturnError:
-                break
+
+        raw = b""
+        while b"\r\n\r\n" not in raw:
+            data = read_more(raw)
             if not data:
                 break
-            chunks.append(data)
-    except SSL.SysCallError:
-        # The peer closed without a clean TLS shutdown. Common for a
-        # `Connection: close` response; treat whatever arrived as the answer.
-        pass
+            raw += data
     except SSL.Error as e:
         raise RaTlsError(f"RA-TLS request to {path} failed: {e}") from e
 
-    raw = b"".join(chunks)
     head, _, response_body = raw.partition(b"\r\n\r\n")
     try:
         status = int(head.split(b"\r\n", 1)[0].split(b" ")[1])
     except (IndexError, ValueError) as e:
         raise RaTlsError(f"unparseable HTTP response from {path}: {e}") from e
+
+    # Read exactly as many body bytes as declared, rather than until the peer
+    # closes. On a persistent connection there is no close to wait for, so
+    # reading to EOF would block until the I/O timeout on every request.
+    length = 0
+    for line in head.split(b"\r\n")[1:]:
+        if line.lower().startswith(b"content-length:"):
+            try:
+                length = int(line.split(b":", 1)[1])
+            except ValueError:
+                length = 0
+    while len(response_body) < length:
+        data = read_more(response_body)
+        if not data:
+            break
+        response_body += data
+
     return status, response_body
 
 
-def deposit_keys(host: str, port: int, attested_public_key: str, job_id: str,
-                 data_key: bytes, output_key: bytes | None,
-                 attested_binding: str | None = None) -> None:
+def deposit_keys(host: str, port: int, verify, job_id: str,
+                 data_key: bytes, output_key: bytes | None) -> None:
     """Hand a job's keys to an attested enclave over RA-TLS.
+
+    `verify` is the attestation verifier — see `attest_channel`. There is no
+    parameter for a public key or an expected binding, deliberately: both are
+    established inside this call, from this connection, or the keys are not
+    sent. A caller cannot accidentally supply a key from a registry and get an
+    unauthenticated deposit that looks authenticated.
 
     The keys travel as base64 in the clear *inside* the channel. That is the
     point of doing RA-TLS at all: the channel is already authenticated and
@@ -234,8 +304,9 @@ def deposit_keys(host: str, port: int, attested_public_key: str, job_id: str,
     Callers must zeroise their copies afterwards; this function does not own
     them.
     """
-    conn, _ = open_channel(host, port, attested_public_key, attested_binding)
+    conn, binding = open_channel(host, port)
     try:
+        attest_channel(conn, host, binding, verify)
         body = {
             "job_id": job_id,
             "data_key": base64.b64encode(data_key).decode(),
