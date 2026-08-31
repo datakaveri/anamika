@@ -87,9 +87,15 @@ class TeeClient:
         except requests.exceptions.RequestException as e:
             raise TeeError(f"{self.tee_id}: {method} {path} failed: {e}") from e
         if resp.status_code >= 400:
-            # Deliberately does not include the response body: enclave errors on
-            # the upload path can echo request context, and this string ends up
-            # in job_events and the user-facing error field.
+            # The body goes to our log but NOT into the exception. The exception
+            # string lands in job_events and the user-facing error field, and
+            # enclave errors on the upload path can echo request context into
+            # it. The operator still needs the reason, though: a bare
+            # "POST /enclave/bundle/upload -> 400" cost hours of guessing at
+            # which of several plausible causes was the real one.
+            body = (resp.text or "")[:500].replace("\n", " ")
+            logging.warning("%s: %s %s -> %d: %s",
+                            self.tee_id, method, path, resp.status_code, body)
             raise TeeError(f"{self.tee_id}: {method} {path} -> {resp.status_code}",
                            status=resp.status_code)
         try:

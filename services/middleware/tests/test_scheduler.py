@@ -764,17 +764,32 @@ class TestDurability(SchedulerTestCase):
         lose jobs — the failure mode of the service this replaces."""
         job_ids = [self.create_job(f"user-{i}") for i in range(4)]
         self.pump(3)
+
+        # Quiesce BEFORE snapshotting, and without ticking. Dispatch runs on
+        # worker threads and now polls the enclave for deploy readiness, so a
+        # job can move between the two snapshots below and fail a comparison
+        # that has nothing to do with durability. Ticking to settle does not
+        # help — it is what advances them. Stop the scheduler and wait for the
+        # threads it already started to finish instead.
+        self.scheduler.stop()
+        for _ in range(200):
+            with self.scheduler._dispatch_lock:
+                in_flight = [t for t in self.scheduler._dispatching.values() if t.is_alive()]
+            if not in_flight:
+                break
+            time.sleep(0.05)
+
         before = {j: self.state_of(j) for j in job_ids}
 
         # Simulate a process restart: new scheduler, new connection, same disk.
-        self.scheduler.stop()
+        # Deliberately not started — nothing may move between the snapshots.
         store._local.__dict__.clear()
         self.scheduler = Scheduler(COMPOSE_URLS)
         for mock in self.mocks:
             store.upsert_tee(mock.tee_id, mock.base_url)
 
         after = {j: self.state_of(j) for j in job_ids}
-        self.assertEqual(before, after)
+        self.assertEqual(before, after, "a restart changed job state")
         # Two TEEs, so exactly two jobs hold one. Which of the TEE-holding
         # states they are in is timing-dependent now that a keyed job runs
         # straight through without pausing for the browser.
