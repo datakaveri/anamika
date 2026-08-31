@@ -273,65 +273,50 @@ def spooled_bytes(job_id: str) -> int:
 
 def put_wrapped_key(
     job_id: str,
-    tee_id: str,
     wrapped_key: bytes,
     output_wrapped_key: bytes | None,
-    key_fingerprint: str,
 ) -> None:
-    """Store the data and output keys as wrapped by the browser under a TEE's
-    public key.
+    """Store the data and output keys as wrapped by the browser under THIS
+    middleware's attested public key.
 
-    Both are RSA-OAEP ciphertext. We hold no private key and cannot open either;
-    they are stored only to hand to the enclave at dispatch.
+    One pair per job, not one per TEE. The browser wraps for a party that
+    already exists — us — rather than for an enclave the scheduler has not
+    chosen yet, so there is nothing to key by TEE and nothing to re-wrap when
+    the job moves between machines.
     """
     connect().execute(
-        """INSERT INTO job_wrapped_keys
-               (job_id, tee_id, wrapped_key, output_wrapped_key, key_fingerprint, created_at)
-           VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT(job_id, tee_id) DO UPDATE SET
-               wrapped_key = excluded.wrapped_key,
-               output_wrapped_key = excluded.output_wrapped_key,
-               key_fingerprint = excluded.key_fingerprint,
-               created_at = excluded.created_at""",
-        (job_id, tee_id, wrapped_key, output_wrapped_key, key_fingerprint, now()),
+        """UPDATE jobs SET wrapped_key = ?, output_wrapped_key = ?, updated_at = ?
+           WHERE job_id = ?""",
+        (wrapped_key, output_wrapped_key, now(), job_id),
     )
 
 
-def get_wrapped_key(job_id: str, tee_id: str) -> dict[str, Any] | None:
-    return _row_to_dict(
+def get_wrapped_key(job_id: str) -> dict[str, Any] | None:
+    """The wrapped keys for a job, or None if the browser has not sent them."""
+    row = _row_to_dict(
         connect().execute(
-            """SELECT wrapped_key, output_wrapped_key, key_fingerprint
-               FROM job_wrapped_keys WHERE job_id = ? AND tee_id = ?""",
-            (job_id, tee_id),
+            "SELECT wrapped_key, output_wrapped_key FROM jobs WHERE job_id = ?",
+            (job_id,),
         ).fetchone()
     )
-
-
-def wrapped_key_tees(job_id: str) -> set[str]:
-    """TEEs this job already has a wrapped key for — the set the scheduler may
-    dispatch to without asking the browser again."""
-    rows = connect().execute(
-        "SELECT tee_id FROM job_wrapped_keys WHERE job_id = ?", (job_id,)
-    ).fetchall()
-    return {r["tee_id"] for r in rows}
+    if row is None or row["wrapped_key"] is None:
+        return None
+    return row
 
 
 def drop_wrapped_keys(job_id: str) -> None:
-    """Called on terminal states. The wrapped key is useless without the TEE's
-    private key, but there is no reason to keep it once the job is done."""
-    connect().execute("DELETE FROM job_wrapped_keys WHERE job_id = ?", (job_id,))
+    """Called on terminal states.
 
-
-def drop_wrapped_key(job_id: str, tee_id: str) -> None:
-    """Drop the key for one TEE, keeping the rest.
-
-    Used on requeue. A job wrapped for the whole fleet should lose only the key
-    for the TEE that just failed it — discarding all of them would strand a job
-    whose browser has long since closed, which is the exact failure that
-    wrapping at submit exists to prevent.
+    The wrapped key is no longer inert to us — this middleware holds the private
+    half — so clearing it once the job is done genuinely reduces what a stolen
+    database plus a compromised TPM would yield. Under the old design this was
+    tidiness; now it is hygiene.
     """
     connect().execute(
-        "DELETE FROM job_wrapped_keys WHERE job_id = ? AND tee_id = ?", (job_id, tee_id)
+        """UPDATE jobs SET wrapped_key = NULL, output_wrapped_key = NULL,
+                           updated_at = ?
+           WHERE job_id = ?""",
+        (now(), job_id),
     )
 
 
@@ -368,25 +353,26 @@ def list_tees() -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
-def claim_tee_for_job(job_id: str, key_ttl_seconds: int) -> tuple[str, str] | None:
-    """Atomically reserve one idle, healthy, attested TEE for a QUEUED job.
+def claim_tee_for_job(job_id: str) -> tuple[str, str] | None:
+    """Atomically reserve one idle, healthy TEE for a QUEUED job.
 
     BEGIN IMMEDIATE takes the write lock before the SELECT, so the read that
     picks a TEE and the write that reserves it cannot interleave with another
     claim. Doing this optimistically instead would let two jobs select the same
     idle TEE and both believe they own it.
 
-    Two paths, decided by whether the browser has already wrapped:
+    One path now. This used to branch on whether the browser had wrapped a key
+    for a *particular* TEE, joining on that TEE's key fingerprint so a rotation
+    could not strand a job — and parking in ASSIGNED to beg the browser for a
+    key when no wrapped-for TEE was free. None of that survives: the key is
+    wrapped for the middleware, so **any** healthy TEE can run **any** job.
 
-    * **Pre-wrapped** (the normal case) — the job carries a wrapped key for one
-      or more TEEs, so only those are eligible, and the fingerprint must still
-      match in case that TEE has rotated since. The job goes straight to KEYED
-      and dispatches without the browser being involved at all, which is what
-      lets the user close their tab.
-    * **Not wrapped** — any healthy TEE will do, and the job parks in ASSIGNED
-      until the browser wraps for it. This is the fallback for a client that
-      hasn't adopted wrap-at-submit, and for a job whose keys were dropped by a
-      requeue.
+    Note what is deliberately no longer required: `public_key_pem` and a live
+    `jwt_exp`. The registry's cached attestation is no longer what authorises a
+    dispatch — the enclave is attested fresh, over the TLS channel it will
+    receive the key on, at dispatch time. Requiring a cached token here would
+    reject a perfectly good enclave for holding a stale copy of a token that is
+    about to be replaced anyway.
 
     Returns (tee_id, new_state), or None if nothing suitable is free — the
     common case, and not an error.
@@ -394,51 +380,31 @@ def claim_tee_for_job(job_id: str, key_ttl_seconds: int) -> tuple[str, str] | No
     conn = connect()
     conn.execute("BEGIN IMMEDIATE")
     try:
-        job = conn.execute("SELECT state FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+        job = conn.execute(
+            "SELECT state, wrapped_key FROM jobs WHERE job_id = ?", (job_id,)
+        ).fetchone()
         if job is None or job["state"] != model.QUEUED:
+            conn.execute("ROLLBACK")
+            return None
+        if job["wrapped_key"] is None:
+            # Nothing to dispatch with. Leave it queued rather than tying up a
+            # machine: without a key the job cannot run on any TEE, so holding
+            # one would starve jobs that can.
             conn.execute("ROLLBACK")
             return None
 
         busy = ",".join("?" for _ in model.HOLDS_TEE)
-        base = f"""SELECT t.tee_id FROM tees t
-                   WHERE t.enabled = 1
-                     AND t.power_state = 'running'
-                     AND t.health = 'ok'
-                     AND t.public_key_pem IS NOT NULL
-                     AND t.jwt_exp > ?
-                     AND NOT EXISTS (
-                         SELECT 1 FROM jobs j
-                         WHERE j.tee_id = t.tee_id AND j.state IN ({busy}))"""
-
-        # Prefer a TEE this job is already wrapped for. Joining on the
-        # fingerprint as well as the id is what stops us dispatching a key the
-        # TEE can no longer open after a rotation.
         row = conn.execute(
-            base + """
-              AND EXISTS (
-                  SELECT 1 FROM job_wrapped_keys k
-                  WHERE k.job_id = ? AND k.tee_id = t.tee_id
-                    AND k.key_fingerprint = t.key_fingerprint)
-            ORDER BY t.idle_since LIMIT 1""",
-            (now(), *sorted(model.HOLDS_TEE), job_id),
+            f"""SELECT t.tee_id FROM tees t
+                WHERE t.enabled = 1
+                  AND t.power_state = 'running'
+                  AND t.health = 'ok'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM jobs j
+                      WHERE j.tee_id = t.tee_id AND j.state IN ({busy}))
+                ORDER BY t.idle_since LIMIT 1""",
+            tuple(sorted(model.HOLDS_TEE)),
         ).fetchone()
-        new_state = model.KEYED
-
-        if row is None:
-            has_keys = conn.execute(
-                "SELECT 1 FROM job_wrapped_keys WHERE job_id = ? LIMIT 1", (job_id,)
-            ).fetchone()
-            if has_keys:
-                # Wrapped, but not for any TEE that is free and current. Waiting
-                # is right: taking a TEE we cannot decrypt for would strand it
-                # in ASSIGNED until the key deadline for no reason.
-                conn.execute("ROLLBACK")
-                return None
-            row = conn.execute(
-                base + " ORDER BY t.idle_since LIMIT 1",
-                (now(), *sorted(model.HOLDS_TEE)),
-            ).fetchone()
-            new_state = model.ASSIGNED
 
         if row is None:
             conn.execute("ROLLBACK")
@@ -446,22 +412,18 @@ def claim_tee_for_job(job_id: str, key_ttl_seconds: int) -> tuple[str, str] | No
 
         tee_id = row["tee_id"]
         ts = now()
-        deadline = ts + key_ttl_seconds if new_state == model.ASSIGNED else None
         conn.execute(
-            """UPDATE jobs SET state = ?, tee_id = ?, assigned_at = ?, updated_at = ?,
-                               key_deadline = ?
+            """UPDATE jobs SET state = ?, tee_id = ?, assigned_at = ?, updated_at = ?
                WHERE job_id = ?""",
-            (new_state, tee_id, ts, ts, deadline, job_id),
+            (model.KEYED, tee_id, ts, ts, job_id),
         )
         conn.execute("UPDATE tees SET current_job_id = ? WHERE tee_id = ?", (job_id, tee_id))
-        detail = (f"assigned to {tee_id}, already wrapped" if new_state == model.KEYED
-                  else f"assigned to {tee_id}, awaiting wrapped key")
         conn.execute(
             "INSERT INTO job_events (job_id, ts, state, detail) VALUES (?, ?, ?, ?)",
-            (job_id, ts, new_state, detail),
+            (job_id, ts, model.KEYED, f"assigned to {tee_id}"),
         )
         conn.execute("COMMIT")
-        return tee_id, new_state
+        return tee_id, model.KEYED
     except Exception:
         conn.execute("ROLLBACK")
         raise

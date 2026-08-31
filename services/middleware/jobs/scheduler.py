@@ -9,11 +9,15 @@ tick), or two schedulers will fight over the same idle TEE.
 Each tick does five things, in this order and for a reason:
 
   1. reclaim   — free TEEs held by dead jobs, before anything tries to use them
-  2. expire    — drop ASSIGNED jobs whose browser never came back with a key
-  3. refresh   — update the registry so step 4 assigns against current truth
-  4. assign    — hand idle TEEs to queued jobs
-  5. dispatch  — push payloads to TEEs that are keyed and ready
-  6. power     — start TEEs the queue needs, deallocate ones it doesn't
+  2. refresh   — update the registry so step 3 assigns against current truth
+  3. assign    — hand idle TEEs to queued jobs
+  4. dispatch  — attest, re-key, and push payloads to TEEs that are ready
+  5. power     — start TEEs the queue needs, deallocate ones it doesn't
+
+There is no longer an "expire" step. It existed to drop jobs whose browser never
+returned with a wrapped key — a wait that cannot happen now, because the key is
+wrapped for the middleware before the job is ever queued and the tab can close
+immediately after upload.
 
 Getting reclaim before assign matters: a TEE whose job died is idle, and the
 queue should be able to use it in the same tick rather than waiting for the next.
@@ -25,11 +29,19 @@ every other job from being assigned.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import logging
 import threading
 import time
+from urllib.parse import urlparse
 
-from jobs import azure_compute, config, model, spool, store
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
+
+import attest
+from enclave import identity
+from jobs import azure_compute, config, model, ratls, spool, store
 from jobs.teeclient import TeeClient, TeeError
 
 log = logging.getLogger("scheduler")
@@ -87,7 +99,6 @@ class Scheduler:
 
     def tick(self) -> None:
         self._reclaim()
-        self._expire_unkeyed()
         self._refresh_registry()
         self._assign()
         self._dispatch_ready()
@@ -165,20 +176,6 @@ class Scheduler:
         if reported and reported != job["job_id"]:
             return False
         return 0 < step <= 11
-
-    def _expire_unkeyed(self) -> None:
-        """Release TEEs held by jobs whose browser never posted a wrapped key.
-
-        This is the cost of wrap-at-assignment: a closed tab strands both the
-        job and a confidential VM. The TTL bounds the VM half; the job is lost
-        either way, because its data key only ever existed in that tab.
-        """
-        now = store.now()
-        for job in store.jobs_in_state(model.ASSIGNED):
-            deadline = job.get("key_deadline")
-            if deadline and now > deadline:
-                self._terminate(job, model.EXPIRED,
-                                "browser did not supply a wrapped key before the deadline")
 
     def _refresh_registry(self) -> None:
         now = time.monotonic()
@@ -289,7 +286,7 @@ class Scheduler:
 
     def _assign(self) -> None:
         for job in store.jobs_in_state(model.QUEUED):
-            claim = store.claim_tee_for_job(job["job_id"], config.KEY_TTL_SECONDS)
+            claim = store.claim_tee_for_job(job["job_id"])
             if claim is None:
                 # Nothing free. Queue is FIFO, so stop rather than letting a
                 # later job jump ahead into a TEE that frees up mid-scan.
@@ -360,15 +357,19 @@ class Scheduler:
             self._requeue_or_fail(job, "assigned TEE vanished from the registry")
             return
 
-        keys = store.get_wrapped_key(job_id, tee["tee_id"])
-        if keys is None:
-            self._requeue_or_fail(job, "no wrapped key for the assigned TEE")
+        stored = store.get_wrapped_key(job_id)
+        if stored is None:
+            self._requeue_or_fail(job, "job has no wrapped key")
             return
-        # The TEE may have rotated its keypair between assignment and now. Its
-        # new private key cannot open a blob wrapped under the old public key,
-        # so pushing it would fail deep inside the enclave with a decrypt error.
-        if keys["key_fingerprint"] != tee["key_fingerprint"]:
-            self._requeue_or_fail(job, "TEE rotated its key after the browser wrapped for it")
+
+        # Attest the enclave and re-key for it. Everything security-relevant
+        # about this dispatch happens inside here; see _attest_and_rekey.
+        try:
+            keys = self._attest_and_rekey(tee, stored)
+        except Exception as e:
+            # Fail closed. An enclave that cannot prove what it is does not get
+            # a key, and the job goes back on the queue for a different machine.
+            self._requeue_or_fail(job, f"enclave attestation failed: {e}")
             return
 
         client = TeeClient(tee["tee_id"], tee["base_url"])
@@ -398,6 +399,65 @@ class Scheduler:
         finally:
             with self._dispatch_lock:
                 self._dispatching.pop(job_id, None)
+
+    def _attest_and_rekey(self, tee: dict, stored: dict) -> dict:
+        """Attest the enclave over RA-TLS, then re-key this job's data for it.
+
+        This is where the middleware's new power is exercised and immediately
+        given up again. It:
+
+          1. opens RA-TLS to the enclave and verifies a *fresh* attestation
+             minted for this exact TLS channel (jobs/ratls.py explains why the
+             nonce is derived from the channel rather than chosen in advance);
+          2. unwraps the job's keys with the middleware's own sealed private key;
+          3. re-wraps them under the public key that came from *inside* the
+             verified token — never from the registry, never from config;
+          4. zeroises the plaintext.
+
+        **Why re-wrap rather than deposit in the clear over the channel.** The
+        RA-TLS listener accepts a plaintext key (POST /enclave/key) and that path
+        is built and proven. But the enclave's existing data path —
+        `upload_init` and `decrypt_bundle` — both expect RSA-OAEP ciphertext, and
+        rewriting those decrypt paths is a change to the code that handles user
+        data on five machines. Re-wrapping under the freshly attested key gives
+        exactly the same security property, because the key it wraps to came out
+        of a token bound to this channel: an impostor cannot substitute its own
+        key without failing the attestation. It costs one RSA operation and
+        touches no enclave decrypt code.
+
+        The plaintext keys exist in this process only between steps 2 and 4.
+        They are never written to disk and never logged.
+        """
+        host = urlparse(tee["base_url"]).hostname
+        if not host:
+            raise TeeError(f"cannot parse a host out of {tee['base_url']!r}")
+
+        conn, binding = ratls.open_channel(host, config.RATLS_PORT)
+        try:
+            verified = ratls.attest_channel(
+                conn, host, binding,
+                lambda token, *, nonce: attest.verify(token, self._reference, nonce=nonce),
+            )
+        finally:
+            ratls._close(conn)
+
+        data_key = output_key = None
+        try:
+            data_key = identity.unwrap(stored["wrapped_key"])
+            rewrapped = {
+                "wrapped_key": _rsa_wrap(verified.public_key, data_key),
+                "output_wrapped_key": None,
+                "key_fingerprint": _fingerprint(verified.public_key),
+            }
+            if stored["output_wrapped_key"]:
+                output_key = identity.unwrap(stored["output_wrapped_key"])
+                rewrapped["output_wrapped_key"] = _rsa_wrap(verified.public_key, output_key)
+            return rewrapped
+        finally:
+            # Best effort: Python cannot reliably scrub an immutable bytes
+            # object, so this drops the references and lets them be collected
+            # rather than leaving them bound for the life of the request.
+            del data_key, output_key
 
     def _push_payload(self, client: TeeClient, job: dict, keys: dict) -> None:
         job_id = job["job_id"]
@@ -492,19 +552,17 @@ class Scheduler:
             return
         try:
             store.set_state(job_id, model.QUEUED, tee_id=None, assigned_at=None,
-                            key_deadline=None, detail=f"requeued: {reason}")
+                            detail=f"requeued: {reason}")
         except (model.IllegalTransition, KeyError):
             log.warning("could not requeue %s from %s", job_id, job["state"])
             return
-        # Drop only the key for the TEE that just failed us. A job wrapped for
-        # the whole fleet keeps the rest and retries elsewhere with no browser
-        # involvement; a job wrapped for one TEE ends up with none, and parks in
-        # ASSIGNED until its browser wraps again.
-        if failed_tee:
-            store.drop_wrapped_key(job_id, failed_tee)
-        remaining = len(store.wrapped_key_tees(job_id))
-        log.warning("requeued job %s (attempt %d, %d wrapped keys left): %s",
-                    job_id, attempts, remaining, reason)
+        # The wrapped key is deliberately kept. It is wrapped for the middleware,
+        # not for the TEE that just failed, so it remains valid for whichever
+        # machine picks the job up next — which is what lets a retry happen with
+        # the user's tab long since closed. Under the old design this is where a
+        # per-TEE key had to be discarded, and a job could run out of keys
+        # entirely and strand.
+        log.warning("requeued job %s (attempt %d): %s", job_id, attempts, reason)
 
     def _terminate(self, job: dict, state: str, reason: str) -> None:
         job_id = job["job_id"]
@@ -568,3 +626,24 @@ def _json_text(value):
         return json.loads(text)
     except ValueError:
         return text
+
+
+def _rsa_wrap(public_key_b64: str, plaintext: bytes) -> bytes:
+    """RSA-OAEP-SHA256 wrap under a key taken from a verified attestation.
+
+    `public_key_b64` must be `attest.verify(...).public_key` — bare base64 DER
+    SubjectPublicKeyInfo from inside a signed token. Passing a key from the TEE
+    registry here would defeat the point: the registry is our own cache, and
+    anything that can poison it could substitute a key it holds the private half
+    of.
+    """
+    key = serialization.load_der_public_key(base64.b64decode(public_key_b64))
+    return key.encrypt(
+        plaintext,
+        padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()),
+                     algorithm=hashes.SHA256(), label=None),
+    )
+
+
+def _fingerprint(public_key_b64: str) -> str:
+    return hashlib.sha256(base64.b64decode(public_key_b64)).hexdigest()

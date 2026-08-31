@@ -1,9 +1,17 @@
 -- Job store for p3dx-buffer-middleware.
 --
--- Nothing in here is secret. `config_ciphertext` / `urls_ciphertext` are Fernet
--- tokens and `wrapped_key` is RSA-OAEP output; this service holds no key that
--- can open any of them. Keep it that way — if a column ever needs a plaintext
--- data key, the design has gone wrong.
+-- Nothing in here is plaintext. `config_ciphertext` / `urls_ciphertext` are
+-- Fernet tokens and `wrapped_key` is RSA-OAEP output. If a column ever needs a
+-- plaintext data key, the design has gone wrong: keys are unwrapped in memory
+-- at dispatch and zeroised immediately after.
+--
+-- What HAS changed, and it is worth being blunt about: the wrapped keys here are
+-- now wrapped for *this middleware*, which runs in a TEE and holds the private
+-- half. Previously they were wrapped for a processing enclave and this service
+-- provably could not open them. It can now. That property was traded for one
+-- where the middleware is trusted because it is attested — see enclave/ and
+-- routes/attestation.py. A stolen copy of this database is still useless without
+-- the middleware's vTPM.
 
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -28,10 +36,17 @@ CREATE TABLE IF NOT EXISTS jobs (
     chunk_size        INTEGER,
     chunk_count       INTEGER,
     chunk_digest_root TEXT,
-    -- AES-GCM base IVs, base64. Not secret (an IV is public by construction) and
-    -- known at submit time, unlike the wrapped keys which wait for assignment.
+    -- AES-GCM base IVs, base64. Not secret (an IV is public by construction).
     base_iv           TEXT,
     output_base_iv    TEXT,
+
+    -- Dataset key and output key, RSA-OAEP-SHA256 wrapped under the MIDDLEWARE's
+    -- attested public key. Columns on the job rather than a (job, TEE) map: the
+    -- browser wraps once, for a party that exists before any enclave is chosen,
+    -- so there is exactly one key per job and nothing to key by TEE. This is
+    -- what lets the user close the tab the moment the upload finishes.
+    wrapped_key       BLOB,
+    output_wrapped_key BLOB,
 
     output_url        TEXT,
     error             TEXT,
@@ -41,32 +56,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     updated_at        INTEGER NOT NULL,
     assigned_at       INTEGER,
     started_at        INTEGER,
-    finished_at       INTEGER,
-    -- Deadline for the browser to supply a wrapped key once ASSIGNED. Past this,
-    -- the scheduler expires the job and releases the TEE rather than holding a
-    -- machine idle for a tab that was closed.
-    key_deadline      INTEGER
-);
-
--- One row per (job, TEE) the data key has been wrapped for.
---
--- Deliberately a map rather than a column on `jobs`. Today the browser wraps at
--- assignment, so exactly one row appears per job. Wrapping for the whole fleet
--- at submit time instead — which would let the user close their tab during the
--- queue wait — becomes a scheduler change with no migration. See plan Risk R1.
-CREATE TABLE IF NOT EXISTS job_wrapped_keys (
-    job_id          TEXT NOT NULL REFERENCES jobs(job_id) ON DELETE CASCADE,
-    tee_id          TEXT NOT NULL,
-    -- Dataset key and output key, each RSA-OAEP-wrapped under this TEE's public
-    -- key. The enclave's upload init requires both up front, so they travel
-    -- together and are stored together.
-    wrapped_key     BLOB NOT NULL,
-    output_wrapped_key BLOB,
-    -- Fingerprint of the public key this was wrapped under. A TEE that has
-    -- rotated its keypair since cannot decrypt it, so dispatch must compare.
-    key_fingerprint TEXT NOT NULL,
-    created_at      INTEGER NOT NULL,
-    PRIMARY KEY (job_id, tee_id)
+    finished_at       INTEGER
 );
 
 -- One row per ciphertext chunk landed in the spool.

@@ -22,6 +22,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -70,7 +71,6 @@ class SchedulerTestCase(unittest.TestCase):
         store._local.__dict__.clear()
         # Reset every tunable a test might have moved — config is module state
         # and unittest gives no isolation for it.
-        config.KEY_TTL_SECONDS = 600
         config.MAX_ATTEMPTS = 3
         config.TICK_SECONDS = 0.05
         config.IDENTITY_POLL_SECONDS = 0
@@ -79,6 +79,28 @@ class SchedulerTestCase(unittest.TestCase):
         config.JOB_STALL_SECONDS = 3600
         config.JOB_MAX_RUNTIME_SECONDS = 0
         config.UPLOAD_TTL_SECONDS = 1800
+
+        # Dispatch now attests the enclave over RA-TLS and re-keys the job for
+        # the key inside the verified token. Both halves are exercised for real
+        # elsewhere — jobs/ratls.py against a live TLS server in test_ratls, and
+        # against kanon-tee-1 over the wire — so here the whole step is replaced
+        # with a stub. These tests are about queueing, state transitions and
+        # failure handling; standing up a vTPM to test FIFO ordering would test
+        # nothing extra and would not run on a laptop.
+        self._attested = []
+
+        def fake_attest_and_rekey(tee, stored):
+            self._attested.append(tee["tee_id"])
+            return {
+                "wrapped_key": b"\xab" * 256,
+                "output_wrapped_key": (b"\xcd" * 256) if stored["output_wrapped_key"] else None,
+                "key_fingerprint": "stub-fingerprint",
+            }
+
+        patcher = patch.object(Scheduler, "_attest_and_rekey",
+                                    side_effect=fake_attest_and_rekey, autospec=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
         self.app = Flask(__name__)
         self.app.config["TESTING"] = True
@@ -129,7 +151,7 @@ class SchedulerTestCase(unittest.TestCase):
         return predicate()
 
     def create_job(self, sub: str = "user-a", ingest_mode: str = model.INGEST_BLOB,
-                   fmt: str = "csv") -> str:
+                   fmt: str = "csv", keyed: bool = True) -> str:
         body = {
             "application": "skald",
             "ingest_mode": ingest_mode,
@@ -138,6 +160,11 @@ class SchedulerTestCase(unittest.TestCase):
             "base_iv": base64.b64encode(b"\x00" * 12).decode(),
             "output_base_iv": base64.b64encode(b"\x01" * 12).decode(),
         }
+        if keyed:
+            # The browser wraps for the middleware and is then done — this is
+            # the whole flow now, so it belongs in the default fixture.
+            body["wrapped_key"] = base64.b64encode(b"\xab" * 256).decode()
+            body["output_wrapped_key"] = base64.b64encode(b"\xcd" * 256).decode()
         if ingest_mode == model.INGEST_UPLOAD:
             body["format"] = fmt
         resp = self.client.post("/jobs", json=body, headers=auth_headers(sub))
@@ -169,16 +196,13 @@ class SchedulerTestCase(unittest.TestCase):
                                 headers=auth_headers(sub))
         self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
 
-    def supply_key(self, job_id: str, sub: str = "user-a", expect: int = 200) -> None:
-        resp = self.client.get(f"/jobs/{job_id}", headers=auth_headers(sub))
-        assignment = resp.get_json().get("assignment")
-        self.assertIsNotNone(assignment, f"job {job_id} is not ASSIGNED: {resp.get_json()}")
+    def supply_key(self, job_id: str, sub: str = "user-a", expect: int = 200,
+                   wrapped: bytes | None = None) -> None:
+        """Post a wrapped key for a job created without one."""
         resp = self.client.post(
             f"/jobs/{job_id}/key",
             json={
-                "tee_id": assignment["tee_id"],
-                "key_fingerprint": assignment["key_fingerprint"],
-                "wrapped_key": base64.b64encode(b"\xab" * 256).decode(),
+                "wrapped_key": base64.b64encode(wrapped or b"\xab" * 256).decode(),
                 "output_wrapped_key": base64.b64encode(b"\xcd" * 256).decode(),
             },
             headers=auth_headers(sub),
@@ -187,6 +211,22 @@ class SchedulerTestCase(unittest.TestCase):
 
     def state_of(self, job_id: str) -> str:
         return store.get_job(job_id)["state"]
+
+    def run_to_completion(self, job_id: str) -> None:
+        """Drive one job all the way through, signalling completion by hand.
+
+        The mock enclave only calls back when it has a callback URL, and most
+        cases here run without one so the test controls timing. Waiting for the
+        mock to actually finish before signalling matters: completing early
+        would free the TEE while the enclave is still executing, which is the
+        situation the scheduler's busy check exists to refuse.
+        """
+        self.assertTrue(self.settle(lambda: self.state_of(job_id) == model.RUNNING),
+                        f"job never reached RUNNING: {self.state_of(job_id)}")
+        self.assertTrue(self.settle(lambda: job_id in self.mocks_completed()),
+                        "mock enclave never finished the job")
+        self.scheduler.complete(job_id, "https://example.invalid/out.enc", None)
+        self.pump(2)
 
     def mocks_completed(self) -> set[str]:
         """Jobs every mock enclave has finished executing."""
@@ -222,7 +262,10 @@ class TestQueueing(SchedulerTestCase):
         job_ids = [self.create_job(f"user-{i}") for i in range(5)]
 
         self.pump(3)
-        assigned = [j for j in job_ids if self.state_of(j) == model.ASSIGNED]
+        # Checked by "holds a TEE" rather than an exact state: a keyed job now
+        # runs straight through KEYED -> DISPATCHING -> RUNNING without pausing
+        # for the browser, so which of those it is caught in is a race.
+        assigned = [j for j in job_ids if self.state_of(j) in model.HOLDS_TEE]
         self.assertEqual(len(assigned), 2, "exactly one job per TEE should be assigned")
         self.assertEqual(
             sum(1 for j in job_ids if self.state_of(j) == model.QUEUED), 3
@@ -233,9 +276,6 @@ class TestQueueing(SchedulerTestCase):
 
         completed = []
         for _ in range(10):
-            for job_id in job_ids:
-                if self.state_of(job_id) == model.ASSIGNED:
-                    self.supply_key(job_id, store.get_job(job_id)["owner_sub"])
             self.settle(lambda: any(self.state_of(j) == model.RUNNING for j in job_ids))
             for job_id in job_ids:
                 if self.state_of(job_id) != model.RUNNING:
@@ -345,133 +385,71 @@ class TestUploadPath(SchedulerTestCase):
         self.assertIn("Missing chunks", resp.get_json()["description"])
 
 
-class TestWrapAtSubmit(SchedulerTestCase):
-    """Wrapping for the whole fleet up front means the browser is never needed
-    again after submit — the tab can close during the queue wait."""
+class TestWrapForMiddleware(SchedulerTestCase):
+    """The browser wraps once, for the middleware, and is then done.
+
+    This replaces TestWrapAtSubmit, which tested wrapping once per enclave
+    against GET /fleet/keys — including fingerprint matching and skipping TEEs
+    that had rotated. None of that exists any more: there is one key, it is not
+    tied to any machine, and no enclave can invalidate it by rotating.
+    """
 
     n_tees = 3
 
-    def fleet_keys(self, sub: str = "user-a") -> list[dict]:
-        resp = self.client.get("/fleet/keys", headers=auth_headers(sub))
-        self.assertEqual(resp.status_code, 200)
-        return resp.get_json()["tees"]
+    def test_a_keyed_job_runs_with_no_further_client_contact(self):
+        """The property the whole redesign exists for: the tab can close."""
+        job_id = self.create_job()
+        self.run_to_completion(job_id)
+        self.assertEqual(self.state_of(job_id), model.COMPLETED)
+        self.assertIn(job_id, self.mocks_completed())
 
-    def wrapped_for_all(self, sub: str = "user-a") -> dict:
-        """What the browser would send: one wrapped key per attested TEE."""
-        return {
-            tee["tee_id"]: {
-                "key_fingerprint": tee["key_fingerprint"],
-                "wrapped_key": base64.b64encode(b"\xab" * 256).decode(),
-                "output_wrapped_key": base64.b64encode(b"\xcd" * 256).decode(),
-            }
-            for tee in self.fleet_keys(sub)
-        }
+    def test_job_reports_itself_keyed_at_creation(self):
+        job_id = self.create_job()
+        self.assertIsNotNone(store.get_wrapped_key(job_id))
 
-    def submit(self, sub: str = "user-a", wrapped_keys: dict | None = None) -> str:
-        body = {
-            "application": "skald",
-            "ingest_mode": model.INGEST_BLOB,
-            "config_ciphertext": "gAAAAA-fake-fernet-token",
-            "wrapped_keys": self.wrapped_for_all(sub) if wrapped_keys is None else wrapped_keys,
-        }
-        resp = self.client.post("/jobs", json=body, headers=auth_headers(sub))
-        self.assertEqual(resp.status_code, 201, resp.get_data(as_text=True))
-        return resp.get_json()["job_id"]
+    def test_an_unkeyed_job_is_never_claimed(self):
+        """Without a key the job cannot run anywhere, so it must not tie up a
+        machine — it waits in the queue costing nothing."""
+        job_id = self.create_job(keyed=False)
+        self.pump(5)
+        self.assertEqual(self.state_of(job_id), model.QUEUED)
+        self.assertIsNone(store.get_job(job_id)["tee_id"])
 
-    def test_fleet_keys_carry_the_attestation_token(self):
-        """The client must be able to verify each key against its own token
-        rather than trusting this service to hand out honest keys."""
-        self.pump(2)
-        keys = self.fleet_keys()
-        self.assertEqual(len(keys), 3)
-        for entry in keys:
-            self.assertTrue(entry["public_key_pem"])
-            self.assertTrue(entry["maa_jwt"], "a key without its token is unverifiable")
-            self.assertGreater(entry["jwt_exp"], store.now())
+    def test_a_late_key_makes_an_unkeyed_job_runnable(self):
+        job_id = self.create_job(keyed=False)
+        self.pump(3)
+        self.assertEqual(self.state_of(job_id), model.QUEUED)
+        self.supply_key(job_id)
+        self.run_to_completion(job_id)
+        self.assertEqual(self.state_of(job_id), model.COMPLETED)
 
-    def test_prewrapped_job_skips_assigned_entirely(self):
-        self.pump(2)
-        job_id = self.submit()
-        self.assertEqual(len(store.wrapped_key_tees(job_id)), 3)
+    def test_any_tee_can_run_any_job(self):
+        """There is no affinity left between a job and a machine. Three jobs on
+        three TEEs should spread rather than queueing behind one."""
+        job_ids = [self.create_job(sub=f"user-{i}") for i in range(3)]
+        self.assertTrue(self.settle(
+            lambda: all(self.state_of(j) == model.RUNNING for j in job_ids)),
+            f"not all running: {[self.state_of(j) for j in job_ids]}")
+        self.assertEqual(len(set(self._attested)), 3,
+                         f"work did not spread across the fleet: {self._attested}")
+        for job_id in job_ids:
+            self.run_to_completion(job_id)
 
-        self.assertTrue(self.settle(lambda: self.state_of(job_id) == model.RUNNING),
-                        f"stuck in {self.state_of(job_id)}")
-        states = [e["state"] for e in store.list_events(job_id)]
-        self.assertNotIn(model.ASSIGNED, states,
-                         "a pre-wrapped job must never wait on the browser")
-        self.assertIn(model.KEYED, states)
-
-    def test_queued_prewrapped_job_runs_with_no_further_client_contact(self):
-        """The whole point: submit four jobs to three TEEs, never touch the API
-        again, and watch all four finish."""
-        self.pump(2)
-        job_ids = [self.submit(f"user-{i}") for i in range(4)]
-
-        self.settle(lambda: sum(1 for j in job_ids
-                                if self.state_of(j) == model.RUNNING) >= 3)
-        self.assertEqual(sum(1 for j in job_ids if self.state_of(j) == model.QUEUED), 1)
-
-        for _ in range(20):
-            for job_id in job_ids:
-                if self.state_of(job_id) == model.RUNNING and job_id in self.mocks_completed():
-                    self.scheduler.complete(job_id, "https://example.invalid/o.enc", None)
-            self.pump(2)
-            time.sleep(0.02)
-            if all(self.state_of(j) == model.COMPLETED for j in job_ids):
-                break
-
-        self.assertTrue(all(self.state_of(j) == model.COMPLETED for j in job_ids),
-                        f"states: {[self.state_of(j) for j in job_ids]}")
-
-    def test_requeue_keeps_keys_for_the_other_tees(self):
-        """A failure on one TEE must not strand a job whose browser has closed —
-        it should retry on a TEE it is still wrapped for."""
-        self.pump(2)
-        job_id = self.submit()
-        self.settle(lambda: self.state_of(job_id) == model.RUNNING)
-
-        failed_tee = store.get_job(job_id)["tee_id"]
-        self.scheduler._requeue_or_fail(store.get_job(job_id), "simulated failure")
-
-        remaining = store.wrapped_key_tees(job_id)
-        self.assertNotIn(failed_tee, remaining)
-        self.assertEqual(len(remaining), 2)
-        self.assertTrue(self.settle(lambda: self.state_of(job_id) == model.RUNNING),
-                        "should have retried on another TEE without the browser")
-        self.assertNotEqual(store.get_job(job_id)["tee_id"], failed_tee)
-
-    def test_rotated_tee_is_skipped_not_dispatched_to(self):
-        self.pump(2)
-        job_id = self.submit()
-
-        # Rotate one TEE and confirm the job lands on one of the others.
-        self.mocks[0].rotate_key()
-        self.pump(2)
-        self.settle(lambda: self.state_of(job_id) in (model.RUNNING, model.KEYED))
-        self.assertNotEqual(store.get_job(job_id)["tee_id"], "tee-1")
-
-    def test_keys_for_unknown_tees_are_rejected(self):
-        self.pump(2)
+    def test_wrong_sized_key_is_rejected_at_submit(self):
         resp = self.client.post("/jobs", json={
             "application": "skald",
             "ingest_mode": model.INGEST_BLOB,
             "config_ciphertext": "gAAAAA-fake",
-            "wrapped_keys": {"tee-99": {
-                "wrapped_key": base64.b64encode(b"\x00" * 256).decode()}},
-        }, headers=auth_headers("user-a"))
-        self.assertEqual(resp.status_code, 409)
-        self.assertIn("Re-fetch", resp.get_json()["description"])
-
-    def test_wrong_sized_key_is_rejected_at_submit(self):
-        self.pump(2)
-        keys = self.wrapped_for_all()
-        first = sorted(keys)[0]
-        keys[first]["wrapped_key"] = base64.b64encode(b"\x00" * 16).decode()
-        resp = self.client.post("/jobs", json={
-            "application": "skald", "ingest_mode": model.INGEST_BLOB,
-            "config_ciphertext": "gAAAAA-fake", "wrapped_keys": keys,
+            "wrapped_key": base64.b64encode(b"\x00" * 16).decode(),
         }, headers=auth_headers("user-a"))
         self.assertEqual(resp.status_code, 400)
+        self.assertIn("RSA-OAEP", resp.get_json()["description"])
+
+    def test_fleet_keys_endpoint_is_gone(self):
+        """It handed out per-enclave keys and was the reason the tab had to stay
+        open. A 404 is the intended signal to move to GET /attestation."""
+        resp = self.client.get("/fleet/keys", headers=auth_headers("user-a"))
+        self.assertEqual(resp.status_code, 404)
 
 
 class TestOwnership(SchedulerTestCase):
@@ -503,72 +481,33 @@ class TestOwnership(SchedulerTestCase):
 
 
 class TestKeyHandoff(SchedulerTestCase):
-    n_tees = 1
+    """POST /jobs/<id>/key, the late-keying path.
 
-    def test_key_rejected_before_assignment(self):
-        job_id = self.create_job("user-a")
-        resp = self.client.post(
-            f"/jobs/{job_id}/key",
-            json={"tee_id": "tee-1", "wrapped_key": base64.b64encode(b"\x00" * 256).decode()},
-            headers=auth_headers("user-a"),
-        )
-        self.assertEqual(resp.status_code, 409)
+    Most of what this class used to cover is gone with the design: there is no
+    ASSIGNED window to accept a key during, no tee_id to get wrong, and no
+    fingerprint to go stale because an enclave rotated. What remains is
+    validation and the fact that a key can arrive after the job.
+    """
 
-    def test_key_for_the_wrong_tee_is_rejected(self):
-        job_id = self.create_job("user-a")
-        self.pump(3)
-        resp = self.client.post(
-            f"/jobs/{job_id}/key",
-            json={"tee_id": "tee-99",
-                  "wrapped_key": base64.b64encode(b"\x00" * 256).decode()},
-            headers=auth_headers("user-a"),
-        )
-        self.assertEqual(resp.status_code, 409)
+    def test_a_key_can_arrive_after_the_job(self):
+        job_id = self.create_job(keyed=False)
+        self.assertIsNone(store.get_wrapped_key(job_id))
+        self.supply_key(job_id)
+        self.assertIsNotNone(store.get_wrapped_key(job_id))
 
     def test_wrong_sized_wrapped_key_is_rejected(self):
-        job_id = self.create_job("user-a")
-        self.pump(3)
-        assignment = self.client.get(f"/jobs/{job_id}", headers=auth_headers("user-a")
-                                     ).get_json()["assignment"]
-        resp = self.client.post(
-            f"/jobs/{job_id}/key",
-            json={"tee_id": assignment["tee_id"],
-                  "wrapped_key": base64.b64encode(b"\x00" * 32).decode()},
-            headers=auth_headers("user-a"),
-        )
-        self.assertEqual(resp.status_code, 400)
+        job_id = self.create_job(keyed=False)
+        self.supply_key(job_id, wrapped=b"\x00" * 16, expect=400)
 
-    def test_rotated_key_blocks_dispatch_and_requeues(self):
-        """A TEE that rotates between wrap and dispatch cannot open the blob, so
-        the job must go back to the queue rather than fail inside the enclave."""
-        job_id = self.create_job("user-a")
-        self.pump(3)
-        self.supply_key(job_id)
-        self.assertEqual(self.state_of(job_id), model.KEYED)
+    def test_a_key_is_refused_once_the_job_is_terminal(self):
+        """Accepting one would be misleading: nothing will ever run it."""
+        job_id = self.create_job(keyed=False)
+        self.client.delete(f"/jobs/{job_id}", headers=auth_headers("user-a"))
+        self.supply_key(job_id, expect=409)
 
-        self.mocks[0].rotate_key()
-        self.pump(2)  # registry picks up the new fingerprint
-        self.settle(lambda: self.state_of(job_id) in (model.QUEUED, model.FAILED))
-
-        events = " ".join(e["detail"] or "" for e in store.list_events(job_id))
-        self.assertIn("rotated", events)
-        self.assertEqual(store.get_wrapped_key(job_id, "tee-1"), None,
-                         "a wrapped key for a rotated keypair must not linger")
-
-    def test_expiry_releases_the_tee(self):
-        """A closed tab must not hold a confidential VM forever."""
-        job_id = self.create_job("user-a")
-        self.pump(3)
-        self.assertEqual(self.state_of(job_id), model.ASSIGNED)
-
-        store.set_fields(job_id, key_deadline=store.now() - 1)
-        self.pump(2)
-        self.assertEqual(self.state_of(job_id), model.EXPIRED)
-
-        # The freed TEE goes straight to the next job.
-        next_job = self.create_job("user-b")
-        self.pump(3)
-        self.assertEqual(self.state_of(next_job), model.ASSIGNED)
+    def test_another_users_key_is_refused(self):
+        job_id = self.create_job(sub="user-a", keyed=False)
+        self.supply_key(job_id, sub="user-b", expect=404)
 
 
 class TestFailureHandling(SchedulerTestCase):
@@ -584,11 +523,11 @@ class TestFailureHandling(SchedulerTestCase):
         for _ in range(config.MAX_ATTEMPTS + 2):
             if self.state_of(job_id) == model.FAILED:
                 break
-            self.settle(lambda: self.state_of(job_id) == model.ASSIGNED, ticks=50)
-            if self.state_of(job_id) != model.ASSIGNED:
+            self.settle(lambda: self.state_of(job_id) == model.KEYED, ticks=50)
+            if self.state_of(job_id) != model.KEYED:
                 break
             self.supply_key(job_id)
-            self.settle(lambda: self.state_of(job_id) in (model.ASSIGNED, model.QUEUED,
+            self.settle(lambda: self.state_of(job_id) in (model.KEYED, model.QUEUED,
                                                           model.FAILED), ticks=50)
 
         self.assertEqual(self.state_of(job_id), model.FAILED,
@@ -596,15 +535,19 @@ class TestFailureHandling(SchedulerTestCase):
         self.assertGreaterEqual(store.get_job(job_id)["attempts"], 2)
         self.assertIn("gave up", store.get_job(job_id)["error"])
 
-    def test_requeue_drops_the_stale_wrapped_key(self):
-        """After a requeue the browser must wrap again — the old key was for the
-        TEE we just released."""
+    def test_requeue_keeps_the_wrapped_key(self):
+        """The inverse of the old behaviour, and the point of the redesign.
+
+        The key is wrapped for the middleware, not for the TEE that just failed,
+        so it stays valid for whichever machine picks the job up next. Previously
+        a requeue had to discard a per-TEE key, and a job could run out of keys
+        and strand with its browser long since closed.
+        """
         config.MAX_ATTEMPTS = 5
         job_id = self.create_job("user-a")
-        self.pump(3)
-        self.supply_key(job_id)
         self.settle(lambda: store.get_job(job_id)["attempts"] >= 1)
-        self.assertIsNone(store.get_wrapped_key(job_id, "tee-1"))
+        self.assertIsNotNone(store.get_wrapped_key(job_id),
+                             "a requeue must not discard the middleware-wrapped key")
 
 
 class TestLiveness(SchedulerTestCase):
@@ -680,7 +623,11 @@ class TestDurability(SchedulerTestCase):
 
         after = {j: self.state_of(j) for j in job_ids}
         self.assertEqual(before, after)
-        self.assertEqual(sum(1 for s in after.values() if s == model.ASSIGNED), 2)
+        # Two TEEs, so exactly two jobs hold one. Which of the TEE-holding
+        # states they are in is timing-dependent now that a keyed job runs
+        # straight through without pausing for the browser.
+        self.assertEqual(
+            sum(1 for s in after.values() if s in model.HOLDS_TEE), 2)
         self.assertEqual(sum(1 for s in after.values() if s == model.QUEUED), 2)
 
     def test_events_record_every_transition(self):
@@ -689,7 +636,7 @@ class TestDurability(SchedulerTestCase):
         self.supply_key(job_id)
         self.settle(lambda: self.state_of(job_id) == model.RUNNING)
         states = [e["state"] for e in store.list_events(job_id)]
-        for expected in (model.QUEUED, model.ASSIGNED, model.KEYED,
+        for expected in (model.QUEUED, model.KEYED, model.KEYED,
                          model.DISPATCHING, model.RUNNING):
             self.assertIn(expected, states)
 
@@ -725,7 +672,7 @@ class TestCallback(SchedulerTestCase):
         # a completed job record is not on its own proof the box is free.
         next_job = self.create_job("user-b")
         self.assertTrue(
-            self.settle(lambda: self.state_of(next_job) == model.ASSIGNED),
+            self.settle(lambda: self.state_of(next_job) == model.KEYED),
             f"TEE never became reassignable; health={store.get_tee('tee-1')['health']}",
         )
 
@@ -765,7 +712,7 @@ class TestBundleShape(SchedulerTestCase):
         self.pump(3)
         self.supply_key(job_id)
         job = store.get_job(job_id)
-        keys = store.get_wrapped_key(job_id, job["tee_id"])
+        keys = store.get_wrapped_key(job_id)
 
         bundle = self.scheduler._build_bundle(job, keys)["payload"]
         trio = {"outputWrappedKey", "outputBaseIv", "runId"}
@@ -780,7 +727,7 @@ class TestBundleShape(SchedulerTestCase):
         self.supply_key(job_id)
         store.set_fields(job_id, output_base_iv=None)
         job = store.get_job(job_id)
-        keys = store.get_wrapped_key(job_id, job["tee_id"])
+        keys = store.get_wrapped_key(job_id)
 
         bundle = self.scheduler._build_bundle(job, keys)["payload"]
         self.assertNotIn("outputWrappedKey", bundle,
@@ -791,7 +738,7 @@ class TestBundleShape(SchedulerTestCase):
         self.pump(3)
         self.supply_key(job_id)
         job = store.get_job(job_id)
-        keys = store.get_wrapped_key(job_id, job["tee_id"])
+        keys = store.get_wrapped_key(job_id)
 
         bundle = self.scheduler._build_bundle(job, keys)
         self.assertEqual(bundle["version"], "1.0")

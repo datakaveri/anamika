@@ -2,19 +2,23 @@
 
 The shape of the flow, and why it is shaped that way:
 
-    POST /jobs                      -> job_id                (browser keeps the data key)
+    GET  /attestation               -> verify ONCE, wrap for the middleware
+    POST /jobs {wrapped_key}        -> job_id
     POST /jobs/<id>/upload/init     -> accept chunk plan
     PUT  /jobs/<id>/upload/chunk/N  -> ciphertext into the spool
-    POST /jobs/<id>/upload/complete -> QUEUED
-    GET  /jobs/<id>                 -> ... QUEUED (with queue position) ...
-                                    -> ASSIGNED + {tee_id, public_key_pem, maa_jwt}
-    POST /jobs/<id>/key             -> browser verified attestation, wrapped for that TEE
-    GET  /jobs/<id>                 -> RUNNING -> COMPLETED + output_url
+    POST /jobs/<id>/upload/complete -> QUEUED   (the tab may close here)
+    GET  /jobs/<id>                 -> QUEUED -> KEYED -> RUNNING -> COMPLETED
 
-The browser must verify the MAA JWT and take the public key *from the verified
-token*, not from `public_key_pem` in our response. We return the key only so the
-client can check it matches what the token carries; trusting our copy would make
-this service a key distributor, which is the one role it must never have.
+The browser must verify the MAA JWT from GET /attestation and take the public
+key *from the verified token*, never from the `public_key` field beside it.
+Trusting our copy would make this service a key distributor able to substitute a
+key it holds the private half of — the one role a TEE design exists to remove.
+
+What changed and why it matters to a client: there is no per-TEE wrapping any
+more, and no waiting for an assignment. The user's data key is wrapped once, for
+the middleware, and the tab can close as soon as the upload completes. The
+scheduler attests whichever enclave it picks at dispatch time, with no browser
+involvement at all.
 
 Every route authorises against the job's `owner_sub`. Note the caveat in auth.py
 about what that is currently worth.
@@ -87,77 +91,43 @@ def register_job_routes(app, scheduler):
             return None, _err("Not found", "No such job.", 404)
         return job, None
 
-    def _store_wrapped_keys(job_id: str, wrapped_keys) -> tuple[int, object]:
-        """Record keys the browser wrapped for one or more TEEs.
+    def _store_wrapped_key(job_id: str, body: dict) -> object | None:
+        """Record the data key the browser wrapped for THIS middleware.
 
-        Returns (count_stored, error_response_or_None). A key for an unknown TEE,
-        or one whose fingerprint no longer matches, is skipped rather than
-        rejected — the fleet may have rotated between the client fetching keys
-        and submitting, and the remaining keys are still perfectly usable.
+        One key, not a map keyed by TEE. The browser wraps for the middleware's
+        attested public key — a party that exists before any enclave is chosen —
+        so there is nothing to skip, nothing to fingerprint-match, and no way for
+        a job to end up wrapped for a machine that has since rotated.
+
+        Returns an error response, or None on success.
         """
-        if not isinstance(wrapped_keys, dict):
-            return 0, _err("Invalid body", "wrapped_keys must be an object keyed by tee_id.", 400)
-
-        stored = 0
-        for tee_id, entry in wrapped_keys.items():
-            tee = store.get_tee(tee_id)
-            if tee is None or not tee["key_fingerprint"]:
-                continue
-            if not isinstance(entry, dict):
-                return 0, _err("Invalid body",
-                               f"wrapped_keys[{tee_id}] must be an object.", 400)
-            claimed = entry.get("key_fingerprint")
-            if claimed and claimed != tee["key_fingerprint"]:
-                continue
-            try:
-                wrapped = base64.b64decode(entry["wrapped_key"], validate=True)
-                output_wrapped = (base64.b64decode(entry["output_wrapped_key"], validate=True)
-                                  if entry.get("output_wrapped_key") else None)
-            except (KeyError, binascii.Error, ValueError):
-                return 0, _err("Invalid body",
-                               f"wrapped_keys[{tee_id}].wrapped_key must be base64.", 400)
-            if len(wrapped) != WRAPPED_KEY_BYTES:
-                return 0, _err("Invalid wrapped key",
-                               f"wrapped_keys[{tee_id}] must be {WRAPPED_KEY_BYTES} bytes "
-                               "of RSA-OAEP output.", 400)
-            store.put_wrapped_key(job_id, tee_id, wrapped, output_wrapped,
-                                  tee["key_fingerprint"])
-            stored += 1
-        return stored, None
+        try:
+            wrapped = base64.b64decode(body["wrapped_key"], validate=True)
+            output_wrapped = (base64.b64decode(body["output_wrapped_key"], validate=True)
+                              if body.get("output_wrapped_key") else None)
+        except (KeyError, binascii.Error, ValueError):
+            return _err("Invalid body",
+                        "wrapped_key must be base64 RSA-OAEP output.", 400)
+        if len(wrapped) != WRAPPED_KEY_BYTES:
+            return _err("Invalid wrapped key",
+                        f"wrapped_key must be {WRAPPED_KEY_BYTES} bytes of "
+                        "RSA-OAEP output.", 400)
+        if output_wrapped is not None and len(output_wrapped) != WRAPPED_KEY_BYTES:
+            return _err("Invalid wrapped key",
+                        f"output_wrapped_key must be {WRAPPED_KEY_BYTES} bytes of "
+                        "RSA-OAEP output.", 400)
+        store.put_wrapped_key(job_id, wrapped, output_wrapped)
+        return None
 
     # ── Fleet keys ────────────────────────────────────────────────────────────
-
-    @app.route("/fleet/keys", methods=["GET"])
-    def job_fleet_keys():
-        """Public keys and attestation tokens for every currently attested TEE.
-
-        The browser calls this *before* creating a job, verifies each `maa_jwt`,
-        and wraps its data key once per TEE. Submitting all of those with the job
-        is what lets the user close the tab: the scheduler can then dispatch to
-        whichever TEE frees up without the browser being present.
-
-        **The client must verify each token and take the public key from it**,
-        using `public_key_pem` here only to check the two agree. If a client
-        wraps against these keys on our say-so, this service becomes a key
-        distributor able to substitute its own key and read every dataset — the
-        one thing the architecture is built to prevent. We return the tokens
-        precisely so that trust is never required.
-        """
-        _, unauthorized = _owner_or_401()
-        if unauthorized:
-            return unauthorized
-        keys = [
-            {
-                "tee_id": t["tee_id"],
-                "public_key_pem": t["public_key_pem"],
-                "key_fingerprint": t["key_fingerprint"],
-                "maa_jwt": t["maa_jwt"],
-                "jwt_exp": t["jwt_exp"],
-            }
-            for t in store.list_tees()
-            if t["enabled"] and t["public_key_pem"] and (t["jwt_exp"] or 0) > store.now()
-        ]
-        return jsonify({"tees": keys, "count": len(keys)}), 200
+    #
+    # GET /fleet/keys is gone. It handed out a public key and attestation per
+    # enclave so the browser could wrap once per machine, and it was the reason
+    # the tab had to stay open — or wrap five times. Its replacement is
+    # GET /attestation (routes/attestation.py): one token to verify, one key to
+    # wrap for. Clients still on /fleet/keys will get a 404, which is the
+    # intended signal to move; silently serving stale enclave keys would be
+    # worse than failing.
 
     # ── Create ────────────────────────────────────────────────────────────────
 
@@ -197,24 +167,16 @@ def register_job_routes(app, scheduler):
             output_base_iv=body.get("output_base_iv"),
             filename=body.get("filename"),
         )
-        wrapped_count = 0
-        if body.get("wrapped_keys"):
-            wrapped_count, key_error = _store_wrapped_keys(job_id, body["wrapped_keys"])
+        if body.get("wrapped_key"):
+            key_error = _store_wrapped_key(job_id, body)
             if key_error:
                 return key_error
-            if wrapped_count == 0:
-                # Every key was for a TEE we don't know or that has since
-                # rotated. Say so rather than silently degrading to the
-                # keep-your-tab-open path.
-                return _err("No usable keys",
-                            "None of the supplied wrapped_keys match a currently "
-                            "attested TEE. Re-fetch /fleet/keys and wrap again.", 409)
 
         return jsonify({
             "job_id": job_id,
             "state": store.get_job(job_id)["state"],
             "ingest_mode": ingest_mode,
-            "wrapped_for": sorted(store.wrapped_key_tees(job_id)),
+            "keyed": store.get_wrapped_key(job_id) is not None,
         }), 201
 
     # ── Upload ────────────────────────────────────────────────────────────────
@@ -402,19 +364,10 @@ def register_job_routes(app, scheduler):
         if job["state"] == model.QUEUED:
             body["queue_position"] = store.queue_position(job_id)
 
-        if job["state"] == model.ASSIGNED:
-            tee = store.get_tee(job["tee_id"])
-            if tee:
-                # The browser verifies this JWT and extracts the public key from
-                # it. `public_key_pem` here is for comparison only — if it does
-                # not match the token, the client must refuse to wrap.
-                body["assignment"] = {
-                    "tee_id": tee["tee_id"],
-                    "public_key_pem": tee["public_key_pem"],
-                    "key_fingerprint": tee["key_fingerprint"],
-                    "maa_jwt": tee["maa_jwt"],
-                    "key_deadline": job["key_deadline"],
-                }
+        # No `assignment` block any more. It existed so the browser could learn
+        # which enclave to wrap for and verify that enclave's attestation. The
+        # browser now verifies GET /attestation once, before the job exists, and
+        # never needs to know which machine ends up running it.
         if job["state"] == model.COMPLETED:
             body["output_url"] = job["output_url"]
         if job["error"]:
@@ -443,10 +396,16 @@ def register_job_routes(app, scheduler):
 
     @app.route("/jobs/<job_id>/key", methods=["POST"])
     def job_submit_key(job_id):
-        """Accept the data key, wrapped by the browser for the assigned TEE.
+        """Accept the data key, wrapped by the browser for this MIDDLEWARE.
 
-        This is the moment the job becomes runnable. We store opaque RSA-OAEP
-        ciphertext; there is no private key on this host that could open it.
+        Normally the key arrives with POST /jobs and this endpoint is never
+        touched. It remains for the case where a client uploads first and keys
+        afterwards, and for re-keying a job that was created without one.
+
+        The key is accepted at any pre-terminal state rather than only in a
+        narrow window. There is no longer a TEE holding the job hostage waiting
+        for it — an unkeyed job simply is not claimable, so it sits in the queue
+        costing nothing until the key shows up.
         """
         owner_sub, unauthorized = _owner_or_401()
         if unauthorized:
@@ -454,44 +413,16 @@ def register_job_routes(app, scheduler):
         job, error = _job_or_error(job_id, owner_sub)
         if error:
             return error
-        if job["state"] != model.ASSIGNED:
+        if job["state"] in model.TERMINAL:
             return _err("Wrong state",
-                        f"A wrapped key is only accepted while ASSIGNED (job is {job['state']}).",
-                        409)
+                        f"Job is {job['state']}; it will not run again.", 409)
 
         body = request.get_json(silent=True) or {}
-        tee_id = body.get("tee_id")
-        if tee_id != job["tee_id"]:
-            # The browser wrapped for a different TEE than the one holding this
-            # job — usually a stale assignment after a requeue. Wrapping again
-            # for the current TEE is the fix, so say which one.
-            return _err("Wrong TEE",
-                        f"This job is assigned to {job['tee_id']}; re-wrap for that key.", 409)
+        key_error = _store_wrapped_key(job_id, body)
+        if key_error:
+            return key_error
 
-        tee = store.get_tee(tee_id)
-        if tee is None:
-            return _err("Unknown TEE", "The assigned TEE is no longer registered.", 409)
-
-        fingerprint = body.get("key_fingerprint")
-        if fingerprint and fingerprint != tee["key_fingerprint"]:
-            return _err("Stale key",
-                        "The TEE has rotated its keypair; re-fetch the assignment and wrap again.",
-                        409)
-
-        try:
-            wrapped = base64.b64decode(body["wrapped_key"], validate=True)
-            output_wrapped = (base64.b64decode(body["output_wrapped_key"], validate=True)
-                              if body.get("output_wrapped_key") else None)
-        except (KeyError, binascii.Error, ValueError):
-            return _err("Invalid body", "wrapped_key must be base64.", 400)
-
-        if len(wrapped) != WRAPPED_KEY_BYTES:
-            return _err("Invalid wrapped key",
-                        f"Expected {WRAPPED_KEY_BYTES} bytes of RSA-OAEP output.", 400)
-
-        store.put_wrapped_key(job_id, tee_id, wrapped, output_wrapped, tee["key_fingerprint"])
-        store.set_state(job_id, model.KEYED, detail=f"wrapped key received for {tee_id}")
-        return jsonify({"job_id": job_id, "state": model.KEYED}), 200
+        return jsonify({"job_id": job_id, "state": job["state"], "keyed": True}), 200
 
     # ── Cancel ────────────────────────────────────────────────────────────────
 

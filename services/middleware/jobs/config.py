@@ -19,11 +19,10 @@ FLEET_PATH = os.getenv("FLEET_CONFIG_PATH", os.path.join(_HERE, "fleet.json"))
 
 TICK_SECONDS = float(os.getenv("SCHED_TICK_SECONDS", "2"))
 
-#: How long an ASSIGNED job waits for the browser to post its wrapped key before
-#: we expire it and give the TEE to someone else. Generous, because the user may
-#: be re-reading the attestation panel — but bounded, because a closed tab must
-#: not hold a confidential VM indefinitely.
-KEY_TTL_SECONDS = int(os.getenv("SCHED_KEY_TTL_SECONDS", "600"))
+#: Port the processing enclaves serve RA-TLS on. The middleware attests the
+#: enclave over this channel and re-keys the job for it at dispatch; nothing
+#: else uses it, and the fleet NSG should allow it only from this subnet.
+RATLS_PORT = int(os.getenv("RATLS_PORT", "4443"))
 
 #: How often to ask a running enclave whether it is still alive.
 #: Anonymisation legitimately runs for hours, so a running job is judged on
