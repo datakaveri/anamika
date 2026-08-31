@@ -1,292 +1,218 @@
-# SPIDEr UI changes for the job queue
+# UI changes: one attestation, one wrapped key
 
-For whoever picks up the frontend work. Written against
-`SPIDEr-ui @ P3DX-384-UI-changes-for-agent`.
+Written against `SPIDEr-ui@21979d0` (`integrate/direct-enclave-upload`) and
+`p3dx-buffer-middleware@09dc289`.
 
-The middleware is no longer a proxy to one enclave. There are now several TEEs,
-jobs queue when all are busy, and every job has a server-issued `job_id`. The
-output-download code is out of scope — that already exists.
+The middleware now runs inside its own SEV-SNP confidential VM. That single
+change removes most of the client-side complexity built for the previous design,
+because the browser no longer has to reason about the enclave fleet at all.
+
+**Before** — the browser wrapped its data key for a processing enclave, which
+meant it had to know which of five machines would run the job before any had been
+chosen. So it fetched every enclave's key, verified five attestations, wrapped
+five times, and either kept the tab open or handled a cold-start path where it
+wrapped late for an enclave assigned minutes later.
+
+**After** — the browser verifies **one** attestation (the middleware's), wraps
+**one** key, and is done. The tab can close the moment the upload finishes. The
+middleware attests whichever enclave it picks at dispatch, over an RA-TLS channel,
+with no browser involvement.
+
+```
+  browser ──verifies──▶ middleware TEE ──verifies──▶ processing TEE
+            (you)                         (already built, no UI work)
+```
 
 ---
 
-## The shape of the change
+## ⚠️ The one thing that must not be skipped
 
-**Today:** deploy an enclave → poll for its JWT → verify → encrypt → send bundle
-→ poll a global status endpoint. One enclave, one job, browser present
-throughout.
+`validateAttestationPolicy` in `AttestationPolicyValidator.ts` is currently not
+enforced. Under the old design that was a gap. **Under this one it is a release
+blocker.**
 
-**Now:** fetch the fleet's keys → verify them all → encrypt once, wrap the key
-once per TEE → submit → poll by `job_id`. **After submit the browser is not
-needed.** The user can close the tab; the job runs when a TEE frees up and the
-result is waiting in their run history.
+The middleware can now decrypt user data — it holds the private key your wrapped
+key is encrypted to. Previously it provably could not. That property was traded
+for one where the middleware is trusted *because it is attested*, and the
+browser's check is the only thing standing behind that trade. If the UI ships
+without verifying the token, this architecture is strictly worse than the one it
+replaces.
 
-That last property is the point of the whole exercise, and it is what wrapping
-for every TEE up front buys. Do not "optimise" it into wrapping for one TEE.
+Concretely: **take the public key from inside the verified token, never from the
+`public_key` field beside it.** Wrapping to the response field would let a
+compromised middleware substitute a key it holds and read every dataset. The
+field is returned only so you can compare the two and fail on a mismatch — which
+is exactly what `verifyFleetEntry` already does today, and that logic carries
+over unchanged.
 
----
-
-## 1. Verify attestation properly — do this first
-
-`src/components/ReusableComponents/MAAVerification/MAAVerification.tsx`
-
-Two bugs, both small, both load-bearing. Nothing else in this document is worth
-building until they are fixed, because until then attestation proves only that
-*some* MAA issued *a* token — not what code is running or whose key you are
-encrypting to.
-
-**a) The policy check is commented out.** Line 82:
-
-```ts
-// await validateAttestationPolicy(payload);      <-- and its import on line 5
-```
-
-`AttestationPolicyValidator.ts` is complete and correct — launch measurement,
-PCR values, PCR15 — and is currently dead code. Uncomment both and let it throw.
-
-**b) The JWKS URL is taken from the token's own header.** Lines 31–36 read `jku`
-from the JWT and fetch keys from it. A token can therefore nominate the key that
-verifies it, which makes the signature check circular. Always derive the JWKS URL
-from the pinned `issuer.url` in `src/environments/environments.ts`; delete the
-`jku` path.
-
-**c) Keep taking the public key from the verified token.**
-`extractPublicKeyFromJwtClaims` (`src/utils/cryptoUtils.ts:177-212`) already
-reads `x-ms-runtime.client-payload["public key"]`. Keep doing exactly that. The
-API also returns `public_key_pem` — **use it only to check it matches the one in
-the token, and abort if it does not.** If the UI encrypts to a key the middleware
-handed it without that check, a compromised middleware can substitute its own key
-and read every user's dataset. That check is the reason the tokens are in the
-response at all.
+Note: reference values (launch measurement, PCR15) are **not yet published**, so
+today the check proves genuine non-debuggable SEV-SNP but not *which* code is
+running. Structure the validator so those slot in without a rewrite.
 
 ---
 
-## 2. Attach the auth token to every request
+## API changes
 
-`src/store/**/thunks/*.ts`
+### Gone
 
-The access token currently reaches exactly one endpoint
-(`sendJwtsToAuthBackendThunk.ts:18`). Every `/jobs/*` and `/fleet/*` call needs
-`Authorization: Bearer <token>`. Add one axios interceptor rather than editing
-each thunk:
-
-```ts
-axios.interceptors.request.use((cfg) => {
-  const t = getStoredToken();
-  if (t) cfg.headers.Authorization = `Bearer ${t}`;
-  return cfg;
-});
-```
-
-Without it every job call comes back 401.
-
----
-
-## 3. The new flow
-
-### Step 1 — fetch and verify the fleet
-
-```
-GET /fleet/keys
-→ { "tees": [ { tee_id, public_key_pem, key_fingerprint, maa_jwt, jwt_exp } ],
-    "count": 3 }
-```
-
-Verify **every** entry's `maa_jwt` with the fixed `verifyJwtWithMAA`, and drop any
-that fails. If none survive, stop and tell the user the fleet is unavailable —
-never fall back to encrypting for an unverified key.
-
-The attestation panel should show the surviving count ("3 of 3 enclaves
-attested") rather than a single enclave's details.
-
-### Step 2 — encrypt, and wrap once per TEE
-
-Generate one AES-256 data key and one output key, as now. Encrypt the payload
-once. Then wrap both keys once per verified TEE — RSA-OAEP-SHA256, exactly the
-existing `encryptWithRSA` (`src/utils/cryptoUtils.ts:144-170`), just in a loop.
-
-Each wrap is a few microseconds on 32 bytes; wrapping for five TEEs is free.
-
-```ts
-const wrappedKeys: Record<string, WrappedKeyEntry> = {};
-for (const tee of verifiedTees) {
-  wrappedKeys[tee.tee_id] = {
-    key_fingerprint: tee.key_fingerprint,
-    wrapped_key: b64(await encryptWithRSA(dataKey, tee.publicKeyFromToken)),
-    output_wrapped_key: b64(await encryptWithRSA(outputKey, tee.publicKeyFromToken)),
-  };
-}
-```
-
-Note `tee.publicKeyFromToken` — the key extracted from the verified JWT, not the
-`public_key_pem` field. See §1c.
-
-### Step 3 — create the job
-
-```
-POST /jobs
-{
-  "application": "skald",              // dp | skald | skald_dicom | skald_image
-  "ingest_mode": "upload",             // or "blob"
-  "config_ciphertext": "gAAAAA...",    // the Fernet token you already build
-  "urls_ciphertext":   "...",          // BLOB MODE ONLY -- upload mode sends
-                                       // this at /upload/init, see step 4
-  "format": "csv",                     // upload mode only
-  "filename": "data.csv",
-  "base_iv": "<b64, 12 bytes>",
-  "output_base_iv": "<b64, 12 bytes>",
-  "wrapped_keys": { ...from step 2 }
-}
-→ 201 { job_id, state, ingest_mode, wrapped_for: ["tee-1","tee-2","tee-3"] }
-```
-
-Check `wrapped_for` is non-empty. A `409 No usable keys` means the fleet rotated
-between step 1 and step 3 — re-fetch `/fleet/keys` and redo steps 1–3. Rare
-(keys rotate daily) but handle it rather than showing a raw error.
-
-`ingest_mode: "blob"` jobs are queued immediately; skip to step 5.
-
-### Step 4 — upload chunks (upload mode only)
-
-**This does not exist in the UI today.** I checked all 12 remote branches for
-`enclave/upload`, `X-Chunk-SHA256`, and chunk-PUT patterns — no hits anywhere.
-The middleware and the enclave receiver are both written and tested; only the
-browser half is missing.
-
-```
-POST /jobs/<job_id>/upload/init
-{ total_bytes, chunk_size, total_chunks, filename, urls_ciphertext }
-
-PUT  /jobs/<job_id>/upload/chunk/<index>
-     X-Chunk-SHA256:           <hex sha256 of this chunk's CIPHERTEXT>
-     X-Chunk-Plaintext-SHA256: <hex sha256 of this chunk's PLAINTEXT>
-     body: raw ciphertext (ciphertext || 16-byte GCM tag)
-
-POST /jobs/<job_id>/upload/complete
-{ chunk_digest_root }
-→ 200 { state: "QUEUED", queue_position }
-```
-
-**Two digests per chunk, and they are not interchangeable.** The middleware holds
-only ciphertext — it has no key — so the ciphertext digest is the only thing it
-can verify on arrival. The enclave decrypts first and checks the *plaintext*
-against its digest, and builds the whole-file commitment from plaintext digests.
-Send the ciphertext digest where the plaintext one belongs and every chunk is
-rejected with a 400 that says nothing about why.
-
-    chunk_digest_root = sha256( concat( raw PLAINTEXT digests, in index order ) )
-
-**`urls_ciphertext` goes here, not with the job.** For an upload-mode job the
-encrypted `blobUrl` must read `enclave://upload/<job_id>` — and the job_id does
-not exist until the job is created. `/upload/init` is the first call after
-creation, so it is the earliest point you can encrypt it. Send all three URLs
-together, each Fernet-encrypted under the data key:
-
-```json
-{
-  "blobUrl":            "<fernet: enclave://upload/<job_id>>",
-  "keyVaultUrl":        "<fernet: https://...vault.azure.net/secrets/...>",
-  "outputContainerUrl": "<fernet: enclave://download>"
-}
-```
-
-The rest of the crypto must match the enclave byte for byte:
-
-| | |
+| Endpoint | Replacement |
 |---|---|
-| Cipher | AES-256-GCM |
-| Chunk nonce | `(base_iv as big-endian 96-bit int + index) mod 2^96`, 12 bytes |
-| AAD | `` `${jobId}:${index}:${totalChunks}` `` — **note: `job_id`, see below** |
-| Limits | ≤16 chunks, ≤64 MiB per chunk, ≤100 MB total (25 MB for excel) |
+| `GET /fleet/keys` | `GET /attestation` — returns 404 now |
 
-**The AAD uses `job_id` as the session id.** This is the one thing that will
-silently break everything if you get it wrong — a mismatched AAD fails the AEAD
-check inside the enclave with no useful error message. `job_id` is the only
-identifier that exists when you encrypt, since no TEE has been chosen yet. The
-enclave was changed specifically to accept it.
+`POST /fleet/warm` never existed on the middleware — only `GET /fleet` does. If
+`useFleetWarmup` appears to work today, it is swallowing a 404. See "Fleet
+warm-up" below.
 
-Reference implementations to match, both already written:
-`enclave/enclave_direct_upload.py:80-117` in the enclave repo
-(`derive_chunk_nonce`, `chunk_aad`, `chunk_digest_root`), and
-`tools/e2e_live.py` in the middleware repo, which does the whole client flow in
-Python against the live fleet — the closest thing to a reference client.
+### New: `GET /attestation`
 
-**Run `crypto_interop_verify.py` before wiring the real enclave.** It catches an
-AAD or nonce mistake in seconds, where the enclave costs you an hour.
+Unauthenticated by design: a user must be able to verify what this machine is
+*before* trusting it with anything, including their identity. The response holds
+only public values.
 
-Resume is supported: `GET /jobs/<job_id>/upload/status` returns the received
-chunk indices, so a reload can re-PUT only what is missing.
-
-### Step 5 — poll
-
-```
-GET /jobs/<job_id>
-→ { state, queue_position?, output_url?, error? }
+```jsonc
+{
+  "maa_jwt": "eyJhbGciOiJSUzI1NiIs...",   // verify this
+  "public_key": "MIIBIjANBgkq...",        // COMPARE only — never wrap to it
+  "fingerprint": "6edac462...",           // sha256 of the DER SPKI
+  "jwt_exp": 1788201459,
+  "key_wrap": "RSA-OAEP-SHA256"
+}
 ```
 
-States: `QUEUED` → `KEYED` → `DISPATCHING` → `RUNNING` → `COMPLETED` | `FAILED`
-| `CANCELLED`.
+The token is cached and refreshed well before `exp`, so this is fast and safe to
+call on page load. Two failure modes both return **503**, and in both the correct
+client behaviour is to refuse to upload and retry later — never to proceed:
 
-Poll every ~3s as now while non-terminal. Show `queue_position` while `QUEUED` —
-with several users this is the difference between "working" and "frozen".
+- `"Attestation unavailable"` — the machine cannot currently prove what it is.
+- `"Identity unusable"` — it cannot use its own private key, so a key wrapped for
+  it could never be opened. (This fires after a middleware deploy until it is
+  re-keyed.)
 
-`GET /jobs/<job_id>/events` returns the full transition history with timestamps,
-which is a much better progress display than the old 1-of-11 step counter and is
-worth using.
+### Changed: `POST /jobs`
 
-Also: `DELETE /jobs/<job_id>` cancels.
+`wrapped_keys` (a map keyed by `tee_id`) becomes two flat fields:
+
+```diff
+- "wrapped_keys": {
+-   "tee-1": { "key_fingerprint": "...", "wrapped_key": "...", "output_wrapped_key": "..." },
+-   "tee-2": { ... }
+- }
++ "wrapped_key": "<base64, 256 bytes of RSA-OAEP-SHA256 output>",
++ "output_wrapped_key": "<base64, 256 bytes>"
+```
+
+Both wrapped to the middleware's attested key. Everything else about the request
+is unchanged.
+
+Response:
+
+```diff
+- { "job_id": "...", "state": "...", "ingest_mode": "...", "wrapped_for": ["tee-1", "tee-2"] }
++ { "job_id": "...", "state": "...", "ingest_mode": "...", "keyed": true }
+```
+
+There is no longer a **409 "No usable keys"**. It existed because a wrap could be
+made for an enclave that had since rotated; nothing the browser wraps for can go
+stale now. `FleetRotatedError` and its retry can go.
+
+### Changed: `POST /jobs/<id>/key`
+
+Only needed if you create a job without a key and supply it later. The payload
+loses its enclave-specific fields:
+
+```diff
+- { "tee_id": "tee-1", "key_fingerprint": "...", "wrapped_key": "...", "output_wrapped_key": "..." }
++ { "wrapped_key": "...", "output_wrapped_key": "..." }
+```
+
+Accepted at any non-terminal state (409 only once the job is terminal). There is
+no deadline: an unkeyed job is simply never claimed, so it waits in the queue
+costing nothing rather than holding a machine hostage.
+
+### Changed: `GET /jobs/<id>`
+
+The `assignment` block is gone. It carried `tee_id`, `public_key_pem`,
+`key_fingerprint`, `maa_jwt` and `key_deadline` so the browser could verify and
+wrap for a specific enclave. Nothing needs it now.
+
+### Job states
+
+`ASSIGNED` and `EXPIRED` no longer exist.
+
+```
+CREATED → UPLOADING → QUEUED → KEYED → DISPATCHING → RUNNING → COMPLETED
+                                   ↘ FAILED / CANCELLED
+```
+
+`ASSIGNED` meant "a TEE is held while we wait for the browser to wrap a key for
+it" — a wait that can no longer happen. `EXPIRED` was its timeout. Any UI
+branching on either is dead code; anything rendering a *waiting-for-you* state
+should be removed rather than remapped, because there is nothing for the user to
+do between upload and completion.
 
 ---
 
-## 4. Run history comes from the server
+## File-by-file
 
-`src/components/pages/RunHistoryPage/RunHistoryPage.tsx`
+| File | Change |
+|---|---|
+| `store/fleet/thunks/fetchFleetKeysThunk.ts` | Collapses to a single `GET /attestation` + verify. `verifyFleetEntry`'s body is the logic to keep — same checks, one entry. No `Promise.allSettled`, no verified/rejected split. |
+| `store/fleet/fleetSlice.ts` | `VerifiedTee[]` → one verified middleware identity. The empty-fleet-is-not-a-failure special case goes: there is exactly one party and it is always up or the service is down. |
+| `types/fleetTypes.ts` | `FleetKeysResponse`, `FleetTeeResponseEntry`, `VerifiedTee`, `RejectedTee`, `WrappedKeyEntry` all go. Replace with one attestation response type. |
+| `store/jobs/thunks/submitJob.ts` | Substantially smaller. Drop `verifiedTees`, the `coldStart` flag, the `FleetRotatedError` retry, and the conditional `wrapped_keys` omission. `material.dispose()` becomes unconditional — there is no late wrap to keep keys alive for. |
+| `store/jobs/thunks/coldStart.ts` | **Delete the file.** It existed solely to wrap late for an enclave assigned after submission. |
+| `utils/jobCrypto.ts` → `buildJobKeys` | The `for (const tee of verifiedTees)` loop becomes one wrap. Signature takes the middleware's key instead of `VerifiedTee[]`. The retained-key machinery (`retainedDataKey`, deferred dispose) exists for the cold path and can be simplified. |
+| `types/jobTypes.ts` | Remove `"ASSIGNED"` / `"EXPIRED"` from the state union, `JobAssignment`, the `assignment` field, `wrapped_keys` from `CreateJobRequest`, and `FleetRotatedError`. |
+| `store/jobs/thunks/jobsApi.ts` | `submitJobKeyApi` payload as above. `warmFleetApi` — see below. |
+| `hooks/useFleetWarmup.ts` | See below. |
+| `MAAVerification/AttestationPolicyValidator.ts` | **Enable it.** Now verifying the middleware rather than an enclave, so its reference values will be the middleware's. |
+| `hooks/useDevAttestation.ts` | Points at fleet attestation; retarget to `/attestation`. |
 
-Replace `localStorage["spider.runHistory"]` with:
+### Fleet warm-up
 
-```
-GET /jobs?limit=50
-→ { "jobs": [ { job_id, application, state, output_url, created_at, finished_at } ] }
-```
+`useFleetWarmup` posts to `POST /fleet/warm`, which the middleware does not
+implement. Its comment also refers to a "reservation TTL" that does not exist —
+`SCHED_IDLE_DEALLOCATE_SECONDS` is an *idle deallocation* timer, not a
+reservation the browser can hold.
 
-Server-side history is what makes "close your tab and come back later" real. Keep
-localStorage as a display cache if you like, but the server is the source of
-truth.
-
-While you're in there: the UI currently calls `GET/POST /enclave/run-history`,
-which **does not exist on the middleware** and 404s silently
-(`outputPage.tsx:147-149, 214-216`). Those calls can go.
-
----
-
-## 5. What can be deleted
-
-- The `/enclave/deploy` → `/enclave/jwt` poll → `/enclave/bundle/upload`
-  sequence in `Summary.tsx:262-271` and `LocalFileSelector.tsx:188-214`.
-- `deployEnclaveThunk.ts`, `fetchJWTThunk.ts`'s polling loop, `sendBundleToTeeThunk.ts`.
-- The dead legacy thunks that target the old Flask endpoints: `runPipelineThunk.ts`,
-  `runSkaldPassThunk.ts`, `runTeePipelineThunk.ts`, `getDatasetListThunk.ts`.
-- `uploadConfigThunk.ts` fires an axios request **at module import** against a
-  hardcoded local path (`/home/amarthya/IUDX/DP/testConfigs/demo.json`). It is
-  not imported anywhere so it is currently inert, but delete it.
-
-`/privacy/*` (the LLM assistant) and `/enclave/referencevalues` are unchanged.
+Warming is also less useful now. The scheduler starts an enclave from queue depth
+the moment a job is queued, and a job no longer waits on the browser, so the cold
+start overlaps work the user is not waiting on. Simplest correct move: **delete
+the hook and `warmFleetApi`.** If you want to keep pre-warming, say so and the
+endpoint can be added properly — but it should not stay as a call into a 404.
 
 ---
 
-## Testing without a real enclave
+## What has not changed
 
-The middleware runs standalone with mock enclaves and no Azure:
+- Chunked upload: `upload/init`, `upload/chunk/N`, `upload/complete`, the two
+  per-chunk digest headers (`X-Chunk-SHA256` over ciphertext,
+  `X-Chunk-Plaintext-SHA256` over plaintext), and the digest-root computation.
+- AES-256-GCM chunk encryption: `base_iv`, nonce derivation, AAD.
+- Fernet config/URL encryption and `ENCLAVE_UPLOAD_SCHEME`.
+- `RSA-OAEP-SHA256` as the wrap algorithm — only the recipient changed.
+- Auth, ownership scoping, `GET /jobs`, `/events`, cancel, output retrieval.
+- `GET /fleet` still exists for an operator view.
 
-```bash
-cd p3dx-buffer-middleware
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-AZURE_COMPUTE_DRY_RUN=1 .venv/bin/python -m unittest discover -s tests
-```
+---
 
-`tests/mock_enclave.py` implements the enclave contract in stdlib and can be told
-to fail on demand, so the whole UI flow can be exercised against it.
+## Suggested order
 
-One caveat while `JWT_VERIFY=0`: the middleware base64-decodes the auth token
-without checking its signature. Any token with a `sub` claim works, which is
-convenient for development and **is not authentication** — it is being switched
-on before this ships.
+1. Add `GET /attestation` + verification, keeping `/fleet/keys` calls alive
+   locally so nothing breaks mid-edit.
+2. Switch `buildJobKeys` and `POST /jobs` to the single key.
+3. Delete `coldStart.ts`, the `ASSIGNED`/`EXPIRED` handling, and
+   `FleetRotatedError`.
+4. Remove the fleet slice/types and the warm-up hook.
+5. **Enable `validateAttestationPolicy`.**
+
+A useful checkpoint after step 2: submit a job, close the tab, and confirm it
+still completes. That is the property this whole change exists to deliver, and it
+is worth seeing directly.
+
+## Current dev environment
+
+- Middleware: `BufferMiddleware-CVM` — `4.240.9.35:4000` (private `10.30.0.5`)
+- Fleet: `kanon-tee-1..5`, all running the new enclave code with per-run keys
+- The old non-confidential `BufferMiddleware` (`20.207.206.172`) is **stopped**;
+  its scheduler competed with the new one for the same fleet.
