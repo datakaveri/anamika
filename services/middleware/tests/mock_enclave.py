@@ -55,6 +55,9 @@ class MockEnclave:
 
         # Observable state, for assertions.
         self.deploys: list[str] = []
+        #: Job whose deploy has been started and is now waiting for its bundle.
+        #: The real enclave reaches this at step 7; see /enclave/state below.
+        self.deployed_job: str | None = None
         self.uploads: dict[str, dict] = {}
         self.bundles: list[dict] = []
         self.completed: list[str] = []
@@ -136,13 +139,31 @@ class MockEnclave:
                 if self.path == "/enclave/state":
                     # Mirrors the real enclave's step counter: 0 idle, 1..10
                     # mid-pipeline, 11 complete. The scheduler reads this to
-                    # avoid deploying onto an enclave that is still working.
+                    # avoid deploying onto an enclave that is still working,
+                    # and to know when a deploy has got far enough to be handed
+                    # a key.
+                    #
+                    # Reporting step 7 after a deploy is not decoration. The real
+                    # /enclave/deploy is asynchronous — it Popens the deploy
+                    # script and returns immediately — and the scheduler now
+                    # waits for step 7 ("waiting for bundle") before wrapping a
+                    # key. A mock that stayed at 0 until a job was *running*
+                    # would deadlock every dispatch, and one that jumped
+                    # straight to 10 would hide the wait entirely.
                     with mock._lock:
                         busy = mock.force_busy or mock.concurrent_jobs > 0
+                        deployed = mock.deployed_job
+                    if busy:
+                        step, title = 10, "Running application"
+                    elif deployed:
+                        step, title = 7, "Waiting for encrypted bundle"
+                    else:
+                        step, title = 0, "Inactive"
                     return self._send(200, {
-                        "step": 10 if busy else 0,
+                        "step": step,
                         "maxSteps": 11,
-                        "title": "Running application" if busy else "Inactive",
+                        "title": title,
+                        "job_id": deployed or "",
                     })
                 return self._send(404, {"error": "not found"})
 
@@ -156,6 +177,7 @@ class MockEnclave:
                     payload = json.loads(body or b"{}")
                     with mock._lock:
                         mock.deploys.append(payload.get("job_id", ""))
+                        mock.deployed_job = payload.get("job_id", "")
                     return self._send(200, {"status": "deploying"})
 
                 if path == "/enclave/upload/init":
@@ -216,11 +238,22 @@ class MockEnclave:
 
         return Handler
 
+    def _clear_deploy(self, job_id: str) -> None:
+        """Drop the "waiting for bundle" state once the run is over.
+
+        Left set, /enclave/state would report step 7 forever and the scheduler's
+        busy check would treat the enclave as permanently mid-pipeline — it would
+        take one job and never another.
+        """
+        if self.deployed_job == job_id:
+            self.deployed_job = None
+
     def _run_job(self, job_id: str) -> None:
         time.sleep(self.run_seconds)
         with self._lock:
             self.concurrent_jobs -= 1
             self.completed.append(job_id)
+            self._clear_deploy(job_id)
         if self.fail_mode == "silent" or not self.callback_url:
             return
         try:

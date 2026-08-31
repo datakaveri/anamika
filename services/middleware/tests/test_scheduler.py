@@ -554,6 +554,56 @@ class TestAttestationHappensAfterDeploy(SchedulerTestCase):
         )
 
 
+class TestWaitsForTheDeployToBeReady(unittest.TestCase):
+    """POST /enclave/deploy is asynchronous, and that is the whole hazard.
+
+    It Popens deploy_enclave.py and answers within milliseconds, while the
+    enclave goes on to mint its per-run keypair at step 2 and block for the
+    bundle at step 7. Attesting against the state a few milliseconds later
+    captures the *previous* run's key — which is what a real job hit, three
+    times, as a bare 400 from /enclave/bundle/upload.
+
+    Moving the attestation after the deploy call was necessary and not
+    sufficient: "after the call returns" and "after the work finishes" are not
+    the same thing when the call is asynchronous.
+    """
+
+    def client(self):
+        return TeeClient("tee-x", "http://127.0.0.1:9")
+
+    def test_returns_once_the_enclave_asks_for_the_bundle(self):
+        with patch.object(TeeClient, "state",
+                          return_value={"step": 7, "maxSteps": 11, "job_id": "j1"}):
+            self.client().wait_until_ready_for_bundle("j1")
+
+    def test_keeps_waiting_while_the_deploy_is_still_early(self):
+        """Step 2 is where the keypair is minted. Wrapping a key at that moment
+        races the very thing being waited for."""
+        with patch.object(TeeClient, "state",
+                          return_value={"step": 2, "maxSteps": 11, "job_id": "j1"}):
+            with self.assertRaises(TeeError) as ctx:
+                self.client().wait_until_ready_for_bundle("j1", timeout=1)
+        self.assertIn("did not reach the bundle wait", str(ctx.exception))
+
+    def test_a_step_count_for_another_job_is_not_ours(self):
+        """A singleton status endpoint will happily report someone else's
+        progress. Treating it as ours would send this job's key into a machine
+        busy with a different one."""
+        with patch.object(TeeClient, "state",
+                          return_value={"step": 9, "job_id": "someone-else"}):
+            with self.assertRaises(TeeError) as ctx:
+                self.client().wait_until_ready_for_bundle("j1", timeout=1)
+        self.assertIn("not j1", str(ctx.exception))
+
+    def test_an_unreachable_enclave_keeps_polling_then_times_out(self):
+        """The manager refuses connections briefly while it restarts; that is
+        not a reason to abandon the deploy, only to keep waiting."""
+        with patch.object(TeeClient, "state", side_effect=TeeError("connection refused")):
+            with self.assertRaises(TeeError) as ctx:
+                self.client().wait_until_ready_for_bundle("j1", timeout=1)
+        self.assertIn("did not reach the bundle wait", str(ctx.exception))
+
+
 class TestOwnership(SchedulerTestCase):
     n_tees = 1
 

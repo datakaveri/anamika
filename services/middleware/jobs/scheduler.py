@@ -386,17 +386,23 @@ class Scheduler:
 
             client.deploy(compose_url, job_id)
 
-            # Attest and re-key AFTER the deploy, and the order is not arbitrary.
+            # Wait for the deploy to actually get somewhere before attesting.
             #
-            # `deploy` mints the enclave's keypair for this run — that is what
-            # "ephemeral per-run keys" means. Attesting first therefore wraps the
-            # data key for a key that deploy then throws away, and the enclave
-            # rejects the bundle it cannot decrypt. That failed three times per
-            # job with a bare `400` from /enclave/bundle/upload, which named the
-            # symptom and not the cause.
+            # `deploy` returns in milliseconds — it Popens deploy_enclave.py and
+            # answers "execution has started". The enclave then mints its per-run
+            # keypair at step 2 and blocks for the bundle at step 7. Attesting
+            # against the few-millisecond-old state captures the *previous* run's
+            # key, which deploy is in the middle of replacing, so the enclave gets
+            # a bundle it cannot decrypt and answers a bare 400.
             #
-            # Attesting here is also the stronger position: the deploy extends
-            # the application image digest into PCR11, so a token minted now
+            # Moving the attestation after the deploy call was necessary and not
+            # sufficient: "after the call returns" and "after the work finishes"
+            # are different things when the call is asynchronous.
+            client.wait_until_ready_for_bundle(job_id)
+
+            # Now the key we wrap for is the key the enclave is holding. This is
+            # also the stronger place to attest: the deploy has extended the
+            # application image digest into PCR11, so a token minted here
             # describes the enclave *with this job's image loaded*, where one
             # minted earlier could only describe the machine before it.
             keys = self._attest_and_rekey(tee, stored)

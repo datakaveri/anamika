@@ -17,6 +17,7 @@ import binascii
 import hashlib
 import logging
 import os
+import time
 
 import requests
 
@@ -24,6 +25,17 @@ from jobs import spool
 
 IDENTITY_TIMEOUT = int(os.getenv("TEE_IDENTITY_TIMEOUT", "10"))
 DEPLOY_TIMEOUT   = int(os.getenv("TEE_DEPLOY_TIMEOUT", "30"))
+
+#: Step at which deploy_enclave.py blocks waiting for the encrypted bundle.
+#: Steps 1-6 spawn the TEE, mint the per-run keypair, measure the code and image,
+#: attest, and publish the JWT; only then is the enclave ready to be given a key.
+BUNDLE_WAIT_STEP = int(os.getenv("TEE_BUNDLE_WAIT_STEP", "7"))
+
+#: How long to wait for a deploy to reach that step. Generous: it includes a
+#: Docker image pull, which on a cold node with a new image is minutes. The
+#: enclave's own bundle wait is 300s, so overshooting that is pointless.
+DEPLOY_READY_TIMEOUT = int(os.getenv("TEE_DEPLOY_READY_TIMEOUT", "300"))
+DEPLOY_POLL_SECONDS = float(os.getenv("TEE_DEPLOY_POLL_SECONDS", "3"))
 JSON_TIMEOUT     = int(os.getenv("TEE_JSON_TIMEOUT", "30"))
 CHUNK_TIMEOUT    = int(os.getenv("TEE_CHUNK_TIMEOUT", "300"))
 #: Fresh attestation runs AttestationClient plus TPM reads; it is slow on
@@ -107,6 +119,55 @@ class TeeClient:
 
     def status(self) -> dict:
         return self._json("GET", "/enclave/status", timeout=JSON_TIMEOUT)
+
+    def wait_until_ready_for_bundle(self, job_id: str, timeout: int = DEPLOY_READY_TIMEOUT) -> None:
+        """Block until the enclave's deploy has reached the bundle wait.
+
+        `POST /enclave/deploy` only *spawns* deploy_enclave.py — it Popens the
+        subprocess and answers "execution has started" within milliseconds. The
+        enclave then works through eleven steps, minting its per-run keypair at
+        step 2 and blocking for the bundle at step 7.
+
+        That gap is not cosmetic. Attesting and wrapping a key in the first few
+        milliseconds captures whatever keypair the *previous* run left behind,
+        which deploy is about to replace — so the enclave receives a bundle it
+        cannot decrypt and answers a bare 400. Waiting until it is actually
+        asking for the bundle is what makes the key we wrap the key it holds.
+
+        Polls rather than trusting a fixed sleep: the deploy pulls a Docker image
+        and its duration is not predictable, and a sleep long enough to be safe
+        would be wasted on every fast dispatch.
+        """
+        deadline = time.monotonic() + timeout
+        last_step = -1
+        while time.monotonic() < deadline:
+            try:
+                state = self.state()
+            except TeeError:
+                # A restarting enclave manager refuses connections briefly.
+                # Keep waiting; the deadline is the real limit.
+                time.sleep(DEPLOY_POLL_SECONDS)
+                continue
+
+            step = int(state.get("step", 0) or 0)
+            reported = state.get("job_id") or ""
+            # A step count belonging to some other job says nothing about ours.
+            if reported and reported != job_id:
+                raise TeeError(
+                    f"{self.tee_id} is running job {reported}, not {job_id}"
+                )
+            if step != last_step:
+                logging.info("%s deploy at step %d/%s", self.tee_id, step,
+                             state.get("maxSteps", "?"))
+                last_step = step
+            if step >= BUNDLE_WAIT_STEP:
+                return
+            time.sleep(DEPLOY_POLL_SECONDS)
+
+        raise TeeError(
+            f"{self.tee_id} did not reach the bundle wait (step {BUNDLE_WAIT_STEP}) "
+            f"within {timeout}s; last seen at step {last_step}"
+        )
 
     def fresh_jwt(self) -> dict:
         return self._json("GET", "/enclave/jwt/fresh", timeout=ATTEST_TIMEOUT)
