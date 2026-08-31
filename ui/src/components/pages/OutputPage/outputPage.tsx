@@ -1,4 +1,4 @@
-import { useEffect, useContext, useRef } from "react";
+import { useEffect, useContext, useRef, useState } from "react";
 import { useTheme } from "@mui/material/styles";
 import { useDispatch, useSelector } from "react-redux";
 import { FormValuesContext } from "@/components/pages";
@@ -13,8 +13,9 @@ import ImageOutput from "./ImageOutput";
 import DirectOutput from "./DirectOutput";
 import { getLocalDatasetFormat } from "@/store/localDataset/localDatasetSlice";
 import { getIsDirectUpload } from "@/store/directUpload/directUploadSlice";
-import axios from "axios";
-import { tee_url } from "@/environments/environments";
+import { pollJob, fetchJobEvents, cancelJob, JOB_ID_KEY } from "@/store/jobs/jobsSlice";
+import JobProgress from "@/components/ReusableComponents/JobProgress/JobProgress";
+import { isTerminalJobState } from "@/types/jobTypes";
 import { incrementByAmount } from "@/store/counter/counterSlice";
 import { setPass1Result, getSkaldSelectedCell } from "@/store/skaldPass/skaldPassSlice";
 import { clearEncryptedBundle } from "@/store/encryption/encryptionSlice";
@@ -29,7 +30,6 @@ const POLLING_INTERVAL = 3000; // 3 seconds
 const MAX_DIRECT_OUTPUT_WAIT_TICKS = 30;
 const RUN_HISTORY_KEY = "spider.runHistory";
 const HISTORY_OUTPUT_MODE_KEY = "spider.historyOutputMode";
-const RUN_HISTORY_ENDPOINT = `${tee_url.url}/enclave/run-history`;
 
 type RunHistoryItem = {
 	id: string;
@@ -38,18 +38,6 @@ type RunHistoryItem = {
 	status: string;
 	outputSnapshot?: unknown;
 	formSnapshot?: unknown;
-};
-
-const normalizeRunHistory = (payload: unknown): RunHistoryItem[] => {
-	if (Array.isArray(payload)) return payload as RunHistoryItem[];
-	if (
-		payload &&
-		typeof payload === "object" &&
-		Array.isArray((payload as { history?: unknown }).history)
-	) {
-		return (payload as { history: RunHistoryItem[] }).history;
-	}
-	return [];
 };
 
 const readLocalRunHistory = (): RunHistoryItem[] => {
@@ -155,28 +143,68 @@ const OutputPage = () => {
 	};
 
 	useEffect(() => {
-		// Initial fetch
+		// Initial fetch, only when there is no job to follow. With a job id the
+		// output is fetched on COMPLETED instead, so a queued job does not spend its
+		// wait asking a global endpoint about somebody else's run.
 		if (isHistoryOutputMode) return;
+		if (sessionStorage.getItem(JOB_ID_KEY)) return;
 		dispatch(fetchOutput());
 	}, [dispatch, isHistoryOutputMode]);
 
+	// Poll the job, not a global status endpoint.
+	//
+	// With several enclaves and a queue there is no single "current run" any more:
+	// /enclave/status would answer about whichever enclave happened to reply, which
+	// is meaningless when someone else's job is running on it. The job id is the
+	// only thing that identifies this user's work.
+	const jobId = useSelector((state: RootState) => state.jobs.currentJobId)
+		|| sessionStorage.getItem(JOB_ID_KEY);
+	const jobState = useSelector((state: RootState) => state.jobs.state);
+	const queuePosition = useSelector((state: RootState) => state.jobs.queuePosition);
+	const jobError = useSelector((state: RootState) => state.jobs.error);
+	const coldStartState = useSelector((state: RootState) => state.jobs.coldStartState);
+	const jobEvents = useSelector((state: RootState) => state.jobs.events);
+	const [cancelling, setCancelling] = useState(false);
+
+	const handleCancelJob = async () => {
+		if (!jobId) return;
+		setCancelling(true);
+		try {
+			await dispatch(cancelJob(jobId)).unwrap();
+		} catch {
+			// The slice records the reason; a failed cancel usually means the job
+			// reached a terminal state on its own while the request was in flight.
+		} finally {
+			setCancelling(false);
+		}
+	};
+
+	useEffect(() => {
+		if (isHistoryOutputMode || !jobId) return;
+		if (isTerminalJobState(jobState)) return;
+
+		dispatch(pollJob(jobId));
+		const id = setInterval(() => {
+			dispatch(pollJob(jobId));
+		}, POLLING_INTERVAL);
+		return () => clearInterval(id);
+	}, [dispatch, isHistoryOutputMode, jobId, jobState]);
+
+	// The transition history is a far better progress display than a step counter,
+	// and it only changes on state changes — so fetch it on each one, not on a timer.
+	useEffect(() => {
+		if (isHistoryOutputMode || !jobId || !jobState) return;
+		dispatch(fetchJobEvents(jobId));
+	}, [dispatch, isHistoryOutputMode, jobId, jobState]);
+
+	// COMPLETED is the signal that the result exists. Fetching the output payload
+	// before then is what the old status polling did, and with a queue it means
+	// asking for a result while the job has not even been dispatched yet.
 	useEffect(() => {
 		if (isHistoryOutputMode) return;
-		const hydrateRunHistory = async () => {
-			try {
-				const res = await axios.get(RUN_HISTORY_ENDPOINT, {
-					params: { limit: 50 },
-				});
-				const remoteHistory = normalizeRunHistory(res.data).slice(0, 50);
-				if (remoteHistory.length > 0) {
-					localStorage.setItem(RUN_HISTORY_KEY, JSON.stringify(remoteHistory));
-				}
-			} catch {
-				// Keep local storage history when remote history API is unavailable.
-			}
-		};
-		void hydrateRunHistory();
-	}, [isHistoryOutputMode]);
+		if (jobState !== "COMPLETED") return;
+		dispatch(fetchOutput());
+	}, [dispatch, isHistoryOutputMode, jobState]);
 
 	// The enclave flips status to "success" when the pipeline finishes, but in
 	// direct mode it still has to encrypt the result and upload it to blob before
@@ -234,39 +262,73 @@ const OutputPage = () => {
 			outputSnapshot: output,
 			formSnapshot,
 		};
-		const syncRunHistory = async () => {
-			let existingHistory = readLocalRunHistory();
-			try {
-				const res = await axios.get(RUN_HISTORY_ENDPOINT, {
-					params: { limit: 50 },
-				});
-				existingHistory = normalizeRunHistory(res.data);
-			} catch {
-				// Use local history if remote API is unavailable.
-			}
-
-			const next = [
-				entry,
-				...existingHistory.filter((historyEntry) => historyEntry.id !== entry.id),
-			].slice(0, 50);
+		// Local only. The server's own job list (GET /jobs) is the source of truth
+		// for history now; this cache just keeps the last-viewed output snapshot
+		// around for instant re-display, which the job list does not carry.
+		const next = [
+			entry,
+			...readLocalRunHistory().filter((historyEntry) => historyEntry.id !== entry.id),
+		].slice(0, 50);
+		try {
 			localStorage.setItem(RUN_HISTORY_KEY, JSON.stringify(next));
-
-			try {
-				await axios.post(RUN_HISTORY_ENDPOINT, {
-					history: next,
-				});
-			} catch {
-				// Keep local copy even if remote save fails.
-			}
-		};
-		void syncRunHistory();
+		} catch {
+			/* quota or private mode — the cache is best-effort */
+		}
 		hasRecordedSuccessRef.current = true;
 	}, [isDPFlow, isHistoryOutputMode, output, output?.status, values]);
 
+	/**
+	 * What the job is actually doing, in the user's terms.
+	 *
+	 * QUEUED with a position is the case worth spelling out: with several users
+	 * sharing five enclaves, "waiting behind 3 jobs" and "frozen" look identical
+	 * unless the queue position is on screen.
+	 */
+	const jobStateMessage = (): string | null => {
+		// The cold-start wait looks like an ordinary queue from the outside, but it
+		// is the one case where closing the tab loses the job: the key has not been
+		// handed over yet and only this page has it.
+		if (coldStartState) {
+			return coldStartState === "ASSIGNED"
+				? "An enclave is ready — sealing your key to it now…"
+				: "Starting an enclave for your job (this takes a couple of minutes). " +
+						"Keep this tab open until it is ready.";
+		}
+		switch (jobState) {
+			case "QUEUED":
+				return queuePosition && queuePosition > 0
+					? `Queued — ${queuePosition} ${queuePosition === 1 ? "job" : "jobs"} ahead of yours. ` +
+							`You can close this tab; the result will be waiting in your run history.`
+					: "Queued — waiting for an enclave to free up. You can close this tab.";
+			case "KEYED":
+			case "ASSIGNED":
+			case "DISPATCHING":
+				return "An enclave has been assigned and is starting your job…";
+			case "RUNNING":
+				return "Running inside the enclave — this may take a few minutes…";
+			default:
+				return null;
+		}
+	};
+
 	const renderProcessingState = () => (
 		<Box sx={{ p: 3 }}>
+			<JobProgress
+				jobId={jobId}
+				state={jobState}
+				queuePosition={queuePosition}
+				events={jobEvents}
+				error={jobState === "FAILED" ? jobError : null}
+				onCancel={handleCancelJob}
+				cancelling={cancelling}
+			/>
+			{jobState === "FAILED" && jobError && (
+				<Alert severity="error" sx={{ mb: 2 }}>
+					{jobError}
+				</Alert>
+			)}
 			<Typography variant="body2" sx={{ color: isDark ? "primary.main" : "#1d4ed8", fontWeight: 500, mb: 3, textAlign: "center" }}>
-				{output?.message || "Pipeline running — this may take a few minutes…"}
+				{jobStateMessage() || output?.message || "Pipeline running — this may take a few minutes…"}
 			</Typography>
 
 			{/* Animated pipeline stages */}

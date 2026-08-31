@@ -4,6 +4,7 @@ import HashingWithSalt from "./HashingWithSalt/HashingWithSalt";
 import Masking from "./Masking/Masking";
 import Tokenization from "./Tokenization/Tokenization";
 import Charcloak from "./Charcloak/Charcloak";
+import FreeTextAnonymization from "./FreeTextAnonymization/FreeTextAnonymization";
 import { Alert, Box, Button, CardHeader, IconButton, Tooltip, Typography } from "@mui/material";
 import { FormControlContext, FormValuesContext } from "@/components/pages";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -21,6 +22,7 @@ import { Phase2Result } from "@/types/privacyAssistantTypes";
 import TechniquePreview from "./TechniquePreview";
 import PrivacyAssistantModal from "@/pages/PrivacyAssistant/PrivacyAssistantModal";
 import ManualConfigModal from "@/pages/PrivacyAssistant/ManualConfigModal";
+import { PRIVACY_ASSISTANT_ENABLED } from "@/environments/environments";
 import DicomViewer from "@/components/ReusableComponents/DicomViewer/DicomViewer";
 import ImagePreview from "@/components/ReusableComponents/ImagePreview/ImagePreview";
 import { readDicom } from "@/utils/dicom";
@@ -38,10 +40,6 @@ import {
 	getHierarchies,
 } from "@/store/privacyAssistant/privacyAssistantSlice";
 
-// Privacy Assistant is temporarily disabled for this build — flip back to
-// true to restore it (see also the matching CHATBOT_ENABLED flag in Router.tsx).
-const PRIVACY_ASSISTANT_ENABLED = true;
-
 const TECHNIQUE_TO_OPERATION: Record<string, string> = {
 	suppress: "suppress",
 	hashing_with_salt: "hashing_with_salt",
@@ -49,6 +47,7 @@ const TECHNIQUE_TO_OPERATION: Record<string, string> = {
 	masking: "masking",
 	tokenization: "tokenization",
 	charcloak: "charcloak",
+	free_text_anonymization: "free_text_anonymization",
 	quasi_categorical: "SKALD",
 	quasi_numerical: "SKALD",
 };
@@ -154,7 +153,7 @@ const KAnonymization = () => {
 		const nextOps = [...currentOps];
 		let opsChanged = false;
 
-		const simpleFields = ["suppress", "hashing_with_salt", "encrypt", "masking", "tokenization", "charcloak"];
+		const simpleFields = ["suppress", "hashing_with_salt", "encrypt", "masking", "tokenization", "charcloak", "free_text_anonymization"];
 
 		freshOverrides.forEach(({ column, new_action }) => {
 			// Ensure operation is present
@@ -347,6 +346,7 @@ const toArray = (value: unknown): string[] => {
 		const parsedMasking = parseMaskingSuggestions(response.masking);
 		const tokenizationColumns = toColumnArray(response.tokenization || []);
 		const charcloakColumns = toArray(response.charcloak || []);
+		const freeTextAnonymizationColumns = toArray(response.free_text_anonymization || []);
 
 		if (quasiIdentifiers.length > 0) {
 			form.change(`${dataType}.quasi_identifiers`, quasiIdentifiers);
@@ -387,6 +387,9 @@ const toArray = (value: unknown): string[] => {
 		if (charcloakColumns.length > 0) {
 			form.change(`${dataType}.charcloak`, charcloakColumns);
 		}
+		if (freeTextAnonymizationColumns.length > 0) {
+			form.change(`${dataType}.free_text_anonymization`, freeTextAnonymizationColumns);
+		}
 
 		const currentOperations = Array.isArray(values?.operations)
 			? values.operations
@@ -404,6 +407,7 @@ const toArray = (value: unknown): string[] => {
 		if (parsedMasking.columns.length > 0) addOperation("masking");
 		if (tokenizationColumns.length > 0) addOperation("tokenization");
 		if (charcloakColumns.length > 0) addOperation("charcloak");
+		if (freeTextAnonymizationColumns.length > 0) addOperation("free_text_anonymization");
 		if (quasiIdentifiers.length > 0) addOperation("SKALD");
 
 		form.change("operations", nextOperations);
@@ -503,6 +507,9 @@ const toArray = (value: unknown): string[] => {
 			case "charcloak":
 				form.change(`${dataType}.charcloak`, []);
 				break;
+			case "free_text_anonymization":
+				form.change(`${dataType}.free_text_anonymization`, []);
+				break;
 			case "SKALD":
 				form.change(`${dataType}.quasi_identifiers`, []);
 				form.change(`${dataType}.generalize`, []);
@@ -569,7 +576,7 @@ const toArray = (value: unknown): string[] => {
 			<CardHeader title={"K-Anonymization"} />
 			<div className="formComponent">
 				<Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-					{PRIVACY_ASSISTANT_ENABLED ? (
+					{PRIVACY_ASSISTANT_ENABLED && (
 						<Box
 							sx={{
 								position: "relative",
@@ -617,28 +624,6 @@ const toArray = (value: unknown): string[] => {
 								Privacy Assistant
 							</Button>
 						</Box>
-					) : (
-						<Tooltip title="AI Privacy Assistant — coming soon">
-							<span>
-								<Button
-									variant="contained"
-									size="large"
-									disabled
-									startIcon={<AutoFixHighIcon sx={{ fontSize: 22 }} />}
-									sx={{
-										px: 3,
-										py: 1.25,
-										fontSize: "0.95rem",
-										fontWeight: 700,
-										borderRadius: "10px",
-										textTransform: "none",
-										letterSpacing: 0.2,
-									}}
-								>
-									Privacy Assistant — Coming Soon
-								</Button>
-							</span>
-						</Tooltip>
 					)}
 
 					<Button
@@ -663,11 +648,13 @@ const toArray = (value: unknown): string[] => {
 				</Box>
 			</div>
 
-			<PrivacyAssistantModal
-				open={assistantOpen}
-				onClose={() => setAssistantOpen(false)}
-				onApply={handleApplyPhase2}
-			/>
+			{PRIVACY_ASSISTANT_ENABLED && (
+				<PrivacyAssistantModal
+					open={assistantOpen}
+					onClose={() => setAssistantOpen(false)}
+					onApply={handleApplyPhase2}
+				/>
+			)}
 
 			<ManualConfigModal
 				open={manualConfigOpen}
@@ -728,6 +715,10 @@ const toArray = (value: unknown): string[] => {
 
 			{values.operations?.includes("charcloak") && (
 				<TechniqueSection operation="charcloak" onDelete={handleDeleteTechnique}><Charcloak /></TechniqueSection>
+			)}
+
+			{values.operations?.includes("free_text_anonymization") && (
+				<TechniqueSection operation="free_text_anonymization" onDelete={handleDeleteTechnique}><FreeTextAnonymization /></TechniqueSection>
 			)}
 
 			{isARXSelected && <ARX />}

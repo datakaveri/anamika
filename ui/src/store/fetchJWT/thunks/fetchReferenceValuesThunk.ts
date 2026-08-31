@@ -1,4 +1,5 @@
 import axios from "axios";
+import { tee_url } from "@/environments/environments";
 
 export interface ReferenceValuesResponse {
   attributes: any;
@@ -16,7 +17,7 @@ export interface ParsedReferenceValues {
 export const getReferenceValues = async (): Promise<ParsedReferenceValues> => {
 
   const res = await axios.get<ReferenceValuesResponse>(
-    "https://flowgate.iudx.org.in/enclave/referencevalues"
+    `${tee_url.url}/enclave/referencevalues`
   );
 
   if (!res.data?.value) {

@@ -1,7 +1,7 @@
 /**
  * Direct dataset upload worker.
  *
- * ALL encryption happens here, never on the main thread — both so the UI stays
+ * ALL DATASET encryption happens here, never on the main thread — both so the UI stays
  * responsive during a multi-minute upload and so dataset plaintext never touches
  * the main-thread heap.
  *
@@ -17,7 +17,10 @@
  *   3. Zero and release the plaintext the instant encryption returns, BEFORE the
  *      upload starts — the network round trip is the longest phase of the cycle
  *      and plaintext must not be alive for it.
- *   4. Zero key material in a finally block on every exit path.
+ *   4. Keys arrive as non-extractable CryptoKeys and are never held as bytes
+ *      here, so there is nothing in this file to zero. (The raw key exists only
+ *      briefly on the main thread, where it must be wrapped for each enclave
+ *      before the job can be created; jobCrypto.ts zeroes it there.)
  *   5. Raw Uint8Array bodies. No Blob wrapping, no FormData, and above all no
  *      base64 (a base64'd 64 MiB chunk is ~179 MB as UTF-16 on its own).
  *   6. Retry re-derives. A failed chunk is re-sliced and re-encrypted from the
@@ -26,18 +29,11 @@
  */
 
 import {
-	generateAesKey,
-	generateBaseIv,
-	importAesGcmKey,
-	importRSAPublicKey,
-	encryptWithRSA,
 	encryptChunkAesGcm,
 	deriveChunkNonce,
 	chunkAad,
 	chunkDigestRoot,
 	sha256Hex,
-	arrayBufferToBase64,
-	teePublicKeyFingerprint,
 	zeroArrayBuffer,
 } from "@/utils/cryptoUtils";
 import type {
@@ -52,12 +48,6 @@ let activeXhr: XMLHttpRequest | null = null;
 
 function post(msg: DatasetUploadResponse) {
 	self.postMessage(msg);
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-	return arrayBufferToBase64(
-		bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
-	);
 }
 
 class CancelledError extends Error {
@@ -121,7 +111,8 @@ async function postJson<T>(
 function putChunk(
 	url: string,
 	accessToken: string,
-	digestHex: string,
+	ciphertextDigestHex: string,
+	plaintextDigestHex: string,
 	body: Uint8Array,
 	timeoutMs: number,
 	onProgress: (bytesSentThisChunk: number) => void
@@ -133,7 +124,15 @@ function putChunk(
 		xhr.timeout = timeoutMs;
 		xhr.setRequestHeader("Content-Type", "application/octet-stream");
 		xhr.setRequestHeader("Authorization", `Bearer ${accessToken}`);
-		xhr.setRequestHeader("X-Chunk-SHA256", digestHex);
+		// Two digests for two different verifiers, and they are NOT interchangeable.
+		//
+		// The middleware buffers ciphertext and holds no key, so the only thing it
+		// can check on arrival is the ciphertext digest. The enclave decrypts first
+		// and checks the plaintext digest, and builds the whole-file commitment
+		// (chunk_digest_root) out of plaintext digests. Swapping these two headers
+		// gets every chunk rejected with a 400 that explains nothing.
+		xhr.setRequestHeader("X-Chunk-SHA256", ciphertextDigestHex);
+		xhr.setRequestHeader("X-Chunk-Plaintext-SHA256", plaintextDigestHex);
 
 		xhr.upload.onprogress = (e) => onProgress(e.loaded);
 		xhr.onload = () => {
@@ -204,30 +203,24 @@ async function withRetries<T>(
 }
 
 async function run(req: Extract<DatasetUploadRequest, { type: "start" }>) {
-	const { file, format, teePublicKeyPem, accessToken, teeBaseUrl, chunkSize } = req;
-	const base = `${teeBaseUrl}/enclave/upload`;
-
-	let datasetKeyRaw: Uint8Array | null = null;
-	let outputKeyRaw: Uint8Array | null = null;
+	const {
+		file,
+		jobId,
+		datasetKey,
+		accessToken,
+		teeBaseUrl,
+		chunkSize,
+		urlsCiphertext,
+	} = req;
+	const base = `${teeBaseUrl}/jobs/${jobId}/upload`;
+	const baseIv = new Uint8Array(req.baseIv);
 
 	try {
-		let uploadId: string;
-		let baseIv: Uint8Array;
-		let datasetKey: CryptoKey;
-		let outputKey: CryptoKey;
 		let totalChunks: number;
 		let chunkDigests: string[];
 		let alreadyReceived: Set<number>;
 
-		const fingerprint = await teePublicKeyFingerprint(teePublicKeyPem);
-
 		if (req.resume) {
-			// Resuming: keys and IV come back from IndexedDB as non-extractable
-			// CryptoKeys. We never had — and never need — their raw bytes again.
-			uploadId = req.resume.uploadId;
-			baseIv = new Uint8Array(req.resume.baseIv);
-			datasetKey = req.resume.datasetKey;
-			outputKey = req.resume.outputKey;
 			totalChunks = req.resume.totalChunks;
 			chunkDigests = [...req.resume.chunkDigests];
 			alreadyReceived = new Set(req.resume.alreadyReceived);
@@ -235,63 +228,26 @@ async function run(req: Extract<DatasetUploadRequest, { type: "start" }>) {
 			totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
 			chunkDigests = new Array<string>(totalChunks).fill("");
 			alreadyReceived = new Set<number>();
-			baseIv = generateBaseIv();
-
-			// Two independent keys, both generated at session start and both wrapped
-			// to the attested enclave key:
-			//   datasetKey - browser encrypts the input with it
-			//   outputKey  - enclave encrypts the result with it, browser decrypts
-			// Separate keys, not one, because the browser and the enclave would
-			// otherwise both be encrypting under the same key and a base-IV collision
-			// would mean catastrophic AES-GCM nonce reuse. Two keys removes the
-			// entire failure class for the cost of one extra RSA block.
-			datasetKeyRaw = generateAesKey();
-			outputKeyRaw = generateAesKey();
-			const outputBaseIv = generateBaseIv();
-
-			const rsaKey = await importRSAPublicKey(teePublicKeyPem);
-			const wrappedKey = arrayBufferToBase64(await encryptWithRSA(datasetKeyRaw, rsaKey));
-			const outputWrappedKey = arrayBufferToBase64(await encryptWithRSA(outputKeyRaw, rsaKey));
-
-			datasetKey = await importAesGcmKey(datasetKeyRaw, ["encrypt"]);
-			outputKey = await importAesGcmKey(outputKeyRaw, ["decrypt"]);
-			datasetKeyRaw.fill(0);
-			outputKeyRaw.fill(0);
-			datasetKeyRaw = null;
-			outputKeyRaw = null;
 
 			assertNotCancelled();
-			const init = await postJson<UploadInitResponse>(
+			// The URLs are declared here rather than at job creation because
+			// blobUrl embeds the job id, which did not exist until the job was
+			// created. /upload/init is the first call after that point.
+			await postJson<UploadInitResponse>(
 				`${base}/init`,
 				accessToken,
 				{
-					filename: file.name,
-					format,
-					content_type: file.type || "application/octet-stream",
 					total_bytes: file.size,
 					chunk_size: chunkSize,
 					total_chunks: totalChunks,
-					cipher: "AES-256-GCM",
-					key_wrap: "RSA-OAEP-SHA256",
-					wrapped_key: wrappedKey,
-					base_iv: bytesToBase64(baseIv),
-					output_wrapped_key: outputWrappedKey,
-					output_base_iv: bytesToBase64(outputBaseIv),
+					filename: file.name,
+					urls_ciphertext: urlsCiphertext,
 				},
 				"Upload init"
 			);
-			uploadId = init.upload_id;
 		}
 
-		post({
-			type: "session",
-			uploadId,
-			baseIv: Array.from(baseIv),
-			datasetKey,
-			outputKey,
-			totalChunks,
-			teeKeyFingerprint: fingerprint,
-		});
+		post({ type: "session", jobId, totalChunks });
 
 		let sentBytes = 0;
 		for (const index of alreadyReceived) {
@@ -309,7 +265,7 @@ async function run(req: Extract<DatasetUploadRequest, { type: "start" }>) {
 			const end = Math.min(start + chunkSize, file.size);
 			const chunkBytes = end - start;
 			const baseSentBytes = sentBytes;
-			let digestHex = "";
+			let plaintextDigestHex = "";
 
 			await withRetries(req.retries, `Chunk ${index + 1}/${totalChunks}`, async () => {
 				// Re-slice and re-encrypt on every attempt. Holding a spare copy for
@@ -320,12 +276,15 @@ async function run(req: Extract<DatasetUploadRequest, { type: "start" }>) {
 				let ciphertext: Uint8Array | null = null;
 				try {
 					assertNotCancelled();
-					digestHex = await sha256Hex(plaintext as unknown as BufferSource);
+					plaintextDigestHex = await sha256Hex(plaintext as unknown as BufferSource);
 
 					ciphertext = await encryptChunkAesGcm(
 						datasetKey,
 						deriveChunkNonce(baseIv, index),
-						chunkAad(uploadId, index, totalChunks),
+						// job_id, not an upload id: the enclave computes the same AAD
+						// from the job it was dispatched, and a mismatch fails the AEAD
+						// check inside the enclave with no diagnostic.
+						chunkAad(jobId, index, totalChunks),
 						plaintext as unknown as BufferSource
 					);
 
@@ -334,10 +293,15 @@ async function run(req: Extract<DatasetUploadRequest, { type: "start" }>) {
 					zeroArrayBuffer(plaintext.buffer as ArrayBuffer);
 					plaintext = null;
 
+					const ciphertextDigestHex = await sha256Hex(
+						ciphertext as unknown as BufferSource
+					);
+
 					await putChunk(
-						`${base}/${uploadId}/chunk/${index}`,
+						`${base}/chunk/${index}`,
 						accessToken,
-						digestHex,
+						ciphertextDigestHex,
+						plaintextDigestHex,
 						ciphertext,
 						req.chunkTimeoutMs,
 						(loaded) => {
@@ -361,9 +325,9 @@ async function run(req: Extract<DatasetUploadRequest, { type: "start" }>) {
 				}
 			});
 
-			chunkDigests[index] = digestHex;
+			chunkDigests[index] = plaintextDigestHex;
 			sentBytes = baseSentBytes + chunkBytes;
-			post({ type: "chunk-done", index, digestHex });
+			post({ type: "chunk-done", index, digestHex: plaintextDigestHex });
 			post({
 				type: "progress",
 				progress: {
@@ -387,18 +351,20 @@ async function run(req: Extract<DatasetUploadRequest, { type: "start" }>) {
 			);
 		}
 
+		// Built from PLAINTEXT digests, matching the enclave, which can only
+		// compute it after decrypting.
 		const completed = await postJson<UploadCompleteResponse>(
-			`${base}/${uploadId}/complete`,
+			`${base}/complete`,
 			accessToken,
-			{ plaintext_sha256: await chunkDigestRoot(chunkDigests) },
+			{ chunk_digest_root: await chunkDigestRoot(chunkDigests) },
 			"Upload finalisation"
 		);
 
 		post({
 			type: "success",
-			uploadId,
-			datasetRef: completed.dataset_ref,
-			bytes: completed.bytes,
+			jobId,
+			state: completed.state,
+			queuePosition: completed.queue_position ?? null,
 		});
 	} catch (e) {
 		if (e instanceof CancelledError || cancelled) {
@@ -406,9 +372,6 @@ async function run(req: Extract<DatasetUploadRequest, { type: "start" }>) {
 		} else {
 			post({ type: "error", error: e instanceof Error ? e.message : String(e) });
 		}
-	} finally {
-		if (datasetKeyRaw) datasetKeyRaw.fill(0);
-		if (outputKeyRaw) outputKeyRaw.fill(0);
 	}
 }
 

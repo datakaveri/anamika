@@ -53,9 +53,10 @@ export default defineConfig({
 	server: {
 		proxy: {
 			"/suggest-config": {
-				target: "https://flowgate.iudx.org.in",
+				target: "http://20.207.206.172:4000",
 				changeOrigin: true,
-				secure: true,
+				// Plain http to a bare IP — there is no TLS to verify.
+				secure: false,
 			},
 		},
 	},

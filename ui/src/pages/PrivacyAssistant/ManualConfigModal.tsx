@@ -35,6 +35,7 @@ type TechniqueKey =
 	| "masking"
 	| "tokenization"
 	| "charcloak"
+	| "free_text_anonymization"
 	| "quasi_categorical"
 	| "quasi_numerical";
 
@@ -62,6 +63,7 @@ const TECHNIQUES: { value: TechniqueKey; label: string; color: string }[] = [
 	{ value: "masking",          label: "Mask",                      color: "#d97706" },
 	{ value: "tokenization",     label: "Tokenise",                  color: "#7c3aed" },
 	{ value: "charcloak",        label: "Charcloak",                 color: "#6b7280" },
+	{ value: "free_text_anonymization", label: "Free Text Anonymization", color: "#9333ea" },
 	{ value: "quasi_categorical",label: "Generalise (categorical)",  color: "#c2410c" },
 	{ value: "quasi_numerical",  label: "Generalise (numerical)",    color: "#c2410c" },
 ];
@@ -90,6 +92,7 @@ const assignmentsToConfig = (assignments: Record<string, TechniqueKey>): Suggest
 	const masking: string[] = [];
 	const tokenization: string[] = [];
 	const charcloak: string[] = [];
+	const free_text_anonymization: string[] = [];
 	const quasi: string[] = [];
 
 	for (const [col, tech] of Object.entries(assignments)) {
@@ -101,6 +104,7 @@ const assignmentsToConfig = (assignments: Record<string, TechniqueKey>): Suggest
 		else if (tech === "masking")      masking.push(col);
 		else if (tech === "tokenization") tokenization.push(col);
 		else if (tech === "charcloak")    charcloak.push(col);
+		else if (tech === "free_text_anonymization") free_text_anonymization.push(col);
 		else if (tech === "quasi_categorical" || tech === "quasi_numerical") quasi.push(col);
 	}
 
@@ -112,6 +116,7 @@ const assignmentsToConfig = (assignments: Record<string, TechniqueKey>): Suggest
 		masking,
 		tokenization,
 		charcloak,
+		free_text_anonymization,
 		...(quasi.length > 0 ? { quasi_identifiers: quasi } : {}),
 	};
 };

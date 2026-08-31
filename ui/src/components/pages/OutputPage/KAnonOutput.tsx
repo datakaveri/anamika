@@ -14,8 +14,11 @@ import {
 	TableRow,
 	Typography,
 } from "@mui/material";
+import DownloadIcon from "@mui/icons-material/Download";
+import Papa from "papaparse";
 import { FormValuesContext } from "@/components/pages";
 import { getLocalDatasetPreviewRows } from "@/store/localDataset/localDatasetSlice";
+import { saveBlob } from "@/components/ReusableComponents/DatasetUploadWorker/datasetUploadClient";
 
 const ROWS_TO_SHOW = 10;
 const HISTORY_FORM_SNAPSHOT_KEY = "spider.historyFormSnapshot";
@@ -349,6 +352,20 @@ const KAnonOutput = () => {
 		typeof equivalenceClassStats === "object" &&
 		Object.keys(equivalenceClassStats).length > 0;
 
+	// Only the sample rows the enclave returned inline are available here — the
+	// full anonymised dataset is written straight to the output blob container
+	// and never reaches the browser. Name the file accordingly so it can't be
+	// mistaken for the complete output.
+	const handleDownloadSample = () => {
+		const sampleRows = (rows as Record<string, unknown>[]).slice(0, ROWS_TO_SHOW);
+		if (!sampleRows.length) return;
+		const csv = Papa.unparse(sampleRows);
+		saveBlob(
+			new Blob([csv], { type: "text/csv;charset=utf-8;" }),
+			`${dataType || "anonymised"}_sample_${sampleRows.length}_rows.csv`,
+		);
+	};
+
 	const handleProofButtonClick = () => {
 		if (!hasProofData) return;
 		setShowProofGraph((prev) => !prev);
@@ -377,11 +394,20 @@ const KAnonOutput = () => {
 		<Box sx={{ p: 3 }}>
 			<Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 2 }}>
 				<Typography variant="h5">Anonymisation Results</Typography>
-				{hasProofData && (
-					<Button variant="outlined" onClick={handleProofButtonClick}>
-						{showProofGraph ? "Hide" : "Proof of K Anonymisation"}
+				<Box sx={{ display: "flex", gap: 1 }}>
+					<Button
+						variant="outlined"
+						startIcon={<DownloadIcon />}
+						onClick={handleDownloadSample}
+					>
+						Download sample ({displayRows.length} rows)
 					</Button>
-				)}
+					{hasProofData && (
+						<Button variant="outlined" onClick={handleProofButtonClick}>
+							{showProofGraph ? "Hide" : "Proof of K Anonymisation"}
+						</Button>
+					)}
+				</Box>
 			</Box>
 
 			<BeforeAfterCard
@@ -389,6 +415,11 @@ const KAnonOutput = () => {
 				afterRows={displayRows}
 				colTechniqueMap={colTechniqueMap}
 			/>
+
+			<Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: "block" }}>
+				The download contains only these {displayRows.length} preview rows. The full
+				anonymised dataset is written to your output blob container.
+			</Typography>
 
 			{showProofGraph && hasProofData && (
 				<Box sx={{ mt: 3 }} ref={proofGraphRef}>

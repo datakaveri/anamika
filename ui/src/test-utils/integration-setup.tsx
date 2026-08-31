@@ -147,11 +147,6 @@ export const mockApiResponses = {
 export const mockStoreStates = {
   initial: {
     counter: { value: 1, optionPage: "" }, // Start at homepage
-    getDatasetList: {
-      getDatasetList: [],
-      loading: "idle" as const,
-      error: undefined,
-    },
     pipeline: {
       pipelineResponse: null,
       loading: "idle" as const,
@@ -172,11 +167,6 @@ export const mockStoreStates = {
 
   withDatasets: {
     counter: { value: 3, optionPage: "DatasetPicker" }, // Dataset picker step
-    getDatasetList: {
-      getDatasetList: mockApiResponses.datasets,
-      loading: "succeeded" as const,
-      error: undefined,
-    },
     pipeline: {
       pipelineResponse: null,
       loading: "idle" as const,
@@ -197,11 +187,6 @@ export const mockStoreStates = {
 
   withSelectedDataset: {
     counter: { value: 5, optionPage: "" }, // Privacy parameters step
-    getDatasetList: {
-      getDatasetList: mockApiResponses.datasets,
-      loading: "succeeded" as const,
-      error: undefined,
-    },
     getDataset: {
       getDatasetResponse: mockApiResponses.datasetData.medical_dataset_1,
       loading: "succeeded" as const,
@@ -222,11 +207,6 @@ export const mockStoreStates = {
 
   withPipelineResults: {
     counter: { value: 7, optionPage: "" }, // Inference visualizer step
-    getDatasetList: {
-      getDatasetList: mockApiResponses.datasets,
-      loading: "succeeded" as const,
-      error: undefined,
-    },
     getDataset: {
       getDatasetResponse: mockApiResponses.datasetData.medical_dataset_1,
       loading: "succeeded" as const,
@@ -252,11 +232,6 @@ export const mockStoreStates = {
     
   withErrors: {
     counter: { value: 3, optionPage: "DatasetPicker" },
-    getDatasetList: {
-      getDatasetList: [],
-      loading: "failed" as const,
-      error: "Failed to load datasets",
-    },
     pipeline: {
       pipelineResponse: null,
       loading: "failed" as const,

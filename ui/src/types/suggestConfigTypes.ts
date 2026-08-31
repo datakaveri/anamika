@@ -58,6 +58,7 @@ export interface SuggestConfigResponse {
 				  }
 		  >;
 	charcloak?: string[];
+	free_text_anonymization?: string[];
 	notes?: string[] | string;
 	review_needed?: string[];
 }

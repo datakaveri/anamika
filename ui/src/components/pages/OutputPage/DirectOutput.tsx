@@ -14,7 +14,7 @@ import DownloadIcon from "@mui/icons-material/Download";
 import LockOpenIcon from "@mui/icons-material/LockOpen";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import { fetchOutput, getOutput } from "@/store/output/outputSlice";
-import type { AppDispatch } from "@/store/store";
+import type { AppDispatch, RootState } from "@/store/store";
 import { selectAccessToken } from "@/store/auth/authSlice";
 import { getDirectUpload } from "@/store/directUpload/directUploadSlice";
 import { tee_url } from "@/environments/environments";
@@ -83,7 +83,15 @@ const DirectOutput = () => {
 	const directUpload = useSelector(getDirectUpload);
 
 	const payload = getDirectPayload(output);
-	const outputUrl = payload?.outputBlobUrl;
+	// The job's own output_url wins over the one in the global status blob.
+	//
+	// /enclave/status answers about whichever enclave the proxy happens to reach,
+	// which was unambiguous when there was one enclave and one job. With five
+	// enclaves and a queue it can describe somebody else's run, so the URL that
+	// GET /jobs/<id> returned for THIS job is the only trustworthy source.
+	// The status payload stays as a fallback for runs predating the job queue.
+	const jobOutputUrl = useSelector((state: RootState) => state.jobs.outputUrl);
+	const outputUrl = jobOutputUrl || payload?.outputBlobUrl;
 
 	const [downloading, setDownloading] = useState(false);
 	const [received, setReceived] = useState(0);
@@ -103,13 +111,11 @@ const DirectOutput = () => {
 	const colTechniqueMap = buildColTechniqueMap(values, values?.data_type || "");
 	const [expiresIn, setExpiresIn] = useState<string | null>(formatExpiry(payload?.expires_at));
 
-	// Redux state does not survive a reload, so fall back to the run id parked in
-	// sessionStorage when the bundle was sent.
+	// The job id IS the run id: it is what the output container's AAD is bound to
+	// and what the output key is filed under. Redux state does not survive a
+	// reload, so fall back to the copy parked in sessionStorage at submit.
 	const runId =
-		directUpload.runId ||
-		directUpload.uploadId ||
-		sessionStorage.getItem(DIRECT_RUN_ID_KEY) ||
-		null;
+		directUpload.jobId || sessionStorage.getItem(DIRECT_RUN_ID_KEY) || null;
 
 	useEffect(() => {
 		if (!payload?.expires_at) return;

@@ -25,24 +25,27 @@ export interface DirectUploadProgress {
 	bytesPerSecond: number | null;
 }
 
-/** Response of POST /enclave/upload/init */
+/**
+ * Response of POST /jobs/{job_id}/upload/init.
+ *
+ * No id is returned: the job_id issued at job creation IS the upload id, and is
+ * also the AAD session id. There is no second identifier in this flow.
+ */
 export interface UploadInitResponse {
-	upload_id: string;
 	expires_at?: string;
 }
 
-/** Response of GET /enclave/upload/{id}/status */
+/** Response of GET /jobs/{job_id}/upload/status */
 export interface UploadStatusResponse {
 	received_chunks: number[];
 	total_chunks: number;
 	expires_at?: string;
 }
 
-/** Response of POST /enclave/upload/{id}/complete */
+/** Response of POST /jobs/{job_id}/upload/complete — the job is queued from here. */
 export interface UploadCompleteResponse {
-	dataset_ref: string;
-	bytes: number;
-	sha256_verified: boolean;
+	state: string;
+	queue_position?: number;
 }
 
 /** Header of the encrypted output container the enclave writes to blob storage. */
@@ -58,7 +61,7 @@ export interface OutputContainerHeader {
 	chunk_digests: string[];
 	/** hex sha256 of the concatenated raw chunk digests */
 	plaintext_sha256: string;
-	/** AAD session id — the run this output belongs to */
+	/** AAD session id — the job this output belongs to */
 	run_id: string;
 }
 
@@ -68,7 +71,26 @@ export type DatasetUploadRequest =
 			type: "start";
 			file: File;
 			format: LocalDatasetFormat;
-			teePublicKeyPem: string;
+			/**
+			 * Server-issued job id. Doubles as the AAD session id — see chunkAad.
+			 * The worker no longer mints an id of its own, and must not: the AAD is
+			 * computed before any enclave is chosen, so job_id is the only
+			 * identifier that exists at encryption time.
+			 */
+			jobId: string;
+			/**
+			 * AES-GCM handle for the chunks, non-extractable. Generated on the main
+			 * thread because the same key had to be Fernet-wrapped for the config and
+			 * RSA-wrapped for every enclave before the job could be created.
+			 */
+			datasetKey: CryptoKey;
+			baseIv: number[];
+			/** The three Fernet-encrypted URLs, sent with /upload/init. */
+			urlsCiphertext: {
+				blobUrl: string;
+				keyVaultUrl: string;
+				outputContainerUrl: string;
+			};
 			accessToken: string;
 			teeBaseUrl: string;
 			chunkSize: number;
@@ -76,10 +98,6 @@ export type DatasetUploadRequest =
 			chunkTimeoutMs: number;
 			/** Present when resuming a session that survived a reload. */
 			resume?: {
-				uploadId: string;
-				baseIv: number[];
-				datasetKey: CryptoKey;
-				outputKey: CryptoKey;
 				chunkDigests: string[];
 				alreadyReceived: number[];
 				totalChunks: number;
@@ -89,10 +107,10 @@ export type DatasetUploadRequest =
 
 /** Worker outbound messages */
 export type DatasetUploadResponse =
-	| { type: "session"; uploadId: string; baseIv: number[]; datasetKey: CryptoKey; outputKey: CryptoKey; totalChunks: number; teeKeyFingerprint: string }
+	| { type: "session"; jobId: string; totalChunks: number }
 	| { type: "chunk-done"; index: number; digestHex: string }
 	| { type: "progress"; progress: DirectUploadProgress }
-	| { type: "success"; uploadId: string; datasetRef: string; bytes: number }
+	| { type: "success"; jobId: string; state: string; queuePosition: number | null }
 	| { type: "cancelled" }
 	| { type: "error"; error: string };
 
@@ -111,8 +129,8 @@ export type OutputDownloadResponse =
 
 /** Persisted in IndexedDB so an in-flight upload survives a page reload. */
 export interface PendingUploadRecord {
-	uploadId: string;
-	runId: string | null;
+	/** The job id — also the AAD session id and the upload id. */
+	jobId: string;
 	fileName: string;
 	fileSize: number;
 	fileLastModified: number;
@@ -127,8 +145,12 @@ export interface PendingUploadRecord {
 	outputKey: CryptoKey;
 	chunkDigests: string[];
 	sentIndices: number[];
-	/** Identifies which enclave keypair this upload was encrypted to. */
-	teeKeyFingerprint: string;
+	/** The three Fernet-encrypted URLs, replayed if /upload/init must be redone. */
+	urlsCiphertext: {
+		blobUrl: string;
+		keyVaultUrl: string;
+		outputContainerUrl: string;
+	};
 	createdAt: number;
 	updatedAt: number;
 }

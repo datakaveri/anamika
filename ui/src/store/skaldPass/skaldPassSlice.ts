@@ -1,6 +1,5 @@
-import { createAsyncThunk, createSlice, PayloadAction } from "@reduxjs/toolkit";
+import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { RootState } from "../store";
-import { runSkaldPassApi } from "./thunks/runSkaldPassThunk";
 import { Pass1Response, PassMode } from "@/types/skaldPassTypes";
 
 interface SelectedCell {
@@ -23,14 +22,6 @@ const initialState: SkaldPassState = {
 	loading: "idle",
 	error: undefined,
 };
-
-export const runSkaldPass1 = createAsyncThunk(
-	"skaldPass/runPass1",
-	async (requestBody: object) => {
-		const response = await runSkaldPassApi(requestBody);
-		return response as Pass1Response;
-	},
-);
 
 export const skaldPassSlice = createSlice({
 	name: "skaldPass",
@@ -59,25 +50,6 @@ export const skaldPassSlice = createSlice({
 		resetSkaldPass() {
 			return initialState;
 		},
-	},
-	extraReducers: (builder) => {
-		builder
-			.addCase(runSkaldPass1.pending, (state) => {
-				state.loading = "pending";
-				state.error = undefined;
-			})
-			.addCase(runSkaldPass1.fulfilled, (state, action) => {
-				state.loading = "succeeded";
-				state.pass1Result = action.payload;
-				state.selectedCell = {
-					k: action.payload.k_optimal,
-					suppression_limit: action.payload.suppression_limit,
-				};
-			})
-			.addCase(runSkaldPass1.rejected, (state, action) => {
-				state.loading = "failed";
-				state.error = action.error.message;
-			});
 	},
 });
 

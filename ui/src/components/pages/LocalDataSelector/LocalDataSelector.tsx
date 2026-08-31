@@ -194,14 +194,12 @@ const SAMPLE_DATASETS: SampleDataset[] = [
 		format: "dicom",
 	},
 	{
-		id: "chest_cr_large",
-		name: "Chest CR — Large Study (DICOM)",
-		description: "30 MB computed-radiography chest study. Its identifying tags arrive already encrypted, so it exercises large-file handling rather than tag redaction.",
-		domain: "Healthcare",
-		csvPath: "/samples/File_000002_3.dcm",
-		inputBlobUrl:
-			"https://anondata2.blob.core.windows.net/encrypted-data/File_000002_3.dcm.enc",
-		format: "dicom",
+		id: "haryana_grievance",
+		name: "Haryana — Citizen Grievances (Jansamvaad)",
+		description: "Citizen grievance records with a free-text complaint field containing embedded names and addresses. Tests: Free Text Anonymization.",
+		domain: "Haryana",
+		csvPath: "/samples/haryana_grievance.csv",
+		inputBlobUrl: "https://anondata2.blob.core.windows.net/encrypted-data/haryana_grievance.csv.enc",
 	},
 ];
 
@@ -271,16 +269,10 @@ const SAMPLE_PREFILLED_CONFIGS: Record<string, Record<string, unknown>> = {
 
 type DataSourceMode = "upload" | "existing" | "direct";
 
-// Formats accepted by direct upload. Excel and DICOM are read whole (they have
-// no meaningful head-slice preview), so their size caps in `direct_upload` are
-// deliberately tighter than CSV/JSON.
-//
-// The curated build restricts uploads to CSV — direct upload follows the same
-// rule, so both upload options offer exactly the same formats rather than the
-// third one quietly accepting more than the second.
-const DIRECT_FORMATS: LocalDatasetFormat[] = CURATED_SAMPLES_ONLY
-	? ["csv"]
-	: ["csv", "json", "excel", "dicom"];
+// Direct upload is CSV-only for now. The browser-side preview and the enclave
+// pipeline both assume tabular rows, so exposing the other sample formats here
+// just creates avoidable failure paths.
+const DIRECT_FORMATS: LocalDatasetFormat[] = ["csv"];
 
 const DIRECT_EXTENSIONS: Record<string, string> = {
 	csv: ".csv",
@@ -307,6 +299,7 @@ const DOMAIN_COLOR: Record<string, "primary" | "success" | "warning" | "info" | 
 	Research: "info",
 	Ecommerce: "secondary",
 	Mobility: "info",
+	Haryana: "warning",
 };
 
 const LocalDataSelector = () => {
@@ -775,7 +768,20 @@ const LocalDataSelector = () => {
 						<FormControlLabel
 							value="upload"
 							control={<Radio />}
-							label={CURATED_SAMPLES_ONLY ? "Upload your own CSV" : "Upload sample data"}
+							label={
+								<Box>
+									<Typography variant="body2" component="span">
+										Upload sample CSV
+									</Typography>
+									<Typography
+										variant="caption"
+										color="text.secondary"
+										sx={{ display: "block", lineHeight: 1.35 }}
+									>
+										Link to the actual data will be asked later.
+									</Typography>
+								</Box>
+							}
 						/>
 						<FormControlLabel value="existing" control={<Radio />} label="Use existing sample data" />
 						<FormControlLabel
@@ -784,16 +790,15 @@ const LocalDataSelector = () => {
 							label={
 								<Box>
 									<Typography variant="body2" component="span">
-										Upload full dataset to the enclave
+										Upload CSV to the enclave
 									</Typography>
 									<Typography
 										variant="caption"
 										color="text.secondary"
 										sx={{ display: "block", lineHeight: 1.35 }}
 									>
-										Encrypted in your browser and sent straight to the secure enclave —
-										no Azure storage needed. The result comes back encrypted for you to
-										download.
+										Encrypted in your browser and sent straight to the secure enclave.
+										No Azure storage needed. CSV only for now.
 									</Typography>
 								</Box>
 							}
@@ -805,7 +810,7 @@ const LocalDataSelector = () => {
 					<FileUploader
 						onFileLoad={handleFileLoad}
 						onError={handleError}
-						allowedFormats={CURATED_SAMPLES_ONLY ? ["csv"] : undefined}
+						allowedFormats={["csv"]}
 					/>
 				)}
 
@@ -843,7 +848,7 @@ const LocalDataSelector = () => {
 							<Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.5 }}>
 								{DIRECT_FORMATS.map(
 									(f) =>
-										`${FORMAT_LABEL[f] ?? f.toUpperCase()} up to ${formatFileSize(
+										`${FORMAT_LABEL[f] ?? f.toUpperCase()} only, up to ${formatFileSize(
 											direct_upload.maxBytesByFormat[f]
 										)}`
 								).join(" · ")}

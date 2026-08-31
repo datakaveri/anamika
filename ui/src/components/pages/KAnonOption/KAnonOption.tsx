@@ -397,6 +397,44 @@ const KAnonOption = () => {
 										}
 									/>
 								</Paper>
+								<Paper
+									elevation={0}
+									className={`kanon-option-paper ${operations.includes("free_text_anonymization") ? "selected" : ""}`}
+								>
+									<FormControlLabel
+										className="kanon-option-label"
+										control={
+											<Checkbox
+												checked={operations.includes(
+													"free_text_anonymization",
+												)}
+												onChange={() =>
+													handleOperationToggle(
+														"free_text_anonymization",
+													)
+												}
+												color="primary"
+											/>
+										}
+										label={
+											<Box>
+												<Typography
+													variant="body1"
+													className="option-title"
+												>
+													Free Text Anonymization
+												</Typography>
+												<Typography
+													variant="caption"
+													className="option-description"
+												>
+													Anonymise free-text columns like
+													remarks or descriptions
+												</Typography>
+											</Box>
+										}
+									/>
+								</Paper>
 							</FormGroup>
 						</CardContent>
 					</Card>

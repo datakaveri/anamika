@@ -23,7 +23,7 @@ cd ~/Downloads/iudx-dp-pipeline-ui-v2-build
 
 Two things block direct upload against the deployed backend:
 
-1. **The endpoints don't exist yet.** `tee_url` points at `flowgate.iudx.org.in`, which has none of `/enclave/upload/*` or `/enclave/output/download`.
+1. **The endpoints don't exist yet.** `tee_url` points at `20.207.206.172:4000`, which has none of `/enclave/upload/*` or `/enclave/output/download`.
 2. **The upload button is gated on attestation.** The dataset is encrypted to the TEE public key extracted from a real MAA attestation token. No deployed enclave, no key, no upload — by design: never encrypt to a key you haven't attested.
 
 So local testing needs the mock enclave plus a dev attestation stub.
@@ -41,7 +41,7 @@ The middleware and TEE are now live, so there are two valid setups. Pick by what
 VITE_DEV_ACCESS_TOKEN=<paste a token from the deployed app>
 ```
 
-That's the only thing needed — `tee_url` already points at `flowgate.iudx.org.in`, and attestation works for real against the deployed enclave.
+That's the only thing needed — `tee_url` already points at `20.207.206.172:4000`, and attestation works for real against the deployed enclave.
 
 **Why the token is needed at all:** `AuthBootstrap` deliberately skips the SSO redirect on localhost, because the SSO callback `redirect_uri` points at the deployed app and could never return to `localhost`. So the app loads with no bearer token, and every authenticated call comes back `401 {"description":"Authentication required."}` — which reads like a bug in whatever you're testing rather than a missing local session.
 
@@ -157,7 +157,7 @@ bun run build
 grep -r "enclave/dev/attestation" dist/   # expect: no matches
 ```
 
-`VITE_TEE_URL` falls back to `https://flowgate.iudx.org.in` when unset, and `.env.local` is never committed. A production build with no env file behaves exactly as before.
+`VITE_TEE_URL` falls back to `http://20.207.206.172:4000` when unset, and `.env.local` is never committed. A production build with no env file behaves exactly as before.
 
 `VITE_DEV_ACCESS_TOKEN` is gated the same way, so a token can never be baked into a deployed bundle through it. Verify after a build:
 

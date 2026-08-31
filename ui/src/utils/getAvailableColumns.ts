@@ -166,6 +166,32 @@ export const getAvailableColumnsForTokenization = (
 	return allColumns.filter((col) => !usedColumns.includes(col));
 };
 
+export const getAvailableColumnsForFreeTextAnonymization = (
+	allColumns: string[],
+	formValues: any,
+	dataType: string
+): string[] => {
+	const suppressedColumns = formValues[dataType]?.suppress || [];
+	const pseudonymizedColumns = formValues[dataType]?.pseudonymize || [];
+	const encryptedColumns = formValues[dataType]?.encrypt || [];
+	const generalizeColumns = formValues[dataType]?.generalize || [];
+	const hashingWithSaltColumns = formValues[dataType]?.hashing_with_salt || [];
+	const maskingColumns = formValues[dataType]?.masking || [];
+	const tokenizationColumns = formValues[dataType]?.tokenization || [];
+	const charcloakColumns = formValues[dataType]?.charcloak || [];
+	const usedColumns = [
+		...suppressedColumns,
+		...pseudonymizedColumns,
+		...encryptedColumns,
+		...generalizeColumns,
+		...hashingWithSaltColumns,
+		...maskingColumns,
+		...tokenizationColumns,
+		...charcloakColumns,
+	];
+	return allColumns.filter((col) => !usedColumns.includes(col));
+};
+
 export const getAvailableColumnsForCharcloak = (
 	allColumns: string[],
 	formValues: any,

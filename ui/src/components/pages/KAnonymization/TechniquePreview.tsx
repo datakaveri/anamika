@@ -149,6 +149,7 @@ function applyTechnique(column: string, value: string, operation: string): strin
 		case "charcloak": return cloakFn(v);
 		case "SKALD": return generalizeFn(key, v);
 		case "redact": return redactFn(v);
+		case "free_text_anonymization": return redactFn(v);
 		default: return v;
 	}
 }
@@ -163,6 +164,8 @@ function getColumnsForOperation(operation: string, values: any, dataType: string
 		case "tokenization": return Array.isArray(dt.tokenization) ? dt.tokenization : [];
 		case "charcloak": return Array.isArray(dt.charcloak) ? dt.charcloak : [];
 		case "SKALD": return Array.isArray(dt.quasi_identifiers) ? dt.quasi_identifiers : [];
+		case "free_text_anonymization":
+			return Array.isArray(dt.free_text_anonymization) ? dt.free_text_anonymization : [];
 		default: return [];
 	}
 }

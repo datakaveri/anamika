@@ -19,7 +19,6 @@ describe("Integration Tests - Form Flow", () => {
           value: 3,
           optionPage: ""
       },
-      getDatasetList: { getDatasetList: [], loading: "idle", error: undefined },
       ...preloadedState
     }
   });

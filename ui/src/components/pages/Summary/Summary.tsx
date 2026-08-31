@@ -1,19 +1,15 @@
 /* eslint-disable no-mixed-spaces-and-tabs */
-import { Typography, Alert, CircularProgress, Box, Button } from "@mui/material";
+import { Typography, Alert, Box, Button } from "@mui/material";
 import InputValues from "@/components/ReusableComponents/InputValues/InputValues";
 import { FormControlContext, FormValuesContext } from "@/components/pages";
 import { useContext, useEffect, useState } from "react";
 import { convertStringsToNumbers } from "@/utils/convertStringsToNumbers";
 import { deepMerge } from "@/utils/deepMerge";
 import { useDispatch, useSelector } from "react-redux";
-import { AppDispatch, RootState } from "@/store/store";
+import { AppDispatch } from "@/store/store";
 import { updateFormValues } from "@/store/pipeline/pipelineSlice";
 import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
-import { deployEnclave } from "@/store/runTEE/deployEnclaveSlice";
-import { ENCLAVE_APP } from "@/store/runTEE/thunks/deployEnclaveThunk";
-import { getLocalDatasetFormat } from "@/store/localDataset/localDatasetSlice";
-import { clearJwt } from "@/store/fetchJWT/fetchJWTSlice";
 import { resetAttestation } from "@/store/attestationStatus/attestationStatusSlice";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import {
@@ -121,6 +117,7 @@ const Summary = () => {
 		if (!activeOps.includes("masking")) { delete dt.masking; delete dt.masking_params; }
 		if (!activeOps.includes("tokenization")) delete dt.tokenization;
 		if (!activeOps.includes("charcloak")) delete dt.charcloak;
+		if (!activeOps.includes("free_text_anonymization")) delete dt.free_text_anonymization;
 		if (!activeOps.includes("SKALD")) {
 			delete dt.quasi_identifiers;
 			delete dt.generalize;
@@ -271,13 +268,24 @@ const Summary = () => {
 		}
 	}
 
+	if (
+		values.operations?.includes("free_text_anonymization") &&
+		Array.isArray(finalOutput[values.data_type]?.free_text_anonymization)
+	) {
+		const columns = finalOutput[values.data_type].free_text_anonymization;
+		finalOutput[values.data_type].free_text_anonymization = {
+			enabled: columns.length > 0,
+			columns,
+			staged_input_path: "output/sanitized_input.csv",
+			minimum_confidence: 0.75,
+			on_failure: "fail",
+			audit_output_path: "output/anonymization_audit.json",
+		};
+	}
+
 	const mergedValues = deepMerge(finalOutput, initialValues);
 
 	const dispatch = useDispatch<AppDispatch>();
-	const datasetFormat = useSelector(getLocalDatasetFormat);
-	const deployStatus = useSelector((state: RootState) => state.deployEnclave.status);
-	const deployError = useSelector((state: RootState) => state.deployEnclave.error);
-	const deployMessage = useSelector((state: RootState) => state.deployEnclave.message);
 
 	useEffect(() => {
 		dispatch(updateFormValues(mergedValues));
@@ -289,25 +297,21 @@ const Summary = () => {
 	const incompleteMaskingColumns = getIncompleteMaskingColumns(values, values?.data_type);
 	const hasMaskingIssue = incompleteMaskingColumns.length > 0;
 
-	const handleRunApplication = async () => {
+	/**
+	 * Move on to attestation.
+	 *
+	 * There is no deploy step any more. The fleet is already running and attested;
+	 * which enclave takes this work is the scheduler's decision, made after
+	 * submission, and the application name travels with the job instead
+	 * (POST /jobs). Deploying one here would have been asking for an enclave to be
+	 * held open for a browser session that no longer needs to stay open.
+	 */
+	const handleRunApplication = () => {
 		if (hasMaskingIssue) return;
-		try {
-			localStorage.setItem("formValues", JSON.stringify(mergedValues));
-			dispatch(clearJwt());
-			dispatch(resetAttestation());
-			const isDPFlow = values.operations?.includes("dp");
-			// DICOM is a SKALD variant pulled as a separate enclave app; DP flow is unaffected.
-			const application = isDPFlow
-				? ENCLAVE_APP.DP
-				: datasetFormat === "dicom"
-					? ENCLAVE_APP.SKALD_DICOM
-					: datasetFormat === "image"
-						? ENCLAVE_APP.SKALD_IMAGE
-						: ENCLAVE_APP.SKALD;
-			await dispatch(deployEnclave(application)).unwrap();
-			dispatch(incrementByAmount(isDPFlow ? 8 : 7));
-		} catch (error) {
-		}
+		localStorage.setItem("formValues", JSON.stringify(mergedValues));
+		dispatch(resetAttestation());
+		const isDPFlow = values.operations?.includes("dp");
+		dispatch(incrementByAmount(isDPFlow ? 8 : 7));
 	};
 
 	return (
@@ -332,18 +336,6 @@ const Summary = () => {
 
 			{isSummaryExpanded && <InputValues values={mergedValues} />}
 
-			{deployError && (
-				<Alert severity="error" sx={{ mt: 2, mb: 2 }}>
-					{deployError}
-				</Alert>
-			)}
-
-			{deployMessage && (
-				<Alert severity="success" sx={{ mt: 2, mb: 2 }}>
-					{deployMessage}
-				</Alert>
-			)}
-
 			{hasMaskingIssue && (
 				<Alert severity="warning" sx={{ mt: 2, mb: 2 }}>
 					<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
@@ -367,7 +359,6 @@ const Summary = () => {
 						}
 					}}
 					startIcon={<ArrowBackIcon />}
-					disabled={deployStatus === "loading"}
 				>
 					Previous
 				</CustomButton>
@@ -379,24 +370,17 @@ const Summary = () => {
 						dispatch(incrementByAmount(2));
 					}}
 					color="#c77d00"
-					disabled={deployStatus === "loading"}
 				>
 					Reset
 				</CustomButton>
 
 				<CustomButton
-					endIcon={
-						deployStatus === "loading" ? (
-							<CircularProgress size={20} color="inherit" />
-						) : (
-							<PlayArrowIcon />
-						)
-					}
+					endIcon={<PlayArrowIcon />}
 					onClick={handleRunApplication}
 					color="#009e5f"
-					disabled={deployStatus === "loading" || hasMaskingIssue}
+					disabled={hasMaskingIssue}
 				>
-					{deployStatus === "loading" ? "Deploying..." : "Run the Application"}
+					Run the Application
 				</CustomButton>
 			</div>
 		</div>

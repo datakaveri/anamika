@@ -24,14 +24,21 @@ import type {
 } from "@/types/directUploadTypes";
 
 export interface UploadCallbacks {
-	/** Fires once the session exists — persist the keys here so a reload can resume. */
+	/** Fires once /upload/init has succeeded and chunks are about to start. */
 	onSession: (session: Extract<DatasetUploadResponse, { type: "session" }>) => void;
 	onChunkDone: (index: number, digestHex: string) => void;
 	onProgress: (progress: DirectUploadProgress) => void;
 }
 
+export interface UploadResult {
+	jobId: string;
+	/** The job's state after /upload/complete — normally QUEUED. */
+	state: string;
+	queuePosition: number | null;
+}
+
 export interface UploadHandle {
-	promise: Promise<{ uploadId: string; datasetRef: string; bytes: number }>;
+	promise: Promise<UploadResult>;
 	cancel: () => void;
 }
 
@@ -90,7 +97,7 @@ export function startDatasetUpload(
 	const worker = createUploadWorker();
 	let settled = false;
 
-	const promise = new Promise<{ uploadId: string; datasetRef: string; bytes: number }>(
+	const promise = new Promise<UploadResult>(
 		(resolve, reject) => {
 			worker.onmessage = (event: MessageEvent<DatasetUploadResponse>) => {
 				const msg = event.data;
@@ -106,7 +113,11 @@ export function startDatasetUpload(
 						break;
 					case "success":
 						settled = true;
-						resolve({ uploadId: msg.uploadId, datasetRef: msg.datasetRef, bytes: msg.bytes });
+						resolve({
+							jobId: msg.jobId,
+							state: msg.state,
+							queuePosition: msg.queuePosition,
+						});
 						worker.terminate();
 						break;
 					case "cancelled":
@@ -129,13 +140,14 @@ export function startDatasetUpload(
 			};
 
 			// Fires when a posted message can't be deserialised — most plausibly the
-			// session CryptoKeys. Without this the upload would hang silently.
+			// datasetKey CryptoKey on the way in. Without this the upload would hang
+			// silently.
 			worker.onmessageerror = () => {
 				if (settled) return;
 				settled = true;
 				reject(
 					new Error(
-						"Upload failed — the browser could not transfer the session keys to the page. " +
+						"Upload failed — the browser could not transfer the session key to the worker. " +
 							"This browser may not support passing CryptoKey objects between workers."
 					)
 				);

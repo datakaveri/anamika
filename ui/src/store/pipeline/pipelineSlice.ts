@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { createAsyncThunk, createSlice, PayloadAction } from "@reduxjs/toolkit";
-import { runPipelineApi } from "./thunks/runPipelineThunk";
+import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { RootState } from "../store";
 
 export interface PipelineResponseState {
@@ -17,14 +16,6 @@ const initialState: PipelineResponseState = {
 	formValues: {},
 };
 
-export const runPipeline: any = createAsyncThunk(
-	"runPipeline",
-	async (requestBody: object) => {
-		const response = await runPipelineApi(requestBody);
-		return response;
-	}
-);
-
 export const pipelineSlice = createSlice({
 	name: "pipeline",
 	initialState,
@@ -32,19 +23,6 @@ export const pipelineSlice = createSlice({
 		updateFormValues: (state, action: PayloadAction<object>) => {
 			state.formValues = action.payload;
 		},
-	},
-	extraReducers: (builder) => {
-		builder.addCase(runPipeline.fulfilled, (state, action) => {
-			state.loading = "succeeded";
-			state.pipelineResponse = action.payload;
-		});
-		builder.addCase(runPipeline.pending, (state) => {
-			state.loading = "pending";
-		});
-		builder.addCase(runPipeline.rejected, (state, action) => {
-			state.loading = "failed";
-			state.error = action.error.message;
-		});
 	},
 });
 

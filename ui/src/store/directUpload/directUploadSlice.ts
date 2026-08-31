@@ -14,31 +14,31 @@ export interface DirectUploadState {
 	/** True when the user chose "upload full dataset", regardless of progress. */
 	enabled: boolean;
 	status: DirectUploadStatus;
-	uploadId: string | null;
-	datasetRef: string | null;
-	/** Run id used as AAD for the output container; set when the bundle is sent. */
-	runId: string | null;
+	/**
+	 * Server-issued job id. It is also the AAD session id and the run id under
+	 * which the output key is filed — the new flow has exactly one identifier,
+	 * issued by POST /jobs before any encryption happens.
+	 */
+	jobId: string | null;
 	sentBytes: number;
 	totalBytes: number;
 	chunkIndex: number;
 	totalChunks: number;
 	error: string | null;
 	/** An interrupted upload found in IndexedDB and offered for resume. */
-	resumableUploadId: string | null;
+	resumableJobId: string | null;
 }
 
 const blankState: DirectUploadState = {
 	enabled: false,
 	status: "idle",
-	uploadId: null,
-	datasetRef: null,
-	runId: null,
+	jobId: null,
 	sentBytes: 0,
 	totalBytes: 0,
 	chunkIndex: 0,
 	totalChunks: 0,
 	error: null,
-	resumableUploadId: null,
+	resumableJobId: null,
 };
 
 /**
@@ -65,9 +65,7 @@ function loadPersisted(): DirectUploadState {
 			...blankState,
 			enabled: true,
 			status: saved.status ?? "idle",
-			uploadId: saved.uploadId ?? null,
-			datasetRef: saved.datasetRef ?? null,
-			runId: saved.runId ?? null,
+			jobId: saved.jobId ?? null,
 			totalBytes: saved.totalBytes ?? 0,
 			totalChunks: saved.totalChunks ?? 0,
 			sentBytes: saved.status === "succeeded" ? saved.totalBytes ?? 0 : 0,
@@ -88,9 +86,7 @@ function persist(state: DirectUploadState): void {
 			JSON.stringify({
 				enabled: state.enabled,
 				status: state.status,
-				uploadId: state.uploadId,
-				datasetRef: state.datasetRef,
-				runId: state.runId,
+				jobId: state.jobId,
 				totalBytes: state.totalBytes,
 				totalChunks: state.totalChunks,
 			})
@@ -122,9 +118,9 @@ export const directUploadSlice = createSlice({
 		},
 		setDirectUploadSession(
 			state,
-			action: PayloadAction<{ uploadId: string; totalChunks: number; totalBytes: number }>
+			action: PayloadAction<{ jobId: string; totalChunks: number; totalBytes: number }>
 		) {
-			state.uploadId = action.payload.uploadId;
+			state.jobId = action.payload.jobId;
 			state.totalChunks = action.payload.totalChunks;
 			state.totalBytes = action.payload.totalBytes;
 			persist(state);
@@ -136,15 +132,14 @@ export const directUploadSlice = createSlice({
 			state.sentBytes = action.payload.sentBytes;
 			state.chunkIndex = action.payload.chunkIndex;
 		},
-		setDirectUploadSucceeded(
-			state,
-			action: PayloadAction<{ datasetRef: string; bytes: number }>
-		) {
+		setDirectUploadSucceeded(state) {
+			// "Succeeded" here means the bytes are in the middleware's spool and the
+			// job is queued — NOT that the pipeline has run. The job's own state
+			// takes over from this point, and the user may close the tab.
 			state.status = "succeeded";
-			state.datasetRef = action.payload.datasetRef;
-			state.sentBytes = action.payload.bytes;
+			state.sentBytes = state.totalBytes;
 			state.error = null;
-			state.resumableUploadId = null;
+			state.resumableJobId = null;
 			persist(state);
 		},
 		setDirectUploadError(state, action: PayloadAction<string>) {
@@ -155,12 +150,8 @@ export const directUploadSlice = createSlice({
 			state.status = "cancelled";
 			state.error = null;
 		},
-		setDirectUploadRunId(state, action: PayloadAction<string>) {
-			state.runId = action.payload;
-			persist(state);
-		},
-		setResumableUploadId(state, action: PayloadAction<string | null>) {
-			state.resumableUploadId = action.payload;
+		setResumableJobId(state, action: PayloadAction<string | null>) {
+			state.resumableJobId = action.payload;
 		},
 		/** Clear progress for a fresh attempt, but stay in direct-upload mode. */
 		restartDirectUpload() {
@@ -183,8 +174,7 @@ export const {
 	setDirectUploadSucceeded,
 	setDirectUploadError,
 	setDirectUploadCancelled,
-	setDirectUploadRunId,
-	setResumableUploadId,
+	setResumableJobId,
 	restartDirectUpload,
 	resetDirectUpload,
 } = directUploadSlice.actions;
@@ -192,6 +182,6 @@ export const {
 export const getDirectUpload = (state: RootState) => state.directUpload;
 export const getIsDirectUpload = (state: RootState) => state.directUpload.enabled;
 export const getDirectUploadStatus = (state: RootState) => state.directUpload.status;
-export const getDirectDatasetRef = (state: RootState) => state.directUpload.datasetRef;
+export const getDirectJobId = (state: RootState) => state.directUpload.jobId;
 
 export default directUploadSlice.reducer;

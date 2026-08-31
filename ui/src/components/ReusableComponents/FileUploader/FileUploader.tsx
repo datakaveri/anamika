@@ -58,7 +58,8 @@ const FORMAT_DESCRIPTION: Record<FileType, string> = {
 
 function describeFormats(formats: FileType[]): string {
 	const parts = formats.map((f) => FORMAT_DESCRIPTION[f]);
-	if (parts.length <= 1) return parts.join("");
+	if (parts.length === 1) return `${parts[0]} only`;
+	if (parts.length === 0) return "";
 	return parts.slice(0, -1).join(", ") + ", or " + parts[parts.length - 1];
 }
 

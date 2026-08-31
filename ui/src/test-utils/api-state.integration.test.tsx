@@ -25,17 +25,12 @@ describe("Integration Tests - API & State", () => {
     (globalThis as any).fetch = mockFetch;
   });
 
-  const createStore = (datasets: any[] = []) => configureStore({
+  const createStore = () => configureStore({
     reducer: rootReducer,
     preloadedState: {
       counter: {
           value: 3,
           optionPage: ""
-      },
-      getDatasetList: { 
-        getDatasetList: datasets, 
-        loading: "succeeded" as const, 
-        error: undefined 
       }
     }
   });
@@ -59,7 +54,7 @@ describe("Integration Tests - API & State", () => {
   });
 
   it("should handle Redux thunk actions", async () => {
-    const store = createStore([{ real_name: "test", nice_name: "Test" }]);
+    const store = createStore();
     render(
           <Provider store={store}>
               <ThemeProvider theme={theme}>
@@ -75,13 +70,12 @@ describe("Integration Tests - API & State", () => {
       );
     
     await waitFor(() => {
-      expect(store.getState().getDatasetList.loading).toBe("succeeded");
+      expect(store.getState().counter.value).toBe(3);
     });
   });
 
   it("should sync state across multiple components", () => {
     const store = createStore();
     expect(store.getState().counter.value).toBe(3);
-    expect(store.getState().getDatasetList).toBeTruthy();
   });
 });

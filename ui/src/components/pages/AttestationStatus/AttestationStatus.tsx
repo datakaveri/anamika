@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useContext } from 'react';
+import { useEffect, useState, useContext } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { FormValuesContext } from '@/components/pages';
 import { incrementByAmount, decrement } from '@/store/counter/counterSlice';
@@ -20,12 +20,18 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CustomButton from '@/components/ReusableComponents/CustomButton/CustomButton';
 import { RootState, AppDispatch } from '@/store/store';
-import { setVerifying, setVerified, setVerificationFailed, type AttestationStatus as AttestationStatusType } from '@/store/attestationStatus/attestationStatusSlice';
-import { fetchJwtFromTee } from '@/store/fetchJWT/fetchJWTSlice';
-import { verifyJwtWithMAA } from '@/components/ReusableComponents/MAAVerification/MAAVerification';
+import { setVerifying, setVerified, setVerificationFailed, resetAttestation, type AttestationStatus as AttestationStatusType } from '@/store/attestationStatus/attestationStatusSlice';
+import { fetchFleetKeys, setWarmState } from '@/store/fleet/fleetSlice';
+import { warmFleetApi } from '@/store/jobs/thunks/jobsApi';
 import './AttestationStatus.scss';
 import { STATUS_CONFIG } from './Status_config';
 import { formatTimestamp } from '@/utils/formatTimestamp';
+import { issuer } from '@/environments/environments';
+
+/** How often to re-check whether the booting enclave has attested. */
+const ENCLAVE_POLL_MS = 5000;
+/** Past this, stop spinning and let the user take the cold-start path. */
+const ENCLAVE_POLL_TIMEOUT_MS = 4 * 60 * 1000;
 
 interface AttestationStatusProps {
 	onVerificationSuccess?: () => void;
@@ -46,80 +52,147 @@ const renderStatusIcon = (status: AttestationStatusType) => {
 
 export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusProps) => {
 	const dispatch = useDispatch<AppDispatch>();
+	const [enclaveWaitTimedOut, setEnclaveWaitTimedOut] = useState(false);
+	const [requestingEnclave, setRequestingEnclave] = useState(false);
 	const values = useContext(FormValuesContext);
 	const isDPFlow = values?.operations?.includes('dp');
-	const jwtToken = useSelector((state: RootState) => state.jwt.token);
-	const jwtStatus = useSelector((state: RootState) => state.jwt.status);
-	const jwtError = useSelector((state: RootState) => state.jwt.error);
-	const jwtWaitingMessage = useSelector((state: RootState) => state.jwt.waitingMessage);
+	const fleetStatus = useSelector((state: RootState) => state.fleet.status);
+	const fleetError = useSelector((state: RootState) => state.fleet.error);
+	const verifiedTees = useSelector((state: RootState) => state.fleet.verified);
+	const rejectedTees = useSelector((state: RootState) => state.fleet.rejected);
+	const fleetTotal = useSelector((state: RootState) => state.fleet.total);
 	const attestationStatus = useSelector((state: RootState) => state.attestationStatus.status);
 	const attestationError = useSelector((state: RootState) => state.attestationStatus.error);
 	const verificationDetails = useSelector((state: RootState) => state.attestationStatus.verificationDetails);
-	const abortControllerRef = useRef<AbortController | null>(null);
 
+	const warmState = useSelector((state: RootState) => state.fleet.warmState);
+
+	const attestationIssuer = issuer.url;
 	const isVerified = attestationStatus === 'verified';
-	const isWaitingForJwt = jwtStatus === 'waiting' || jwtStatus === 'loading';
+	// Everything is powered down. Nothing to attest yet, and nothing wrong.
+	const isColdFleet = fleetStatus === 'cold';
+	// An enclave was asked for and has not finished booting. Distinct from a cold
+	// fleet nobody has asked anything of: here there is something to wait for.
+	const isWaitingForEnclave = isColdFleet && warmState === 'requested';
+
+	/**
+	 * Attestation is a hard gate. No enclave verified, no going forward.
+	 *
+	 * A cold fleet used to be allowed through here, on the grounds that the
+	 * cold-start path attests the assigned enclave before wrapping anything, so
+	 * the key was never exposed to an unverified enclave either way. That is
+	 * still true, but it put the verification somewhere the user could not see
+	 * it — they would leave this screen having been told nothing was checked.
+	 * Holding the gate here means "attested" always means attested by the time
+	 * you moved on.
+	 */
+	const canProceed = isVerified;
+	const isWaitingForFleet = fleetStatus === 'loading';
 	const statusConfig = STATUS_CONFIG[attestationStatus];
 
-	const verifyToken = useCallback(async (token: string) => {
-		// Abort any previous verification attempt
-		abortControllerRef.current?.abort();
-		abortControllerRef.current = new AbortController();
-		const signal = abortControllerRef.current.signal;
+	// Attestation is now a fleet-wide operation: fetchFleetKeys verifies every
+	// enclave's token (signature, issuer, launch measurement, PCRs, and that the
+	// key in the token matches the one the middleware advertises) and returns only
+	// the survivors. This page reports that outcome rather than verifying a single
+	// enclave's JWT itself.
+	useEffect(() => {
+		if (fleetStatus === 'idle') {
+			dispatch(fetchFleetKeys());
+		}
+	}, [dispatch, fleetStatus]);
 
-		try {
+	/**
+	 * Re-check while an enclave boots.
+	 *
+	 * A confidential VM takes a couple of minutes to start and attest, and
+	 * /fleet/keys is the only thing that reports when it has. Polling is cheap
+	 * here: with a cold fleet the response is an empty list and no signature
+	 * verification runs at all.
+	 *
+	 * Bounded rather than indefinite — if the enclave never arrives the user can
+	 * still proceed and take the cold-start path, so spinning forever would hide
+	 * a working escape behind a spinner.
+	 */
+	useEffect(() => {
+		if (!isWaitingForEnclave) {
+			setEnclaveWaitTimedOut(false);
+			return;
+		}
+
+		let elapsed = 0;
+		const id = window.setInterval(() => {
+			elapsed += ENCLAVE_POLL_MS;
+			if (elapsed > ENCLAVE_POLL_TIMEOUT_MS) {
+				window.clearInterval(id);
+				setEnclaveWaitTimedOut(true);
+				return;
+			}
+			dispatch(fetchFleetKeys());
+		}, ENCLAVE_POLL_MS);
+
+		return () => window.clearInterval(id);
+	}, [dispatch, isWaitingForEnclave]);
+
+	useEffect(() => {
+		if (fleetStatus === 'loading') {
 			dispatch(setVerifying());
-			const result = await verifyJwtWithMAA(token);
-
-			if (signal.aborted) {
-				return;
-			}
-
-			dispatch(setVerified({
-				issuer: result.issuer,
-				exp: result.exp,
-				iat: result.iat,
-				claims: result.claims,
-			}));
-		} catch (error: unknown) {
-			if (signal.aborted) {
-				return;
-			}
-			const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
-			dispatch(setVerificationFailed(`JWT verification failed: ${errorMessage}`));
+			return;
 		}
-	}, [dispatch]);
-
-	useEffect(() => {
-		if (jwtStatus === 'idle' && !jwtToken) {
-			dispatch(fetchJwtFromTee());
+		if (fleetStatus === 'cold') {
+			// Deliberately not setVerificationFailed: there is no failed attestation
+			// here, only an absent one. Marking it failed would leave the user on a
+			// dead end, when submitting is exactly what brings an enclave up.
+			dispatch(resetAttestation());
+			return;
 		}
-	}, [dispatch, jwtStatus, jwtToken]);
-
-	useEffect(() => {
-		const shouldVerify = 
-			jwtToken &&
-			jwtStatus === 'succeeded' &&
-			attestationStatus !== 'verifying' &&
-			attestationStatus !== 'verified' &&
-			attestationStatus !== 'failed';
-
-		if (shouldVerify) {
-			verifyToken(jwtToken);
+		if (fleetStatus === 'verified') {
+			const first = verifiedTees[0];
+			dispatch(
+				setVerified({
+					issuer: attestationIssuer,
+					// The fleet's tokens expire independently; the soonest one bounds
+					// how long this attestation result can be relied on.
+					exp: verifiedTees.reduce(
+						(soonest, tee) => Math.min(soonest, tee.jwtExp),
+						first?.jwtExp ?? 0
+					),
+					iat: Math.floor(Date.now() / 1000),
+					claims: {},
+				})
+			);
+			return;
 		}
-
-		return () => {
-			if (!jwtToken || jwtStatus !== 'succeeded') {
-				abortControllerRef.current?.abort();
-			}
-		};
-	}, [jwtToken, jwtStatus, attestationStatus, verifyToken]);
+		if (fleetStatus === 'failed' && fleetError) {
+			dispatch(setVerificationFailed(fleetError));
+		}
+	}, [dispatch, fleetStatus, fleetError, verifiedTees, attestationIssuer]);
 
 	useEffect(() => {
 		if (isVerified) {
 			onVerificationSuccess?.();
 		}
 	}, [isVerified, onVerificationSuccess]);
+
+	/**
+	 * Ask the middleware to bring an enclave up.
+	 *
+	 * The same call the warm-up heartbeat makes, exposed manually because this
+	 * screen is now a hard gate: if the automatic warm-up did not fire, or the
+	 * enclave was deallocated again while the user was elsewhere, this is the only
+	 * way forward from here.
+	 */
+	const handleRequestEnclave = async () => {
+		setRequestingEnclave(true);
+		try {
+			const result = await warmFleetApi(1);
+			const started = (result?.warming?.length ?? 0) + (result?.already_running?.length ?? 0);
+			dispatch(setWarmState(started > 0 ? 'requested' : 'unsupported'));
+			setEnclaveWaitTimedOut(false);
+			dispatch(fetchFleetKeys());
+		} finally {
+			setRequestingEnclave(false);
+		}
+	};
 
 	const handleProceed = () => {
 		dispatch(incrementByAmount(isDPFlow ? 9 : 8));
@@ -142,7 +215,7 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 
 				<Box className="attestation-status__status-section">
 					<Box className="attestation-status__icon-container">
-						{isWaitingForJwt ? (
+						{isWaitingForFleet || (isWaitingForEnclave && !enclaveWaitTimedOut) ? (
 							<CircularProgress size={48} />
 						) : (
 							renderStatusIcon(attestationStatus)
@@ -150,25 +223,114 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 					</Box>
 					<Typography 
 						variant="h5" 
-						color={isWaitingForJwt ? 'info.main' : `${statusConfig.color}.main`} 
+						color={isWaitingForFleet ? 'info.main' : `${statusConfig.color}.main`} 
 						className="attestation-status__status-text"
 					>
-						{isWaitingForJwt ? 'Waiting for JWT Token...' : statusConfig.text}
+						{isWaitingForFleet
+							? 'Attesting the fleet…'
+							: isWaitingForEnclave && !enclaveWaitTimedOut
+							? 'Waiting for an enclave…'
+							: statusConfig.text}
 					</Typography>
 					<Chip
-						label={isWaitingForJwt ? 'WAITING' : attestationStatus.toUpperCase()}
-						color={isWaitingForJwt ? 'info' : (statusConfig.color === 'default' ? undefined : statusConfig.color)}
+						label={
+							isWaitingForFleet || (isWaitingForEnclave && !enclaveWaitTimedOut)
+								? 'WAITING'
+								: attestationStatus.toUpperCase()
+						}
+						color={
+							isWaitingForFleet || (isWaitingForEnclave && !enclaveWaitTimedOut)
+								? 'info'
+								: statusConfig.color === 'default'
+								? undefined
+								: statusConfig.color
+						}
 						variant="outlined"
 						className="attestation-status__status-chip"
 					/>
 				</Box>
 
-				{(attestationError || (jwtError && jwtStatus !== 'waiting')) && (
+				{attestationError && (
 					<Alert severity="error" className="attestation-status__error-alert">
 						<Typography variant="body1" fontWeight="bold">
-							{attestationError ? 'Verification Error:' : 'JWT Fetch Error:'}
+							Verification Error:
 						</Typography>
-						<Typography variant="body2">{attestationError || jwtError}</Typography>
+						<Typography variant="body2">{attestationError}</Typography>
+					</Alert>
+				)}
+
+				{isWaitingForEnclave && !enclaveWaitTimedOut && (
+					<Alert severity="info" className="attestation-status__info-alert">
+						<Box display="flex" alignItems="center" gap={1}>
+							<CircularProgress size={16} />
+							<Typography variant="body2" fontWeight="medium">
+								Starting an enclave for your job…
+							</Typography>
+						</Box>
+						<Typography variant="body2" sx={{ mt: 1 }}>
+							One was requested when you selected your data. A confidential VM takes
+							a couple of minutes to boot and attest — this page checks every few
+							seconds and will verify it automatically. You can carry on and submit
+							at any time.
+						</Typography>
+					</Alert>
+				)}
+
+				{isWaitingForEnclave && enclaveWaitTimedOut && (
+					<Alert severity="warning" className="attestation-status__info-alert">
+						<Typography variant="body2" fontWeight="medium">
+							The enclave is taking longer than expected
+						</Typography>
+						<Typography variant="body2" sx={{ mt: 1 }}>
+							It may still be starting. Retry below to ask for one again, or go back
+							and try later — you cannot continue until an enclave has been attested.
+						</Typography>
+					</Alert>
+				)}
+
+				{isColdFleet && warmState !== 'requested' && (
+					<Alert severity="warning" className="attestation-status__info-alert">
+						<Typography variant="body2" fontWeight="medium">
+							No enclave is running yet
+						</Typography>
+						<Typography variant="body2" sx={{ mt: 1 }}>
+							Enclaves are deallocated while idle, and a powered-down enclave has no
+							attestation token to verify. One has to be started and attested before
+							you can continue — nothing is encrypted to an enclave whose identity has
+							not been checked.
+						</Typography>
+					</Alert>
+				)}
+
+				{isColdFleet && (
+					<Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}>
+						<CustomButton onClick={handleRequestEnclave} disabled={requestingEnclave}>
+							{requestingEnclave ? 'Requesting…' : 'Start an enclave'}
+						</CustomButton>
+					</Box>
+				)}
+
+				{/* Which enclaves attested, not one enclave's details. A partial fleet
+				    still runs — the job is simply wrapped for fewer enclaves — but the
+				    operator should see that some were rejected and why. */}
+				{fleetStatus === 'verified' && (
+					<Alert
+						severity={rejectedTees.length > 0 ? 'warning' : 'success'}
+						className="attestation-status__info-alert"
+					>
+						<Typography variant="body2" fontWeight="medium">
+							{verifiedTees.length} of {fleetTotal}{' '}
+							{fleetTotal === 1 ? 'enclave' : 'enclaves'} attested
+						</Typography>
+						{rejectedTees.length > 0 && (
+							<Box sx={{ mt: 1 }}>
+								{rejectedTees.map((tee) => (
+									<Typography key={tee.teeId} variant="body2" color="text.secondary">
+										{tee.teeId}: {tee.reason}
+									</Typography>
+								))}
+							</Box>
+						)}
 					</Alert>
 				)}
 
@@ -228,24 +390,21 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 					</Card>
 				)}
 
-				{isWaitingForJwt && (
+				{isWaitingForFleet && (
 					<Alert severity="info" className="attestation-status__info-alert">
 						<Box display="flex" alignItems="center" gap={1}>
 							<CircularProgress size={16} />
 							<Typography variant="body2">
-								{jwtWaitingMessage || 'Waiting for JWT token to be generated. Deployment in progress...'}
+								Fetching the fleet's attestation tokens and verifying each one…
 							</Typography>
 						</Box>
-						<Typography variant="body2" sx={{ mt: 1, fontSize: '0.875rem' }}>
-							Waiting for JWT token to be generated...
-						</Typography>
 					</Alert>
 				)}
 
-				{attestationStatus === 'idle' && !isWaitingForJwt && jwtToken && (
+				{attestationStatus === 'idle' && !isWaitingForFleet && (
 					<Alert severity="info" className="attestation-status__info-alert">
 						<Typography variant="body2">
-							JWT token received. Verification will begin automatically...
+							Verification will begin automatically…
 						</Typography>
 					</Alert>
 				)}
@@ -257,7 +416,7 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 					>
 						Previous
 					</CustomButton>
-					{isVerified && (
+					{canProceed && (
 						<CustomButton
 							endIcon={<ArrowForwardIcon />}
 							onClick={handleProceed}

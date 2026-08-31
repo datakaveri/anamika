@@ -19,11 +19,8 @@ import CustomButton from "@/components/ReusableComponents/CustomButton/CustomBut
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import DownloadIcon from "@mui/icons-material/Download";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
-import LockIcon from "@mui/icons-material/Lock";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import { getFormValues } from "@/store/pipeline/pipelineSlice";
-import { sendBundleToTee } from "@/store/sendBundleToTee/sendBundleToTeeSlice";
 import { sendJwtsToAuthBackend } from "@/store/sendJwtsToAuthBackend/sendJwtsToAuthBackendSlice";
 import { selectAccessToken } from "@/store/auth/authSlice";
 import {
@@ -32,9 +29,12 @@ import {
 	setSnackbarSeverity,
 } from "@/store/snackbar/snackbarSlice";
 import { AppDispatch, RootState } from "@/store/store";
-import { encryptFilesThunk } from "@/store/encryption/thunks/encryptFilesThunk";
+import { submitJob, type SubmitJobResult } from "@/store/jobs/thunks/submitJob";
+import { completeColdStart } from "@/store/jobs/thunks/coldStart";
+import { setCurrentJob, setSubmitting, setSubmitError, setColdStartStatus } from "@/store/jobs/jobsSlice";
+import { fetchFleetKeys } from "@/store/fleet/fleetSlice";
+import { JOB_APPLICATION, type JobApplication } from "@/types/jobTypes";
 import { setUseGeneratedConfig, setValidationError } from "@/store/fileSelection/fileSelectionSlice";
-import { useTeePublicKey } from "@/hooks/useTeePublicKey";
 import type { FileMetadata } from "@/types/fileTypes";
 import { formatFileSize, downloadFile, getErrorMessage, validateUrl } from "@/utils/fileUtils";
 import { buildSkaldImageConfig, readSkaldImageState } from "@/utils/skaldImageConfig";
@@ -54,8 +54,7 @@ import {
 	setDirectUploadSucceeded,
 	setDirectUploadError,
 	setDirectUploadCancelled,
-	setResumableUploadId,
-	setDirectUploadRunId,
+	setResumableJobId,
 	restartDirectUpload,
 } from "@/store/directUpload/directUploadSlice";
 import {
@@ -66,7 +65,6 @@ import {
 import DatasetUploadProgress from "@/components/ReusableComponents/DatasetUploadProgress/DatasetUploadProgress";
 import { direct_upload, tee_url } from "@/environments/environments";
 import { hashFileHead } from "@/utils/headPreview";
-import { teePublicKeyFingerprint } from "@/utils/cryptoUtils";
 import { getUsableToken, secondsUntilExpiry } from "@/utils/authStorage";
 import {
 	idbDelete,
@@ -94,15 +92,24 @@ const LocalFileSelector = () => {
 	const values = useContext(FormValuesContext);
 	const formValues = useSelector(getFormValues);
 	const isDPFlow = values?.operations?.includes("dp");
-	const attestationState = useSelector((state: RootState) => state.attestationStatus);
-	const bundleError = useSelector((state: RootState) => state.sendBundleToTee.error);
+	const submitError = useSelector((state: RootState) => state.jobs.submitError);
+	const isSubmitting = useSelector((state: RootState) => state.jobs.submitting);
+	const fleet = useSelector((state: RootState) => state.fleet);
+	const fleetStatus = fleet.status;
 	const accessToken = useSelector(selectAccessToken);
 	const jwtList = useSelector((state: RootState) => state.jwtManagement.jwtList);
 
 	const encryptionState = useSelector((state: RootState) => state.encryption);
 	const fileSelectionState = useSelector((state: RootState) => state.fileSelection);
 	
-	useTeePublicKey();
+	// The submit button cannot do anything without a verified fleet, so attest it
+	// as soon as this step is reachable rather than at click time — verification
+	// is several JWKS round trips and should not sit inside the click.
+	useEffect(() => {
+		if (fleetStatus === "idle") {
+			dispatch(fetchFleetKeys());
+		}
+	}, [dispatch, fleetStatus]);
 
 	const [configMetadata, setConfigMetadata] = useState<FileMetadata | null>(null);
 	const blobUrl = useSelector(getInputBlobUrl);
@@ -161,6 +168,36 @@ const LocalFileSelector = () => {
 		};
 	}, [datasetName, datasetFileName]);
 
+	/**
+	 * Which enclave application the middleware should dispatch this job to.
+	 *
+	 * The middleware treats this as an allow-list, so an unrecognised value is
+	 * rejected at job creation rather than failing later inside an enclave.
+	 */
+	const jobApplication: JobApplication = isDPFlow
+		? JOB_APPLICATION.DP
+		: isDicom
+		? JOB_APPLICATION.SKALD_DICOM
+		: isImage
+		? JOB_APPLICATION.SKALD_IMAGE
+		: JOB_APPLICATION.SKALD;
+
+	/**
+	 * The pipeline config as bytes, from whichever of the four sources applies.
+	 *
+	 * Returns null when the user has not supplied one yet — job creation needs it,
+	 * since config_ciphertext is part of the POST /jobs body.
+	 */
+	const getConfigBuffer = (): ArrayBuffer | null => {
+		if (isDicom) return dicomConfig.arrayBuffer;
+		if (isImage) return imageConfig.arrayBuffer;
+		if (fileSelectionState.useGeneratedConfig) {
+			if (!formValues) return null;
+			return new TextEncoder().encode(JSON.stringify(formValues)).buffer as ArrayBuffer;
+		}
+		return configMetadata?.arrayBuffer ?? null;
+	};
+
 	useEffect(() => {
 		return () => {
 			if (configBufferRef.current) {
@@ -199,7 +236,7 @@ const LocalFileSelector = () => {
 	 * so check the fingerprint here rather than discovering it at `complete`.
 	 */
 	useEffect(() => {
-		if (!isDirectUpload || directUpload.status !== "idle" || !encryptionState.teePublicKey) {
+		if (!isDirectUpload || directUpload.status !== "idle") {
 			return;
 		}
 		let cancelled = false;
@@ -219,54 +256,62 @@ const LocalFileSelector = () => {
 			await Promise.all(
 				records
 					.filter((r) => r.updatedAt <= cutoff)
-					.map((r) => idbSafe(() => idbDelete(STORE_PENDING_UPLOADS, r.uploadId), undefined))
+					.map((r) => idbSafe(() => idbDelete(STORE_PENDING_UPLOADS, r.jobId), undefined))
 			);
 
 			if (!fresh.length || cancelled) return;
 			const candidate = fresh[0];
 
-			const fingerprint = await teePublicKeyFingerprint(encryptionState.teePublicKey);
-			if (fingerprint !== candidate.teeKeyFingerprint) {
-				await idbSafe(() => idbDelete(STORE_PENDING_UPLOADS, candidate.uploadId), undefined);
-				return;
-			}
-
+			// No enclave-keypair check any more. The job's data key was wrapped for
+			// every enclave in the fleet at submit time, so a redeployed or rotated
+			// individual enclave no longer invalidates an in-flight upload — the
+			// scheduler simply dispatches to one of the others. The job either still
+			// exists server-side or it does not, and /upload/status is what answers
+			// that.
 			try {
 				const res = await fetch(
-					`${tee_url.url}/enclave/upload/${candidate.uploadId}/status`,
+					`${tee_url.url}/jobs/${candidate.jobId}/upload/status`,
 					{ headers: { Authorization: `Bearer ${accessToken}` } }
 				);
 				if (!res.ok) {
-					await idbSafe(() => idbDelete(STORE_PENDING_UPLOADS, candidate.uploadId), undefined);
+					await idbSafe(() => idbDelete(STORE_PENDING_UPLOADS, candidate.jobId), undefined);
 					return;
 				}
 				const status: UploadStatusResponse = await res.json();
 				if (cancelled) return;
+				// Trust the server's list, not the local one: chunks may have landed
+				// after the last IndexedDB write, and re-sending one is wasteful where
+				// skipping one is fatal at the digest root.
 				candidate.sentIndices = status.received_chunks ?? [];
 				setResumeRecord(candidate);
-				dispatch(setResumableUploadId(candidate.uploadId));
+				dispatch(setResumableJobId(candidate.jobId));
 			} catch {
-				/* enclave unreachable — just don't offer a resume */
+				/* middleware unreachable — just don't offer a resume */
 			}
 		})();
 
 		return () => {
 			cancelled = true;
 		};
-	}, [isDirectUpload, directUpload.status, encryptionState.teePublicKey, accessToken, dispatch]);
+	}, [isDirectUpload, directUpload.status, accessToken, dispatch]);
 
-	const runDirectUpload = async (file: File, resume?: PendingUploadRecord) => {
-		if (!encryptionState.teePublicKey) {
-			dispatch(setDirectUploadError("The enclave's public key is not available yet."));
-			return;
-		}
+	/**
+	 * Create the job, then stream the dataset into it.
+	 *
+	 * The order is forced by the crypto, not by preference. Every chunk's AAD is
+	 * bound to the job id, and the job id does not exist until POST /jobs has
+	 * answered — so the job must be created before a single byte can be
+	 * encrypted. That in turn means the config has to be ready here, because
+	 * config_ciphertext is part of job creation.
+	 */
+	const runDirectUpload = async (file: File, resume?: PendingUploadRecord): Promise<boolean> => {
 		// Read the token at click time rather than using the one captured at
 		// bootstrap: these tokens last 300 s, so the page may well have started
 		// with one that has since expired.
 		const token = getUsableToken(accessToken);
 		if (!token) {
 			dispatch(setDirectUploadError("Your session has expired — please sign in again."));
-			return;
+			return false;
 		}
 		// Scale the requirement to the file. A flat 60 s was wrong: it refused a
 		// 2 KB upload that needs about one second. Assume a pessimistic ~2 Mbps
@@ -282,7 +327,7 @@ const LocalFileSelector = () => {
 						`${formatFileSize(file.size)} upload. Sign in again, then retry.`
 				)
 			);
-			return;
+			return false;
 		}
 
 		uploadStartedAtRef.current = Date.now();
@@ -290,25 +335,105 @@ const LocalFileSelector = () => {
 		dispatch(setDirectUploadStatus("preparing"));
 
 		const headDigest = resume?.headDigest ?? (await hashFileHead(file, direct_upload.previewBytes));
-		const chunkDigests = resume ? [...resume.chunkDigests] : [];
+
+		let jobId: string;
+		let datasetKey: CryptoKey;
+		let outputKey: CryptoKey;
+		let pendingColdStart: SubmitJobResult | null = null;
+		let baseIv: number[];
+		let urlsCiphertext: PendingUploadRecord["urlsCiphertext"];
+		let totalChunks: number;
+		let chunkDigests: string[];
+
+		if (resume) {
+			jobId = resume.jobId;
+			datasetKey = resume.datasetKey;
+			outputKey = resume.outputKey;
+			baseIv = resume.baseIv;
+			urlsCiphertext = resume.urlsCiphertext;
+			totalChunks = resume.totalChunks;
+			chunkDigests = [...resume.chunkDigests];
+		} else {
+			const configBuffer = getConfigBuffer();
+			if (!configBuffer) {
+				dispatch(
+					setDirectUploadError(
+						"Provide the pipeline configuration before uploading — it is encrypted into the job."
+					)
+				);
+				return false;
+			}
+
+			try {
+				dispatch(setSubmitting(true));
+				const submitted = await submitJob({
+					application: jobApplication,
+					ingestMode: "upload",
+					configBuffer,
+					filename: file.name,
+					format: datasetFormat ?? "csv",
+					// blobUrl is overwritten with enclave://upload/<job_id> inside
+					// submitJob, once the id exists.
+					urls: {
+						blobUrl: "",
+						keyVaultUrl: ENCLAVE_NO_KEYVAULT,
+						outputContainerUrl: ENCLAVE_DOWNLOAD_SENTINEL,
+					},
+					verifiedTees: fleet.verified,
+				});
+
+				jobId = submitted.job.job_id;
+				datasetKey = submitted.material.datasetKey;
+				outputKey = submitted.material.outputKey;
+				// An upload job only reaches the queue at /upload/complete, so the
+				// enclave cannot be assigned — and therefore cannot be keyed — until
+				// every chunk has landed. Hold the obligation until then.
+				pendingColdStart = submitted.coldStart ? submitted : null;
+				baseIv = Array.from(submitted.material.baseIv);
+				urlsCiphertext = submitted.urlsCiphertext!;
+				totalChunks = Math.max(1, Math.ceil(file.size / direct_upload.chunkSize));
+				chunkDigests = new Array<string>(totalChunks).fill("");
+
+				dispatch(setCurrentJob({ jobId, state: submitted.job.state }));
+
+				// The output key is what makes the result readable, and the pipeline
+				// runs for minutes — park it before the upload starts so a reload
+				// mid-run cannot orphan the output.
+				await idbSafe(
+					() =>
+						idbPut(STORE_OUTPUT_KEYS, {
+							runId: jobId,
+							key: submitted.material.outputKey,
+							createdAt: Date.now(),
+						}),
+					undefined
+				);
+				sessionStorage.setItem(DIRECT_RUN_ID_KEY, jobId);
+			} catch (e) {
+				const message = e instanceof Error ? e.message : "Could not create the job";
+				dispatch(setSubmitError(message));
+				dispatch(setDirectUploadError(message));
+				return false;
+			}
+		}
+
 		let record: PendingUploadRecord | null = null;
 
 		const handle = startDatasetUpload(
 			{
 				file,
 				format: (datasetFormat ?? "csv") as PendingUploadRecord["format"],
-				teePublicKeyPem: encryptionState.teePublicKey,
+				jobId,
+				datasetKey,
+				baseIv,
+				urlsCiphertext,
 				accessToken: token,
 				teeBaseUrl: tee_url.url,
-				chunkSize: direct_upload.chunkSize,
+				chunkSize: resume?.chunkSize ?? direct_upload.chunkSize,
 				retries: direct_upload.retries,
 				chunkTimeoutMs: direct_upload.chunkTimeoutMs,
 				resume: resume
 					? {
-							uploadId: resume.uploadId,
-							baseIv: resume.baseIv,
-							datasetKey: resume.datasetKey,
-							outputKey: resume.outputKey,
 							chunkDigests: resume.chunkDigests,
 							alreadyReceived: resume.sentIndices,
 							totalChunks: resume.totalChunks,
@@ -319,7 +444,7 @@ const LocalFileSelector = () => {
 				onSession: (session) => {
 					dispatch(
 						setDirectUploadSession({
-							uploadId: session.uploadId,
+							jobId: session.jobId,
 							totalChunks: session.totalChunks,
 							totalBytes: file.size,
 						})
@@ -327,47 +452,30 @@ const LocalFileSelector = () => {
 					dispatch(setDirectUploadStatus("uploading"));
 
 					record = {
-						uploadId: session.uploadId,
-						runId: session.uploadId,
+						jobId: session.jobId,
 						fileName: file.name,
 						fileSize: file.size,
 						fileLastModified: file.lastModified,
 						format: (datasetFormat ?? "csv") as PendingUploadRecord["format"],
 						headDigest,
-						chunkSize: direct_upload.chunkSize,
+						chunkSize: resume?.chunkSize ?? direct_upload.chunkSize,
 						totalChunks: session.totalChunks,
-						baseIv: session.baseIv,
-						datasetKey: session.datasetKey,
-						outputKey: session.outputKey,
+						baseIv,
+						datasetKey,
+						outputKey,
 						chunkDigests:
 							chunkDigests.length === session.totalChunks
 								? chunkDigests
 								: new Array<string>(session.totalChunks).fill(""),
 						sentIndices: resume?.sentIndices ?? [],
-						teeKeyFingerprint: session.teeKeyFingerprint,
+						urlsCiphertext,
 						createdAt: resume?.createdAt ?? Date.now(),
 						updatedAt: Date.now(),
 					};
 					void idbSafe(() => idbPut(STORE_PENDING_UPLOADS, record), undefined);
-					// The output key is what makes the result readable. Keyed by run id
-					// so the Output page can find it after any number of navigations.
-					void idbSafe(
-						() =>
-							idbPut(STORE_OUTPUT_KEYS, {
-								runId: session.uploadId,
-								key: session.outputKey,
-								fileName: file.name,
-								createdAt: Date.now(),
-							}),
-						undefined
-					);
 				},
 				onChunkDone: (index, digestHex) => {
 					if (!record) return;
-					// Persist digests as they are produced. The final root hash covers
-					// every chunk, including ones sent before a reload, so a digest that
-					// isn't written down here cannot be recovered without re-reading the
-					// whole file.
 					record.chunkDigests[index] = digestHex;
 					if (!record.sentIndices.includes(index)) record.sentIndices.push(index);
 					record.updatedAt = Date.now();
@@ -391,32 +499,37 @@ const LocalFileSelector = () => {
 
 		try {
 			const result = await handle.promise;
-			dispatch(setDirectUploadSucceeded({ datasetRef: result.datasetRef, bytes: result.bytes }));
+			dispatch(setDirectUploadSucceeded());
+			dispatch(setCurrentJob({ jobId: result.jobId, state: result.state as never }));
 			setResumeRecord(null);
-			dispatch(setResumableUploadId(null));
-			await idbSafe(() => idbDelete(STORE_PENDING_UPLOADS, result.uploadId), undefined);
+			dispatch(setResumableJobId(null));
+			await idbSafe(() => idbDelete(STORE_PENDING_UPLOADS, result.jobId), undefined);
+
+			// The bytes are queued; now wake an enclave and hand it the key.
+			if (pendingColdStart) {
+				try {
+					await completeColdStart(result.jobId, pendingColdStart.material, {
+						onProgress: (status) => dispatch(setColdStartStatus(status.state)),
+					});
+				} finally {
+					pendingColdStart.material.dispose();
+					pendingColdStart = null;
+					dispatch(setColdStartStatus(null));
+				}
+			}
+			return true;
 		} catch (e) {
 			if (e instanceof DOMException && e.name === "AbortError") {
 				dispatch(setDirectUploadCancelled());
 			} else {
 				dispatch(setDirectUploadError(e instanceof Error ? e.message : "Upload failed"));
 			}
+			return false;
 		} finally {
+			// Never leave raw key bytes alive on an abandoned upload.
+			pendingColdStart?.material.dispose();
 			uploadHandleRef.current = null;
 		}
-	};
-
-	const handleStartUpload = () => {
-		const file = localFileRef.file;
-		if (!file) {
-			dispatch(
-				setDirectUploadError(
-					"The selected file is no longer available. Go back to the Data step and choose it again."
-				)
-			);
-			return;
-		}
-		void runDirectUpload(file);
 	};
 
 	const handleCancelUpload = () => uploadHandleRef.current?.cancel();
@@ -455,11 +568,11 @@ const LocalFileSelector = () => {
 
 	const handleDiscardResume = async () => {
 		if (resumeRecord) {
-			await idbSafe(() => idbDelete(STORE_PENDING_UPLOADS, resumeRecord.uploadId), undefined);
+			await idbSafe(() => idbDelete(STORE_PENDING_UPLOADS, resumeRecord.jobId), undefined);
 		}
 		setResumeRecord(null);
 		setResumeNotice(null);
-		dispatch(setResumableUploadId(null));
+		dispatch(setResumableJobId(null));
 	};
 
 	const handleRetryUpload = () => {
@@ -513,135 +626,175 @@ const LocalFileSelector = () => {
 
 
 
-	// In direct mode the enclave already holds the dataset, so the bundle carries
-	// a reference to it instead of an Azure URL, and neither a key vault nor an
-	// output container applies. The bundle SHAPE is unchanged — only the values
-	// differ — so the encryption worker, the bundle format, and the send path all
-	// stay exactly as they are. The enclave branches on the URL scheme.
-	const effectiveBlobUrl = isDirectUpload ? directUpload.datasetRef ?? "" : blobUrl;
+	// Blob mode points the enclave at real Azure URLs. Direct mode has none: the
+	// dataset arrives through the middleware's spool, there is no key vault, and
+	// the output comes back to this browser rather than to a container. The
+	// enclave branches on the URL scheme, so the shape stays identical either way.
+	const effectiveBlobUrl = isDirectUpload ? "" : blobUrl;
 	const effectiveKeyVaultUrl = isDirectUpload ? ENCLAVE_NO_KEYVAULT : keyVaultUrl;
 	const effectiveOutputContainerUrl = isDirectUpload
 		? ENCLAVE_DOWNLOAD_SENTINEL
 		: outputContainerUrl;
 
-	const handleEncrypt = async () => {
-		if (!isDicom && !isImage && !(fileSelectionState.useGeneratedConfig ? formValues : configMetadata)) {
-			dispatch(setValidationError("Please provide configuration before encrypting"));
+	const handleDownloadConfigJson = () => {
+		if (!formValues) {
+			dispatch(setValidationError("No config available to download"));
 			return;
 		}
-
-		if (isDirectUpload && !directUpload.datasetRef) {
-			dispatch(setValidationError("Upload the dataset to the enclave first"));
-			return;
-		}
-
-		if (!effectiveBlobUrl.trim()) {
-			dispatch(setValidationError("Please provide blob URL"));
-			return;
-		}
-
-		if (!effectiveKeyVaultUrl.trim()) {
-			dispatch(setValidationError("Please provide key vault URL"));
-			return;
-		}
-
-		if (!effectiveOutputContainerUrl.trim()) {
-			dispatch(setValidationError("Please provide output container URL"));
-			return;
-		}
-
-		if (!validateUrl(effectiveBlobUrl)) {
-			dispatch(setValidationError("Invalid blob URL format"));
-			return;
-		}
-		if (!validateUrl(effectiveKeyVaultUrl)) {
-			dispatch(setValidationError("Invalid key vault URL format"));
-			return;
-		}
-		if (!validateUrl(effectiveOutputContainerUrl)) {
-			dispatch(setValidationError("Invalid output container URL format"));
-			return;
-		}
-
-		const configFile = isDicom
-			? dicomConfig
-			: isImage
-			? imageConfig
-			: fileSelectionState.useGeneratedConfig
-			? {
-				fileName: 'generated-config.json',
-				fileSize: new TextEncoder().encode(JSON.stringify(formValues)).byteLength,
-				arrayBuffer: new TextEncoder().encode(JSON.stringify(formValues)).buffer
-			}
-			: configMetadata!;
-
 		try {
-			await dispatch(encryptFilesThunk({
-				config: configFile,
-				blobUrl: effectiveBlobUrl.trim(),
-				keyVaultUrl: effectiveKeyVaultUrl.trim(),
-				outputContainerUrl: effectiveOutputContainerUrl.trim(),
-				teePublicKey: encryptionState.teePublicKey,
-			})).unwrap();
+			downloadFile(JSON.stringify(formValues, null, 2), `pipeline-config-${Date.now()}.json`);
 		} catch (err) {
-			// Error handling is done by Redux
+			dispatch(setValidationError(`Failed to download config: ${getErrorMessage(err)}`));
 		}
 	};
 
-	const handleDownloadBundle = () => {
-		if (encryptionState.encryptedBundle) {
-			const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-			downloadFile(encryptionState.encryptedBundle, `encrypted-bundle-${timestamp}.json`);
+	/**
+	 * Validate everything job creation needs. Returns the config bytes, or null
+	 * after dispatching the reason it cannot proceed.
+	 */
+	const validateForSubmit = (): ArrayBuffer | null => {
+		const configBuffer = getConfigBuffer();
+		if (!configBuffer) {
+			dispatch(setValidationError("Please provide configuration before submitting"));
+			return null;
 		}
+
+		if (!isDirectUpload) {
+			// Only blob mode has user-supplied URLs to check. Direct mode's are
+			// sentinels this code sets itself.
+			if (!effectiveBlobUrl.trim()) {
+				dispatch(setValidationError("Please provide blob URL"));
+				return null;
+			}
+			if (!effectiveKeyVaultUrl.trim()) {
+				dispatch(setValidationError("Please provide key vault URL"));
+				return null;
+			}
+			if (!effectiveOutputContainerUrl.trim()) {
+				dispatch(setValidationError("Please provide output container URL"));
+				return null;
+			}
+			if (!validateUrl(effectiveBlobUrl)) {
+				dispatch(setValidationError("Invalid blob URL format"));
+				return null;
+			}
+			if (!validateUrl(effectiveKeyVaultUrl)) {
+				dispatch(setValidationError("Invalid key vault URL format"));
+				return null;
+			}
+			if (!validateUrl(effectiveOutputContainerUrl)) {
+				dispatch(setValidationError("Invalid output container URL format"));
+				return null;
+			}
+		}
+
+		return configBuffer;
 	};
 
-	const handleSendToTee = async () => {
-		try {
-			// The upload id doubles as the run id: the enclave already has it, it is
-			// unique per session, and it is what the output container's AAD is bound
-			// to. Persisted so the Output page can find the matching decryption key
-			// even after a reload, when Redux state is gone.
-			if (isDirectUpload && directUpload.uploadId) {
-				dispatch(setDirectUploadRunId(directUpload.uploadId));
-				sessionStorage.setItem(DIRECT_RUN_ID_KEY, directUpload.uploadId);
-			}
-			// Read at call time: the bundle is sent minutes after the page loaded,
-			// and these tokens live 300 s.
-			const bundleToken = getUsableToken(accessToken);
-			if (encryptionState.encryptedBundleObject) {
-				await dispatch(
-					sendBundleToTee({
-						bundle: encryptionState.encryptedBundleObject,
-						accessToken: bundleToken,
-					})
-				).unwrap();
-			} else if (encryptionState.encryptedBundle) {
-				const parsedBundle = JSON.parse(encryptionState.encryptedBundle);
-				await dispatch(
-					sendBundleToTee({ bundle: parsedBundle, accessToken: bundleToken })
-				).unwrap();
-			}
-			if (accessToken) {
+	/**
+	 * Submit the job.
+	 *
+	 * Direct mode does job creation inside runDirectUpload, because the upload
+	 * cannot start until the job id exists. Blob mode has nothing to upload, so
+	 * the job queues the moment it is created.
+	 *
+	 * Either way the browser's work ends here: the data key was wrapped for every
+	 * enclave at submit time, so the scheduler can dispatch to whichever one frees
+	 * up without asking this tab for anything. The user can close it.
+	 */
+	const auditFleetJwts = () => {
+		if (!accessToken) return;
+		dispatch(
+			sendJwtsToAuthBackend({
+				accessToken,
+				jwts: jwtList.map((e) => e.token),
+			})
+		)
+			.unwrap()
+			.catch((err) => {
+				dispatch(setSnackbarMessage(String(err || "Failed to send JWTs to auth backend")));
+				dispatch(setSnackbarSeverity("warning"));
+				dispatch(setSnackbarOpen(true));
+			});
+	};
+
+	const handleSubmitJob = async () => {
+		const configBuffer = validateForSubmit();
+		if (!configBuffer) return;
+
+		dispatch(setValidationError(null));
+		sessionStorage.removeItem(HISTORY_OUTPUT_MODE_KEY);
+		dispatch(clearOutput());
+
+		if (isDirectUpload) {
+			const file = localFileRef.file;
+			if (!file) {
 				dispatch(
-					sendJwtsToAuthBackend({
-						accessToken,
-						jwts: jwtList.map((e) => e.token),
-					})
-				).unwrap().catch((err) => {
-					dispatch(setSnackbarMessage(String(err || "Failed to send JWTs to auth backend")));
-					dispatch(setSnackbarSeverity("warning"));
-					dispatch(setSnackbarOpen(true));
-				});
+					setDirectUploadError(
+						"The selected file is no longer available. Go back to the Data step and choose it again."
+					)
+				);
+				return;
 			}
-			sessionStorage.removeItem(HISTORY_OUTPUT_MODE_KEY);
-			dispatch(clearOutput());
+			// Advance only once the job is actually queued; runDirectUpload reports
+			// its own failures and leaves the user here to retry.
+			const queued = await runDirectUpload(file);
+			if (queued) {
+				auditFleetJwts();
+				dispatch(incrementByAmount(isDPFlow ? 10 : 9));
+			}
+			return;
+		}
+
+		try {
+			dispatch(setSubmitting(true));
+			const submitted = await submitJob({
+				application: jobApplication,
+				ingestMode: "blob",
+				configBuffer,
+				filename: datasetFileName || "dataset",
+				urls: {
+					blobUrl: effectiveBlobUrl.trim(),
+					keyVaultUrl: effectiveKeyVaultUrl.trim(),
+					outputContainerUrl: effectiveOutputContainerUrl.trim(),
+				},
+				verifiedTees: fleet.verified,
+			});
+
+			dispatch(setCurrentJob({ jobId: submitted.job.job_id, state: submitted.job.state }));
+
+			await idbSafe(
+				() =>
+					idbPut(STORE_OUTPUT_KEYS, {
+						runId: submitted.job.job_id,
+						key: submitted.material.outputKey,
+						createdAt: Date.now(),
+					}),
+				undefined
+			);
+
+			if (submitted.coldStart) {
+				try {
+					await completeColdStart(submitted.job.job_id, submitted.material, {
+						onProgress: (status) => dispatch(setColdStartStatus(status.state)),
+					});
+				} finally {
+					submitted.material.dispose();
+					dispatch(setColdStartStatus(null));
+				}
+			}
+
+			auditFleetJwts();
 			dispatch(incrementByAmount(isDPFlow ? 10 : 9));
-		} catch (err) {
-			// Error handling is done by the slice
+		} catch (e) {
+			const message = e instanceof Error ? e.message : "Could not submit the job";
+			dispatch(setSubmitError(message));
+			dispatch(setSnackbarMessage(message));
+			dispatch(setSnackbarSeverity("error"));
+			dispatch(setSnackbarOpen(true));
 		}
 	};
 
-	const isAttestationVerified = attestationState.status === 'verified';
 	const currentConfig: { fileName: string; fileSize: number } | null = isDicom
 		? { fileName: dicomConfig.fileName, fileSize: dicomConfig.fileSize }
 		: isImage
@@ -800,34 +953,17 @@ const LocalFileSelector = () => {
 								/>
 
 								{directUpload.status === "idle" && !resumeRecord && (
-									<>
-										<Alert severity="info" sx={{ mb: 2 }}>
-											Your dataset is encrypted here in the browser and streamed to the
-											enclave in {formatFileSize(direct_upload.chunkSize)} chunks. The
-											encryption key is wrapped with the enclave's attested public key, so
-											nothing in between can read it.
-										</Alert>
-										<Button
-											variant="contained"
-											size="large"
-											fullWidth
-											startIcon={<LockIcon />}
-											onClick={handleStartUpload}
-											disabled={!isAttestationVerified || !encryptionState.teePublicKey.trim()}
-										>
-											Encrypt &amp; Upload Dataset
-										</Button>
-										{!isAttestationVerified && (
-											<Typography
-												variant="caption"
-												color="text.secondary"
-												sx={{ display: "block", mt: 1 }}
-											>
-												Waiting for attestation — the dataset can only be encrypted once the
-												enclave's identity has been verified.
-											</Typography>
-										)}
-									</>
+									<Alert severity="info" sx={{ mb: 2 }}>
+										Your dataset is encrypted here in the browser and streamed to the
+										enclave in {formatFileSize(direct_upload.chunkSize)} chunks. The
+										encryption key is wrapped with each attested enclave's public key, so
+										nothing in between can read it.
+										<Typography variant="body2" sx={{ mt: 1 }}>
+											The upload starts when you submit below. It cannot start earlier:
+											every chunk is cryptographically bound to the job id, and the job
+											does not exist until the configuration is submitted with it.
+										</Typography>
+									</Alert>
 								)}
 
 								<DatasetUploadProgress
@@ -850,12 +986,6 @@ const LocalFileSelector = () => {
 							</Alert>
 						)}
 
-						{encryptionState.keyExtractionError && (
-							<Alert severity="error" className="local-file-selector__validation-alert">
-								{encryptionState.keyExtractionError}
-							</Alert>
-						)}
-
 						{encryptionState.encryptionError && (
 							<Alert severity="error" className="local-file-selector__validation-alert">
 								{encryptionState.encryptionError}
@@ -875,8 +1005,8 @@ const LocalFileSelector = () => {
 								{isDirectUpload ? (
 									<>
 										<Typography variant="body2" color="text.secondary">
-											• Input: uploaded directly to the enclave
-											{directUpload.datasetRef ? ` (${directUpload.datasetRef})` : " — not uploaded yet"}
+											• Input: streamed directly to the enclave
+											{directUpload.jobId ? ` (job ${directUpload.jobId})` : " — queued on submit"}
 										</Typography>
 										<Typography variant="body2" color="text.secondary">
 											• Output: encrypted for download in this browser (no storage container)
@@ -904,44 +1034,56 @@ const LocalFileSelector = () => {
 							</Paper>
 						)}
 
-						{allInputsReady && !encryptionState.encryptedBundle && (
+						{allInputsReady && (
 							<Box className="local-file-selector__encrypt-section">
-								{!isAttestationVerified && (
+								{fleet.verified.length > 0 ? (
+									<Alert severity="info" className="local-file-selector__attestation-warning">
+										The data key will be sealed to {fleet.verified.length} attested{" "}
+										{fleet.verified.length === 1 ? "enclave" : "enclaves"}. Once the job is
+										queued you can close this tab — it will run when an enclave frees up.
+									</Alert>
+								) : (
 									<Alert severity="warning" className="local-file-selector__attestation-warning">
-										MAA Attestation must be verified before encryption can proceed.
+										The enclave that was attested is no longer available — it was
+										deallocated while you were on this step. Submitting still works: the
+										job queues, an enclave starts, and your key is sealed to it once it
+										has been attested.
+										<strong> Keep this tab open until then</strong>, as this tab holds the
+										only copy of the key.
 									</Alert>
 								)}
 								<Button
 									variant="contained"
 									size="large"
 									fullWidth
-									startIcon={encryptionState.isEncrypting ? <CircularProgress size={20} /> : <LockIcon />}
-									onClick={handleEncrypt}
-									disabled={encryptionState.isEncrypting || !encryptionState.teePublicKey.trim() || !isAttestationVerified}
+									startIcon={
+										isSubmitting ? <CircularProgress size={20} /> : <CloudUploadIcon />
+									}
+									onClick={handleSubmitJob}
+									disabled={isSubmitting || fleetStatus === "loading"}
 									className="local-file-selector__encrypt-button"
 								>
-									{encryptionState.isEncrypting ? 'Encrypting...' : 'Encrypt Files'}
+									{isSubmitting ? "Submitting…" : "Encrypt & Submit Job"}
+								</Button>
+								<Button
+									variant="text"
+									size="small"
+									startIcon={<DownloadIcon />}
+									onClick={handleDownloadConfigJson}
+									disabled={!formValues}
+									sx={{ mt: 1 }}
+								>
+									Download config
 								</Button>
 							</Box>
-						)}
-
-						{encryptionState.encryptedBundle && (
-							<Alert severity="success" icon={<CheckCircleIcon />} className="local-file-selector__encryption-success">
-								<Typography variant="body2" fontWeight="medium" gutterBottom>
-									Encryption Successful!
-								</Typography>
-								<Typography variant="body2" color="text.secondary">
-									Bundle size: {formatFileSize(encryptionState.bundleSize || 0)}
-								</Typography>
-							</Alert>
 						)}
 
 					</Box>
 				</Paper>
 
-				{bundleError && (
+				{submitError && (
 					<Alert severity="error" className="local-file-selector__validation-alert">
-						{bundleError}
+						{submitError}
 					</Alert>
 				)}
 
@@ -952,32 +1094,7 @@ const LocalFileSelector = () => {
 					>
 						Previous
 					</CustomButton>
-					<Box className="local-file-selector__navigation-right">
-						{encryptionState.encryptedBundle && (
-							<>
-								<Button
-									variant="contained"
-									size="large"
-									startIcon={<DownloadIcon />}
-									onClick={handleDownloadBundle}
-									color="success"
-									className="local-file-selector__download-button"
-								>
-									Download Bundle
-								</Button>
-								<Button
-									variant="contained"
-									size="large"
-									startIcon={<CloudUploadIcon />}
-									onClick={handleSendToTee}
-									color="primary"
-									className="local-file-selector__send-button"
-								>
-									Send to TEE
-								</Button>
-							</>
-						)}
-					</Box>
+					<Box className="local-file-selector__navigation-right" />
 				</Box>
 			</Container>
 		</div>

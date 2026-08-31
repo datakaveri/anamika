@@ -26,10 +26,15 @@ export const inference_visualizer = {
 	url: "https://dp.ppdx.iudx.org.in/inference_visualizer",
 };
 
+// Middleware base URL. The manager binds gunicorn on 0.0.0.0:4000 (see
+// enclavemanager.service), so addressing the host by IP means port 4000 over
+// plain http — there is no nginx/TLS terminator in front of a bare IP.
+//
 // Override with VITE_TEE_URL in .env.local to point the app at the local mock
-// enclave (tools/mock_enclave.py) instead of the deployed middleware.
+// enclave (tools/mock_enclave.py) or back at a named host such as
+// https://flowgate.iudx.org.in.
 export const tee_url={
-	url: import.meta.env.VITE_TEE_URL || "https://flowgate.iudx.org.in",
+	url: import.meta.env.VITE_TEE_URL || "http://20.207.206.172:4000",
 }
 
 /**
@@ -48,6 +53,30 @@ export const tee_url={
  */
 export const DEV_ATTESTATION =
 	import.meta.env.DEV && import.meta.env.VITE_DEV_ATTESTATION === "1";
+
+/**
+ * Local-development escape hatch for attestation POLICY validation.
+ *
+ * The signature check always runs. This skips only the second half — comparing
+ * the launch measurement and PCRs against the expected values from
+ * `/enclave/referencevalues` — which is currently unusable because the
+ * middleware's managed identity gets a 403 from Key Vault reading
+ * `pcr-reference`, so the endpoint answers 502 and every token fails.
+ *
+ * Gated on import.meta.env.DEV, which Vite replaces with `false` in production
+ * builds, so this and everything it guards is dead-code-eliminated from `bun run
+ * build`. That is the entire reason it is a flag and not a commented-out line:
+ * a comment disables the check everywhere, including production, and looks
+ * identical to code that works. This cannot weaken a deployed bundle.
+ *
+ * Turning it on means the app will encrypt to an enclave without checking WHAT
+ * CODE is running inside it. Fine against a fleet you control on a laptop;
+ * never a substitute for fixing the Key Vault grant.
+ *
+ * Enable with VITE_SKIP_ATTESTATION_POLICY=1 in .env.local.
+ */
+export const SKIP_ATTESTATION_POLICY =
+	import.meta.env.DEV && import.meta.env.VITE_SKIP_ATTESTATION_POLICY === "1";
 
 /**
  * Local-development access token.
@@ -87,6 +116,17 @@ export const PRIVACY_MOCK = false;
  * Enable with `VITE_AUTH_MOCK=true` in .env.local, then restart `bun dev`.
  */
 export const AUTH_MOCK = import.meta.env.VITE_AUTH_MOCK === "true";
+
+/**
+ * Privacy Assistant feature flag.
+ *
+ * Keep this off by default so the assistant UI stays hidden while the rest of
+ * the K-anonymization flow remains usable. Flip it on with
+ * VITE_PRIVACY_ASSISTANT_ENABLED=true in .env.local when you want the assistant
+ * back.
+ */
+export const PRIVACY_ASSISTANT_ENABLED =
+	import.meta.env.VITE_PRIVACY_ASSISTANT_ENABLED === "true";
 const MB = 1024 * 1024;
 
 // Direct upload: the whole dataset is chunked and encrypted in the browser, then
