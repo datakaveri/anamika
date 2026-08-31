@@ -17,6 +17,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -103,6 +104,52 @@ class TestHashDeterminism(TreeTestCase):
             self.skipTest("running as root; permissions do not apply")
         with self.assertRaises(measure.MeasurementError):
             measure.hash_code(self.dir)
+
+
+class TestEffectiveUnitIsMeasured(TreeTestCase):
+    """A systemd drop-in must move PCR15.
+
+    `buffermiddleware.service` is committed and measured as a source file, but
+    systemd does not run that file — it runs the merge of the installed unit and
+    anything under /etc/systemd/system/<unit>.service.d/. A drop-in can rewrite
+    ExecStart or set MIDDLEWARE_TEE=0 without touching the repo, so measuring
+    only the repo would leave PCR15 describing code that is not what is running.
+    """
+
+    def test_unit_change_changes_the_measurement(self):
+        with mock.patch.object(measure, "unit_digest", return_value="a" * 64):
+            before = measure.measurement(self.dir)
+        with mock.patch.object(measure, "unit_digest", return_value="b" * 64):
+            after = measure.measurement(self.dir)
+        self.assertNotEqual(before, after,
+                            "a drop-in could change how the service launches "
+                            "without moving PCR15")
+
+    def test_code_change_still_changes_the_measurement(self):
+        with mock.patch.object(measure, "unit_digest", return_value="a" * 64):
+            before = measure.measurement(self.dir)
+            self.write("app.py", "print('different')\n")
+            after = measure.measurement(self.dir)
+        self.assertNotEqual(before, after)
+
+    def test_falls_back_to_the_code_hash_without_systemd(self):
+        """Dev laptops and containers have no systemd. Measuring must still work
+        there — the value only has to be consistent with what is published for
+        that machine."""
+        with mock.patch.object(measure, "unit_digest", return_value=""):
+            with self.assertLogs(level="WARNING") as logged:
+                value = measure.measurement(self.dir)
+        self.assertEqual(value, measure.hash_code(self.dir))
+        self.assertIn("not how it is launched", " ".join(logged.output))
+
+    def test_unit_digest_is_empty_when_systemctl_is_absent(self):
+        with mock.patch.object(measure.subprocess, "run", side_effect=OSError):
+            self.assertEqual(measure.unit_digest(), "")
+
+    def test_unit_digest_is_empty_for_an_unknown_unit(self):
+        fake = mock.Mock(returncode=1, stdout="")
+        with mock.patch.object(measure.subprocess, "run", return_value=fake):
+            self.assertEqual(measure.unit_digest(), "")
 
 
 class TestPcrArithmetic(unittest.TestCase):

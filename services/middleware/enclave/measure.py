@@ -111,9 +111,64 @@ def hash_code(base_dir: str) -> str:
     return digest.hexdigest()
 
 
+#: systemd unit whose *effective* definition is folded into the measurement.
+SERVICE_UNIT = os.getenv("MIDDLEWARE_UNIT", "buffermiddleware")
+
+
 def _tpm(args: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(["sudo", *args], capture_output=True, text=True,
                           check=False, timeout=TPM_TIMEOUT)
+
+
+def unit_digest(unit: str = SERVICE_UNIT) -> str:
+    """SHA-256 over the effective systemd unit, hex — or "" if unavailable.
+
+    Closes a real hole. `buffermiddleware.service` is committed and measured as
+    part of the source tree, but that file is *not* what systemd runs. systemd
+    merges the installed unit with any drop-ins under
+    `/etc/systemd/system/<unit>.service.d/`, and a drop-in can change
+    `ExecStart`, or set `MIDDLEWARE_TEE=0`, or point `MIDDLEWARE_KEYS_DIR`
+    somewhere attacker-controlled — none of which touches a file in the repo. So
+    the measured value would keep describing code that is not the code running,
+    which is exactly the property PCR15 exists to rule out.
+
+    `systemctl cat` prints the merged result, drop-ins included, so hashing its
+    output measures what systemd will actually execute rather than what the repo
+    claims it should.
+
+    Returns "" when systemd is not available (tests, containers, a dev laptop).
+    That is deliberate: the alternative is refusing to run anywhere without
+    systemd, and the value only has to be *consistent* between the machine and
+    the reference values published for it.
+    """
+    try:
+        result = subprocess.run(
+            ["systemctl", "cat", unit],
+            capture_output=True, text=True, check=False, timeout=TPM_TIMEOUT,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if result.returncode != 0:
+        return ""
+    return hashlib.sha256(result.stdout.encode()).hexdigest()
+
+
+def measurement(base_dir: str) -> str:
+    """What actually gets extended into PCR15: the code *and* how it is launched.
+
+    Composed rather than concatenated into one big hash so each half can be
+    reported separately when they disagree — knowing that the code matches and
+    the unit does not is most of the diagnosis.
+    """
+    code = hash_code(base_dir)
+    unit = unit_digest()
+    if not unit:
+        log.warning(
+            "no systemd unit available to measure — PCR%s will describe the code "
+            "but not how it is launched", CODE_PCR
+        )
+        return code
+    return hashlib.sha256(f"{code}:{unit}".encode()).hexdigest()
 
 
 def read_pcr(index: str = CODE_PCR) -> str | None:
@@ -128,9 +183,13 @@ def read_pcr(index: str = CODE_PCR) -> str | None:
     return match.group(1).lower() if match else None
 
 
-def expected_pcr(code_hash: str) -> str:
-    """PCR15's value after one extend from a freshly booted (all-zero) PCR."""
-    return hashlib.sha256(bytes(32) + bytes.fromhex(code_hash)).hexdigest()
+def expected_pcr(measured: str) -> str:
+    """PCR15's value after one extend from a freshly booted (all-zero) PCR.
+
+    Takes the composed value from `measurement()`, not a bare code hash — a
+    verifier predicting PCR15 has to account for the systemd unit too.
+    """
+    return hashlib.sha256(bytes(32) + bytes.fromhex(measured)).hexdigest()
 
 
 def is_extended(index: str = CODE_PCR) -> bool:
@@ -139,13 +198,17 @@ def is_extended(index: str = CODE_PCR) -> bool:
 
 
 def measure(base_dir: str) -> str:
-    """Extend this code's hash into PCR15, once per boot. Returns the code hash.
+    """Extend this deployment's measurement into PCR15, once per boot.
+
+    Returns the measured value — the code hash combined with the effective
+    systemd unit, so a drop-in that changes how the service is launched moves
+    PCR15 exactly as a code change does.
 
     Idempotent within a boot: a second call sees a non-zero PCR and leaves it
     alone, because extending twice would produce a value no reference set
     predicts.
     """
-    code_hash = hash_code(base_dir)
+    code_hash = measurement(base_dir)
 
     if is_extended():
         log.info("PCR%s already extended this boot; not measuring again", CODE_PCR)
@@ -173,15 +236,15 @@ def assert_matches_code(base_dir: str) -> None:
             f"could not read PCR{CODE_PCR}; refusing to seal a key blindly"
         )
 
-    expected = expected_pcr(hash_code(base_dir))
+    expected = expected_pcr(measurement(base_dir))
     if actual != expected:
         raise MeasurementError(
-            f"PCR{CODE_PCR} does not match this code's hash, so a key sealed now "
+            f"PCR{CODE_PCR} does not match this deployment, so a key sealed now "
             "would stop unsealing at the next reboot.\n"
-            f"  PCR{CODE_PCR} reads : {actual}\n"
-            f"  code implies      : {expected}\n"
-            "  Cause: middleware code changed since this machine booted, and a "
-            "PCR cannot be re-set without a reboot.\n"
+            f"  PCR{CODE_PCR} reads   : {actual}\n"
+            f"  deployment implies: {expected}\n"
+            "  Cause: the middleware code OR its systemd unit changed since this "
+            "machine booted, and a PCR cannot be re-set without a reboot.\n"
             "  Fix: reboot this node, then generate the keypair."
         )
 
