@@ -49,6 +49,13 @@ JWKS_TIMEOUT = int(os.getenv("MAA_JWKS_TIMEOUT", "15"))
 #: Leeway on exp/nbf, for clock skew between us and MAA.
 CLOCK_SKEW_SECONDS = int(os.getenv("MAA_CLOCK_SKEW", "60"))
 
+#: Refuse to verify without a measurement policy. Off during development, when
+#: reference values have not been published yet; set to 1 before this serves
+#: anyone's real data. See the warning in `verify` for exactly what is lost.
+REQUIRE_REFERENCE = os.getenv("ATTEST_REQUIRE_REFERENCE", "0") == "1"
+
+_warned_no_reference = False
+
 
 class AttestationError(Exception):
     """A token failed verification. The message names the specific check, so a
@@ -298,14 +305,46 @@ def _public_key(payload: dict) -> str:
 
 # ── Entry point ───────────────────────────────────────────────────────────────
 
-def verify(token: str, reference: ReferenceValues, *, nonce: str | None = None
-           ) -> VerifiedAttestation:
+def _warn_unmeasured() -> None:
+    """Say exactly what is and is not being checked, once per process.
+
+    Worth being precise about, because 'attestation passed' reads as a much
+    stronger statement than it is in this mode.
+    """
+    global _warned_no_reference
+    if _warned_no_reference:
+        return
+    _warned_no_reference = True
+    logging.warning(
+        "attest: no reference values — verifying HARDWARE ONLY. Still checked: "
+        "MAA signature, issuer, expiry, genuine SEV-SNP, non-debuggable, and "
+        "nonce freshness. NOT checked: that this is *our* VM running *our* "
+        "code. Any Azure confidential VM would pass, including someone else's. "
+        "Set ATTEST_REQUIRE_REFERENCE=1 once reference values are published."
+    )
+
+
+def verify(token: str, reference: ReferenceValues | None = None, *,
+           nonce: str | None = None) -> VerifiedAttestation:
     """Verify an MAA token against a policy, or raise AttestationError.
 
     Fails closed at every step. There is no partial success and no "verified
     except for" — a caller that gets a return value may rely on all of it.
+
+    `reference=None` verifies the hardware and the freshness but not the
+    identity: it establishes a genuine, non-debuggable SEV-SNP guest attesting
+    right now, and nothing about *which* guest. That is a deliberate
+    development mode; `ATTEST_REQUIRE_REFERENCE=1` turns it into an error.
     """
     import jwt  # PyJWT
+
+    if reference is None:
+        if REQUIRE_REFERENCE:
+            raise AttestationError(
+                "no reference values supplied and ATTEST_REQUIRE_REFERENCE is set; "
+                "refusing to verify hardware alone"
+            )
+        _warn_unmeasured()
 
     if not isinstance(token, str) or token.count(".") != 2:
         raise AttestationError("not a well-formed JWT")
@@ -340,14 +379,22 @@ def verify(token: str, reference: ReferenceValues, *, nonce: str | None = None
     except jwt.InvalidTokenError as e:
         raise AttestationError(f"signature or claim validation failed: {e}") from e
 
+    # Hardware and freshness are checked unconditionally — they are what makes
+    # this an enclave at all, and they need no policy to evaluate.
     tee = _check_isolation(claims)
-    launch = _check_launch_measurement(tee, reference.launch_measurement)
-    _check_pcrs(claims, reference.pcrs)
-
     payload = _client_payload(claims)
-    pcr15 = _check_pcr15(payload, reference.pcr15)
     seen_nonce = _check_nonce(payload, nonce)
     public_key = _public_key(payload)
+
+    # Identity — which enclave, running which code — needs a policy to compare
+    # against. Without one these are reported, not verified.
+    if reference is not None:
+        launch = _check_launch_measurement(tee, reference.launch_measurement)
+        _check_pcrs(claims, reference.pcrs)
+        pcr15 = _check_pcr15(payload, reference.pcr15)
+    else:
+        launch = tee.get("x-ms-sevsnpvm-launchmeasurement", "")
+        pcr15 = ""
 
     return VerifiedAttestation(
         public_key=public_key,

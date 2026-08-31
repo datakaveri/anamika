@@ -1,0 +1,39 @@
+[Unit]
+Description=p3dx buffer middleware (confidential VM: job scheduler + ciphertext buffer)
+After=network-online.target var-lib-p3dx-spool.mount
+Wants=network-online.target
+
+[Service]
+User=azureuser
+WorkingDirectory=/home/azureuser/p3dx-buffer-middleware
+
+Environment=JOB_DB_PATH=/var/lib/p3dx/spool/jobs.db
+Environment=JOB_SPOOL_ROOT=/var/lib/p3dx/spool/jobs
+Environment=TEE_CALLBACK_SECRET=8d8745e61ea4e4f9ae901212927493c79ee31f2e3242bf12a6c7da804df8f558
+
+# Signature verification is off until the Keycloak realm is identified. Until
+# then job ownership separates users but does not authenticate them.
+Environment=JWT_VERIFY=0
+
+Environment=AZURE_COMPUTE_DRY_RUN=0
+Environment=SCHED_IDLE_DEALLOCATE_SECONDS=300
+
+# This host is a confidential VM, so the middleware measures its own code into
+# PCR15 and unseals its keypair at startup. Set to 0 only for a non-TEE
+# development host, where /attestation will then return 503 — which is correct,
+# because such a host genuinely cannot prove what it is.
+Environment=MIDDLEWARE_TEE=1
+Environment=KEY_SEALING=on
+
+# One worker: the scheduler thread must be a singleton or two of them race for
+# the same idle TEE. See jobs/scheduler.py. The attestation token cache is a
+# file precisely so this stays true if the count ever changes.
+ExecStart=/home/azureuser/p3dx-buffer-middleware/.venv/bin/gunicorn \
+    --workers 1 --threads 8 --timeout 300 \
+    --access-logfile - --error-logfile - \
+    -b 0.0.0.0:4000 enclave-manager:app
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

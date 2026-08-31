@@ -13,6 +13,16 @@ fleet.json
 *.db-shm
 var/
 
+# This middleware's TEE identity: the sealed KEK, the encrypted private key, the
+# PCR snapshot and the cached MAA token. Machine-specific by construction — the
+# sealed blobs only unseal on the vTPM that made them — and never portable.
+keys/
+
+# Attestation client build output. The sources are committed; the binary is not,
+# because it is per-machine and rebuilt by guest_attestation/setup.sh.
+guest_attestation/build/
+guest_attestation/AttestationClient
+
 # Local virtualenv.
 .venv/
 venv/

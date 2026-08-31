@@ -612,5 +612,38 @@ register_job_routes(app, scheduler)
 scheduler.start()
 
 
+# ── This middleware's own TEE identity ────────────────────────────────────────
+#
+# The middleware now runs inside a confidential VM and is the party the browser
+# attests, so it has to be able to describe itself before it is any use. The
+# order below is load-bearing and explained in enclave/identity.py: measure the
+# code into PCR15 first, then create or unseal the keypair sealed against it.
+#
+# Deliberately not fatal. A middleware that cannot attest must not silently
+# accept data — but it should still boot and serve /health, so an operator gets
+# "attestation unavailable" from a running service they can SSH into, rather
+# than a crash loop with the reason buried in a restart log. /attestation
+# returns 503 in that state, and a browser that checks it will refuse to upload.
+
+from routes.attestation import register_attestation_routes   # noqa: E402
+
+register_attestation_routes(app)
+
+if os.getenv("MIDDLEWARE_TEE", "1") == "1":
+    try:
+        from enclave import identity as _identity, measure as _measure
+
+        _measure.measure(_identity.BASE_DIR)
+        _identity.load_or_create()
+        logging.getLogger(__name__).info(
+            "middleware TEE identity ready: %s", _identity.fingerprint()[:16]
+        )
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "middleware TEE identity unavailable — /attestation will return 503 "
+            "and clients that verify attestation will refuse to upload"
+        )
+
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=4000)
