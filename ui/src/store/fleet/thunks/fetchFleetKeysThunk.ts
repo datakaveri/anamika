@@ -5,115 +5,71 @@ import {
 	extractPublicKeyFromJwtClaims,
 	teePublicKeyFingerprint,
 } from "@/utils/cryptoUtils";
-import type {
-	FleetKeysResponse,
-	FleetTeeResponseEntry,
-	VerifiedTee,
-	RejectedTee,
-} from "@/types/fleetTypes";
-
-export interface FleetVerificationResult {
-	verified: VerifiedTee[];
-	rejected: RejectedTee[];
-	total: number;
-}
+import type { AttestationResponse, VerifiedMiddleware } from "@/types/fleetTypes";
 
 /**
- * Verify one fleet entry and return the key it is safe to encrypt to.
+ * Fetch and verify the middleware's attestation.
  *
- * The returned key comes out of the *verified attestation token*, not out of
- * `public_key_pem`. The distinction is the entire security property: the
- * middleware chooses what goes in `public_key_pem`, but it cannot forge a
- * MAA-signed token binding a key it controls to an attested enclave. Encrypting
- * to the response field would mean a compromised middleware could substitute its
- * own key and read every dataset that passes through it.
+ * The key returned is the one extracted from the VERIFIED TOKEN. `public_key`
+ * and `fingerprint` in the response are compared against it and a disagreement
+ * is fatal — that comparison is the only thing preventing a compromised
+ * middleware from handing out a key it controls and reading every dataset.
  *
- * `public_key_pem` is still compared, because a mismatch is not a cosmetic
- * inconsistency — it means the middleware is handing out a key the enclave never
- * attested to, which is exactly what a substitution attack looks like. Fail the
- * entry rather than quietly preferring the token.
+ * Callers must treat a throw as "do not upload". Both middleware-side failure
+ * modes answer 503:
+ *   - "Attestation unavailable" — it cannot currently prove what it is.
+ *   - "Identity unusable" — it cannot use its own private key, so anything
+ *     wrapped for it could never be opened (fires after a deploy, until re-key).
+ * Retrying later is correct; proceeding never is.
  */
-async function verifyFleetEntry(entry: FleetTeeResponseEntry): Promise<VerifiedTee> {
-	const result = await verifyJwtWithMAA(entry.maa_jwt);
+export const fetchAttestationApi = async (): Promise<VerifiedMiddleware> => {
+	let res;
+	try {
+		res = await axios.get<AttestationResponse>(`${tee_url.url}/attestation`);
+	} catch (error) {
+		if (axios.isAxiosError(error) && error.response?.status === 503) {
+			const data = error.response.data as { title?: string; description?: string } | undefined;
+			throw new Error(
+				`${data?.title || "Attestation unavailable"}: ${
+					data?.description || "the middleware cannot prove what it is right now."
+				} Uploading is not safe until it can — please retry shortly.`
+			);
+		}
+		throw new Error(
+			`Could not reach the middleware's attestation endpoint: ${
+				error instanceof Error ? error.message : String(error)
+			}`
+		);
+	}
+
+	const body = res.data;
+	if (!body?.maa_jwt) {
+		throw new Error("The attestation response contained no token.");
+	}
+
+	const result = await verifyJwtWithMAA(body.maa_jwt);
 	const publicKeyPem = extractPublicKeyFromJwtClaims(result.claims);
 	const fingerprint = await teePublicKeyFingerprint(publicKeyPem);
 
-	if (entry.public_key_pem) {
-		const fromResponse = await teePublicKeyFingerprint(entry.public_key_pem);
+	if (body.public_key) {
+		const fromResponse = await teePublicKeyFingerprint(body.public_key);
 		if (fingerprint !== fromResponse) {
 			throw new Error(
-				"public_key_pem does not match the key in the attestation token — refusing to encrypt to it"
+				"The advertised public_key does not match the key inside the attestation token — refusing to encrypt to it."
 			);
 		}
 	}
-
-	// The fingerprint is echoed back in wrapped_keys so the scheduler can tell
-	// which keypair a wrap was made for. Sending one the key does not hash to
-	// would make the job undispatchable, so catch the disagreement here.
-	if (entry.key_fingerprint && entry.key_fingerprint !== fingerprint) {
+	if (body.fingerprint && body.fingerprint !== fingerprint) {
 		throw new Error(
-			"key_fingerprint does not match the attested public key — refusing to encrypt to it"
+			"The advertised fingerprint does not match the attested public key — refusing to encrypt to it."
 		);
 	}
 
 	return {
-		teeId: entry.tee_id,
-		// The locally computed one, not the response's: it is the value that
-		// provably matches the key actually being wrapped to.
-		keyFingerprint: fingerprint,
 		publicKeyPem,
-		jwtExp: entry.jwt_exp,
-		maaJwt: entry.maa_jwt,
+		fingerprint,
+		jwtExp: body.jwt_exp,
+		maaJwt: body.maa_jwt,
+		codeIdentityVerified: result.codeIdentityVerified ?? false,
 	};
-}
-
-/**
- * GET /fleet/keys, then verify every enclave's attestation.
- *
- * Entries that fail are dropped, not downgraded: there is no path here that
- * encrypts to an unverified key. If nothing survives, this throws — a fleet that
- * cannot prove what it is running is unusable, not degraded.
- */
-export const fetchFleetKeysApi = async (): Promise<FleetVerificationResult> => {
-	const res = await axios.get<FleetKeysResponse>(`${tee_url.url}/fleet/keys`);
-	const entries = res.data?.tees ?? [];
-
-	// An empty fleet is NOT an attestation failure. Every enclave is deallocated
-	// when nothing is queued, and a deallocated enclave has no attestation token
-	// to offer — there is simply nothing to verify yet. Submitting a job is what
-	// wakes one up, so reporting this as a failure would block the only action
-	// that fixes it. The cold-start path in submitJob handles it from here.
-	if (entries.length === 0) {
-		return { verified: [], rejected: [], total: 0 };
-	}
-
-	// Verified in parallel: each is an independent signature check plus a JWKS
-	// fetch, and a five-enclave fleet would otherwise serialise five round trips.
-	const settled = await Promise.allSettled(entries.map(verifyFleetEntry));
-
-	const verified: VerifiedTee[] = [];
-	const rejected: RejectedTee[] = [];
-
-	settled.forEach((outcome, i) => {
-		if (outcome.status === "fulfilled") {
-			verified.push(outcome.value);
-			return;
-		}
-		const reason =
-			outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
-		rejected.push({ teeId: entries[i]?.tee_id ?? `entry-${i}`, reason });
-		console.warn(`Fleet entry ${entries[i]?.tee_id} failed attestation: ${reason}`);
-	});
-
-	// Distinct from the empty case above: enclaves were offered and every one of
-	// them failed verification. That is a real attestation failure and must stop
-	// the flow — never fall back to encrypting for an unverified key.
-	if (verified.length === 0) {
-		throw new Error(
-			`No enclave passed attestation (${rejected.length} of ${entries.length} rejected). ` +
-				`First failure: ${rejected[0]?.reason ?? "unknown"}`
-		);
-	}
-
-	return { verified, rejected, total: entries.length };
 };

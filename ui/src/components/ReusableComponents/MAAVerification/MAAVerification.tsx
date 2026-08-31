@@ -1,6 +1,6 @@
 import { jwtVerify, importJWK } from 'jose';
 import axios from 'axios';
-import { issuer, SKIP_ATTESTATION_POLICY } from '@/environments/environments';
+import { issuer } from '@/environments/environments';
 import { decodeBase64Url } from '@/utils/jwtUtils';
 import { validateAttestationPolicy } from './AttestationPolicyValidator';
 
@@ -10,6 +10,12 @@ export interface VerificationResult {
 	exp: number;
 	iat: number;
 	claims: Record<string, any>;
+	/**
+	 * False when the hardware was verified but WHICH CODE is running was not,
+	 * because reference values are not published yet. The UI must surface this
+	 * rather than reporting a flat "verified".
+	 */
+	codeIdentityVerified: boolean;
 }
 
 export const verifyJwtWithMAA = async (jwtToken: string): Promise<VerificationResult> => {
@@ -109,17 +115,7 @@ export const verifyJwtWithMAA = async (jwtToken: string): Promise<VerificationRe
 	// mismatch as a signature problem. A policy failure means the signature was
 	// fine and the code running inside the enclave is not what we expect — the
 	// operator needs to see that distinction.
-	if (SKIP_ATTESTATION_POLICY) {
-		// Loud on purpose. A silently skipped policy check looks exactly like a
-		// passing one, and this path proves only that *an* enclave signed the
-		// token — not what code is running inside it.
-		console.warn(
-			"[attestation] POLICY CHECK SKIPPED (VITE_SKIP_ATTESTATION_POLICY=1). " +
-				"Launch measurement and PCRs were NOT verified. Dev builds only."
-		);
-	} else {
-		await validateAttestationPolicy(payload);
-	}
+	const policy = await validateAttestationPolicy(payload);
 
 	const claims: Record<string, any> = {};
 	Object.keys(payload).forEach((key) => {
@@ -134,5 +130,6 @@ export const verifyJwtWithMAA = async (jwtToken: string): Promise<VerificationRe
 		exp: payload.exp as number,
 		iat: payload.iat as number,
 		claims,
+		codeIdentityVerified: policy.codeIdentityVerified,
 	};
 };

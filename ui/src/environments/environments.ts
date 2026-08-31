@@ -26,15 +26,16 @@ export const inference_visualizer = {
 	url: "https://dp.ppdx.iudx.org.in/inference_visualizer",
 };
 
-// Middleware base URL. The manager binds gunicorn on 0.0.0.0:4000 (see
-// enclavemanager.service), so addressing the host by IP means port 4000 over
-// plain http — there is no nginx/TLS terminator in front of a bare IP.
+// Middleware base URL — BufferMiddleware-CVM, the middleware's own SEV-SNP
+// confidential VM. gunicorn binds 0.0.0.0:4000, so addressing it by IP means
+// port 4000 over plain http; there is no TLS terminator in front of a bare IP.
 //
-// Override with VITE_TEE_URL in .env.local to point the app at the local mock
-// enclave (tools/mock_enclave.py) or back at a named host such as
-// https://flowgate.iudx.org.in.
+// The previous host (20.207.206.172) was the non-confidential middleware and is
+// stopped — its scheduler competed with this one for the same enclave fleet.
+//
+// Override with VITE_TEE_URL in .env.local to point at a local mock.
 export const tee_url={
-	url: import.meta.env.VITE_TEE_URL || "http://20.207.206.172:4000",
+	url: import.meta.env.VITE_TEE_URL || "http://4.240.9.35:4000",
 }
 
 /**
@@ -53,30 +54,6 @@ export const tee_url={
  */
 export const DEV_ATTESTATION =
 	import.meta.env.DEV && import.meta.env.VITE_DEV_ATTESTATION === "1";
-
-/**
- * Local-development escape hatch for attestation POLICY validation.
- *
- * The signature check always runs. This skips only the second half — comparing
- * the launch measurement and PCRs against the expected values from
- * `/enclave/referencevalues` — which is currently unusable because the
- * middleware's managed identity gets a 403 from Key Vault reading
- * `pcr-reference`, so the endpoint answers 502 and every token fails.
- *
- * Gated on import.meta.env.DEV, which Vite replaces with `false` in production
- * builds, so this and everything it guards is dead-code-eliminated from `bun run
- * build`. That is the entire reason it is a flag and not a commented-out line:
- * a comment disables the check everywhere, including production, and looks
- * identical to code that works. This cannot weaken a deployed bundle.
- *
- * Turning it on means the app will encrypt to an enclave without checking WHAT
- * CODE is running inside it. Fine against a fleet you control on a laptop;
- * never a substitute for fixing the Key Vault grant.
- *
- * Enable with VITE_SKIP_ATTESTATION_POLICY=1 in .env.local.
- */
-export const SKIP_ATTESTATION_POLICY =
-	import.meta.env.DEV && import.meta.env.VITE_SKIP_ATTESTATION_POLICY === "1";
 
 /**
  * Local-development access token.

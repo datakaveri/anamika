@@ -1,5 +1,3 @@
-import type { WrappedKeyEntry } from "./fleetTypes";
-
 /** Enclave applications the middleware will dispatch to. */
 export const JOB_APPLICATION = {
 	DP: "dp",
@@ -16,10 +14,17 @@ export type JobApplication = (typeof JOB_APPLICATION)[keyof typeof JOB_APPLICATI
  */
 export type JobIngestMode = "upload" | "blob";
 
+/**
+ * ASSIGNED and EXPIRED are gone. ASSIGNED meant "an enclave is held while we
+ * wait for the browser to wrap a key for it" — a wait that can no longer happen,
+ * because the key is wrapped for the middleware at submit time. EXPIRED was its
+ * timeout.
+ */
 export type JobState =
+	| "CREATED"
+	| "UPLOADING"
 	| "QUEUED"
 	| "KEYED"
-	| "ASSIGNED"
 	| "DISPATCHING"
 	| "RUNNING"
 	| "COMPLETED"
@@ -54,37 +59,17 @@ export interface CreateJobRequest {
 	filename: string;
 	base_iv: string;
 	output_base_iv: string;
-	/**
-	 * Omitted on the cold-start path, where no enclave was attested and there was
-	 * nothing to wrap for. Absent means "assign me one and I will key it later";
-	 * present-but-unmatched is a 409, which is a different thing entirely.
-	 */
-	wrapped_keys?: Record<string, WrappedKeyEntry>;
+	/** base64, 256 bytes of RSA-OAEP-SHA256 output, wrapped to the middleware. */
+	wrapped_key: string;
+	output_wrapped_key: string;
 }
 
 export interface CreateJobResponse {
 	job_id: string;
 	state: JobState;
 	ingest_mode: JobIngestMode;
-	/** Enclaves the job can be dispatched to. Empty means it can never run. */
-	wrapped_for: string[];
-}
-
-/**
- * The enclave a job has been assigned to, returned only while ASSIGNED.
- *
- * This is the cold-start handoff: no enclave was attested when the job was
- * created, so the scheduler woke one and is now waiting for the browser to wrap
- * the data key for it. `maa_jwt` must be verified and the public key taken from
- * it — `public_key_pem` is for comparison only, exactly as at /fleet/keys.
- */
-export interface JobAssignment {
-	tee_id: string;
-	public_key_pem: string;
-	key_fingerprint: string;
-	maa_jwt: string;
-	/** Unix seconds. The enclave is released back to the pool after this. */
-	key_deadline?: number;
+	/** False when the job was created without a key and must be keyed later. */
+	keyed: boolean;
 }
 
 export interface JobStatusResponse {
@@ -92,8 +77,6 @@ export interface JobStatusResponse {
 	state: JobState;
 	/** Present while QUEUED. 1-based position in the queue. */
 	queue_position?: number;
-	/** Present only while ASSIGNED. */
-	assignment?: JobAssignment;
 	output_url?: string;
 	error?: string;
 	application?: JobApplication;
@@ -101,9 +84,12 @@ export interface JobStatusResponse {
 	finished_at?: string;
 }
 
+/**
+ * Only needed when a job is created without a key and supplied one later.
+ * Accepted at any non-terminal state — there is no deadline, because an unkeyed
+ * job is simply never claimed and waits in the queue costing nothing.
+ */
 export interface SubmitJobKeyRequest {
-	tee_id: string;
-	key_fingerprint: string;
 	wrapped_key: string;
 	output_wrapped_key: string;
 }
@@ -130,12 +116,4 @@ export interface JobListEntry {
 
 export interface JobListResponse {
 	jobs: JobListEntry[];
-}
-
-/** Raised for `409 No usable keys`, which means the fleet rotated mid-submit. */
-export class FleetRotatedError extends Error {
-	constructor(message: string) {
-		super(message);
-		this.name = "FleetRotatedError";
-	}
 }

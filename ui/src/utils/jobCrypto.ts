@@ -7,7 +7,7 @@ import {
 	encryptWithFernet,
 	arrayBufferToBase64,
 } from "./cryptoUtils";
-import type { VerifiedTee, WrappedKeyEntry } from "@/types/fleetTypes";
+import type { VerifiedMiddleware } from "@/types/fleetTypes";
 
 /**
  * Key material for one job.
@@ -39,27 +39,16 @@ export interface JobKeyMaterial {
 	 * of handing the key around, and dispose() is the single point that clears it.
 	 */
 	fernet: (plaintext: ArrayBuffer) => Promise<string>;
-	/**
-	 * Wrap this job's keys for one enclave, after the fact.
-	 *
-	 * Needed only by the cold-start path, where no enclave was attested at submit
-	 * time and the scheduler picks one after the job queues. RSA-OAEP needs the
-	 * raw key bytes, which the AES-GCM handles cannot give back — they are
-	 * non-extractable — so the material holds its own copy until dispose().
-	 *
-	 * That copy is the reason the cold path cannot offer "close your tab": the
-	 * key has to stay in this page's memory until an enclave is assigned. The
-	 * warm path disposes immediately after job creation and keeps the property.
-	 */
-	wrapFor: (publicKeyPem: string) => Promise<{ wrapped_key: string; output_wrapped_key: string }>;
-	/** Zeroes the retained raw key copies. Call as soon as no wrap can be needed. */
+	/** Zeroes the retained raw key copy. Called as soon as the job is created. */
 	dispose: () => void;
 }
 
 export interface BuiltJobKeys {
 	material: JobKeyMaterial;
 	configCiphertext: string;
-	wrappedKeys: Record<string, WrappedKeyEntry>;
+	/** base64, 256 bytes of RSA-OAEP-SHA256 output, for the middleware's key. */
+	wrappedKey: string;
+	outputWrappedKey: string;
 	baseIvB64: string;
 	outputBaseIvB64: string;
 }
@@ -71,24 +60,24 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 /**
- * Generate the job's keys, encrypt the config, and wrap the keys for every
- * verified enclave.
+ * Generate the job's keys, encrypt the config, and wrap both keys for the
+ * middleware.
  *
- * Wrapping for the whole fleet up front is what lets the user close the tab: the
- * scheduler can hand the job to whichever enclave frees up first, because it
- * already holds a copy of the key sealed to that enclave. Wrapping for one
- * enclave would put the browser back on the critical path, waiting to be asked
- * for the key of whichever enclave was eventually chosen.
+ * ONE wrap, to ONE recipient. The browser used to wrap once per processing
+ * enclave, because it had to cover every machine that might be chosen before any
+ * had been. The middleware now runs in its own confidential VM and attests the
+ * processing enclave itself at dispatch, so the browser's counterparty is fixed
+ * and known at submit time — and the tab can close the moment the upload ends.
  *
- * Each wrap is an RSA-OAEP operation on 32 bytes — microseconds. Wrapping for
- * five enclaves costs nothing worth optimising away.
+ * `middleware.publicKeyPem` MUST be the key taken from the verified attestation
+ * token, not the `public_key` field beside it. See fetchAttestationApi.
  */
 export async function buildJobKeys(
 	configBuffer: ArrayBuffer,
-	verifiedTees: VerifiedTee[]
+	middleware: VerifiedMiddleware
 ): Promise<BuiltJobKeys> {
-	if (verifiedTees.length === 0) {
-		throw new Error("No attested enclave to encrypt to.");
+	if (!middleware?.publicKeyPem) {
+		throw new Error("No attested middleware identity to encrypt to.");
 	}
 
 	let dataKeyRaw: Uint8Array | null = generateAesKey();
@@ -99,24 +88,17 @@ export async function buildJobKeys(
 	try {
 		const configCiphertext = await encryptWithFernet(configBuffer, dataKeyRaw);
 
-		const wrappedKeys: Record<string, WrappedKeyEntry> = {};
-		for (const tee of verifiedTees) {
-			const rsaKey = await importRSAPublicKey(tee.publicKeyPem);
-			wrappedKeys[tee.teeId] = {
-				key_fingerprint: tee.keyFingerprint,
-				wrapped_key: arrayBufferToBase64(await encryptWithRSA(dataKeyRaw, rsaKey)),
-				output_wrapped_key: arrayBufferToBase64(await encryptWithRSA(outputKeyRaw, rsaKey)),
-			};
-		}
+		const rsaKey = await importRSAPublicKey(middleware.publicKeyPem);
+		const wrappedKey = arrayBufferToBase64(await encryptWithRSA(dataKeyRaw, rsaKey));
+		const outputWrappedKey = arrayBufferToBase64(await encryptWithRSA(outputKeyRaw, rsaKey));
 
 		const datasetKey = await importAesGcmKey(dataKeyRaw, ["encrypt"]);
 		const outputKey = await importAesGcmKey(outputKeyRaw, ["decrypt"]);
 
-		// Retained for post-creation work (URL encryption, and a late wrap on the
-		// cold path), then zeroed by dispose(). Copied because the caller's
-		// buffers are zeroed in the finally block below.
+		// Retained only until the URLs are encrypted — they embed the job_id, which
+		// does not exist until the job has been created. Copied because the
+		// caller's buffers are zeroed in the finally block below.
 		let retainedDataKey: Uint8Array | null = new Uint8Array(dataKeyRaw);
-		let retainedOutputKey: Uint8Array | null = new Uint8Array(outputKeyRaw);
 
 		const material: JobKeyMaterial = {
 			datasetKey,
@@ -129,30 +111,17 @@ export async function buildJobKeys(
 				}
 				return encryptWithFernet(plaintext, retainedDataKey);
 			},
-			wrapFor: async (publicKeyPem: string) => {
-				if (!retainedDataKey || !retainedOutputKey) {
-					throw new Error("Job key material has already been disposed.");
-				}
-				const rsaKey = await importRSAPublicKey(publicKeyPem);
-				return {
-					wrapped_key: arrayBufferToBase64(await encryptWithRSA(retainedDataKey, rsaKey)),
-					output_wrapped_key: arrayBufferToBase64(
-						await encryptWithRSA(retainedOutputKey, rsaKey)
-					),
-				};
-			},
 			dispose: () => {
 				retainedDataKey?.fill(0);
-				retainedOutputKey?.fill(0);
 				retainedDataKey = null;
-				retainedOutputKey = null;
 			},
 		};
 
 		return {
 			material,
 			configCiphertext,
-			wrappedKeys,
+			wrappedKey,
+			outputWrappedKey,
 			baseIvB64: bytesToBase64(baseIv),
 			outputBaseIvB64: bytesToBase64(outputBaseIv),
 		};

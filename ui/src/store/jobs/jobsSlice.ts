@@ -21,12 +21,6 @@ export interface JobsState {
 	events: JobEvent[];
 	submitting: boolean;
 	submitError: string | null;
-	/**
-	 * Non-null while the page is holding the key open for a cold fleet, carrying
-	 * the job state it is waiting through. The tab must stay open for this, so
-	 * the UI needs to say so rather than look idle.
-	 */
-	coldStartState: JobState | null;
 	history: JobListEntry[];
 	historyStatus: "idle" | "loading" | "succeeded" | "failed";
 	historyError: string | null;
@@ -41,7 +35,6 @@ const initialState: JobsState = {
 	events: [],
 	submitting: false,
 	submitError: null,
-	coldStartState: null,
 	history: [],
 	historyStatus: "idle",
 	historyError: null,
@@ -99,9 +92,6 @@ export const jobsSlice = createSlice({
 		setSubmitting(state, action: PayloadAction<boolean>) {
 			state.submitting = action.payload;
 			if (action.payload) state.submitError = null;
-		},
-		setColdStartStatus(state, action: PayloadAction<JobState | null>) {
-			state.coldStartState = action.payload;
 		},
 		setSubmitError(state, action: PayloadAction<string | null>) {
 			state.submitError = action.payload;
@@ -174,7 +164,6 @@ export const {
 	setSubmitError,
 	setCurrentJob,
 	clearCurrentJob,
-	setColdStartStatus,
 } = jobsSlice.actions;
 
 export const selectJobIsTerminal = (state: { jobs: JobsState }) =>

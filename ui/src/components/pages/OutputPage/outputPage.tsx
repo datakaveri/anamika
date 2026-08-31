@@ -162,7 +162,6 @@ const OutputPage = () => {
 	const jobState = useSelector((state: RootState) => state.jobs.state);
 	const queuePosition = useSelector((state: RootState) => state.jobs.queuePosition);
 	const jobError = useSelector((state: RootState) => state.jobs.error);
-	const coldStartState = useSelector((state: RootState) => state.jobs.coldStartState);
 	const jobEvents = useSelector((state: RootState) => state.jobs.events);
 	const [cancelling, setCancelling] = useState(false);
 
@@ -285,15 +284,6 @@ const OutputPage = () => {
 	 * unless the queue position is on screen.
 	 */
 	const jobStateMessage = (): string | null => {
-		// The cold-start wait looks like an ordinary queue from the outside, but it
-		// is the one case where closing the tab loses the job: the key has not been
-		// handed over yet and only this page has it.
-		if (coldStartState) {
-			return coldStartState === "ASSIGNED"
-				? "An enclave is ready — sealing your key to it now…"
-				: "Starting an enclave for your job (this takes a couple of minutes). " +
-						"Keep this tab open until it is ready.";
-		}
 		switch (jobState) {
 			case "QUEUED":
 				return queuePosition && queuePosition > 0
@@ -301,7 +291,6 @@ const OutputPage = () => {
 							`You can close this tab; the result will be waiting in your run history.`
 					: "Queued — waiting for an enclave to free up. You can close this tab.";
 			case "KEYED":
-			case "ASSIGNED":
 			case "DISPATCHING":
 				return "An enclave has been assigned and is starting your job…";
 			case "RUNNING":

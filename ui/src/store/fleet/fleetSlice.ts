@@ -1,92 +1,69 @@
 import { createSlice, createAsyncThunk, PayloadAction } from "@reduxjs/toolkit";
-import { fetchFleetKeysApi, FleetVerificationResult } from "./thunks/fetchFleetKeysThunk";
-import type { VerifiedTee, RejectedTee } from "@/types/fleetTypes";
+import { fetchAttestationApi } from "./thunks/fetchFleetKeysThunk";
+import type { VerifiedMiddleware } from "@/types/fleetTypes";
 
 /**
- * `cold` means the fleet answered with no enclaves at all — everything is
- * deallocated. It is a normal, recoverable state, not a failure: submitting a
- * job queues it, which is what powers an enclave on.
+ * There is exactly one party to attest now, so there is no "some verified, some
+ * rejected" state and no empty-fleet special case: either the middleware proves
+ * what it is, or the service is unusable and uploading must not proceed.
  */
-export type FleetStatus = "idle" | "loading" | "verified" | "cold" | "failed";
-
-/**
- * Whether a warm-up has been asked for, so the UI can tell "nothing is running
- * and nothing is coming" apart from "an enclave is booting, wait for it".
- * `unsupported` means the middleware has no /fleet/warm endpoint.
- */
-export type WarmState = "idle" | "requested" | "unsupported";
+export type AttestationFetchStatus = "idle" | "loading" | "verified" | "failed";
 
 export interface FleetState {
-	status: FleetStatus;
-	/** Enclaves whose attestation verified. Only these are ever encrypted to. */
-	verified: VerifiedTee[];
-	rejected: RejectedTee[];
-	/** Enclaves the fleet reported, before verification — the "of M" in "N of M". */
-	total: number;
+	status: AttestationFetchStatus;
+	middleware: VerifiedMiddleware | null;
 	error: string | null;
 	fetchedAt: number | null;
-	warmState: WarmState;
 }
 
 const initialState: FleetState = {
 	status: "idle",
-	verified: [],
-	rejected: [],
-	total: 0,
+	middleware: null,
 	error: null,
 	fetchedAt: null,
-	warmState: "idle",
 };
 
-export const fetchFleetKeys = createAsyncThunk<FleetVerificationResult>(
-	"fleet/fetchKeys",
+export const fetchAttestation = createAsyncThunk<VerifiedMiddleware>(
+	"attestation/fetch",
 	async (_, { rejectWithValue }) => {
 		try {
-			return await fetchFleetKeysApi();
+			return await fetchAttestationApi();
 		} catch (e) {
-			return rejectWithValue(e instanceof Error ? e.message : "Failed to fetch fleet keys");
+			return rejectWithValue(e instanceof Error ? e.message : "Attestation failed");
 		}
 	}
 );
 
 export const fleetSlice = createSlice({
-	name: "fleet",
+	name: "attestation",
 	initialState,
 	reducers: {
-		resetFleet() {
+		resetAttestationIdentity() {
 			return initialState;
-		},
-		setWarmState(state, action: PayloadAction<WarmState>) {
-			state.warmState = action.payload;
 		},
 	},
 	extraReducers: (builder) => {
 		builder
-			.addCase(fetchFleetKeys.pending, (state) => {
+			.addCase(fetchAttestation.pending, (state) => {
 				state.status = "loading";
 				state.error = null;
 			})
-			.addCase(
-				fetchFleetKeys.fulfilled,
-				(state, action: PayloadAction<FleetVerificationResult>) => {
-					state.status = action.payload.total === 0 ? "cold" : "verified";
-					state.verified = action.payload.verified;
-					state.rejected = action.payload.rejected;
-					state.total = action.payload.total;
-					state.error = null;
-					state.fetchedAt = Date.now();
-				}
-			)
-			.addCase(fetchFleetKeys.rejected, (state, action) => {
+			.addCase(fetchAttestation.fulfilled, (state, action: PayloadAction<VerifiedMiddleware>) => {
+				state.status = "verified";
+				state.middleware = action.payload;
+				state.error = null;
+				state.fetchedAt = Date.now();
+			})
+			.addCase(fetchAttestation.rejected, (state, action) => {
 				state.status = "failed";
-				// Nothing verified means nothing is encryptable — clear the list so no
-				// stale key from an earlier fetch can be picked up by the job builder.
-				state.verified = [];
+				// Clear it: a stale identity from an earlier fetch must never be
+				// picked up by the job builder after a failed re-verification.
+				state.middleware = null;
 				state.error =
-					(action.payload as string) || action.error.message || "Failed to fetch fleet keys";
+					(action.payload as string) || action.error.message || "Attestation failed";
 			});
 	},
 });
 
-export const { resetFleet, setWarmState } = fleetSlice.actions;
+export const { resetAttestationIdentity } = fleetSlice.actions;
 export default fleetSlice.reducer;

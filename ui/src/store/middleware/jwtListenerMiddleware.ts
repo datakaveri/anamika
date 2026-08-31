@@ -1,5 +1,5 @@
 import { createListenerMiddleware, TypedStartListening } from "@reduxjs/toolkit";
-import { fetchFleetKeys } from "../fleet/fleetSlice";
+import { fetchAttestation } from "../fleet/fleetSlice";
 import { addJwt } from "../jwtManagement/jwtManagementSlice";
 import type { RootState, AppDispatch } from "../store";
 
@@ -9,23 +9,21 @@ export type AppStartListening = TypedStartListening<RootState, AppDispatch>;
 export const startAppListening = jwtListenerMiddleware.startListening as AppStartListening;
 
 /**
- * Collect every attested enclave's token for the auth backend's MAA audit.
+ * Record the middleware's attestation token for the auth backend's MAA audit.
  *
- * Previously this listened for the single /enclave/jwt fetch. The fleet has one
- * token per enclave and a job may run on any of them, so auditing only one would
- * leave no record of the enclaves that were equally eligible to receive the data.
+ * One token now, not one per enclave: the browser verifies the middleware and
+ * nothing else, and the middleware attests the processing enclave itself at
+ * dispatch. The enclave-side attestation is audited on that side, not here.
  */
 startAppListening({
-	actionCreator: fetchFleetKeys.fulfilled,
+	actionCreator: fetchAttestation.fulfilled,
 	effect: async (action, listenerApi) => {
-		for (const tee of action.payload.verified) {
-			listenerApi.dispatch(
-				addJwt({
-					token: tee.maaJwt,
-					source: "attestation",
-					title: `Attestation JWT — ${tee.teeId}`,
-				})
-			);
-		}
+		listenerApi.dispatch(
+			addJwt({
+				token: action.payload.maaJwt,
+				source: "attestation",
+				title: "Middleware attestation JWT",
+			})
+		);
 	},
 });

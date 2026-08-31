@@ -12,12 +12,20 @@ import { isTerminalJobState } from "@/types/jobTypes";
  * different from one that is RUNNING — a distinction the counter could not make.
  */
 
-const ORDER: JobState[] = ["QUEUED", "KEYED", "DISPATCHING", "RUNNING", "COMPLETED"];
+const ORDER: JobState[] = [
+	"UPLOADING",
+	"QUEUED",
+	"KEYED",
+	"DISPATCHING",
+	"RUNNING",
+	"COMPLETED",
+];
 
 const LABELS: Record<string, string> = {
+	CREATED: "Created",
+	UPLOADING: "Uploading",
 	QUEUED: "Queued",
 	KEYED: "Key sealed to enclave",
-	ASSIGNED: "Enclave assigned",
 	DISPATCHING: "Sending to enclave",
 	RUNNING: "Running in enclave",
 	COMPLETED: "Completed",

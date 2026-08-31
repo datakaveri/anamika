@@ -29,10 +29,9 @@ import {
 	setSnackbarSeverity,
 } from "@/store/snackbar/snackbarSlice";
 import { AppDispatch, RootState } from "@/store/store";
-import { submitJob, type SubmitJobResult } from "@/store/jobs/thunks/submitJob";
-import { completeColdStart } from "@/store/jobs/thunks/coldStart";
-import { setCurrentJob, setSubmitting, setSubmitError, setColdStartStatus } from "@/store/jobs/jobsSlice";
-import { fetchFleetKeys } from "@/store/fleet/fleetSlice";
+import { submitJob } from "@/store/jobs/thunks/submitJob";
+import { setCurrentJob, setSubmitting, setSubmitError } from "@/store/jobs/jobsSlice";
+import { fetchAttestation } from "@/store/fleet/fleetSlice";
 import { JOB_APPLICATION, type JobApplication } from "@/types/jobTypes";
 import { setUseGeneratedConfig, setValidationError } from "@/store/fileSelection/fileSelectionSlice";
 import type { FileMetadata } from "@/types/fileTypes";
@@ -107,7 +106,7 @@ const LocalFileSelector = () => {
 	// is several JWKS round trips and should not sit inside the click.
 	useEffect(() => {
 		if (fleetStatus === "idle") {
-			dispatch(fetchFleetKeys());
+			dispatch(fetchAttestation());
 		}
 	}, [dispatch, fleetStatus]);
 
@@ -339,7 +338,6 @@ const LocalFileSelector = () => {
 		let jobId: string;
 		let datasetKey: CryptoKey;
 		let outputKey: CryptoKey;
-		let pendingColdStart: SubmitJobResult | null = null;
 		let baseIv: number[];
 		let urlsCiphertext: PendingUploadRecord["urlsCiphertext"];
 		let totalChunks: number;
@@ -379,16 +377,12 @@ const LocalFileSelector = () => {
 						keyVaultUrl: ENCLAVE_NO_KEYVAULT,
 						outputContainerUrl: ENCLAVE_DOWNLOAD_SENTINEL,
 					},
-					verifiedTees: fleet.verified,
+					middleware: fleet.middleware,
 				});
 
 				jobId = submitted.job.job_id;
 				datasetKey = submitted.material.datasetKey;
 				outputKey = submitted.material.outputKey;
-				// An upload job only reaches the queue at /upload/complete, so the
-				// enclave cannot be assigned — and therefore cannot be keyed — until
-				// every chunk has landed. Hold the obligation until then.
-				pendingColdStart = submitted.coldStart ? submitted : null;
 				baseIv = Array.from(submitted.material.baseIv);
 				urlsCiphertext = submitted.urlsCiphertext!;
 				totalChunks = Math.max(1, Math.ceil(file.size / direct_upload.chunkSize));
@@ -504,19 +498,8 @@ const LocalFileSelector = () => {
 			setResumeRecord(null);
 			dispatch(setResumableJobId(null));
 			await idbSafe(() => idbDelete(STORE_PENDING_UPLOADS, result.jobId), undefined);
-
-			// The bytes are queued; now wake an enclave and hand it the key.
-			if (pendingColdStart) {
-				try {
-					await completeColdStart(result.jobId, pendingColdStart.material, {
-						onProgress: (status) => dispatch(setColdStartStatus(status.state)),
-					});
-				} finally {
-					pendingColdStart.material.dispose();
-					pendingColdStart = null;
-					dispatch(setColdStartStatus(null));
-				}
-			}
+			// The job is queued and already keyed. The browser is done — the
+			// middleware attests the processing enclave itself at dispatch.
 			return true;
 		} catch (e) {
 			if (e instanceof DOMException && e.name === "AbortError") {
@@ -526,8 +509,6 @@ const LocalFileSelector = () => {
 			}
 			return false;
 		} finally {
-			// Never leave raw key bytes alive on an abandoned upload.
-			pendingColdStart?.material.dispose();
 			uploadHandleRef.current = null;
 		}
 	};
@@ -758,7 +739,7 @@ const LocalFileSelector = () => {
 					keyVaultUrl: effectiveKeyVaultUrl.trim(),
 					outputContainerUrl: effectiveOutputContainerUrl.trim(),
 				},
-				verifiedTees: fleet.verified,
+				middleware: fleet.middleware,
 			});
 
 			dispatch(setCurrentJob({ jobId: submitted.job.job_id, state: submitted.job.state }));
@@ -772,17 +753,6 @@ const LocalFileSelector = () => {
 					}),
 				undefined
 			);
-
-			if (submitted.coldStart) {
-				try {
-					await completeColdStart(submitted.job.job_id, submitted.material, {
-						onProgress: (status) => dispatch(setColdStartStatus(status.state)),
-					});
-				} finally {
-					submitted.material.dispose();
-					dispatch(setColdStartStatus(null));
-				}
-			}
 
 			auditFleetJwts();
 			dispatch(incrementByAmount(isDPFlow ? 10 : 9));
@@ -1036,20 +1006,17 @@ const LocalFileSelector = () => {
 
 						{allInputsReady && (
 							<Box className="local-file-selector__encrypt-section">
-								{fleet.verified.length > 0 ? (
+								{fleet.middleware ? (
 									<Alert severity="info" className="local-file-selector__attestation-warning">
-										The data key will be sealed to {fleet.verified.length} attested{" "}
-										{fleet.verified.length === 1 ? "enclave" : "enclaves"}. Once the job is
-										queued you can close this tab — it will run when an enclave frees up.
+										Your data key is sealed to the attested middleware.
+										<strong> Once the upload finishes you can close this tab</strong> — the
+										job runs when an enclave frees up, and the result will be waiting in
+										your run history.
 									</Alert>
 								) : (
 									<Alert severity="warning" className="local-file-selector__attestation-warning">
-										The enclave that was attested is no longer available — it was
-										deallocated while you were on this step. Submitting still works: the
-										job queues, an enclave starts, and your key is sealed to it once it
-										has been attested.
-										<strong> Keep this tab open until then</strong>, as this tab holds the
-										only copy of the key.
+										The middleware's attestation is no longer valid. Go back and verify it
+										again — nothing is encrypted to an identity that has not been checked.
 									</Alert>
 								)}
 								<Button
@@ -1060,7 +1027,7 @@ const LocalFileSelector = () => {
 										isSubmitting ? <CircularProgress size={20} /> : <CloudUploadIcon />
 									}
 									onClick={handleSubmitJob}
-									disabled={isSubmitting || fleetStatus === "loading"}
+									disabled={isSubmitting || fleetStatus === "loading" || !fleet.middleware}
 									className="local-file-selector__encrypt-button"
 								>
 									{isSubmitting ? "Submitting…" : "Encrypt & Submit Job"}

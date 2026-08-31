@@ -26,7 +26,7 @@ export const useDevAttestation = () => {
 
 		(async () => {
 			try {
-				const res = await fetch(`${tee_url.url}/enclave/dev/attestation`);
+				const res = await fetch(`${tee_url.url}/attestation`);
 				if (!res.ok) throw new Error(`HTTP ${res.status}`);
 				const claims = await res.json();
 				if (cancelled) return;
