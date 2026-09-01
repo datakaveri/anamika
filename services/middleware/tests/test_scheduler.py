@@ -1719,6 +1719,59 @@ class TestTheTickDoesNotWalkDeadAddresses(SchedulerTestCase):
         self.assertLessEqual(len(calls), 1, f"asked ARM {len(calls)} times")
 
 
+class TestNothingReAttestsABusyEnclave(SchedulerTestCase):
+    """A token refresh must never reach an enclave that is still executing.
+
+    `_refresh_attestation` guarded on `current_job_id`, but the case that
+    matters is precisely the one where `current_job_id` is None *and* the
+    enclave is still working — a job the scheduler timed out and requeued while
+    the enclave kept going. `_poll_tee` marks that health='busy'; the refresh
+    then ran anyway and finished by writing health='ok' over the marker set
+    milliseconds earlier in the same call.
+
+    Two consequences, both destructive: /enclave/jwt/fresh does TPM work on a
+    live enclave and, by its own docstring, can regenerate the keypair; and the
+    TEE becomes immediately claimable, so the next job is deployed on top of the
+    running one.
+    """
+
+    n_tees = 1
+
+    def test_a_busy_enclave_is_not_re_attested(self):
+        self.mocks[0].force_busy = True
+        # Inside the refresh margin, so the old code would have refreshed.
+        before = store.now() + 60
+        self.mocks[0].jwt_exp = before
+
+        self.pump(3)
+
+        self.assertEqual(store.get_tee("tee-1")["health"], "busy",
+                         "the busy marker must survive the poll that set it")
+        self.assertEqual(self.mocks[0].jwt_exp, before,
+                         "/enclave/jwt/fresh was called on a working enclave")
+
+    def test_a_busy_enclave_is_not_claimed_in_the_refreshing_tick(self):
+        """The end the health marker exists to prevent.
+
+        The ordering is what makes this reachable rather than theoretical.
+        Within one tick: `_poll_tee` marks the enclave busy, `_refresh_attestation`
+        overwrites that with 'ok', and then `_assign` — running later in the
+        *same* tick — sees a healthy idle TEE and hands it the queued job.
+
+        The job has to already be queued when that tick runs, which is why it is
+        created before the first poll: after one refresh the mock's token is an
+        hour out, no further refresh fires, and the window closes.
+        """
+        self.mocks[0].force_busy = True
+        self.mocks[0].jwt_exp = store.now() + 60
+        self.create_job("user-a")
+
+        self.pump(4)
+
+        self.assertEqual(store.get_tee("tee-1")["current_job_id"], None,
+                         "a job was assigned to an enclave that is still working")
+
+
 class TestRouteRegistration(unittest.TestCase):
     """The job routes must coexist with the legacy ones on a single app.
 

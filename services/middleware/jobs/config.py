@@ -77,11 +77,6 @@ BOOT_DEADLINE_SECONDS = int(os.getenv("SCHED_BOOT_DEADLINE_SECONDS", "300"))
 #: seconds until someone notices the throttling.
 START_RETRY_SECONDS = int(os.getenv("SCHED_START_RETRY_SECONDS", "60"))
 
-#: Re-attest when a TEE's MAA JWT has less than this left. The browser verifies
-#: `exp`, so handing out a nearly-expired token means the user fails validation
-#: through no fault of their own.
-JWT_REFRESH_MARGIN_SECONDS = int(os.getenv("SCHED_JWT_REFRESH_MARGIN", "900"))
-
 #: Registry poll interval per TEE.
 IDENTITY_POLL_SECONDS = int(os.getenv("SCHED_IDENTITY_POLL_SECONDS", "30"))
 

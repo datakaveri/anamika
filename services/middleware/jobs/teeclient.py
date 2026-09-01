@@ -46,9 +46,6 @@ DEPLOY_READY_TIMEOUT = int(os.getenv("TEE_DEPLOY_READY_TIMEOUT", "300"))
 DEPLOY_POLL_SECONDS = float(os.getenv("TEE_DEPLOY_POLL_SECONDS", "3"))
 JSON_TIMEOUT     = int(os.getenv("TEE_JSON_TIMEOUT", "30"))
 CHUNK_TIMEOUT    = int(os.getenv("TEE_CHUNK_TIMEOUT", "300"))
-#: Fresh attestation runs AttestationClient plus TPM reads; it is slow on
-#: purpose and worth waiting for rather than retrying.
-ATTEST_TIMEOUT   = int(os.getenv("TEE_ATTEST_TIMEOUT", "120"))
 
 
 class TeeError(RuntimeError):
@@ -183,9 +180,6 @@ class TeeClient:
             f"{self.tee_id} did not reach the bundle wait (step {BUNDLE_WAIT_STEP}) "
             f"within {timeout}s; last seen at step {last_step}"
         )
-
-    def fresh_jwt(self) -> dict:
-        return self._json("GET", "/enclave/jwt/fresh", timeout=ATTEST_TIMEOUT)
 
     # ── Job lifecycle ─────────────────────────────────────────────────────────
 

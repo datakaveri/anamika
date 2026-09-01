@@ -373,8 +373,25 @@ class Scheduler:
         ):
             store.release_tee(tee_id)
 
-        if 0 < jwt_exp - store.now() < config.JWT_REFRESH_MARGIN_SECONDS:
-            self._refresh_attestation(tee_id, client)
+        # There is deliberately no re-attestation here.
+        #
+        # A refresh used to fire when the cached token neared expiry. It called
+        # /enclave/jwt/fresh — TPM work on a live enclave, which on the current
+        # enclave code regenerates the keypair if it finds the key files
+        # missing — and then wrote health='ok', erasing the 'busy' marker set a
+        # few lines above. `_assign` runs later in this same tick, so the very
+        # next thing that happened was a second job being dispatched onto an
+        # enclave that was still running the first.
+        #
+        # Its guard was `current_job_id`, which is None in exactly the case that
+        # matters: a job we timed out and requeued while the enclave kept
+        # working. The guard could never fire when it was needed.
+        #
+        # Nothing was lost by removing it. The cached token authorises nothing —
+        # dispatch attests each enclave fresh over the RA-TLS channel it is
+        # about to send the key on (see `_attest_and_rekey`), and /fleet/keys,
+        # the one consumer that ever read the cached copy, is gone. `maa_jwt`
+        # and `jwt_exp` stay in the registry as operator-visible information.
 
     @staticmethod
     def _enclave_busy(client: TeeClient) -> bool:
@@ -413,35 +430,6 @@ class Scheduler:
         if step == BUNDLE_WAIT_STEP:
             return False
         return 0 < step < 11
-
-    def _refresh_attestation(self, tee_id: str, client: TeeClient) -> None:
-        """Re-attest a TEE whose token is nearing expiry.
-
-        Only safe while the TEE holds no job: /enclave/jwt/fresh does TPM work
-        and, on the current enclave code, can regenerate the keypair if it finds
-        the key files missing. Never do this under a running job.
-        """
-        tee = store.get_tee(tee_id)
-        if tee is None or tee["current_job_id"]:
-            return
-        try:
-            client.fresh_jwt()
-        except TeeError as e:
-            log.warning("re-attestation of %s failed: %s", tee_id, e)
-            return
-        try:
-            identity = client.identity()
-        except TeeError:
-            return
-        store.update_tee(
-            tee_id,
-            public_key_pem=identity.get("public_key_pem"),
-            key_fingerprint=identity.get("key_fingerprint"),
-            maa_jwt=identity.get("maa_jwt"),
-            jwt_exp=int(identity.get("jwt_exp") or 0),
-            health="ok",
-        )
-        log.warning("re-attested %s", tee_id)
 
     def _assign(self) -> None:
         """Hand idle TEEs to queued jobs, oldest first."""
