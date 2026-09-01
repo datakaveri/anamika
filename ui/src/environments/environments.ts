@@ -1,9 +1,14 @@
-// Two different hosts drive login: the Navbar button uses auth_ui_url, while
-// AuthBootstrap's automatic redirect uses sso_login_url. Both are overridable
-// from .env.local so a new platform host (or a different callback parameter
-// name) can be tried locally without editing this tracked file.
-export const auth_ui_url =
-	import.meta.env.VITE_AUTH_UI_URL || "https://login.p3dx.iudx.org.in/";
+// One entry point for login, shared by the Navbar button and AuthBootstrap's
+// automatic redirect: the p3dx-aaa SSO route, which 302s to the IUDX platform
+// (platform.iudx.io Keycloak) and hands the token back to this app in the
+// callback fragment. The login.p3dx chooser UI is deliberately not used — it
+// was a second, divergent way in.
+//
+// The route mints its own callback URL and PKCE state, so it ignores a
+// redirect_uri appended by the caller: where the browser lands after a
+// successful login is configured on the auth backend, not here. Override the
+// whole URL with VITE_SSO_LOGIN_URL in .env.local to point at another host
+// without editing this tracked file.
 export const auth_backend_url = "https://auth.p3dx.iudx.org.in/";
 export const sso_login_url =
 	import.meta.env.VITE_SSO_LOGIN_URL ||

@@ -11,6 +11,8 @@ import {
 	clearStoredRefreshToken,
 	isTokenExpired,
 	isLikelyJwt,
+	isSignedOut,
+	clearSignedOut,
 } from "@/utils/authStorage";
 import { useTokenRenewal } from "./useTokenRenewal";
 import { sso_login_url, AUTH_MOCK, DEV_ACCESS_TOKEN } from "@/environments/environments";
@@ -57,12 +59,31 @@ export default function AuthBootstrap({ children }: AuthBootstrapProps) {
 				setReady(true);
 				return;
 			}
+			// A token in the fragment means SSO just completed, so whatever the
+			// previous logout recorded no longer applies.
+			clearSignedOut();
 			dispatch(setToken(hash.access_token));
 			setStoredToken(hash.access_token);
 			// The SSO callback has always sent this alongside the access token; it
 			// was simply never stored, which is why sessions died after ~5 minutes.
 			if (hash.refresh_token) setStoredRefreshToken(hash.refresh_token);
 			window.history.replaceState(null, "", window.location.pathname + window.location.search);
+			setReady(true);
+			return;
+		}
+
+		// A deliberate logout outranks every automatic way back in, so this is
+		// checked ahead of all of them — the dev token, the stored token, the
+		// localhost bypass and the SSO redirect. On a deployed host the redirect
+		// alone would defeat logout: the Keycloak session at platform.iudx.io
+		// outlives our token, so the round trip would return a fresh one within a
+		// second. Clearing storage as well keeps getUsableToken() — which reads
+		// localStorage at call time — from authorising requests the UI believes
+		// are signed out. Cleared by the Login button and by a token from SSO.
+		if (isSignedOut()) {
+			clearStoredToken();
+			clearStoredRefreshToken();
+			dispatch(setUnauthenticated());
 			setReady(true);
 			return;
 		}

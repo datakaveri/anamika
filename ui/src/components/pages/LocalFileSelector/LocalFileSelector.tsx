@@ -784,15 +784,23 @@ const LocalFileSelector = () => {
 	const configReady =
 		isDicom || isImage || Boolean(fileSelectionState.useGeneratedConfig ? formValues : configMetadata);
 
-	const allInputsReady = Boolean(
-		configReady &&
-		effectiveBlobUrl.trim() &&
-		effectiveKeyVaultUrl.trim() &&
-		effectiveOutputContainerUrl.trim() &&
-		validateUrl(effectiveBlobUrl) &&
-		validateUrl(effectiveKeyVaultUrl) &&
-		validateUrl(effectiveOutputContainerUrl)
-	);
+	// Mirrors validateForSubmit: only blob mode has user-supplied URLs to check.
+	// Direct mode deliberately has no blob URL (effectiveBlobUrl is ""), so
+	// requiring one here made allInputsReady permanently false and hid the submit
+	// button — the only thing that can start the upload — for the entire direct
+	// flow. Keep the two checks in step.
+	const urlsReady =
+		isDirectUpload ||
+		Boolean(
+			effectiveBlobUrl.trim() &&
+			effectiveKeyVaultUrl.trim() &&
+			effectiveOutputContainerUrl.trim() &&
+			validateUrl(effectiveBlobUrl) &&
+			validateUrl(effectiveKeyVaultUrl) &&
+			validateUrl(effectiveOutputContainerUrl)
+		);
+
+	const allInputsReady = Boolean(configReady && urlsReady);
 
 	return (
 		<div className="formComponent local-file-selector__wrapper">
@@ -1035,7 +1043,11 @@ const LocalFileSelector = () => {
 									disabled={isSubmitting || fleetStatus === "loading" || !fleet.middleware}
 									className="local-file-selector__encrypt-button"
 								>
-									{isSubmitting ? "Submitting…" : "Encrypt & Submit Job"}
+									{isSubmitting
+										? "Submitting…"
+										: isDirectUpload
+										? "Encrypt & Upload to Enclave"
+										: "Encrypt & Submit Job"}
 								</Button>
 								<Button
 									variant="text"

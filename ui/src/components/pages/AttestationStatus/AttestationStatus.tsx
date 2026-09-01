@@ -144,7 +144,7 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 						color={isVerifying ? 'info.main' : `${statusConfig.color}.main`}
 						className="attestation-status__status-text"
 					>
-						{isVerifying ? 'Verifying the middleware…' : statusConfig.text}
+						{isVerifying ? 'Verifying the TEE…' : statusConfig.text}
 					</Typography>
 					<Chip
 						label={isVerifying ? 'VERIFYING' : attestationStatus.toUpperCase()}
@@ -181,26 +181,7 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 					</Alert>
 				)}
 
-				{fleetStatus === 'verified' && middleware && (
-					<Alert
-						severity={middleware.codeIdentityVerified ? 'success' : 'warning'}
-						className="attestation-status__info-alert"
-					>
-						<Typography variant="body2" fontWeight="medium">
-							Middleware attested — genuine, non-debuggable SEV-SNP confidential VM
-						</Typography>
-						<Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-							Key fingerprint: {middleware.fingerprint.slice(0, 32)}…
-						</Typography>
-						{!middleware.codeIdentityVerified && (
-							<Typography variant="body2" sx={{ mt: 1 }}>
-								The hardware is verified, but <strong>which code is running</strong> was
-								not: the expected launch measurement and PCR values are not published
-								yet. This proves a real confidential VM, not that it is our middleware.
-							</Typography>
-						)}
-					</Alert>
-				)}
+			
 
 				{verificationDetails && (
 					<Card variant="outlined" className="attestation-status__details-card">

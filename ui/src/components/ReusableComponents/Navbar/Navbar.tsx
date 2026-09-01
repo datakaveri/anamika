@@ -16,8 +16,13 @@ import "./Navbar.scss";
 import { useDispatch, useSelector } from "react-redux";
 import { incrementByAmount, resets } from "@/store/counter/counterSlice";
 import { clearToken, selectIsAuthenticated, selectIsDevMock } from "@/store/auth/authSlice";
-import { clearStoredToken } from "@/utils/authStorage";
-import { auth_ui_url } from "@/environments/environments";
+import {
+	clearStoredToken,
+	clearStoredRefreshToken,
+	setSignedOut,
+	clearSignedOut,
+} from "@/utils/authStorage";
+import { sso_login_url } from "@/environments/environments";
 import { Link, useNavigate } from "react-router-dom";
 import {
 	AccountCircle as AccountCircleIcon,
@@ -35,6 +40,13 @@ import cdpgLogo from "@/assets/images/CDPG.png";
 import { RootState } from "@/store/store";
 import { clearOutput } from "@/store/output/outputSlice";
 
+
+/** Every wizard-state key this app parks in sessionStorage is `spider.`-prefixed. */
+const clearSpiderSessionState = () => {
+	Object.keys(sessionStorage)
+		.filter((key) => key.startsWith("spider."))
+		.forEach((key) => sessionStorage.removeItem(key));
+};
 
 function Navbar() {
 	const dispatch = useDispatch();
@@ -95,16 +107,54 @@ function Navbar() {
 		setJwtDialogOpen(false);
 	};
 
+	/**
+	 * Log out into the logged-out SPIDEr home page — no bounce to a login host.
+	 *
+	 * This ends the local session only. Keycloak's end_session_endpoint refuses
+	 * any post_logout_redirect_uri back to this app ("Invalid redirect uri" for
+	 * client p3dx-aaa), so a full IdP logout could not return the user here; the
+	 * platform session survives and the next Login will not re-prompt for a
+	 * password until Keycloak's own session expires.
+	 *
+	 * setSignedOut() is what keeps this from undoing itself: AuthBootstrap
+	 * redirects to SSO whenever it finds no token, so without the flag the reload
+	 * below would sign the user straight back in.
+	 */
 	const handleLogout = () => {
 		dispatch(clearToken());
 		clearStoredToken();
-		const redirectUri = encodeURIComponent(window.location.origin + "/");
-		window.location.href = `${auth_ui_url}?redirect_uri=${redirectUri}`;
+		clearStoredRefreshToken();
+		setSignedOut();
+		dispatch(clearOutput());
+		dispatch(resets());
+		clearSpiderSessionState();
+		// Reload rather than re-render: wizard state is spread across many slices
+		// and only a fresh load guarantees the next user starts from a clean app.
+		window.location.assign(`${window.location.origin}/`);
 	};
 
+	/**
+	 * One way in, the same one AuthBootstrap uses: the p3dx-aaa SSO route, which
+	 * redirects to the IUDX platform login and returns with a token.
+	 *
+	 * No redirect_uri is appended — that route builds its own callback and PKCE
+	 * state and ignores the parameter. On localhost the round trip therefore lands
+	 * on the deployed app rather than back here, which is why the warning exists.
+	 */
 	const handleLogin = () => {
-		const redirectUri = encodeURIComponent(window.location.origin + "/");
-		window.location.href = `${auth_ui_url}?redirect_uri=${redirectUri}`;
+		clearSignedOut();
+		if (
+			window.location.hostname === "localhost" ||
+			window.location.hostname === "127.0.0.1"
+		) {
+			console.warn(
+				"[auth] SSO returns to the deployed app, not localhost — the callback " +
+					"is fixed on the auth backend. To work signed in locally, copy " +
+					"auth_access_token from the deployed app into VITE_DEV_ACCESS_TOKEN " +
+					"in .env.local, or set VITE_AUTH_MOCK=true."
+			);
+		}
+		window.location.assign(sso_login_url);
 	};
 
 	const handleResetFlow = () => {

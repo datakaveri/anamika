@@ -49,13 +49,29 @@ bunx tsc --noEmit
 
 ## Authentication and Login Behavior
 
-- The app is accessible before login (no forced redirect).
+- Login has one entry point, used by both the Navbar `Login` button and the
+  automatic redirect: `https://auth.p3dx.iudx.org.in/p3dx/sso/login`, which
+  bounces to the IUDX platform login (`platform.iudx.io`, Keycloak realm `iudx`)
+  and returns the token to this app in the URL fragment.
+  - The route builds its own callback and PKCE state, so appending a
+    `redirect_uri` does nothing — where the browser lands after login is
+    configured on the auth backend. That is also why the round trip cannot
+    return to `localhost`.
+  - Override with `VITE_SSO_LOGIN_URL` in `.env.local`.
+- On a deployed host, a page load with no valid token redirects to SSO. Two
+  cases opt out: `localhost` (see `docs/local-testing.md`) and a deliberate
+  logout.
+- `Logout` clears the local session and reloads the logged-out home page. It
+  does not end the platform session: Keycloak rejects a `post_logout_redirect_uri`
+  back to this app for client `p3dx-aaa`, so a real IdP logout could not return
+  the user here. Signing in again therefore may not re-prompt for a password.
+  - The logged-out state is remembered in `localStorage` under `auth_signed_out`
+    so a reload does not silently sign the user back in. Clicking `Login`
+    clears it.
 - `Launch SPIDEr` is disabled for unauthenticated users.
 - On hover (while disabled), users see: `Please login first`.
 - `SPIDEr Overview` is always accessible.
 - Navbar shows `Login` before authentication.
-- Login redirects to:
-  - `https://login.p3dx.iudx.org.in/?redirect_uri=<current-origin>/`
 
 ## Key UI Features
 
