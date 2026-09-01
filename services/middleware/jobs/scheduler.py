@@ -677,7 +677,7 @@ class Scheduler:
             "job_id": job["job_id"],
             "encryption": {"algorithm": "Fernet", "keyWrapping": "RSA-OAEP-SHA256"},
             "payload": payload,
-            "metadata": {"fileNames": {"config": "generated-config.json"}},
+            "metadata": {"fileNames": {"config": _config_filename(job["application"])}},
         }
 
     # ── Terminal handling ─────────────────────────────────────────────────────
@@ -803,6 +803,27 @@ def _rsa_wrap(public_key_b64: str, plaintext: bytes) -> bytes:
         padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()),
                      algorithm=hashes.SHA256(), label=None),
     )
+
+
+#: The enclave identifies an image job by the *name* of the config file, because
+#: skald-image's pipeline_config.json carries no "format" key of its own — the
+#: reserved filename is the only signal (see read_output_format in the enclave's
+#: Fetch_data/fetch_data.py).
+#:
+#: This used to be hardcoded to "generated-config.json" for every application,
+#: which destroyed that signal in transit: an image job arrived looking like a
+#: CSV job, the enclave appended ".csv" to a PNG, and skald-image exited 1 with
+#: "No files found in output directory" — a message that says nothing about a
+#: filename three steps upstream.
+CONFIG_FILENAMES = {
+    "skald_image": "pipeline_config.json",
+}
+DEFAULT_CONFIG_FILENAME = "generated-config.json"
+
+
+def _config_filename(application: str) -> str:
+    """What the enclave should call this job's config file."""
+    return CONFIG_FILENAMES.get(application, DEFAULT_CONFIG_FILENAME)
 
 
 def _fingerprint(public_key_b64: str) -> str:

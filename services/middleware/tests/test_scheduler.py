@@ -888,6 +888,41 @@ class TestResultOutlivesTheEnclave(SchedulerTestCase):
         self.assertIsNone(store.latest_result_for_owner("user-b"))
 
 
+class TestConfigFilenameIdentifiesTheApplication(SchedulerTestCase):
+    """An image job must arrive at the enclave looking like an image job.
+
+    skald-image's config carries no "format" key — the enclave identifies the
+    job by the config file being named pipeline_config.json. The bundle
+    hardcoded "generated-config.json" for every application, so that signal was
+    destroyed in transit: the enclave treated an image run as CSV, appended
+    ".csv" to a PNG, and skald-image exited 1 with "No files found in output
+    directory" — a message pointing nowhere near the cause. A real job died on
+    this.
+    """
+
+    def test_image_jobs_are_named_for_the_image_pipeline(self):
+        job_id = self.create_job()
+        job = dict(store.get_job(job_id))
+        job["application"] = "skald_image"
+        bundle = self.scheduler._build_bundle(
+            job, {"wrapped_key": b"\xab" * 256, "output_wrapped_key": None}
+        )
+        self.assertEqual(bundle["metadata"]["fileNames"]["config"],
+                         "pipeline_config.json")
+
+    def test_other_applications_keep_the_default_name(self):
+        job_id = self.create_job()
+        job = dict(store.get_job(job_id))
+        for application in ("skald", "dp", "skald_dicom"):
+            job["application"] = application
+            bundle = self.scheduler._build_bundle(
+                job, {"wrapped_key": b"\xab" * 256, "output_wrapped_key": None}
+            )
+            self.assertEqual(bundle["metadata"]["fileNames"]["config"],
+                             "generated-config.json",
+                             f"{application} must keep the default config name")
+
+
 class TestOwnership(SchedulerTestCase):
     n_tees = 1
 
