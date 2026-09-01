@@ -3,10 +3,6 @@
 Job scheduler and ciphertext buffer between the SPIDEr UI and a fleet of
 confidential-VM enclaves.
 
-Forked from [`p3dx-middleware`](https://github.com/datakaveri/p3dx-middleware),
-which proxied to exactly one enclave and kept job state in module globals that a
-restart wiped. That works for one user at a time. This adds the queue, the job
-store, and the fleet registry that multiple users need.
 
 ## What it does
 
