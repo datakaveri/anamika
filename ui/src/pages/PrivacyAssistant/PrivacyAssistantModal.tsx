@@ -44,9 +44,13 @@ import {
 import Papa from "papaparse";
 import { localFileRef } from "@/store/localDataset/localFileRef";
 import {
+	getLocalDatasetFormat,
 	getLocalDatasetMetadata,
+	getLocalDatasetName,
+	getLocalDatasetPreviewRows,
 	setLocalDatasetMetadata,
 } from "@/store/localDataset/localDatasetSlice";
+import { buildTagsCsvFile, sendableTags } from "@/utils/dicomTagsForAssistant";
 import { Phase2Result, SampleDataset } from "@/types/privacyAssistantTypes";
 import Phase2View from "./Phase2View";
 import SampleDatasetPicker from "./SampleDatasetPicker";
@@ -83,6 +87,17 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 
 	const hierarchies = useSelector(getHierarchies);
 	const localDatasetMetadata = useSelector(getLocalDatasetMetadata);
+
+	// DICOM has no file to upload here and no sample list to choose from: the tags
+	// were parsed when the file was picked and are already in the store. The
+	// source-picker step therefore has nothing to ask, so it is replaced with a
+	// preview of exactly what will be sent.
+	const datasetFormat = useSelector(getLocalDatasetFormat);
+	const datasetName = useSelector(getLocalDatasetName);
+	const previewRows = useSelector(getLocalDatasetPreviewRows) as Record<string, unknown>[];
+	const isDicom = datasetFormat === "dicom";
+	const tagRow = (previewRows?.[0] ?? {}) as Record<string, unknown>;
+	const dicomTags = isDicom ? sendableTags(tagRow) : [];
 
 	const [selectedSample, setSelectedSample] = useState<SampleDataset | null>(null);
 	const [localFile, setLocalFile] = useState<File | null>(null);
@@ -173,6 +188,13 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 
 	const handleAnalyse = () => {
 		setSavedSession(null);
+		if (isDicom) {
+			// Tags and their values, as a one-row CSV — see utils/dicomTagsForAssistant.
+			// The preview rows are already populated (the Data step parsed them), so
+			// there is no capturePreviewRows call to make here.
+			dispatch(runScan(buildTagsCsvFile(tagRow, datasetName || "dicom")) as any);
+			return;
+		}
 		if (selectedSample) {
 			dispatch(runScanFromUrl({ url: selectedSample.url, name: selectedSample.name }) as any);
 			// Sample blobs are encrypted — use the bundled preview CSV instead
@@ -235,7 +257,7 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 	// phase1_review is a transient state (auto-suggest fires immediately) — show spinner
 	const isLoading = loading === "pending" || (assistantPhase === "phase1_review" && loading !== "failed");
 	const isIdle = assistantPhase === "idle" && !isLoading;
-	const canAnalyse = Boolean(selectedSample || localFile);
+	const canAnalyse = isDicom ? dicomTags.length > 0 : Boolean(selectedSample || localFile);
 
 	return (
 		<>
@@ -252,7 +274,9 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 							Privacy Configuration Assistant
 						</Typography>
 						<Typography variant="body2" color="text.secondary">
-							AI-powered column analysis and technique suggestions
+							{isDicom
+								? "AI-powered DICOM tag analysis and technique suggestions"
+								: "AI-powered column analysis and technique suggestions"}
 						</Typography>
 					</Box>
 					<Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
@@ -285,7 +309,9 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 							}
 						>
 							{assistantPhase === "idle"
-								? `Scan failed — the privacy analysis service may be unavailable. (${error})`
+								? `${
+										isDicom ? "Tag analysis failed" : "Scan failed"
+								  } — the privacy analysis service may be unavailable. (${error})`
 								: `Suggestions failed — the middleware may be unavailable. (${error})`}
 						</Alert>
 					)}
@@ -294,7 +320,9 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 						<Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", py: 8 }}>
 							<CircularProgress size={40} />
 							<Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-								{LOADING_MESSAGES[assistantPhase] ?? "Processing…"}
+								{isDicom && (assistantPhase === "scanning" || assistantPhase === "phase1_review")
+									? "Analysing this file's DICOM tags for identifying information…"
+									: LOADING_MESSAGES[assistantPhase] ?? "Processing…"}
 							</Typography>
 						</Box>
 					)}
@@ -327,19 +355,82 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 								</Alert>
 							)}
 
-							<SampleDatasetPicker
-								selectedId={selectedSample?.id ?? null}
-								onSelect={handleSelectSample}
-								onClear={handleClearSample}
-								disabled={Boolean(localFile)}
-							/>
+							{isDicom ? (
+								<Box>
+									<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+										{dicomTags.length} tag{dicomTags.length === 1 ? "" : "s"} from{" "}
+										{datasetName || "this file"} will be analysed
+									</Typography>
+									<Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1.5 }}>
+										The assistant reads each tag's name and its value, and suggests a technique
+										for each one — the same analysis it runs on a CSV's columns. The pixel data
+										is not sent.
+									</Typography>
 
+									{dicomTags.length === 0 ? (
+										<Alert severity="warning">
+											No readable tags were found in this file, so there is nothing to analyse.
+											Assign techniques with Manual Config or a profile instead.
+										</Alert>
+									) : (
+										<Box
+											sx={{
+												maxHeight: 280,
+												overflow: "auto",
+												border: "1px solid",
+												borderColor: "divider",
+												borderRadius: 1,
+											}}
+										>
+											{dicomTags.map((tag, i) => (
+												<Box
+													key={tag}
+													sx={{
+														display: "flex",
+														gap: 2,
+														px: 1.5,
+														py: 0.75,
+														borderTop: i === 0 ? "none" : "1px solid",
+														borderColor: "divider",
+													}}
+												>
+													<Typography
+														variant="caption"
+														fontWeight={600}
+														sx={{ minWidth: 200, flexShrink: 0, fontFamily: "monospace" }}
+													>
+														{tag}
+													</Typography>
+													<Typography
+														variant="caption"
+														color="text.secondary"
+														sx={{ wordBreak: "break-word" }}
+													>
+														{String(tagRow[tag] ?? "")}
+													</Typography>
+												</Box>
+											))}
+										</Box>
+									)}
+								</Box>
+							) : (
+								<SampleDatasetPicker
+									selectedId={selectedSample?.id ?? null}
+									onSelect={handleSelectSample}
+									onClear={handleClearSample}
+									disabled={Boolean(localFile)}
+								/>
+							)}
+
+							{!isDicom && (
 							<Divider sx={{ my: 2 }}>
 								<Typography variant="caption" color="text.secondary">
 									or
 								</Typography>
 							</Divider>
+							)}
 
+							{!isDicom && (
 							<Box
 								className={`pa-upload-zone${localFile ? " pa-upload-zone--has-file" : ""}`}
 								onClick={() => !localFile && fileInputRef.current?.click()}
@@ -379,7 +470,9 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 									</>
 								)}
 							</Box>
+							)}
 
+							{!isDicom && (
 							<input
 								ref={fileInputRef}
 								type="file"
@@ -387,6 +480,7 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 								style={{ display: "none" }}
 								onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
 							/>
+							)}
 						</Box>
 					)}
 
@@ -405,7 +499,7 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 							variant="contained"
 							disabled={!canAnalyse}
 						>
-							Analyse
+							{isDicom ? "Analyse tags" : "Analyse"}
 						</Button>
 					</DialogActions>
 				)}

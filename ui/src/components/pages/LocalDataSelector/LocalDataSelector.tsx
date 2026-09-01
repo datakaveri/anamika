@@ -17,6 +17,7 @@ import {
 	Typography,
 } from "@mui/material";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
+import CloudQueueIcon from "@mui/icons-material/CloudQueue";
 import { FormControlContext, FormValuesContext } from "@/components/pages";
 import FileUploader from "@/components/ReusableComponents/FileUploader/FileUploader";
 import DatasetPreview from "@/components/ReusableComponents/DatasetPreview/DatasetPreview";
@@ -269,19 +270,74 @@ const SAMPLE_PREFILLED_CONFIGS: Record<string, Record<string, unknown>> = {
 
 type DataSourceMode = "upload" | "existing" | "direct";
 
-// Direct upload is CSV-only for now. The browser-side preview and the enclave
-// pipeline both assume tabular rows, so exposing the other sample formats here
-// just creates avoidable failure paths.
-const DIRECT_FORMATS: LocalDatasetFormat[] = ["csv"];
+/**
+ * The data-source chooser, phrased as the user's own situation rather than as
+ * the mechanism behind it.
+ *
+ * The mode ids are unchanged — every branch below, and the step arithmetic in
+ * handleNext, still keys off them:
+ *
+ *   direct    the file itself goes to the enclave, encrypted in this browser
+ *   upload    a local file is read for its COLUMNS only; the real data stays in
+ *             cloud storage and its URLs are collected two steps later
+ *   existing  a pre-encrypted sample already sitting in our own blob container
+ *
+ * "Upload sample CSV" vs "Upload CSV to the enclave" asked the user to tell two
+ * uploads apart by their destination — a distinction that only means something
+ * once you already know how the pipeline is wired. Where the data lives is a
+ * question they can answer without knowing any of that.
+ */
+const DATA_SOURCE_OPTIONS: { value: DataSourceMode; label: string; helper: string }[] = [
+	{
+		value: "direct",
+		label: "I have data in my local",
+		helper:
+			"Your file is encrypted in this browser and sent straight to the secure enclave. Nothing is stored in the cloud, and the result comes back only to this tab.",
+	},
+	{
+		value: "upload",
+		label: "I have data on cloud",
+		helper:
+			"Pick a local file so we can read its column names for configuration. The enclave reads the real data from your cloud storage — you will be asked for those links later.",
+	},
+	{
+		value: "existing",
+		label: "I want to explore the platform, I do not have data",
+		helper:
+			"Start from one of our pre-configured sample datasets. Nothing of yours is uploaded.",
+	},
+];
+
+// Every input the blob flow accepts, the direct flow accepts too.
+//
+// This was CSV-only on the grounds that "the enclave pipeline assumes tabular
+// rows" — true of SKALD, but the enclave has three other applications that do
+// not: skald-image, skald-dicom, and the multi-sheet Excel join. The blob flow
+// already routes to all of them (see SAMPLE_DATASETS), and the upload transport
+// itself is format-agnostic: it chunks and encrypts bytes, and passes `format`
+// straight through to /upload/init. The restriction was in this array alone.
+const DIRECT_FORMATS: LocalDatasetFormat[] = ["csv", "json", "excel", "dicom", "image"];
 
 const DIRECT_EXTENSIONS: Record<string, string> = {
 	csv: ".csv",
 	json: ".json",
 	excel: ".xlsx,.xls",
 	dicom: ".dcm",
+	image: ".png,.jpg,.jpeg,.bmp,.tif,.tiff,.webp",
 };
 
 const DIRECT_ACCEPT = DIRECT_FORMATS.map((f) => DIRECT_EXTENSIONS[f]).join(",");
+
+const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp"];
+
+// The biggest file the local option can take, across all formats. Two separate
+// limits apply and the smaller wins: the per-format cap, and the transport's
+// chunkSize x maxChunks. Quote whichever actually binds rather than the headline
+// transport number, which no format can reach.
+const LARGEST_DIRECT_UPLOAD = Math.min(
+	Math.max(...DIRECT_FORMATS.map((f) => direct_upload.maxBytesByFormat[f] ?? 0)),
+	direct_upload.chunkSize * direct_upload.maxChunks
+);
 
 function detectFormat(fileName: string): LocalDatasetFormat | null {
 	const ext = fileName.toLowerCase().split(".").pop() ?? "";
@@ -289,6 +345,7 @@ function detectFormat(fileName: string): LocalDatasetFormat | null {
 	if (ext === "json") return "json";
 	if (ext === "xlsx" || ext === "xls") return "excel";
 	if (ext === "dcm") return "dicom";
+	if (IMAGE_EXTENSIONS.includes(ext)) return "image";
 	return null;
 }
 
@@ -679,11 +736,18 @@ const LocalDataSelector = () => {
 					estimatedRows: allSheets[0]?.rows.length ?? null,
 					exactRows: true,
 				});
-			} else {
+			} else if (format === "dicom") {
 				const buf = await file.arrayBuffer();
 				const { row } = readDicom(buf);
 				applyLoadedData([row], file.name, "dicom");
 				setDirectFileInfo({ name: file.name, size: file.size, estimatedRows: 1, exactRows: true });
+			} else {
+				// An image has no records to parse or preview as rows. ImagePreview
+				// renders it from localFileRef, so the single descriptive row here is
+				// only what applyLoadedData needs to register the dataset — and it must
+				// not be read as data.
+				applyLoadedData([{ file: file.name, size: file.size }], file.name, "image");
+				setDirectFileInfo({ name: file.name, size: file.size, estimatedRows: null, exactRows: true });
 			}
 
 			// Nothing about this run touches Azure Blob — not the input, and not the
@@ -754,64 +818,47 @@ const LocalDataSelector = () => {
 
 	return (
 		<>
-			<CardHeader title="Upload Sample Data" />
+			<CardHeader title="Where is your data?" />
 
 			<div className="formComponent">
 				<Box sx={{ mb: 2 }}>
-					<Typography variant="subtitle1" sx={{ mb: 1, fontWeight: 600 }}>
-						Choose Data Source
-					</Typography>
 					<RadioGroup
 						value={dataSourceMode}
 						onChange={(e) => setDataSourceMode(e.target.value as DataSourceMode)}
 					>
-						<FormControlLabel
-							value="upload"
-							control={<Radio />}
-							label={
-								<Box>
-									<Typography variant="body2" component="span">
-										Upload sample CSV
-									</Typography>
-									<Typography
-										variant="caption"
-										color="text.secondary"
-										sx={{ display: "block", lineHeight: 1.35 }}
-									>
-										Link to the actual data will be asked later.
-									</Typography>
-								</Box>
-							}
-						/>
-						<FormControlLabel value="existing" control={<Radio />} label="Use existing sample data" />
-						<FormControlLabel
-							value="direct"
-							control={<Radio />}
-							label={
-								<Box>
-									<Typography variant="body2" component="span">
-										Upload CSV to the enclave
-									</Typography>
-									<Typography
-										variant="caption"
-										color="text.secondary"
-										sx={{ display: "block", lineHeight: 1.35 }}
-									>
-										Encrypted in your browser and sent straight to the secure enclave.
-										No Azure storage needed. CSV only for now.
-									</Typography>
-								</Box>
-							}
-						/>
+						{DATA_SOURCE_OPTIONS.map((option) => (
+							<FormControlLabel
+								key={option.value}
+								value={option.value}
+								control={<Radio />}
+								sx={{ alignItems: "flex-start", mb: 0.75, "& .MuiRadio-root": { pt: 0.5 } }}
+								label={
+									<Box sx={{ py: 0.25 }}>
+										<Typography variant="body2" component="span" fontWeight={600}>
+											{option.label}
+										</Typography>
+										<Typography
+											variant="caption"
+											color="text.secondary"
+											sx={{ display: "block", lineHeight: 1.35 }}
+										>
+											{option.helper}
+										</Typography>
+									</Box>
+								}
+							/>
+						))}
 					</RadioGroup>
+					<Alert severity="info" icon={<CloudQueueIcon fontSize="inherit" />} sx={{ mt: 1.5 }}>
+						<strong>For very large datasets use the cloud option.</strong> A local upload is
+						encrypted and chunked in this browser, so it is capped at{" "}
+						{formatFileSize(LARGEST_DIRECT_UPLOAD)} — and less for some formats. Data already
+						in cloud storage is read by the enclave itself and has no such limit.
+					</Alert>
 				</Box>
 
 				{dataSourceMode === "upload" && (
-					<FileUploader
-						onFileLoad={handleFileLoad}
-						onError={handleError}
-						allowedFormats={["csv"]}
-					/>
+					<FileUploader onFileLoad={handleFileLoad} onError={handleError} />
 				)}
 
 				{dataSourceMode === "direct" && (
@@ -848,7 +895,7 @@ const LocalDataSelector = () => {
 							<Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.5 }}>
 								{DIRECT_FORMATS.map(
 									(f) =>
-										`${FORMAT_LABEL[f] ?? f.toUpperCase()} only, up to ${formatFileSize(
+										`${FORMAT_LABEL[f] ?? f.toUpperCase()} ${formatFileSize(
 											direct_upload.maxBytesByFormat[f]
 										)}`
 								).join(" · ")}
@@ -865,8 +912,15 @@ const LocalDataSelector = () => {
 									</>
 								)}
 								<Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
-									Only the first {formatFileSize(direct_upload.previewBytes)} was read for this
-									preview. The file is encrypted and uploaded at the Encryption step, once the
+									{/* Only CSV and JSON preview from a head slice. Excel is a zip
+									    container and DICOM/image have a single header to parse, so
+									    those are read whole — claiming otherwise would be false. */}
+									{datasetFormat === "csv" || datasetFormat === "json"
+										? `Only the first ${formatFileSize(
+												direct_upload.previewBytes
+										  )} was read for this preview. `
+										: ""}
+									The file is encrypted and uploaded at the Encryption step, once the
 									enclave has been attested.
 								</Typography>
 							</Alert>

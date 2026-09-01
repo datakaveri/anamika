@@ -37,6 +37,7 @@ import { setUseGeneratedConfig, setValidationError } from "@/store/fileSelection
 import type { FileMetadata } from "@/types/fileTypes";
 import { formatFileSize, downloadFile, getErrorMessage, validateUrl } from "@/utils/fileUtils";
 import { buildSkaldImageConfig, readSkaldImageState } from "@/utils/skaldImageConfig";
+import { buildDicomConfig } from "@/utils/dicomConfig";
 import { clearOutput } from "@/store/output/outputSlice";
 import { getInputBlobUrl, getOutputContainerUrl, getKeyVaultUrl } from "@/store/blobUrls/blobUrlsSlice";
 import {
@@ -127,10 +128,9 @@ const LocalFileSelector = () => {
 	const [resumeNotice, setResumeNotice] = useState<string | null>(null);
 	const resumeInputRef = useRef<HTMLInputElement | null>(null);
 
-	// DICOM has no per-column config. We still send a minimal config through the
-	// same encrypt → send-bundle pipeline so the enclave receives a well-formed
-	// bundle; the DICOM enclave de-identifies using its own policy and ignores
-	// the technique fields a SKALD config would carry.
+	// DICOM has no per-column config, but it does have a de-identification policy
+	// — tag groups, pixel-text redaction, private tags — set on the previous step
+	// and carried in the same encrypt → send-bundle pipeline as every other flow.
 	const datasetFormat = useSelector(getLocalDatasetFormat);
 	const datasetName = useSelector(getLocalDatasetName);
 	const datasetFileName = useSelector(getLocalDatasetFileName);
@@ -152,20 +152,41 @@ const LocalFileSelector = () => {
 		};
 	}, [values]);
 
+	// Mirrors imageConfig: built from the panel on the previous step, and
+	// buildDicomConfig throws rather than emitting a policy the enclave would
+	// have to interpret. The fixed half (paths, the UID crosswalk and
+	// recognised-text switches) is not user-settable, by design.
 	const dicomConfig = useMemo(() => {
-		const json = JSON.stringify({
-			data_type: datasetName || "dicom",
-			dataset_name: datasetFileName || "",
-			operations: ["dicom_deidentify"],
-			format: "dicom",
-		});
-		const bytes = new TextEncoder().encode(json);
-		return {
-			fileName: "dicom-config.json",
-			fileSize: bytes.byteLength,
-			arrayBuffer: bytes.buffer as ArrayBuffer,
-		};
-	}, [datasetName, datasetFileName]);
+		// buildDicomConfig throws on a policy the enclave could not honour, and at
+		// least one such state is reachable from the panel (shift dates by 0 days).
+		// Rendering is not the place to raise it: this runs on every keystroke, and
+		// throwing here white-screens the Encryption step instead of showing the
+		// message the panel already displays. Report it as "no config yet" and let
+		// configReady keep the submit button disabled until the user fixes it.
+		try {
+			const json = JSON.stringify(
+				buildDicomConfig(
+					values?.[values?.data_type],
+					datasetName || "dicom",
+					datasetFileName || ""
+				)
+			);
+			const bytes = new TextEncoder().encode(json);
+			return {
+				fileName: "dicom-config.json",
+				fileSize: bytes.byteLength,
+				arrayBuffer: bytes.buffer as ArrayBuffer,
+				error: null as string | null,
+			};
+		} catch (e) {
+			return {
+				fileName: "dicom-config.json",
+				fileSize: 0,
+				arrayBuffer: null,
+				error: e instanceof Error ? e.message : "The DICOM configuration is not valid.",
+			};
+		}
+	}, [values, datasetName, datasetFileName]);
 
 	/**
 	 * Which enclave application the middleware should dispatch this job to.
@@ -771,7 +792,9 @@ const LocalFileSelector = () => {
 	};
 
 	const currentConfig: { fileName: string; fileSize: number } | null = isDicom
-		? { fileName: dicomConfig.fileName, fileSize: dicomConfig.fileSize }
+		? dicomConfig.arrayBuffer
+			? { fileName: dicomConfig.fileName, fileSize: dicomConfig.fileSize }
+			: null
 		: isImage
 		? { fileName: imageConfig.fileName, fileSize: imageConfig.fileSize }
 		: fileSelectionState.useGeneratedConfig
@@ -781,8 +804,9 @@ const LocalFileSelector = () => {
 		}
 		: configMetadata ? { fileName: configMetadata.fileName, fileSize: configMetadata.fileSize } : null;
 
-	const configReady =
-		isDicom || isImage || Boolean(fileSelectionState.useGeneratedConfig ? formValues : configMetadata);
+	const configReady = isDicom
+		? Boolean(dicomConfig.arrayBuffer)
+		: isImage || Boolean(fileSelectionState.useGeneratedConfig ? formValues : configMetadata);
 
 	// Mirrors validateForSubmit: only blob mode has user-supplied URLs to check.
 	// Direct mode deliberately has no blob URL (effectiveBlobUrl is ""), so
@@ -826,9 +850,17 @@ const LocalFileSelector = () => {
 									configurable.
 								</Alert>
 							) : isDicom ? (
-								<Alert severity="info" className="local-file-selector__config-alert">
-									A minimal DICOM config is generated automatically — no pipeline
-									configuration is needed. The file is de-identified inside the enclave.
+								<Alert
+									severity={dicomConfig.error ? "error" : "info"}
+									className="local-file-selector__config-alert"
+								>
+									{dicomConfig.error ?? (
+										<>
+											dicom-config.json is generated from the DICOM De-identification panel.
+											Paths and the UID-crosswalk / recognised-text switches are fixed by the
+											enclave and are not configurable.
+										</>
+									)}
 								</Alert>
 							) : (
 							<Paper elevation={1} className="local-file-selector__config-paper">

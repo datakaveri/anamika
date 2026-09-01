@@ -3,6 +3,7 @@ import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
+import { TECHNIQUE_INFO } from "@/components/pages/KAnonymization/techniqueInfo";
 import { useSelector } from "react-redux";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 
@@ -24,9 +25,7 @@ export const Suppression = () => {
 			<Typography variant="h5"> Attribute Suppression </Typography>
 			<InfoIconContainer
 				label="Suppression attributes"
-				tooltipText={`
-						The removal of an entire part of data (also referred to as “column” in databases and spreadsheets) in a dataset. This is the strongest type of anonymisation technique, because there is no way of recovering any information from such an attribute or this attribute maybe very sensitive.
-					`}
+				tooltipText={TECHNIQUE_INFO.suppress}
 			>
 				<Select
 					multiple

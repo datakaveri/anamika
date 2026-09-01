@@ -10,6 +10,7 @@ import {
 	Typography,
 } from "@mui/material";
 import { getOutput } from "@/store/output/outputSlice";
+import type { RootState } from "@/store/store";
 import { getLocalDatasetPreviewRows } from "@/store/localDataset/localDatasetSlice";
 import { localFileRef } from "@/store/localDataset/localFileRef";
 import DicomViewer from "@/components/ReusableComponents/DicomViewer/DicomViewer";
@@ -44,12 +45,24 @@ const getDicomPayload = (output: unknown): DicomOutputPayload | undefined => {
 	return outputs?.dicom;
 };
 
+/**
+ * Direct-upload runs write the encrypted result to `outputs.direct` (and report
+ * it on the job) rather than `outputs.dicom`, because the container is the same
+ * whatever the pipeline produced. The result is still a de-identified DICOM, so
+ * this view is still the right one — it just has to look in both places. The
+ * manifest is absent in that case, and every use of it is already optional.
+ */
+const getDirectOutputUrl = (output: unknown): string | undefined =>
+	(output as { outputs?: { direct?: { outputBlobUrl?: string } } })?.outputs?.direct
+		?.outputBlobUrl;
+
 const DicomOutput = () => {
 	const output = useSelector(getOutput);
 	const previewRows = useSelector(getLocalDatasetPreviewRows);
+	const jobOutputUrl = useSelector((state: RootState) => state.jobs.outputUrl);
 
 	const payload = getDicomPayload(output);
-	const outputUrl = payload?.outputBlobUrl;
+	const outputUrl = payload?.outputBlobUrl || getDirectOutputUrl(output) || jobOutputUrl || undefined;
 	// Today's flow is always single-file; take the first entry if present.
 	const manifestFile = payload?.manifest?.files?.[0];
 

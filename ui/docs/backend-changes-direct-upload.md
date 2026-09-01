@@ -97,7 +97,7 @@ Also check for a WAF/CDN in front: Cloudflare's free/pro tiers cap request bodie
 3. **Stream chunk bodies** — `request.stream`, never `request.get_data()`, which materialises the whole 64 MiB. When forwarding with `requests`, pass `data=request.stream` and **set `Content-Length` only if the inbound request actually carried one**: with `proxy_request_buffering off`, nginx may forward using chunked encoding, and a blank `Content-Length` produces a malformed outbound request. Omit it in that case and let `requests` chunk.
 
    The **output download must stream too** — `requests.get(..., stream=True)` with `Response(resp.iter_content(...))`, never `resp.content`. Buffering a 100 MB output in the middleware defeats the purpose, and it is an easy mistake because the same pattern is harmless on the tiny chunk-PUT responses beside it.
-4. **Reject oversized `total_bytes` at `init`**, before the upload starts. Belt and braces with the enclave check.
+4. **Reject oversized `total_bytes` at `init`**, before the upload starts. Belt and braces with the enclave check. Caps are per format — see §2.7.
 5. **Abuse controls** — this accepts arbitrary bulk data: 1 concurrent upload session per user, a per-user bytes/hour quota, rate limiting on the chunk route.
 
    Keep any session tracking **advisory, not authoritative**. The enclave owns session state; the middleware's copy exists only for quota and concurrency. A chunk PUT for an `upload_id` the middleware doesn't recognise must still be forwarded — otherwise a middleware restart kills every in-flight upload, and resume-after-reload (which never calls `init` again) fails.
@@ -147,7 +147,7 @@ Request:
 Response `201`: `{ "upload_id": "<uuid4>", "expires_at": "…" }`
 
 Enclave must:
-- Validate limits **here**, before 100 MB is on the wire. `413` if `total_bytes` exceeds the per-format cap; `400` if `total_chunks != ceil(total_bytes / chunk_size)` or `> MAX_CHUNKS`.
+- Validate limits **here**, before 300 MB is on the wire. `413` if `total_bytes` exceeds the per-format cap; `400` if `total_chunks != ceil(total_bytes / chunk_size)` or `> MAX_CHUNKS`.
 - RSA-OAEP-SHA256 unwrap **both** keys with the enclave private key — the one whose public half is published in the MAA `x-ms-runtime.client-payload["public key"]` claim, i.e. the same key the config bundle already uses. No new key material, no attestation changes.
 - Assert each unwraps to exactly 32 bytes. Hold them **in memory only, never on disk**.
 - Preallocate the scratch file (`truncate` to `total_bytes`).
@@ -257,7 +257,7 @@ Then `/enclave/status` reports:
 |---|---|
 | `MAX_CHUNKS` | 16 |
 | `MAX_CHUNK_BYTES` | 64 MiB + 64 |
-| `MAX_TOTAL_BYTES` | CSV/JSON 100 MB · Excel 25 MB · DICOM 100 MB |
+| `MAX_TOTAL_BYTES` | CSV/JSON 300 MB · Excel 25 MB · DICOM 300 MB · Image 25 MB |
 | `MAX_CONCURRENT_SESSIONS_PER_USER` | 1 |
 | Upload session TTL | 30 min idle |
 | Output blob TTL | 2 hours |
@@ -281,12 +281,12 @@ Kubernetes:
 ```yaml
 volumes:
   - name: enclave-scratch
-    emptyDir: { medium: Memory, sizeLimit: 1Gi }
+    emptyDir: { medium: Memory, sizeLimit: 2Gi }
 ```
 
-> **On Kubernetes, `medium: Memory` counts against the container's memory limit.** If the limit isn't raised by the same 1Gi, the container is OOMKilled the moment scratch fills — and it will present as the pipeline dying mid-run, not as a storage error. `emptyDir` also can't set `noexec,nosuid,nodev`; if those matter, use a CSI ephemeral volume or run under docker/podman where `--tmpfs` accepts them.
+> **On Kubernetes, `medium: Memory` counts against the container's memory limit.** If the limit isn't raised by the same 2Gi, the container is OOMKilled the moment scratch fills — and it will present as the pipeline dying mid-run, not as a storage error. `emptyDir` also can't set `noexec,nosuid,nodev`; if those matter, use a CSI ephemeral volume or run under docker/podman where `--tmpfs` accepts them.
 
-`size=1g` is a cap, not a reservation — tmpfs allocates pages on write, so it costs nothing until used. Sizing: ~100 MB reassembled dataset plus ~100 MB output container per concurrent run, so 1Gi is comfortable.
+`size=2g` is a cap, not a reservation — tmpfs allocates pages on write, so it costs nothing until used. Sizing: at the 300 MB cap a run needs ~300 MB reassembled dataset plus ~300 MB output container, i.e. ~600 MB, and the TTL sweeper can still be holding the previous run's output while the next one reassembles. **1Gi was sized for a 100 MB cap and is no longer enough** — it fits one run at 300 MB with nothing to spare, and the failure mode is an OOMKill presenting as the pipeline dying mid-run.
 
 Set `ENCLAVE_SCRATCH_DIR=/enclave/scratch` in the container environment, or the module falls back to its own default and you get a silent path mismatch.
 

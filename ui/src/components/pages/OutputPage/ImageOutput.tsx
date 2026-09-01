@@ -11,6 +11,7 @@ import {
 } from "@mui/material";
 import DownloadIcon from "@mui/icons-material/Download";
 import { getOutput } from "@/store/output/outputSlice";
+import type { RootState } from "@/store/store";
 import { formatFileSize } from "@/utils/fileUtils";
 import ImageCompare from "@/components/ReusableComponents/ImageCompare/ImageCompare";
 import { localFileRef } from "@/store/localDataset/localFileRef";
@@ -40,11 +41,22 @@ interface ImageOutputPayload {
 const getImagePayload = (output: unknown): ImageOutputPayload | undefined =>
 	(output as { outputs?: { image?: ImageOutputPayload } })?.outputs?.image;
 
+/**
+ * Direct-upload runs write the encrypted result to `outputs.direct` (and report
+ * it on the job) rather than `outputs.image`, because the container is the same
+ * whatever the pipeline produced. The result is still a redacted image, so this
+ * view is still the right one — it just has to look in both places for the URL.
+ */
+const getDirectOutputUrl = (output: unknown): string | undefined =>
+	(output as { outputs?: { direct?: { outputBlobUrl?: string } } })?.outputs?.direct
+		?.outputBlobUrl;
+
 const ImageOutput = () => {
 	const output = useSelector(getOutput);
+	const jobOutputUrl = useSelector((state: RootState) => state.jobs.outputUrl);
 
 	const payload = getImagePayload(output);
-	const outputUrl = payload?.outputBlobUrl;
+	const outputUrl = payload?.outputBlobUrl || getDirectOutputUrl(output) || jobOutputUrl || undefined;
 
 	// The enclave encrypts the redacted image to a key only this browser holds, so
 	// it can be shown here instead of handed over as an opaque .enc.
@@ -88,7 +100,8 @@ const ImageOutput = () => {
 			<Box sx={{ p: 3 }}>
 				<Alert severity="warning">
 					The enclave did not return a redacted image location
-					(<code>outputs.image.outputBlobUrl</code> was missing).
+					(no <code>outputs.image.outputBlobUrl</code>, <code>outputs.direct.outputBlobUrl</code>
+					{" "}or job output URL).
 				</Alert>
 			</Box>
 		);

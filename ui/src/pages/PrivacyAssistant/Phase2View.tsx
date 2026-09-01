@@ -7,11 +7,14 @@ import {
 	CircularProgress,
 	Collapse,
 	Divider,
+	IconButton,
 	MenuItem,
 	Select,
+	Tooltip,
 	Typography,
 } from "@mui/material";
 import AccountTreeIcon from "@mui/icons-material/AccountTree";
+import InfoIcon from "@mui/icons-material/Info";
 import DownloadIcon from "@mui/icons-material/Download";
 import ChatIcon from "@mui/icons-material/Chat";
 import WarningIcon from "@mui/icons-material/Warning";
@@ -30,6 +33,7 @@ import {
 } from "@/store/privacyAssistant/privacyAssistantSlice";
 import { getLocalDatasetPreviewRows } from "@/store/localDataset/localDatasetSlice";
 import { TECHNIQUE_LABELS } from "@/types/privacyAssistantTypes";
+import { techniqueInfoFor } from "@/components/pages/KAnonymization/techniqueInfo";
 import HierarchiesPanel from "./HierarchiesPanel";
 
 const CONFIDENCE_COLOR: Record<string, "error" | "warning" | "info"> = {
@@ -81,6 +85,7 @@ const ColumnPill = ({
 	onSendChat: (msg: string) => void;
 }) => {
 	const [expanded, setExpanded] = useState(false);
+	const info = techniqueInfoFor(technique);
 
 	const chips = [
 		{
@@ -114,9 +119,18 @@ const ColumnPill = ({
 			)}
 			<Collapse in={expanded}>
 				<Box className="pa-column-detail">
-					<Typography variant="caption" color="text.secondary" fontWeight={600}>
-						{TECHNIQUE_LABELS[technique] ?? technique}
-					</Typography>
+					<Box sx={{ display: "flex", alignItems: "center", gap: 0.25 }}>
+						<Typography variant="caption" color="text.secondary" fontWeight={600}>
+							{TECHNIQUE_LABELS[technique] ?? technique}
+						</Typography>
+						{info && (
+							<Tooltip placement="top-start" title={info}>
+								<IconButton size="small" sx={{ p: 0.25, color: "text.disabled" }}>
+									<InfoIcon sx={{ fontSize: 14 }} />
+								</IconButton>
+							</Tooltip>
+						)}
+					</Box>
 					{phase1Reason && (
 						<Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.75, mt: 0.5, mb: 0.25 }}>
 							{phase1Confidence && (
@@ -186,15 +200,30 @@ const TechniqueGroup = ({
 	onSendChat: (msg: string) => void;
 }) => {
 	if (columns.length === 0) return null;
+	// Same explanation the technique's own config panel shows, from the same
+	// source — a suggestion the user cannot interrogate is a suggestion they
+	// have to take on faith.
+	const info = techniqueInfoFor(technique);
 	return (
 		<Box className="pa-technique-group">
-			<Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1 }}>
+			<Typography
+				variant="subtitle2"
+				fontWeight={600}
+				sx={{ mb: 1, display: "flex", alignItems: "center" }}
+			>
 				{label}
 				<Chip
 					label={columns.length}
 					size="small"
 					sx={{ ml: 1, height: 18, fontSize: "0.7rem" }}
 				/>
+				{info && (
+					<Tooltip placement="top-start" title={info}>
+						<IconButton size="small" sx={{ ml: 0.25, p: 0.25, color: "text.disabled" }}>
+							<InfoIcon sx={{ fontSize: 16 }} />
+						</IconButton>
+					</Tooltip>
+				)}
 			</Typography>
 			<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
 				{columns.map((col) => (

@@ -3,6 +3,7 @@ import { Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext, FormControlContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
+import { TECHNIQUE_INFO } from "@/components/pages/KAnonymization/techniqueInfo";
 import { useSelector } from "react-redux";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 import { getAvailableColumnsForMasking } from "@/utils/getAvailableColumns";
@@ -39,9 +40,7 @@ export const Masking = () => {
 			<Typography variant="h5">Masking</Typography>
 			<InfoIconContainer
 				label="Masking attributes"
-				tooltipText={`
-					Masking replaces sensitive data characters with symbols while preserving the format. Selected columns will have their characters replaced based on the masking parameters you configure.
-				`}
+				tooltipText={TECHNIQUE_INFO.masking}
 			>
 				<Select
 					multiple

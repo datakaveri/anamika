@@ -3,6 +3,7 @@ import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
+import { TECHNIQUE_INFO } from "@/components/pages/KAnonymization/techniqueInfo";
 import { useSelector } from "react-redux";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 import { getAvailableColumnsForFreeTextAnonymization } from "@/utils/getAvailableColumns";
@@ -35,9 +36,7 @@ export const FreeTextAnonymization = () => {
 			</Alert>
 			<InfoIconContainer
 				label="Free text attributes"
-				tooltipText={`
-					Scans the selected columns for identifying information embedded within free-flowing text and redacts it, while leaving the surrounding text intact.
-				`}
+				tooltipText={TECHNIQUE_INFO.free_text_anonymization}
 			>
 				<Select
 					multiple

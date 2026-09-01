@@ -3,6 +3,7 @@ import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
+import { TECHNIQUE_INFO } from "@/components/pages/KAnonymization/techniqueInfo";
 import { useSelector } from "react-redux";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 import { getAvailableColumnsForHashingWithSalt } from "@/utils/getAvailableColumns";
@@ -30,9 +31,7 @@ export const HashingWithSalt = () => {
 			<Typography variant="h5">Hashing</Typography>
 			<InfoIconContainer
 				label="Hashing attributes"
-				tooltipText={`
-					Hashing is a one-way transformation of data values. Selected columns will be hashed using a cryptographic hash function.
-				`}
+				tooltipText={TECHNIQUE_INFO.hashing_with_salt}
 			>
 				<Select
 					multiple

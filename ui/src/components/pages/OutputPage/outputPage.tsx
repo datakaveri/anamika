@@ -15,6 +15,8 @@ import { getLocalDatasetFormat } from "@/store/localDataset/localDatasetSlice";
 import { getIsDirectUpload } from "@/store/directUpload/directUploadSlice";
 import { pollJob, fetchJobEvents, cancelJob, JOB_ID_KEY } from "@/store/jobs/jobsSlice";
 import JobProgress from "@/components/ReusableComponents/JobProgress/JobProgress";
+import ReportIssueDialog from "@/components/ReusableComponents/ReportIssue/ReportIssueDialog";
+import BugReportIcon from "@mui/icons-material/BugReport";
 import { isTerminalJobState } from "@/types/jobTypes";
 import { incrementByAmount } from "@/store/counter/counterSlice";
 import { setPass1Result, getSkaldSelectedCell } from "@/store/skaldPass/skaldPassSlice";
@@ -164,6 +166,7 @@ const OutputPage = () => {
 	const jobError = useSelector((state: RootState) => state.jobs.error);
 	const jobEvents = useSelector((state: RootState) => state.jobs.events);
 	const [cancelling, setCancelling] = useState(false);
+	const [reportOpen, setReportOpen] = useState(false);
 
 	const handleCancelJob = async () => {
 		if (!jobId) return;
@@ -408,6 +411,19 @@ const OutputPage = () => {
 		</Box>
 	);
 
+	const reportButton = (
+		<Button
+			size="small"
+			variant="outlined"
+			color="inherit"
+			startIcon={<BugReportIcon />}
+			onClick={() => setReportOpen(true)}
+			sx={{ mt: 2 }}
+		>
+			Report this issue
+		</Button>
+	);
+
 	const renderErrorState = () => {
 		if (!output?.error) return null;
 
@@ -458,6 +474,7 @@ const OutputPage = () => {
 								</Box>
 							)}
 						</Alert>
+						{reportButton}
 					</CardContent>
 				</Card>
 			</Box>
@@ -465,16 +482,23 @@ const OutputPage = () => {
 	};
 
 	const renderSuccessState = () => {
-		// Direct upload produces an encrypted blob only this browser can read, so
-		// it gets its own view regardless of which pipeline produced it.
-		if (isDirectFlow) {
-			return <DirectOutput />;
-		}
+		// Format first, transport second.
+		//
+		// Direct upload used to win outright, on the reasoning that its output is
+		// an encrypted blob only this browser can read. True, but it describes how
+		// the bytes arrive, not what they are — and now that direct upload accepts
+		// every format, a de-identified DICOM sent that way would land in the
+		// generic download view: no image, no tag diff, and a tabular preview that
+		// fails on a .dcm. Both specialised views resolve the direct output URL
+		// themselves and decrypt through the same worker, so they work either way.
 		if (isImageFlow) {
 			return <ImageOutput />;
 		}
 		if (isDicomFlow) {
 			return <DicomOutput />;
+		}
+		if (isDirectFlow) {
+			return <DirectOutput />;
 		}
 		if (inferredDPFlow) {
 			return <DPOutput />;
@@ -482,11 +506,36 @@ const OutputPage = () => {
 		return <KAnonOutput />;
 	};
 
+	/**
+	 * Is there a live job whose progress we should be showing?
+	 *
+	 * This is why the pipeline animation disappeared. The processing view is
+	 * gated on `output?.status === "processing"`, which was the old global
+	 * /enclave/status shape — but once a job id exists the initial fetchOutput()
+	 * is deliberately skipped (see the effect above) and the payload is only
+	 * fetched on COMPLETED. So through the entire run `output` is null and
+	 * `status` is "idle", which lands on the bare-skeleton branch: no stages, no
+	 * queue position, no job state. The animation was never removed; the
+	 * condition that showed it simply stopped being reachable for job-backed
+	 * runs, which is now every run.
+	 *
+	 * Both conditions are kept — a legacy run with no job id still reports
+	 * "processing" the old way.
+	 */
+	const jobInFlight = Boolean(jobId) && !isTerminalJobState(jobState);
+	const isProcessingView = output?.status === "processing" || (!isHistoryOutputMode && jobInFlight);
+	const jobEnded =
+		!isHistoryOutputMode &&
+		Boolean(jobId) &&
+		(jobState === "FAILED" || jobState === "CANCELLED");
+
 	return (
 		<>
 
 			<br />
-			{(status === "pending" || status === "idle") && !output ? (
+			{isProcessingView ? (
+				renderProcessingState()
+			) : (status === "pending" || status === "idle") && !output ? (
 				<Box sx={{ p: 3 }}>
 					<Skeleton variant="rounded" height={52} sx={{ mb: 2, borderRadius: 2 }} />
 					<Skeleton variant="rounded" height={40} sx={{ mb: 2, width: "55%", borderRadius: 1 }} />
@@ -503,8 +552,6 @@ const OutputPage = () => {
 						</Box>
 					))}
 				</Box>
-			) : output?.status === "processing" ? (
-				renderProcessingState()
 			) : output?.status === "error" ? (
 				renderErrorState()
 			) : output?.status === "success" && isPass1Result ? (
@@ -593,6 +640,33 @@ const OutputPage = () => {
 							{outputError || "The enclave status service did not respond."}
 						</Typography>
 					</Alert>
+					{reportButton}
+				</Box>
+			) : jobEnded && !output ? (
+				// A job that FAILED or was CANCELLED produces no output payload, so
+				// without this it lands on "please run the pipeline first" — telling
+				// the user nothing ran, when in fact their run died and the reason is
+				// sitting in the job's own error and event trail.
+				<Box sx={{ p: 3 }}>
+					<JobProgress
+						jobId={jobId}
+						state={jobState}
+						queuePosition={queuePosition}
+						events={jobEvents}
+						error={jobError}
+					/>
+					<Alert severity={jobState === "CANCELLED" ? "warning" : "error"} sx={{ mt: 2 }}>
+						<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+							{jobState === "CANCELLED" ? "This job was cancelled" : "This job failed"}
+						</Typography>
+						<Typography variant="body2">
+							{jobError ||
+								(jobState === "CANCELLED"
+									? "The job was stopped before it produced a result."
+									: "The enclave did not report a reason.")}
+						</Typography>
+					</Alert>
+					{jobState === "FAILED" && reportButton}
 				</Box>
 			) : (
 				<Box sx={{ p: 3 }}>
@@ -602,6 +676,11 @@ const OutputPage = () => {
 				</Box>
 			)}
 
+			<ReportIssueDialog
+				open={reportOpen}
+				onClose={() => setReportOpen(false)}
+				defaultCategory="Run failed or hung"
+			/>
 		</>
 	);
 };

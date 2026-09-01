@@ -71,11 +71,21 @@ const removePending = (userId: string, datasetId: string) => {
 	} catch {}
 };
 
+/**
+ * The two run modes, named for the decision the user is actually making.
+ *
+ * "No Bounds" and "Two-Pass" described the algorithm, which is the wrong
+ * question to put to someone who has never chosen a k before: both labels are
+ * equally opaque unless you already know what a parameter-grid search is, and
+ * the mode that helps you read as the more advanced of the two. The mode ids
+ * (`no_bounds` / `two_pass`) are unchanged — they are part of the enclave
+ * contract and travel to the pipeline as `pass`.
+ */
 const MODE_CONFIG = {
 	no_bounds: {
 		icon: BoltIcon,
-		label: "No Bounds",
-		sub: "Run directly with your specified k and suppression limit",
+		label: "I am a privacy expert — I can fill the parameters myself",
+		sub: "Runs in one pass with the k and suppression limit you set below",
 		selectedBg: "#eef2ff",
 		selectedBorder: "#5b6ef5",
 		selectedIcon: "#4f46e5",
@@ -83,8 +93,8 @@ const MODE_CONFIG = {
 	},
 	two_pass: {
 		icon: ManageSearchIcon,
-		label: "Two-Pass",
-		sub: "Search the parameter grid first, then generalize with k-optimal",
+		label: "I need help in filling privacy parameters",
+		sub: "Searches the parameter grid first and suggests k-optimal, then you generalise with it",
 		selectedBg: "#eff6ff",
 		selectedBorder: "#3b82f6",
 		selectedIcon: "#1d4ed8",
@@ -198,9 +208,9 @@ const SKALD = () => {
 				<Box sx={{ mt: 2, mb: 1 }}>
 					<Typography
 						variant="caption"
-						sx={{ color: "text.secondary", display: "block", mb: 1, fontWeight: 600, letterSpacing: 0.5, textTransform: "uppercase" }}
+						sx={{ color: "text.secondary", display: "block", mb: 1, fontWeight: 600, letterSpacing: 0.3 }}
 					>
-						Run Mode
+						How do you want to set the privacy parameters?
 					</Typography>
 					<Box sx={{ display: "flex", gap: 2 }}>
 						{(["no_bounds", "two_pass"] as PassMode[]).map((mode) => {
@@ -227,10 +237,11 @@ const SKALD = () => {
 								>
 									<CardActionArea onClick={() => handlePassModeChange(mode)} sx={{ p: 0 }}>
 										<CardContent sx={{ p: 2, "&:last-child": { pb: 2 } }}>
-											<Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
+											<Box sx={{ display: "flex", alignItems: "flex-start", gap: 1, mb: 0.5 }}>
 												<Icon
 													sx={{
 														fontSize: 22,
+														flexShrink: 0,
 														color: selected ? cfg.selectedIcon : "#94a3b8",
 														transition: "color 0.18s",
 													}}
@@ -241,12 +252,15 @@ const SKALD = () => {
 														fontWeight: 700,
 														color: selected ? cfg.selectedText : "text.primary",
 														fontSize: "0.875rem",
+														lineHeight: 1.35,
 													}}
 												>
 													{cfg.label}
 												</Typography>
 												{selected && (
-													<CheckCircleIcon sx={{ fontSize: 16, color: cfg.selectedIcon, ml: "auto" }} />
+													<CheckCircleIcon
+														sx={{ fontSize: 16, flexShrink: 0, color: cfg.selectedIcon, ml: "auto", mt: 0.25 }}
+													/>
 												)}
 											</Box>
 											<Typography

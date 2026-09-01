@@ -135,12 +135,31 @@ export const direct_upload = {
 	concurrency: 1,
 	retries: 3,
 	chunkTimeoutMs: 300_000,
-	/** Enforced in the UI, and again by middleware and enclave. */
+	/**
+	 * Enforced in the UI, and again by middleware and enclave. Raising a value
+	 * here alone only moves the point at which the SERVER rejects the upload —
+	 * the middleware's /upload/init check and the enclave's own cap have to move
+	 * with it, or the user picks a file and gets a 413 several steps later.
+	 *
+	 * 300 MB costs the browser nothing: peak memory is 2 x chunkSize regardless
+	 * of file size, and 300 MB is 5 chunks against a 16-chunk ceiling. The cost
+	 * lands in the enclave, where scratch is tmpfs (i.e. RAM out of ~8 GiB) and
+	 * pandas holds a CSV at roughly 8-10x its on-disk size — so a 300 MB CSV
+	 * wants ~3 GB of headroom, and enclave scratch sizing has to grow to match.
+	 * See docs/direct-upload-all-formats.md.
+	 *
+	 * Excel and image stay far lower, and for a different reason entirely: an
+	 * .xlsx is a zip container with no useful head slice, so the browser parses
+	 * the WHOLE file to preview it, and an image is decoded and rendered in full
+	 * by ImagePreview. Those two are bounded by browser memory at preview time,
+	 * which no amount of enclave headroom changes.
+	 */
 	maxBytesByFormat: {
-		csv: 100 * MB,
-		json: 100 * MB,
+		csv: 300 * MB,
+		json: 300 * MB,
 		excel: 25 * MB,
-		dicom: 100 * MB,
+		dicom: 300 * MB,
+		image: 25 * MB,
 	} as Record<string, number>,
 	/** Bytes of the head slice parsed for preview. Never parse the whole file. */
 	previewBytes: 1 * MB,
@@ -151,3 +170,50 @@ export const direct_upload = {
 export const issuer = {
 	url: "https://sharedeus2.eus2.attest.azure.net"
 }
+
+/**
+ * Where "Report an issue" sends.
+ *
+ * There is no feedback endpoint on the middleware, so a report is composed
+ * client-side and handed to the user's own mail client — which also means the
+ * user sees exactly what they are sending before it leaves, rather than the app
+ * posting their session details somewhere on their behalf.
+ *
+ * Override with VITE_ISSUE_REPORT_EMAIL in .env.local, or change it here when
+ * the destination becomes a shared inbox or a ticket queue.
+ */
+export const issue_report = {
+	/** Where a report is addressed. Also the mailto: fallback's recipient. */
+	email: import.meta.env.VITE_ISSUE_REPORT_EMAIL || "kailash.reddy@datakaveri.org",
+
+	/**
+	 * Endpoint that sends the report, so the user never leaves the page.
+	 *
+	 * A browser cannot send mail on its own — something server-side has to. This
+	 * points at our own middleware by default rather than a third-party form
+	 * service, and that is a deliberate call for this product: a report carries a
+	 * job id and the reporter's identity, and routing those through an outside
+	 * relay would put SPIDEr's own telemetry somewhere SPIDEr does not control.
+	 * The middleware already holds far more sensitive material and already
+	 * authenticates every call, so it costs nothing to add.
+	 *
+	 * `/feedback` DOES NOT EXIST YET — see docs/feedback-endpoint.md for the ~30
+	 * lines it needs. Until it does, ReportIssueDialog falls back to the mail
+	 * client automatically, so the button works either way and starts sending
+	 * directly the moment the route is deployed.
+	 *
+	 * Point VITE_ISSUE_REPORT_URL at something else (a serverless function, a
+	 * form relay) to change the destination without a code change. Anything off
+	 * tee_url gets no bearer token attached — see utils/authInterceptor.
+	 */
+	endpoint: import.meta.env.VITE_ISSUE_REPORT_URL || `${tee_url.url}/feedback`,
+
+	/**
+	 * mailto: is a URL, and Outlook/Gmail truncate long ones (~2000 chars is the
+	 * safe ceiling across clients). Anything over this is left out of the
+	 * pre-filled mail and the user is pointed at Copy report instead of quietly
+	 * losing the half that mattered. Only applies to the fallback; a direct POST
+	 * has no such limit.
+	 */
+	maxMailtoBodyChars: 1800,
+} as const;

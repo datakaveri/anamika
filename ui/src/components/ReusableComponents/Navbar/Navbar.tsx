@@ -34,8 +34,10 @@ import {
 	Settings as SettingsIcon,
 	VpnKey as VpnKeyIcon,
 	Logout as LogoutIcon,
+	BugReport as BugReportIcon,
 } from "@mui/icons-material";
 import JWTManagement from "@/components/ReusableComponents/JWTManagement/JWTManagement";
+import ReportIssueDialog from "@/components/ReusableComponents/ReportIssue/ReportIssueDialog";
 import cdpgLogo from "@/assets/images/CDPG.png";
 import { RootState } from "@/store/store";
 import { clearOutput } from "@/store/output/outputSlice";
@@ -60,6 +62,7 @@ function Navbar() {
 	const isDevMock = useSelector(selectIsDevMock);
 	const [isDark, setIsDark] = useState(localStorage.getItem("ui-theme-mode") === "dark");
 	const [jwtDialogOpen, setJwtDialogOpen] = useState(false);
+	const [reportDialogOpen, setReportDialogOpen] = useState(false);
 	const [isScrolled, setIsScrolled] = useState(false);
 	const [menuAnchorEl, setMenuAnchorEl] = useState<null | HTMLElement>(null);
 	const [publicationsAnchorEl, setPublicationsAnchorEl] = useState<null | HTMLElement>(null);
@@ -257,6 +260,15 @@ const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
 						</Box>
 
 						<Box className="navbar-actions">
+							<Tooltip title="Report an issue">
+								<IconButton
+									color="inherit"
+									onClick={() => setReportDialogOpen(true)}
+									className="navbar-icon-button"
+								>
+									<BugReportIcon />
+								</IconButton>
+							</Tooltip>
 							{isAuthenticated && !isDevMock ? (
 								<>
 									<Button
@@ -342,6 +354,17 @@ const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
 				<MenuItem
 					onClick={() => {
 						handleCloseUserMenu();
+						setReportDialogOpen(true);
+					}}
+				>
+					<ListItemIcon>
+						<BugReportIcon fontSize="small" />
+					</ListItemIcon>
+					<ListItemText>Report an issue</ListItemText>
+				</MenuItem>
+				<MenuItem
+					onClick={() => {
+						handleCloseUserMenu();
 						handleLogout();
 					}}
 				>
@@ -396,6 +419,11 @@ const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
 			</Menu>
 
 			<JWTManagement open={jwtDialogOpen} onClose={handleCloseJwtDialog} />
+
+			<ReportIssueDialog
+				open={reportDialogOpen}
+				onClose={() => setReportDialogOpen(false)}
+			/>
 		</>
 	);
 }

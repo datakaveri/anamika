@@ -124,10 +124,19 @@ Solving `1.5 + 0.125 + 8D + 1.0 ≤ 8 GiB` gives **D ≈ 680 MB** on memory alon
 
 | Format | Limit | Reasoning |
 |---|---|---|
-| CSV | **100 MB** | Memory supports far more (~680 MB); **2 vCPU does not.** k-anonymity generalization is largely single-threaded and superlinear in row count — 100 MB is ≈700k rows, already a long job on two cores. Start here, raise after measuring actual runtime. |
-| JSON | **100 MB** | Same, and JSON→DataFrame is usually worse than CSV. |
+| CSV | ~~100 MB~~ → **300 MB** | Memory supports far more (~680 MB); **2 vCPU does not.** k-anonymity generalization is largely single-threaded and superlinear in row count — 100 MB is ≈700k rows, already a long job on two cores. Start here, raise after measuring actual runtime. |
+| JSON | ~~100 MB~~ → **300 MB** | Same, and JSON→DataFrame is usually worse than CSV. |
 | Excel (`.xlsx`) | **25 MB** | `.xlsx` is zip-compressed; openpyxl commonly expands a worksheet **20–50×**. 25 MB compressed can already mean >1 GB resident — this one *is* memory-bound. |
-| DICOM | **100 MB** | Single file, near-1× multiplier, and de-identification is cheap compared to k-anon. |
+| DICOM | ~~100 MB~~ → **300 MB** | Single file, near-1× multiplier, and de-identification is cheap compared to k-anon. |
+| Image | **25 MB** | Added with the all-formats change. Decoded and rendered in full by the browser preview, so bounded the same way Excel is. |
+
+> **Raised to 300 MB (2026-09-01), taking the "start here, raise later" clause above.**
+> Memory analysis is unaffected — 300 MB is still well inside the ~680 MB the box
+> supports, though 8 × 300 MB ≈ 2.4 GB of pipeline peak leaves room for one run, not two.
+> Two things did have to move: enclave tmpfs scratch **1 GiB → 2 GiB** (a run now holds
+> ~300 MB dataset + ~300 MB output container), and the wall-clock caveat below now applies
+> to a ≈2M-row job. **The measurement this table asked for has still not been done** — time
+> a 300 MB run on the real SKU. See `direct-upload-all-formats.md` §1.3a.
 
 > **The limit to watch is wall-clock, not RAM.** On 2 vCPU a 100 MB k-anonymization job may run for many minutes; I can't give a credible number without measuring, and neither should anyone else. Phase 5 should time a run at the cap on the real SKU and set the final limit from that. If runtime turns out to be the problem, `Standard_DC4as_v5` (4 vCPU / 16 GiB) is the drop-in fix — the whole design is unchanged by it.
 >
@@ -315,7 +324,7 @@ export const direct_upload = {
   concurrency: 1,                // do not raise: this is the memory bound, not a perf knob
   retries: 3,
   chunkTimeoutMs: 300_000,
-  maxBytesByFormat: { csv: 100 * MB, json: 100 * MB, excel: 25 * MB, dicom: 100 * MB },
+  maxBytesByFormat: { csv: 300 * MB, json: 300 * MB, excel: 25 * MB, dicom: 300 * MB, image: 25 * MB },
   sessionTtlMs: 30 * 60 * 1000,
 } as const;
 ```

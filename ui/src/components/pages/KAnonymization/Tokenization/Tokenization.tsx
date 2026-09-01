@@ -3,6 +3,7 @@ import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
+import { TECHNIQUE_INFO } from "@/components/pages/KAnonymization/techniqueInfo";
 import { useSelector } from "react-redux";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 import { getAvailableColumnsForTokenization } from "@/utils/getAvailableColumns";
@@ -30,9 +31,7 @@ export const Tokenization = () => {
 			<Typography variant="h5">Tokenization</Typography>
 			<InfoIconContainer
 				label="Tokenization attributes"
-				tooltipText={`
-					Tokenization replaces sensitive data values with unique tokens. Selected columns will be tokenized with prefix "TK-" and 8 digits.
-				`}
+				tooltipText={TECHNIQUE_INFO.tokenization}
 			>
 				<Select
 					multiple

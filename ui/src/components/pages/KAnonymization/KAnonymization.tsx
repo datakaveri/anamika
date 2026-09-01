@@ -5,7 +5,7 @@ import Masking from "./Masking/Masking";
 import Tokenization from "./Tokenization/Tokenization";
 import Charcloak from "./Charcloak/Charcloak";
 import FreeTextAnonymization from "./FreeTextAnonymization/FreeTextAnonymization";
-import { Alert, Box, Button, CardHeader, IconButton, Tooltip, Typography } from "@mui/material";
+import { Alert, Box, CardHeader, Chip, IconButton, Tooltip, Typography } from "@mui/material";
 import { FormControlContext, FormValuesContext } from "@/components/pages";
 import { useContext, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
@@ -14,9 +14,22 @@ import Summary from "@/components/pages/Summary/Summary";
 import ARX from "./ARX/ARX";
 import SKALD from "./SKALD/SKALD";
 import SkaldImage from "./SkaldImage/SkaldImage";
+import DicomDeidentify from "./DicomDeidentify/DicomDeidentify";
+import DicomTagTechnique from "./DicomTechniques/DicomTagTechnique";
+import ConfigEntryButtons from "./ConfigEntryButtons";
+import { TECHNIQUE_INFO } from "./techniqueInfo";
+import {
+	DATE_TAGS,
+	DICOM_TECHNIQUES,
+	UID_TAGS,
+	isSelectableTag,
+	type DicomProfileName,
+	type DicomTechnique,
+} from "@/types/dicomTypes";
+import { matchingProfile, readTagTechniques, seedProfile } from "@/utils/dicomConfig";
 import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
+import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import TuneIcon from "@mui/icons-material/Tune";
 import { SuggestConfigResponse } from "@/types/suggestConfigTypes";
 import { Phase2Result } from "@/types/privacyAssistantTypes";
 import TechniquePreview from "./TechniquePreview";
@@ -31,6 +44,7 @@ import {
 	getLocalDatasetFormat,
 	getLocalDatasetPreviewRows,
 } from "@/store/localDataset/localDatasetSlice";
+import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 import {
 	getOverrides,
 	getLiveOverrides,
@@ -39,6 +53,35 @@ import {
 	getPhase1Result,
 	getHierarchies,
 } from "@/store/privacyAssistant/privacyAssistantSlice";
+
+/** Panel headings, reused for the "add a technique" chips. */
+const DICOM_TECHNIQUE_LABEL: Record<DicomTechnique, string> = {
+	suppress: "Remove",
+	hashing_with_salt: "Hash",
+	encrypt: "Encrypt",
+	masking: "Mask",
+	tokenization: "Tokenise",
+	charcloak: "Charcloak",
+	free_text_anonymization: "Redact free text",
+	generalize: "Generalise",
+	date_shift: "Shift dates",
+	uid_remap: "Remap UIDs",
+};
+
+const DICOM_PROFILE_OPTIONS: { value: DicomProfileName; label: string; helper: string }[] = [
+	{
+		value: "basic",
+		label: "Basic",
+		helper:
+			"PS3.15 Annex E — remove every identifying tag and regenerate the UIDs. Safest, and least useful downstream.",
+	},
+	{
+		value: "safe",
+		label: "Research-safe",
+		helper:
+			"De-identified but still analysable: hashed IDs that still join, coarsened age and birth date, shifted study dates, descriptions redacted in place.",
+	},
+];
 
 const TECHNIQUE_TO_OPERATION: Record<string, string> = {
 	suppress: "suppress",
@@ -96,6 +139,7 @@ const KAnonymization = () => {
 	const hierarchies = useSelector(getHierarchies);
 
 	const datasetFormat = useSelector(getLocalDatasetFormat);
+	const datasetColumns = useSelector(getDatasetColumns);
 	const previewRows = useSelector(getLocalDatasetPreviewRows);
 	const isDicom = datasetFormat === "dicom";
 	const isImage = datasetFormat === "image";
@@ -121,6 +165,80 @@ const KAnonymization = () => {
 	const isSKALDSelected = values.operations?.includes("SKALD");
 	const isARXSelected = values.operations?.includes("k_anonymize");
 	const dataType = values?.data_type;
+
+	// DICOM tag assignment, read back out of the same live-form fields the
+	// technique panels write to — so the profile chips describe what is actually
+	// configured rather than remembering which chip was last clicked.
+	const dicomTags = datasetColumns.filter(isSelectableTag);
+	const dicomTagTechniques = isDicom ? readTagTechniques(values?.[dataType]) : {};
+	const dicomProfile: DicomProfileName | "custom" = isDicom
+		? matchingProfile(dicomTagTechniques, dicomTags)
+		: "custom";
+
+	/**
+	 * Fill every technique field from a named profile.
+	 *
+	 * A seed, not a mode: it writes the same fields the panels edit, so the user
+	 * carries on from there and the chip flips to "custom" the moment they change
+	 * anything. Techniques the profile does not use are cleared, or a half-applied
+	 * previous profile would survive underneath this one.
+	 */
+	const applyDicomProfile = (profile: DicomProfileName) => {
+		if (!dataType) return;
+		const seeded = seedProfile(profile, dicomTags);
+		const operations = ["dicom_deidentify"];
+		(Object.entries(seeded) as [DicomTechnique, string[]][]).forEach(([technique, tags]) => {
+			form.change(`${dataType}.${technique}`, tags);
+			if (tags.length > 0) operations.push(technique);
+		});
+		form.change("operations", operations);
+	};
+
+	/**
+	 * Seed the Basic profile the first time a DICOM file reaches this page.
+	 *
+	 * The tabular page opens with nothing assigned, correctly — there is no
+	 * sensible default for arbitrary columns. DICOM is the opposite case: PS3.15
+	 * Annex E is a standard default, and it is exactly what the enclave applied
+	 * before this page existed. Leaving the fields empty would mean a user who
+	 * clicks straight through gets a file with `tag_actions: {}` and no
+	 * de-identification at all — a silent regression against the fixed config this
+	 * replaced.
+	 *
+	 * Seeded once per dataset and only when nothing is assigned, so it never
+	 * fights a user who has cleared a technique on purpose or come back from a
+	 * later step.
+	 */
+	const seededForRef = useRef<string | null>(null);
+	useEffect(() => {
+		if (!isDicom || !dataType || dicomTags.length === 0) return;
+		if (seededForRef.current === dataType) return;
+		seededForRef.current = dataType;
+		if (Object.keys(dicomTagTechniques).length > 0) return;
+		applyDicomProfile("basic");
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [isDicom, dataType, dicomTags.length]);
+
+	/**
+	 * Add a technique's panel so tags can be assigned to it.
+	 *
+	 * A panel only renders when its operation is in `operations`, which is fine
+	 * for the tabular flow where the assistant or Manual Config always sets them.
+	 * For DICOM it left two techniques unreachable: pick Basic (which uses
+	 * suppress and uid_remap), then decide you would rather shift the study dates
+	 * than delete them, and there is no date_shift panel and no way to summon one.
+	 * The delete icon on each section has always been able to take a technique
+	 * away; this is the other half of that.
+	 */
+	const handleAddTechnique = (operation: string) => {
+		const current: string[] = Array.isArray(values?.operations) ? values.operations : [];
+		if (current.includes(operation)) return;
+		form.change("operations", [...current, operation]);
+	};
+
+	const unusedDicomTechniques = DICOM_TECHNIQUES.filter(
+		(technique) => !(values?.operations ?? []).includes(technique)
+	);
 
 	// "dp" identifies the flow, not a technique, so it doesn't count as configured.
 	const hasConfiguredOperations =
@@ -408,7 +526,11 @@ const toArray = (value: unknown): string[] => {
 		if (tokenizationColumns.length > 0) addOperation("tokenization");
 		if (charcloakColumns.length > 0) addOperation("charcloak");
 		if (freeTextAnonymizationColumns.length > 0) addOperation("free_text_anonymization");
-		if (quasiIdentifiers.length > 0) addOperation("SKALD");
+		// For DICOM there is no k-anonymisation to do — one file is one record — so
+		// a quasi-identifier suggestion means "coarsen this value", which is the
+		// generalize technique. applySuggestions already wrote the tags into
+		// `${dataType}.generalize`; this just opens the right panel for them.
+		if (quasiIdentifiers.length > 0) addOperation(isDicom ? "generalize" : "SKALD");
 
 		form.change("operations", nextOperations);
 	};
@@ -515,6 +637,16 @@ const toArray = (value: unknown): string[] => {
 				form.change(`${dataType}.generalize`, []);
 				form.change(`${dataType}.categorical_hierarchies`, {});
 				break;
+			default:
+				// The DICOM-only techniques (generalize / date_shift / uid_remap) hold
+				// a plain tag array and nothing else, so clearing the field is the
+				// whole job — no params object to reset alongside it. Note that
+				// `generalize` reaches the SKALD case above in the tabular flow, where
+				// it is the quasi-identifier list rather than a technique of its own.
+				if ((DICOM_TECHNIQUES as readonly string[]).includes(operation)) {
+					form.change(`${dataType}.${operation}`, []);
+				}
+				break;
 		}
 	};
 
@@ -547,24 +679,176 @@ const toArray = (value: unknown): string[] => {
 					subheader={"PHI tags and identifying pixel data are removed inside the secure enclave"}
 				/>
 				<div className="formComponent">
-					<Alert severity="info" sx={{ mb: 2 }}>
-						<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
-							No configuration required
-						</Typography>
-						<Typography variant="body2">
-							DICOM files are de-identified by a dedicated enclave application. Review
-							the uploaded image and tags below, then click <strong>Run the
-							Application</strong> — the file is anonymised inside the TEE and the
-							transformed image and tags are shown on the output screen.
-						</Typography>
-					</Alert>
-
 					<DicomViewer
 						imageUrl={dicomInputImage}
 						tags={previewRows?.[0] ?? {}}
 						imageCaption="Uploaded DICOM — rendered locally, never uploaded from the browser"
 					/>
 				</div>
+
+				<div className="formComponent">
+					<ConfigEntryButtons
+						onOpenAssistant={() => setAssistantOpen(true)}
+						onOpenManual={() => setManualConfigOpen(true)}
+					/>
+
+					<Box sx={{ mt: 2.5 }}>
+						<Typography variant="caption" color="text.secondary" fontWeight={600} display="block">
+							Or start from a profile
+						</Typography>
+						<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 0.75 }}>
+							{DICOM_PROFILE_OPTIONS.map((option) => (
+								<Tooltip key={option.value} title={option.helper} placement="top">
+									<Chip
+										label={option.label}
+										onClick={() => applyDicomProfile(option.value)}
+										color={dicomProfile === option.value ? "primary" : "default"}
+										variant={dicomProfile === option.value ? "filled" : "outlined"}
+									/>
+								</Tooltip>
+							))}
+						</Box>
+						<Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+							{DICOM_PROFILE_OPTIONS.find((o) => o.value === dicomProfile)?.helper ??
+								"Your own assignment — matches no profile."}
+						</Typography>
+					</Box>
+
+					{unusedDicomTechniques.length > 0 && (
+						<Box sx={{ mt: 2.5 }}>
+							<Typography variant="caption" color="text.secondary" fontWeight={600} display="block">
+								Add a technique
+							</Typography>
+							<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mt: 0.75 }}>
+								{unusedDicomTechniques.map((technique) => (
+									<Tooltip key={technique} title={TECHNIQUE_INFO[technique] ?? ""} placement="top">
+										<Chip
+											label={DICOM_TECHNIQUE_LABEL[technique]}
+											size="small"
+											variant="outlined"
+											icon={<AddIcon sx={{ fontSize: 16 }} />}
+											onClick={() => handleAddTechnique(technique)}
+										/>
+									</Tooltip>
+								))}
+							</Box>
+						</Box>
+					)}
+				</div>
+
+				{PRIVACY_ASSISTANT_ENABLED && (
+					<PrivacyAssistantModal
+						open={assistantOpen}
+						onClose={() => setAssistantOpen(false)}
+						onApply={handleApplyPhase2}
+					/>
+				)}
+
+				<ManualConfigModal
+					open={manualConfigOpen}
+					onClose={() => setManualConfigOpen(false)}
+					onApply={(config) => applySuggestions(config)}
+				/>
+
+				{/*
+				 * Same rule as the tabular page: no technique assigned yet means the
+				 * prompt above and nothing else, rather than ten empty panels.
+				 */}
+				{!hasConfiguredOperations && (
+					<Box sx={{ mx: 2, my: 3 }}>
+						<Alert severity="warning" icon={<AutoFixHighIcon />}>
+							<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+								No tag has a technique assigned
+							</Typography>
+							<Typography variant="body2">
+								This file would be written out with every tag intact. Pick a{" "}
+								<strong>profile</strong> above to start from a standard policy
+								{PRIVACY_ASSISTANT_ENABLED ? (
+									<>
+										, let <strong>Privacy Assistant</strong> read the tags and their values and
+										choose for you, or use <strong>Manual Config</strong> to assign them yourself
+									</>
+								) : (
+									<>, or use <strong>Manual Config</strong> to assign them yourself</>
+								)}
+								. The technique settings appear here once tags are assigned.
+							</Typography>
+						</Alert>
+					</Box>
+				)}
+
+				{hasConfiguredOperations && <br />}
+
+				{/*
+				 * The tabular technique panels, unmodified. They read their options
+				 * from `datasetColumns`, which for a DICOM dataset is the tag list —
+				 * `dicomToRow` produces a row keyed by tag keyword, so a tag and a
+				 * column are the same thing to every one of these.
+				 */}
+				{values.operations?.includes("suppress") && (
+					<TechniqueSection operation="suppress" onDelete={handleDeleteTechnique}><Suppression /></TechniqueSection>
+				)}
+
+				{values.operations?.includes("hashing_with_salt") && (
+					<TechniqueSection operation="hashing_with_salt" onDelete={handleDeleteTechnique}><HashingWithSalt /></TechniqueSection>
+				)}
+
+				{values.operations?.includes("encrypt") && (
+					<TechniqueSection operation="encrypt" onDelete={handleDeleteTechnique}><Encryption /></TechniqueSection>
+				)}
+
+				{values.operations?.includes("masking") && (
+					<TechniqueSection operation="masking" onDelete={handleDeleteTechnique}><Masking /></TechniqueSection>
+				)}
+
+				{values.operations?.includes("tokenization") && (
+					<TechniqueSection operation="tokenization" onDelete={handleDeleteTechnique}><Tokenization /></TechniqueSection>
+				)}
+
+				{values.operations?.includes("charcloak") && (
+					<TechniqueSection operation="charcloak" onDelete={handleDeleteTechnique}><Charcloak /></TechniqueSection>
+				)}
+
+				{values.operations?.includes("free_text_anonymization") && (
+					<TechniqueSection operation="free_text_anonymization" onDelete={handleDeleteTechnique}><FreeTextAnonymization /></TechniqueSection>
+				)}
+
+				{/* DICOM-only: no tabular equivalent, so no panel to reuse. */}
+				{values.operations?.includes("generalize") && (
+					<TechniqueSection operation="generalize" onDelete={handleDeleteTechnique}>
+						<DicomTagTechnique
+							technique="generalize"
+							heading="Generalisation"
+							label="Tags to coarsen"
+						/>
+					</TechniqueSection>
+				)}
+
+				{values.operations?.includes("date_shift") && (
+					<TechniqueSection operation="date_shift" onDelete={handleDeleteTechnique}>
+						<DicomTagTechnique
+							technique="date_shift"
+							heading="Date Shift"
+							label="Dates to shift"
+							only={DATE_TAGS}
+							emptyNote="This file carries none of the date tags a shift can be applied to."
+						/>
+					</TechniqueSection>
+				)}
+
+				{values.operations?.includes("uid_remap") && (
+					<TechniqueSection operation="uid_remap" onDelete={handleDeleteTechnique}>
+						<DicomTagTechnique
+							technique="uid_remap"
+							heading="UID Remapping"
+							label="UIDs to regenerate"
+							only={UID_TAGS}
+							emptyNote="This file carries no study, series or SOP instance UID."
+						/>
+					</TechniqueSection>
+				)}
+
+				<DicomDeidentify />
 
 				<Summary />
 			</>
@@ -575,77 +859,10 @@ const toArray = (value: unknown): string[] => {
 		<>
 			<CardHeader title={"K-Anonymization"} />
 			<div className="formComponent">
-				<Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-					{PRIVACY_ASSISTANT_ENABLED && (
-						<Box
-							sx={{
-								position: "relative",
-								display: "inline-flex",
-								"&::before": {
-									content: '""',
-									position: "absolute",
-									inset: -4,
-									borderRadius: "14px",
-									background: "linear-gradient(135deg, #4f46e5, #7c3aed, #2563eb)",
-									animation: "pa-pulse 2.4s ease-in-out infinite",
-									zIndex: 0,
-								},
-								"@keyframes pa-pulse": {
-									"0%, 100%": { opacity: 0.35, transform: "scale(1)" },
-									"50%": { opacity: 0.65, transform: "scale(1.06)" },
-								},
-							}}
-						>
-							<Button
-								variant="contained"
-								size="large"
-								startIcon={<AutoFixHighIcon sx={{ fontSize: 22 }} />}
-								onClick={() => setAssistantOpen(true)}
-								sx={{
-									position: "relative",
-									zIndex: 1,
-									px: 3,
-									py: 1.25,
-									background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
-									fontSize: "0.95rem",
-									fontWeight: 700,
-									borderRadius: "10px",
-									boxShadow: "0 4px 20px rgba(79,70,229,0.35)",
-									textTransform: "none",
-									letterSpacing: 0.2,
-									"&:hover": {
-										background: "linear-gradient(135deg, #4338ca 0%, #6d28d9 100%)",
-										boxShadow: "0 6px 28px rgba(79,70,229,0.5)",
-										transform: "translateY(-1px)",
-									},
-									transition: "all 0.2s ease",
-								}}
-							>
-								Privacy Assistant
-							</Button>
-						</Box>
-					)}
-
-					<Button
-						variant="outlined"
-						size="large"
-						startIcon={<TuneIcon />}
-						onClick={() => setManualConfigOpen(true)}
-						sx={{
-							px: 2.5,
-							py: 1.2,
-							borderRadius: "10px",
-							textTransform: "none",
-							fontWeight: 600,
-							fontSize: "0.9rem",
-							borderColor: "divider",
-							color: "text.secondary",
-							"&:hover": { borderColor: "primary.main", color: "primary.main" },
-						}}
-					>
-						Manual Config
-					</Button>
-				</Box>
+				<ConfigEntryButtons
+					onOpenAssistant={() => setAssistantOpen(true)}
+					onOpenManual={() => setManualConfigOpen(true)}
+				/>
 			</div>
 
 			{PRIVACY_ASSISTANT_ENABLED && (

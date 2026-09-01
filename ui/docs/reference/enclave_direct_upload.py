@@ -45,10 +45,11 @@ CHUNK_SIZE = 64 * MB
 MAX_CHUNKS = 16
 MAX_CHUNK_BYTES = CHUNK_SIZE + 64          # ciphertext + GCM tag + slack
 MAX_TOTAL_BYTES_BY_FORMAT = {
-    "csv": 100 * MB,
-    "json": 100 * MB,
+    "csv": 300 * MB,
+    "json": 300 * MB,
     "excel": 25 * MB,
-    "dicom": 100 * MB,
+    "dicom": 300 * MB,
+    "image": 25 * MB,
 }
 MAX_CONCURRENT_SESSIONS_PER_USER = 1
 SESSION_TTL_SECONDS = 30 * 60
@@ -57,7 +58,12 @@ OUTPUT_TTL_SECONDS = 2 * 60 * 60
 # Scratch MUST be tmpfs. DC2as_v5 has no local temp disk, so RAM is the only
 # storage inside the SEV-SNP encrypted-memory boundary. Mount it size-capped so a
 # bug cannot exhaust enclave RAM:
-#     mount -t tmpfs -o size=1G,noexec,nosuid,nodev tmpfs /enclave/scratch
+#     mount -t tmpfs -o size=2G,noexec,nosuid,nodev tmpfs /enclave/scratch
+#
+# Sized for the 300 MB cap: one run needs the reassembled dataset plus the output
+# container, so ~600 MB, and the sweeper can be holding a previous run's output
+# while the next reassembles. 1G was sized for a 100 MB cap and no longer leaves
+# room for that overlap — at 300 MB it fits a single run and nothing else.
 SCRATCH_DIR = os.environ.get("ENCLAVE_SCRATCH_DIR", "/enclave/scratch")
 
 OUTPUT_MAGIC = b"SPIDROU1"
@@ -239,7 +245,7 @@ class UploadManager:
             if len(live) >= MAX_CONCURRENT_SESSIONS_PER_USER:
                 raise UploadError(429, "An upload is already in progress for this user")
 
-        # Unwrap immediately so a bad key fails before 100 MB is on the wire.
+        # Unwrap immediately so a bad key fails before 300 MB is on the wire.
         dataset_key = unwrap_key(self._private_key, body["wrapped_key"])
         output_key = unwrap_key(self._private_key, body["output_wrapped_key"])
         base_iv = base64.b64decode(body["base_iv"])
@@ -447,7 +453,7 @@ def write_output_container(
                     N bytes   ciphertext || 16-byte GCM tag
 
     The header must be written BEFORE the chunks but contains per-chunk digests,
-    so this makes two passes over the source file. At <=100 MB on tmpfs that is
+    so this makes two passes over the source file. At <=300 MB on tmpfs that is
     cheap; if you ever need one pass, move chunk_digests into a trailer and have
     the browser seek — but the current browser reader expects them up front.
     """
