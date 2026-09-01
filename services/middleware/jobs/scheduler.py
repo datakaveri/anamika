@@ -73,9 +73,13 @@ class Scheduler:
         self._last_poll: dict[str, float] = {}
         #: job_id -> monotonic timestamp of last liveness poll for a RUNNING job.
         self._last_liveness: dict[str, float] = {}
-        #: TEEs we have asked Azure to start, so we don't spam the control plane
-        #: while a VM boots.
+        #: tee_id -> monotonic timestamp of the start request, so we don't spam
+        #: the control plane while a VM boots and can tell a slow boot from one
+        #: that is never going to finish. Bounded by fleet size.
         self._starting: dict[str, float] = {}
+        #: tee_id -> monotonic timestamp of the last *failed* start, for the
+        #: retry cooldown. Bounded by fleet size.
+        self._start_failed: dict[str, float] = {}
         #: Reference values every processing enclave is checked against at
         #: dispatch: launch measurement, boot PCRs, and the PCR15 that says which
         #: enclave-manager code is running.
@@ -244,9 +248,20 @@ class Scheduler:
             # answers again, so nothing else would ever correct the record, and
             # `startable_tees` (which wants 'deallocated') would never pick it
             # up. The fleet would quietly shrink by one machine per power cycle.
-            if tee["azure_vm_id"] and tee["power_state"] != "deallocated":
+            # 'starting' is excluded because ARM lags: for the first seconds of
+            # a boot it still reports the VM as deallocated, and believing that
+            # marks the machine startable again and issues a second start for a
+            # boot already in flight — once per poll, for the whole 60-90s.
+            # `_expire_stale_starts` owns that state and reconciles it against
+            # the control plane if the boot deadline passes.
+            settled = tee["power_state"] not in ("deallocated", "starting")
+            if tee["azure_vm_id"] and settled:
                 actual = azure_compute.power_state(tee["azure_vm_id"])
-                if actual != tee["power_state"]:
+                # "unknown" means ARM did not answer, not that the VM is in a
+                # strange state. Writing it down would replace a state we know
+                # with one we don't, on evidence that is really about the
+                # control plane rather than the machine.
+                if actual not in (tee["power_state"], "unknown"):
                     log.warning("registry: %s power state %s -> %s",
                                 tee_id, tee["power_state"], actual)
                     store.update_tee(tee_id, power_state=actual)
@@ -291,7 +306,16 @@ class Scheduler:
             health=health,
             last_seen=store.now(),
         )
-        if health == "ok" and tee["idle_since"] is None and tee["current_job_id"] is None:
+        # `idle_since` is "free since when", and it decides which machine the
+        # fleet trims first. A TEE that has just booted carries the stale value
+        # from before it was powered off, which reads as the longest-idle
+        # machine in the fleet — so a freshly started spare would be the first
+        # one deallocated, and the fleet would power-cycle rather than settle.
+        # Restart its idle clock when it comes back up.
+        just_booted = tee["power_state"] != "running"
+        if health == "ok" and tee["current_job_id"] is None and (
+            tee["idle_since"] is None or just_booted
+        ):
             store.release_tee(tee_id)
 
         if 0 < jwt_exp - store.now() < config.JWT_REFRESH_MARGIN_SECONDS:
@@ -415,41 +439,153 @@ class Scheduler:
             thread.start()
 
     def _manage_power(self) -> None:
+        """Hold the fleet at `desired`, so a queued job never waits on a boot.
+
+            desired = min(enabled fleet size, in_use + queued + WARM_SPARE)
+
+        The spare is the whole point: without it the fleet scales to zero the
+        moment the queue empties, and the next submission pays 60-90s of Azure
+        cold boot before anything at all happens. With WARM_SPARE=0 this reduces
+        to exactly the previous behaviour — start on demand, deallocate when
+        idle — which is the escape hatch if a continuously running confidential
+        VM is not worth the latency it buys.
+        """
+        self._expire_stale_starts()
+
+        tees = [t for t in store.list_tees() if t["enabled"]]
+        busy = store.busy_tee_ids()
+        in_use = sum(1 for t in tees if t["tee_id"] in busy)
         queued = len(store.jobs_in_state(model.QUEUED))
-        if queued:
-            self._start_for_demand(queued)
+        desired = min(len(tees), in_use + queued + config.WARM_SPARE)
+
+        # Two different counts, because "powered on" and "able to take a job"
+        # are not the same thing and conflating them breaks the spare in both
+        # directions. Starting is driven by `ready`: a machine that is up but
+        # unhealthy is not the instant capacity the spare exists to provide, so
+        # we replace it. Deallocation is driven by `running`: that same machine
+        # is still billing, so it must still count as surplus and get trimmed.
+        # Together they self-heal — a broken TEE is first backfilled, then
+        # retired as the longest-idle candidate.
+        running = sum(1 for t in tees if t["power_state"] == "running")
+        ready = sum(
+            1 for t in tees if t["power_state"] == "running" and t["health"] == "ok"
+        )
+        # 'starting' is capacity already paid for and must not be ordered twice;
+        # 'deallocating' is not capacity at all and must not be counted or
+        # restarted until it settles.
+        starting = sum(1 for t in tees if t["power_state"] == "starting")
+
+        # Never start and deallocate in the same tick: the two are answers to
+        # opposite readings of the fleet, and alternating between them is how a
+        # scheduler ends up power-cycling a machine instead of using it.
+        if ready + starting < desired:
+            self._start_for_demand(desired - ready - starting, desired)
         else:
-            self._deallocate_idle()
+            self._deallocate_surplus(max(0, running - desired))
 
-    def _start_for_demand(self, queued: int) -> None:
-        candidates = store.startable_tees()
-        booting = len(self._starting)
-        need = queued - booting
-        for tee in candidates[:max(0, need)]:
+        # Independent of the capacity decision above, and deliberately outside
+        # the either/or: a disabled TEE is not part of the pool `desired` sizes,
+        # so powering it off is never the deallocate half of a flip-flop. Gating
+        # it on the trim branch would leave a machine that was taken out of the
+        # fleet running and billing for as long as the fleet is below target.
+        self._deallocate_disabled()
+
+    def _expire_stale_starts(self) -> None:
+        """Stop counting boots that are never going to finish.
+
+        `_starting` was only ever cleared by a *successful* identity poll, so a
+        VM that failed to come up occupied a slot in the desired-capacity sum
+        permanently: the fleet ran one machine short, silently, with no error
+        anywhere. The recorded timestamp existed for this and was never read.
+
+        Also adopts any TEE the database says is 'starting' but that this
+        process has no clock for — a restart mid-boot would otherwise leave a
+        row nothing can ever move out of 'starting'.
+        """
+        now = time.monotonic()
+        for tee in store.list_tees():
+            tee_id = tee["tee_id"]
+            if tee["power_state"] != "starting":
+                self._starting.pop(tee_id, None)
+                continue
+
+            began = self._starting.setdefault(tee_id, now)
+            if now - began < config.BOOT_DEADLINE_SECONDS:
+                continue
+
+            self._starting.pop(tee_id, None)
+            # Treat a boot that timed out as a start that failed, so the next
+            # attempt prefers a different machine. Without this the same VM is
+            # picked again the moment it is marked startable, and a genuinely
+            # broken one is retried forever while healthy ones sit powered off.
+            self._start_failed[tee_id] = now
             vm_id = tee["azure_vm_id"]
-            if not vm_id:
+            actual = azure_compute.power_state(vm_id) if vm_id else "unknown"
+            log.warning(
+                "boot deadline: %s still not answering %ds after start (ARM: %s)",
+                tee_id, config.BOOT_DEADLINE_SECONDS, actual,
+            )
+            # 'unknown' is startable, so a TEE whose state we cannot read is
+            # retried rather than stranded.
+            store.update_tee(tee_id, power_state=actual, health="unreachable")
+
+    def _start_for_demand(self, count: int, desired: int) -> None:
+        candidates = [t for t in store.startable_tees() if t["azure_vm_id"]]
+        now = time.monotonic()
+        started = 0
+        for tee in candidates:
+            if started >= count:
+                return
+            tee_id = tee["tee_id"]
+            failed_at = self._start_failed.get(tee_id)
+            if failed_at is not None and now - failed_at < config.START_RETRY_SECONDS:
                 continue
             try:
-                azure_compute.start(vm_id)
+                azure_compute.start(tee["azure_vm_id"])
             except azure_compute.ComputeError as e:
-                log.warning("failed to start %s: %s", tee["tee_id"], e)
+                # Back off rather than re-POSTing on the next tick two seconds
+                # from now. A start that fails once usually fails for a reason
+                # that outlives one tick.
+                self._start_failed[tee_id] = now
+                log.warning("failed to start %s: %s", tee_id, e)
                 continue
-            self._starting[tee["tee_id"]] = time.monotonic()
-            store.update_tee(tee["tee_id"], power_state="starting")
-            log.warning("starting %s for queue depth %d", tee["tee_id"], queued)
+            self._start_failed.pop(tee_id, None)
+            self._starting[tee_id] = now
+            store.update_tee(tee_id, power_state="starting")
+            started += 1
+            log.warning("starting %s (fleet target %d running)", tee_id, desired)
 
-    def _deallocate_idle(self) -> None:
-        for tee in store.idle_tees(config.IDLE_DEALLOCATE_SECONDS):
-            vm_id = tee["azure_vm_id"]
-            if not vm_id:
-                continue
+    def _deallocate_surplus(self, surplus: int) -> None:
+        """Power off the longest-idle enabled TEEs beyond what the fleet needs."""
+        candidates = self._idle_candidates(enabled=True)[:max(0, surplus)]
+        self._power_off(candidates, "surplus to a fleet target")
+
+    def _deallocate_disabled(self) -> None:
+        """Power off idle TEEs that have been taken out of the fleet."""
+        self._power_off(self._idle_candidates(enabled=False), "disabled")
+
+    def _idle_candidates(self, *, enabled: bool) -> list[dict]:
+        """Idle TEEs we can actually act on, longest-idle first.
+
+        Machines with no `azure_vm_id` are dropped here rather than skipped in
+        the loop: a dev or mock TEE has no control plane to talk to, and letting
+        one occupy a slot in the surplus count means a real machine that should
+        have been powered off stays up instead.
+        """
+        return [
+            t for t in store.idle_tees(config.IDLE_DEALLOCATE_SECONDS)
+            if bool(t["enabled"]) is enabled and t["azure_vm_id"]
+        ]
+
+    def _power_off(self, tees: list[dict], reason: str) -> None:
+        for tee in tees:
             try:
-                azure_compute.deallocate(vm_id)
+                azure_compute.deallocate(tee["azure_vm_id"])
             except azure_compute.ComputeError as e:
                 log.warning("failed to deallocate %s: %s", tee["tee_id"], e)
                 continue
             store.update_tee(tee["tee_id"], power_state="deallocating", health="unknown")
-            log.warning("deallocating idle %s", tee["tee_id"])
+            log.warning("deallocating idle %s (%s)", tee["tee_id"], reason)
 
     # ── Dispatch ──────────────────────────────────────────────────────────────
 

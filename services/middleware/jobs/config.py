@@ -53,6 +53,30 @@ MAX_ATTEMPTS = int(os.getenv("SCHED_MAX_ATTEMPTS", "3"))
 #: from the same user do not pay cold start twice.
 IDLE_DEALLOCATE_SECONDS = int(os.getenv("SCHED_IDLE_DEALLOCATE_SECONDS", "600"))
 
+#: How many TEEs to keep powered on beyond what the current workload needs, so a
+#: submitted job dispatches immediately instead of waiting out a 60-90s Azure
+#: cold boot. The scheduler holds the fleet at
+#:
+#:     desired = min(enabled fleet size, in_use + queued + WARM_SPARE)
+#:
+#: The cost is exactly this many confidential VMs running continuously. Setting
+#: it to 0 restores pure scale-to-zero — the fleet then powers on only in
+#: response to a queued job, which is what it did before the spare existed.
+WARM_SPARE = int(os.getenv("SCHED_WARM_SPARE", "1"))
+
+#: How long a TEE may sit in 'starting' before we stop counting it as capacity
+#: on the way up. A boot that never completes would otherwise occupy a slot in
+#: `desired` forever, and the fleet would quietly run one machine short per
+#: failed boot with nothing to show for it. Azure cold boot is ~60-90s; this is
+#: generous enough that a slow boot is never mistaken for a failed one.
+BOOT_DEADLINE_SECONDS = int(os.getenv("SCHED_BOOT_DEADLINE_SECONDS", "300"))
+
+#: Cooldown before retrying a TEE whose ARM start call failed. A rejection that
+#: is not going to clear on its own — a quota limit, a revoked role — would
+#: otherwise be retried on every tick, which is an ARM POST every couple of
+#: seconds until someone notices the throttling.
+START_RETRY_SECONDS = int(os.getenv("SCHED_START_RETRY_SECONDS", "60"))
+
 #: Re-attest when a TEE's MAA JWT has less than this left. The browser verifies
 #: `exp`, so handing out a nearly-expired token means the user fails validation
 #: through no fault of their own.

@@ -76,6 +76,9 @@ class SchedulerTestCase(unittest.TestCase):
         config.TICK_SECONDS = 0.05
         config.IDENTITY_POLL_SECONDS = 0
         config.IDLE_DEALLOCATE_SECONDS = 10_000  # never deallocate mid-test
+        config.WARM_SPARE = 1
+        config.BOOT_DEADLINE_SECONDS = 300
+        config.START_RETRY_SECONDS = 60
         config.JOB_POLL_SECONDS = 300
         config.JOB_STALL_SECONDS = 3600
         config.JOB_MAX_RUNTIME_SECONDS = 0
@@ -1257,6 +1260,9 @@ class TestPowerReconciliation(SchedulerTestCase):
         super().tearDown()
 
     def test_deallocating_tee_becomes_deallocated_and_startable(self):
+        # No spare, so the fleet does not immediately power the TEE back up and
+        # the reconciliation being tested here stays visible.
+        config.WARM_SPARE = 0
         store.update_tee("tee-1", power_state="deallocating")
         self.mocks[0].stop()  # a deallocated TEE stops answering
 
@@ -1264,6 +1270,31 @@ class TestPowerReconciliation(SchedulerTestCase):
         self.assertEqual(store.get_tee("tee-1")["power_state"], "deallocated")
         self.assertEqual([t["tee_id"] for t in store.startable_tees()], ["tee-1"],
                          "a deallocated TEE must be eligible to start again")
+
+    def test_an_unreadable_control_plane_does_not_overwrite_a_known_state(self):
+        # `power_state` returns "unknown" both for a genuinely unrecognised
+        # state and for an ARM call that failed. Writing that down replaces a
+        # state we know with one we don't, on evidence that is really about the
+        # control plane rather than the machine.
+        self.reported_power = "unknown"
+        store.update_tee("tee-1", power_state="deallocating")
+        self.mocks[0].stop()
+
+        self.pump(2)
+        self.assertEqual(store.get_tee("tee-1")["power_state"], "deallocating")
+
+    def test_a_freshly_booted_tee_gets_a_fresh_idle_clock(self):
+        # `idle_since` decides which machine is trimmed first. A TEE that has
+        # just come back up still carries the value from before it was powered
+        # off, which reads as the longest-idle machine in the fleet — so a new
+        # spare would be the first one deallocated and the fleet would
+        # power-cycle instead of settling.
+        stale = store.now() - 9_000
+        store.update_tee("tee-1", power_state="starting", idle_since=stale)
+
+        self.pump(2)
+        self.assertGreater(store.get_tee("tee-1")["idle_since"], stale,
+                           "a booted TEE has not been idle since before its reboot")
 
     def test_queued_job_starts_a_deallocated_tee(self):
         store.update_tee("tee-1", power_state="deallocated")
@@ -1277,6 +1308,319 @@ class TestPowerReconciliation(SchedulerTestCase):
         finally:
             azure_compute.start = real_start
         self.assertEqual(len(started), 1, "queue pressure should power on a TEE")
+
+
+class PowerTestCase(unittest.TestCase):
+    """Fleet sizing with no enclaves and no Azure — just the arithmetic.
+
+    `_manage_power` is called directly rather than pumped, because every case
+    here is about what one tick decides from one fleet state. Running the loop
+    would add timing to tests whose whole point is that the decision is a pure
+    function of the registry.
+    """
+
+    fleet_size = 5
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="p3dx-power-")
+        store.DB_PATH = os.path.join(self.tmp, "jobs.db")
+        spool.SPOOL_ROOT = os.path.join(self.tmp, "spool")
+        store._local.__dict__.clear()
+        store.init_db()
+        spool.ensure_root()
+
+        config.WARM_SPARE = 1
+        config.IDLE_DEALLOCATE_SECONDS = 0
+        config.BOOT_DEADLINE_SECONDS = 300
+        config.START_RETRY_SECONDS = 60
+
+        self.scheduler = Scheduler(COMPOSE_URLS)
+        for i in range(self.fleet_size):
+            store.upsert_tee(f"tee-{i + 1}", f"http://10.0.0.{i + 1}:4000",
+                             azure_vm_id=f"/vm/tee-{i + 1}")
+
+        self.started: list[str] = []
+        self.deallocated: list[str] = []
+        self.arm_state: dict[str, str] = {}
+        self.start_error: Exception | None = None
+
+        def fake_start(vm_id):
+            self.started.append(vm_id)
+            if self.start_error:
+                raise self.start_error
+
+        for name, fn in (
+            ("start", fake_start),
+            ("deallocate", self.deallocated.append),
+            ("power_state", lambda vm_id: self.arm_state.get(vm_id, "unknown")),
+        ):
+            p = patch.object(azure_compute, name, side_effect=fn)
+            p.start()
+            self.addCleanup(p.stop)
+
+        self.addCleanup(store._local.__dict__.clear)
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    # ── fixtures ──────────────────────────────────────────────────────────────
+
+    def tee(self, tee_id: str, power: str, health: str = "ok",
+            enabled: int = 1, idle_ago: int = 60) -> None:
+        store.update_tee(tee_id, power_state=power, health=health, enabled=enabled,
+                         idle_since=store.now() - idle_ago)
+
+    def fleet(self, *powers: str) -> None:
+        """Set tee-1..tee-N from positional power states; the rest deallocated."""
+        for i in range(self.fleet_size):
+            self.tee(f"tee-{i + 1}",
+                     powers[i] if i < len(powers) else "deallocated")
+
+    def job(self, state: str, tee_id: str | None = None) -> str:
+        """A job in an arbitrary state.
+
+        Written straight to the row rather than walked through the FSM: these
+        tests are about how the fleet sizes itself around work, not about how
+        work reaches that state, and the transitions are covered elsewhere.
+        """
+        job_id = store.create_job("user-a", "skald", "blob")
+        store.connect().execute(
+            "UPDATE jobs SET state = ?, tee_id = ? WHERE job_id = ?",
+            (state, tee_id, job_id),
+        )
+        return job_id
+
+    def started_tees(self) -> list[str]:
+        return [vm.rsplit("/", 1)[1] for vm in self.started]
+
+    def deallocated_tees(self) -> list[str]:
+        return [vm.rsplit("/", 1)[1] for vm in self.deallocated]
+
+
+class TestWarmSpare(PowerTestCase):
+    """A queued job must never wait on a cold boot.
+
+    desired = min(enabled fleet size, in_use + queued + WARM_SPARE)
+    """
+
+    def test_an_idle_fleet_keeps_exactly_one_tee_running(self):
+        self.fleet()  # all deallocated
+        self.scheduler._manage_power()
+        self.assertEqual(self.started_tees(), ["tee-1"],
+                         "an empty queue should still hold one machine ready")
+
+    def test_the_spare_is_not_ordered_twice_while_it_boots(self):
+        # Edge 2: boot takes ~90s and the tick is 2s, so a machine on its way up
+        # must count as capacity or every tick starts another one.
+        self.fleet("starting")
+        self.scheduler._starting["tee-1"] = time.monotonic()
+        self.scheduler._manage_power()
+        self.assertEqual(self.started_tees(), [])
+
+    def test_a_busy_tee_gets_a_spare_behind_it(self):
+        self.fleet("running")
+        self.job(model.RUNNING, "tee-1")
+        self.scheduler._manage_power()
+        self.assertEqual(self.started_tees(), ["tee-2"],
+                         "one working machine plus one spare")
+
+    def test_a_queued_job_does_not_consume_the_spare(self):
+        self.fleet("running")
+        self.job(model.QUEUED)
+        self.scheduler._manage_power()
+        self.assertEqual(self.started_tees(), ["tee-2"],
+                         "the queued job takes the running TEE; the spare is rebuilt")
+
+    def test_demand_is_capped_at_the_fleet_size(self):
+        # Edge 1: 3 busy + 2 queued + 1 spare = 6 against a fleet of 5. No spare
+        # is possible, and the scheduler must sit still rather than retry.
+        self.fleet(*["running"] * 5)
+        for i in range(3):
+            self.job(model.RUNNING, f"tee-{i + 1}")
+        self.job(model.QUEUED)
+        self.job(model.QUEUED)
+        self.scheduler._manage_power()
+        self.assertEqual(self.started_tees(), [])
+        self.assertEqual(self.deallocated_tees(), [])
+
+    def test_claiming_the_spare_starts_a_replacement(self):
+        # Edge 9: falls out of the arithmetic, which is exactly why it is worth
+        # asserting rather than assuming.
+        self.fleet("running")
+        self.scheduler._manage_power()
+        self.assertEqual(self.started_tees(), [], "one idle TEE is already the spare")
+
+        self.job(model.KEYED, "tee-1")  # the spare is claimed
+        self.scheduler._manage_power()
+        self.assertEqual(self.started_tees(), ["tee-2"])
+
+    def test_warm_spare_zero_restores_scale_to_zero(self):
+        config.WARM_SPARE = 0
+        self.fleet("running")
+        self.scheduler._manage_power()
+        self.assertEqual(self.started_tees(), [])
+        self.assertEqual(self.deallocated_tees(), ["tee-1"],
+                         "with no spare configured an idle fleet powers off entirely")
+
+    def test_a_queued_job_still_powers_on_with_no_spare(self):
+        config.WARM_SPARE = 0
+        self.fleet()
+        self.job(model.QUEUED)
+        self.scheduler._manage_power()
+        self.assertEqual(self.started_tees(), ["tee-1"])
+
+
+class TestFleetTrimming(PowerTestCase):
+    """What the fleet powers off, and what it must never power off."""
+
+    def test_the_longest_idle_tee_goes_first(self):
+        # Edge 6: the survivor should be the most recently used machine, whose
+        # docker layers are still warm.
+        # Idle order runs *against* insertion order on purpose: with tee-1
+        # inserted first and idle longest, an unordered query returns the right
+        # answer by accident and the assertion proves nothing.
+        self.fleet(*["running"] * 3)
+        self.tee("tee-1", "running", idle_ago=100)
+        self.tee("tee-2", "running", idle_ago=200)
+        self.tee("tee-3", "running", idle_ago=300)
+        self.scheduler._manage_power()
+        self.assertEqual(self.deallocated_tees(), ["tee-3", "tee-2"],
+                         "trim oldest-idle first, keep the warmest as the spare")
+
+    def test_the_last_tee_is_never_stranded(self):
+        # Edge 7: deallocation must not take the fleet below `desired`.
+        self.fleet("running")
+        self.scheduler._manage_power()
+        self.assertEqual(self.deallocated_tees(), [])
+
+    def test_a_busy_tee_is_never_deallocated(self):
+        self.fleet("running", "running")
+        self.job(model.RUNNING, "tee-1")
+        self.scheduler._manage_power()
+        self.assertNotIn("tee-1", self.deallocated_tees())
+
+    def test_never_starts_and_deallocates_in_one_tick(self):
+        # Edge 8: a machine that is up but unhealthy is both "not the capacity
+        # we need" and "still billing". Backfill first; trim on a later tick.
+        self.fleet("running")
+        self.tee("tee-1", "running", health="unreachable")
+        self.scheduler._manage_power()
+        self.assertEqual(self.started_tees(), ["tee-2"])
+        self.assertEqual(self.deallocated_tees(), [],
+                         "power-cycling within a tick is how a fleet thrashes")
+
+    def test_an_unhealthy_tee_is_retired_once_it_is_replaced(self):
+        self.fleet("running", "running")
+        self.tee("tee-1", "running", health="unreachable", idle_ago=300)
+        self.scheduler._manage_power()
+        self.assertEqual(self.deallocated_tees(), ["tee-1"],
+                         "the broken machine is surplus once a healthy one exists")
+
+    def test_a_disabled_tee_is_never_started_and_always_trimmed(self):
+        # Edge 10: a TEE taken out of the fleet is capacity by no measure, so it
+        # must not be counted, started, or left running and billing.
+        self.fleet()
+        self.tee("tee-1", "running", enabled=0)
+        self.scheduler._manage_power()
+        self.assertNotIn("tee-1", self.started_tees())
+        self.assertEqual(self.deallocated_tees(), ["tee-1"])
+        self.assertEqual(self.started_tees(), ["tee-2"],
+                         "the spare must come from an enabled machine")
+
+    def test_a_tee_with_no_vm_id_does_not_absorb_a_deallocation(self):
+        # Edge 11: dev and mock fleets have no control plane to talk to. The one
+        # with no VM must not consume the surplus slot — it is the longest idle,
+        # so a naive skip-in-the-loop leaves the real machine running.
+        self.fleet("running", "running")
+        self.tee("tee-1", "running", idle_ago=300)
+        self.tee("tee-2", "running", idle_ago=100)
+        store.update_tee("tee-1", azure_vm_id=None)
+        self.scheduler._manage_power()
+        self.assertEqual(self.deallocated_tees(), ["tee-2"])
+
+
+class TestBootFailuresDoNotStarveTheFleet(PowerTestCase):
+    """The two states that used to remove a machine from the fleet for good."""
+
+    def test_a_boot_that_never_completes_is_retried_elsewhere(self):
+        # Edge 3: `_starting` was only cleared by a *successful* poll, so one
+        # failed boot occupied a slot in `desired` permanently and the fleet ran
+        # a machine short with nothing logged as wrong.
+        self.fleet("starting")
+        self.scheduler._starting["tee-1"] = time.monotonic() - 400
+        self.arm_state["/vm/tee-1"] = "deallocated"
+
+        self.scheduler._manage_power()
+
+        self.assertEqual(store.get_tee("tee-1")["power_state"], "deallocated")
+        self.assertNotIn("tee-1", self.scheduler._starting)
+        self.assertEqual(self.started_tees(), ["tee-2"],
+                         "capacity must be found on another machine")
+
+    def test_a_slow_boot_is_not_mistaken_for_a_failed_one(self):
+        self.fleet("starting")
+        self.scheduler._starting["tee-1"] = time.monotonic() - 100
+        self.scheduler._manage_power()
+        self.assertEqual(store.get_tee("tee-1")["power_state"], "starting")
+        self.assertEqual(self.started_tees(), [])
+
+    def test_a_starting_tee_is_adopted_after_a_restart(self):
+        # The boot clock lives in memory. A restart mid-boot would otherwise
+        # leave a row nothing can ever move out of 'starting'.
+        self.fleet("starting")
+        self.assertEqual(self.scheduler._starting, {})
+        self.scheduler._manage_power()
+        self.assertIn("tee-1", self.scheduler._starting)
+
+    def test_an_unknown_power_state_can_still_be_started(self):
+        # Edge 4: claiming needs 'running' and starting needed 'deallocated', so
+        # 'unknown' — the schema default, and what ARM returns when it does not
+        # answer — was a machine-shaped hole in the fleet.
+        self.fleet("unknown")
+        self.assertEqual([t["tee_id"] for t in store.startable_tees()][0], "tee-1")
+        self.scheduler._manage_power()
+        self.assertEqual(self.started_tees(), ["tee-1"])
+
+    def test_a_deallocating_tee_is_neither_counted_nor_restarted(self):
+        # Edge 5: mid-deallocation is not capacity, and must settle first.
+        self.fleet("deallocating")
+        self.scheduler._manage_power()
+        self.assertEqual(self.started_tees(), ["tee-2"])
+
+    def test_a_failed_start_backs_off_instead_of_spinning(self):
+        # Edge 1's other half: a start that fails for a durable reason — quota,
+        # a revoked role — must not become an ARM POST every two seconds.
+        #
+        # Falling through to the next machine within a tick is deliberate: a
+        # failure is usually about one VM, and trying the alternatives is how
+        # the spare gets found. What must not happen is that burst repeating on
+        # the next tick two seconds later.
+        self.start_error = azure_compute.ComputeError("quota exceeded")
+        self.fleet()
+
+        self.scheduler._manage_power()
+        self.assertEqual(self.started_tees(), ["tee-1", "tee-2", "tee-3", "tee-4", "tee-5"],
+                         "one attempt per machine, looking for any that will start")
+
+        self.scheduler._manage_power()
+        self.assertEqual(len(self.started), self.fleet_size,
+                         "the whole fleet is in cooldown; the tick must be silent")
+
+    def test_the_cooldown_expires(self):
+        self.start_error = azure_compute.ComputeError("transient")
+        self.fleet()
+        self.scheduler._manage_power()
+        self.start_error = None
+        config.START_RETRY_SECONDS = 0
+
+        self.scheduler._manage_power()
+        self.assertEqual(self.started_tees()[-1], "tee-1",
+                         "a transient failure must not retire a machine for good")
+
+    def test_the_fleet_is_not_permanently_startable_after_a_success(self):
+        self.fleet()
+        self.scheduler._manage_power()
+        self.assertEqual(store.get_tee("tee-1")["power_state"], "starting")
+        self.scheduler._manage_power()
+        self.assertEqual(self.started_tees(), ["tee-1"], "one start, not one per tick")
 
 
 class TestRouteRegistration(unittest.TestCase):

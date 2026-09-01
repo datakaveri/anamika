@@ -548,9 +548,34 @@ def release_tee(tee_id: str) -> None:
     )
 
 
+def busy_tee_ids() -> set[str]:
+    """TEEs pinned by a job that still needs them.
+
+    Derived from the jobs table rather than from `tees.current_job_id`, because
+    that is how `claim_tee_for_job` decides availability and the two must not
+    disagree. A stale `current_job_id` — left by a crash between a job ending
+    and the pointer being cleared — would otherwise make a free machine look
+    occupied forever, and the fleet would size itself around work that no longer
+    exists.
+    """
+    placeholders = ",".join("?" for _ in model.HOLDS_TEE)
+    rows = connect().execute(
+        f"""SELECT DISTINCT tee_id FROM jobs
+            WHERE tee_id IS NOT NULL AND state IN ({placeholders})""",
+        tuple(sorted(model.HOLDS_TEE)),
+    ).fetchall()
+    return {r["tee_id"] for r in rows}
+
+
 def idle_tees(idle_for_seconds: int) -> list[dict[str, Any]]:
     """Running TEEs holding no job and idle longer than the threshold — the
-    deallocation candidates."""
+    deallocation candidates, longest-idle first.
+
+    The ordering is what decides which machine survives when the fleet is
+    trimmed. Longest-idle first means the survivor is the most recently used
+    one, whose docker layers and page cache are still warm, so the TEE we keep
+    as the spare is also the fastest one to start a job on.
+    """
     placeholders = ",".join("?" for _ in model.HOLDS_TEE)
     rows = connect().execute(
         f"""SELECT * FROM tees t
@@ -559,15 +584,34 @@ def idle_tees(idle_for_seconds: int) -> list[dict[str, Any]]:
               AND t.idle_since < ?
               AND NOT EXISTS (
                   SELECT 1 FROM jobs j
-                  WHERE j.tee_id = t.tee_id AND j.state IN ({placeholders}))""",
+                  WHERE j.tee_id = t.tee_id AND j.state IN ({placeholders}))
+            ORDER BY t.idle_since""",
         (now() - idle_for_seconds, *sorted(model.HOLDS_TEE)),
     ).fetchall()
     return [dict(r) for r in rows]
 
 
+#: Power states the control plane can be asked to start out of.
+#:
+#: 'stopped' and 'unknown' are here deliberately. Both used to be dead ends:
+#: claiming a TEE requires 'running' and starting one required 'deallocated', so
+#: a TEE in either state was neither usable nor recoverable — a machine-shaped
+#: hole in the fleet that only an operator could close. 'unknown' is the schema
+#: default *and* what `azure_compute.power_state` returns when ARM does not
+#: answer, so the hole opened on a freshly seeded fleet and again on any
+#: control-plane blip. Starting a VM that is in fact already running is a no-op
+#: at ARM, which is what makes the optimistic reading safe: the worst case is one
+#: wasted call, against a failure mode that silently shrinks the fleet.
+STARTABLE_POWER_STATES = ("deallocated", "stopped", "unknown")
+
+
 def startable_tees() -> list[dict[str, Any]]:
+    placeholders = ",".join("?" for _ in STARTABLE_POWER_STATES)
     rows = connect().execute(
-        "SELECT * FROM tees WHERE enabled = 1 AND power_state = 'deallocated' ORDER BY tee_id"
+        f"""SELECT * FROM tees
+            WHERE enabled = 1 AND power_state IN ({placeholders})
+            ORDER BY tee_id""",
+        STARTABLE_POWER_STATES,
     ).fetchall()
     return [dict(r) for r in rows]
 
