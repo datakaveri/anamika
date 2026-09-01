@@ -166,7 +166,20 @@ class Scheduler:
         busy enclave competes with the pipeline for a small VM's CPU.
         """
         now = time.monotonic()
-        for job in store.jobs_in_state(model.RUNNING):
+        running = store.jobs_in_state(model.RUNNING)
+
+        # Drop the poll clock for jobs that are no longer running. Entries were
+        # only ever added, one per job, for the life of the process — a slow
+        # leak that a long-lived middleware turns into a dictionary of every job
+        # it has ever run. Pruning here rather than at each exit point covers
+        # every way a job can leave RUNNING (completion callback, failure,
+        # cancellation, stall reclaim) without having to find them all.
+        live = {job["job_id"] for job in running}
+        for job_id in list(self._last_liveness):
+            if job_id not in live:
+                del self._last_liveness[job_id]
+
+        for job in running:
             job_id = job["job_id"]
 
             if config.JOB_MAX_RUNTIME_SECONDS and job["started_at"]:

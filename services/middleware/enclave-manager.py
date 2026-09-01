@@ -384,13 +384,31 @@ def deploy_enclave():
         }), 500
 
 
+#: Budget for the JWT poll, in seconds.
+#:
+#: This blocks a gunicorn thread for its whole duration and there are eight of
+#: them, so the old 180s meant eight clicks of the UI's "fetch fresh JWT" button
+#: could stall every other request — including the job polling the browser does
+#: every three seconds. The browser sets no timeout of its own, so a long budget
+#: does not even buy patience: it buys a three-minute spinner ending in the same
+#: failure. A prompt, explanatory 504 is the better answer, and the user can
+#: click again.
+JWT_POLL_SECONDS = int(os.getenv("JWT_POLL_SECONDS", "60"))
+JWT_POLL_INTERVAL = int(os.getenv("JWT_POLL_INTERVAL", "3"))
+
+
 def poll_for_jwt(path, timeout_seconds, interval_seconds):
     deadline = time.time() + timeout_seconds
+    # Ask the enclave this caller's job is on, falling back to the configured
+    # base exactly as before when they have no job. Hardcoding one address here
+    # meant the answer came from whichever enclave that happened to be — which
+    # in a fleet is either deallocated or running somebody else's job.
+    base, _tee_id = _enclave_base_for_caller()
 
     while time.time() <= deadline:
         try:
             resp = requests.get(
-                f"{ENCLAVE_131_BASE}{path}",
+                f"{base}{path}",
                 timeout=10
             )
 
@@ -456,12 +474,12 @@ def poll_for_jwt(path, timeout_seconds, interval_seconds):
 
 @app.route("/enclave/jwt", methods=["GET"])
 def proxy_jwt():
-    return poll_for_jwt("/enclave/jwt", 180, 3)
+    return poll_for_jwt("/enclave/jwt", JWT_POLL_SECONDS, JWT_POLL_INTERVAL)
 
 
 @app.route("/enclave/jwt/fresh", methods=["GET"])
 def proxy_jwt_fresh():
-    return poll_for_jwt("/enclave/jwt/fresh", 180, 3)
+    return poll_for_jwt("/enclave/jwt/fresh", JWT_POLL_SECONDS, JWT_POLL_INTERVAL)
 
 
 @app.route("/enclave/bundle", methods=["GET"])
@@ -605,6 +623,24 @@ def proxy_reference_values():
     try:
         secret = fetch_keyvault_secret(KEYVAULT_CONFIG, IMDS_CONFIG)
         return jsonify(secret), 200
+    except requests.exceptions.HTTPError as e:
+        # A secret that has not been published yet is not a broker failure.
+        # Reporting it as 502 said "the gateway is broken" about a system
+        # working exactly as configured — the fleet's reference values are
+        # deliberately unpublished, so this is the *normal* answer today, and
+        # the UI's attestation panel degrades correctly on a 404.
+        status = getattr(e.response, "status_code", None)
+        if status == 404:
+            logging.info("reference values are not published")
+            return jsonify({
+                "title": "Not published",
+                "description": (
+                    "Reference values have not been published for this fleet, "
+                    "so code identity cannot be verified yet."
+                ),
+            }), 404
+        logging.error(f"Key Vault fetch failed: {e}")
+        return jsonify({"title": "Key Vault Error", "description": str(e)}), 502
     except requests.exceptions.RequestException as e:
         logging.error(f"Key Vault fetch failed: {e}")
         return jsonify({

@@ -1772,6 +1772,49 @@ class TestNothingReAttestsABusyEnclave(SchedulerTestCase):
                          "a job was assigned to an enclave that is still working")
 
 
+class TestTheLivenessClockDoesNotLeak(SchedulerTestCase):
+    """`_last_liveness` gained one entry per job and never lost one.
+
+    A middleware that stays up for weeks accumulates a dictionary of every job
+    it has ever run. Small per entry, unbounded over time, and invisible until
+    it is not.
+    """
+
+    n_tees = 1
+    run_seconds = 0.05
+
+    def test_a_finished_jobs_clock_is_dropped(self):
+        config.JOB_POLL_SECONDS = 0  # poll every tick, so a clock is recorded
+        job_id = self.create_job("user-a")
+
+        self.assertTrue(self.settle(lambda: self.state_of(job_id) == model.RUNNING),
+                        f"job never reached RUNNING: {self.state_of(job_id)}")
+        self.pump(1)  # the poll that records the clock runs at the top of a tick
+        self.assertIn(job_id, self.scheduler._last_liveness,
+                      "precondition: a running job is timed")
+
+        self.assertTrue(self.settle(lambda: job_id in self.mocks_completed()),
+                        "mock enclave never finished the job")
+        self.scheduler.complete(job_id, "https://example.invalid/out.enc", None)
+        self.pump(2)
+
+        self.assertNotIn(job_id, self.scheduler._last_liveness,
+                         "the clock outlived the job it was timing")
+
+    def test_a_running_jobs_clock_is_kept(self):
+        """Pruning must not defeat the poll interval it exists to enforce — a
+        clock dropped while the job still runs means polling every tick."""
+        config.JOB_POLL_SECONDS = 0
+        self.mocks[0].run_seconds = 30      # still running when we look
+        job_id = self.create_job("user-a")
+        self.assertTrue(self.settle(lambda: self.state_of(job_id) == model.RUNNING),
+                        f"job never started: {self.state_of(job_id)}")
+        self.pump(3)
+
+        self.assertIn(job_id, self.scheduler._last_liveness,
+                      "a running job's clock must survive the prune")
+
+
 class TestRouteRegistration(unittest.TestCase):
     """The job routes must coexist with the legacy ones on a single app.
 
