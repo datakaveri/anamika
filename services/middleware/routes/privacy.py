@@ -245,9 +245,18 @@ def _normalize_phase1(llm_result: dict) -> dict:
     return result
 
 
-def get_session(session_id: str) -> dict | None:
-    """Public accessor used by enclave-manager to look up session state."""
-    return _get_session(session_id)
+def get_session(session_id: str, owner_sub: str | None) -> dict | None:
+    """Public accessor used by enclave-manager to look up session state.
+
+    `owner_sub` is required rather than optional on purpose. This used to be an
+    unowned lookup, which made it the way *around* the ownership check rather
+    than a way through it: a session holds the raw uploaded CSV and the derived
+    config, so a caller who guessed or was shown an id could read another user's
+    dataset and inject hierarchies into their run. Making the parameter
+    mandatory means a future call site cannot omit it by accident — it has to
+    decide whose session it is asking for.
+    """
+    return _get_owned_session(session_id, owner_sub)
 
 
 def normalize_hierarchies(hierarchies: list) -> dict:
@@ -564,7 +573,7 @@ def register_privacy_routes(app):
         if not session_id:
             return jsonify({"error": "SESSION_NOT_FOUND", "message": "Session not found or expired."}), 404
 
-        session = _get_session(session_id)
+        session = _get_owned_session(session_id, _extract_username_from_request())
         if not session:
             return jsonify({"error": "SESSION_NOT_FOUND", "message": "Session not found or expired."}), 404
 
@@ -691,7 +700,7 @@ def register_privacy_routes(app):
         if not session_id:
             return jsonify({"error": "SESSION_NOT_FOUND", "message": "Session not found or expired."}), 404
 
-        session = _get_session(session_id)
+        session = _get_owned_session(session_id, _extract_username_from_request())
         if not session:
             return jsonify({"error": "SESSION_NOT_FOUND", "message": "Session not found or expired."}), 404
 
@@ -780,7 +789,7 @@ def register_privacy_routes(app):
         if not session_id:
             return jsonify({"error": "INVALID_BODY", "message": "session_id is required."}), 400
 
-        session = _get_session(session_id)
+        session = _get_owned_session(session_id, _extract_username_from_request())
         if not session:
             return jsonify({"error": "SESSION_NOT_FOUND", "message": "Session not found or expired."}), 404
 
@@ -849,7 +858,7 @@ def register_privacy_routes(app):
         if not session_id or not column:
             return jsonify({"error": "INVALID_BODY", "message": "session_id and column are required."}), 400
 
-        session = _get_session(session_id)
+        session = _get_owned_session(session_id, _extract_username_from_request())
         if not session:
             return jsonify({"error": "SESSION_NOT_FOUND", "message": "Session not found or expired."}), 404
 

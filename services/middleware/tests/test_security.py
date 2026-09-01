@@ -9,6 +9,8 @@ Run:  .venv/bin/python -m unittest discover -s tests
 
 from __future__ import annotations
 
+import base64
+import json
 import os
 import sys
 import unittest
@@ -85,26 +87,107 @@ class TestURLShape(unittest.TestCase):
             net_guard.resolve_public("https:///data.csv")
 
 
+class _FakeResponse:
+    def __init__(self, status=200, body=b"col\n1\n"):
+        self.status = status
+        self._body = body
+        self.released = False
+
+    def read(self):
+        return self._body
+
+    def stream(self, size):
+        for i in range(0, len(self._body), size):
+            yield self._body[i:i + size]
+
+    def release_conn(self):
+        self.released = True
+
+
+class _FakePool:
+    """Captures how the connection was configured, and answers without one."""
+
+    last: dict = {}
+
+    def __init__(self, host, **kwargs):
+        _FakePool.last = {"host": host, **kwargs}
+        self.closed = False
+        self.response = _FakeResponse()
+
+    def request(self, method, target, **kwargs):
+        _FakePool.last["target"] = target
+        _FakePool.last["headers"] = kwargs.get("headers")
+        return self.response
+
+    def close(self):
+        self.closed = True
+
+
+def _pool_patch():
+    return mock.patch("net_guard.urllib3.HTTPSConnectionPool", _FakePool)
+
+
+class TestConnectionIsPinnedToTheValidatedAddress(unittest.TestCase):
+    """Validating a URL and then handing it back to a library that resolves it
+    again is not a check — it is a race the caller controls."""
+
+    def test_the_connection_uses_the_address_that_was_validated(self):
+        with mock.patch("socket.getaddrinfo", _resolves_to("93.184.216.34")), _pool_patch():
+            net_guard.fetch("https://example.com/data.csv")
+        self.assertEqual(_FakePool.last["host"], "93.184.216.34",
+                         "the pool must be opened against the checked IP, not the name")
+
+    def test_a_rebinding_second_answer_cannot_move_the_connection(self):
+        """The attack this module exists to stop: a name that resolves public
+        for the check and to the metadata service a moment later."""
+        answers = ["93.184.216.34", "169.254.169.254"]
+
+        def flipping(host, port, **kw):
+            ip = answers.pop(0) if len(answers) > 1 else answers[0]
+            return [(2, 1, 6, "", (ip, port))]
+
+        with mock.patch("socket.getaddrinfo", flipping), _pool_patch():
+            net_guard.fetch("https://example.com/data.csv")
+
+        self.assertEqual(_FakePool.last["host"], "93.184.216.34")
+        self.assertNotEqual(_FakePool.last["host"], "169.254.169.254",
+                            "the second DNS answer must not reach the socket")
+
+    def test_tls_still_validates_against_the_hostname(self):
+        """Pinning the address must not become a way to skip certificate
+        checking: left to default, urllib3 would check the cert against the
+        pool's host, which here is an IP, and nothing would ever match."""
+        with mock.patch("socket.getaddrinfo", _resolves_to("93.184.216.34")), _pool_patch():
+            net_guard.fetch("https://example.com/data.csv")
+        self.assertEqual(_FakePool.last["server_hostname"], "example.com")
+        self.assertEqual(_FakePool.last["assert_hostname"], "example.com")
+        self.assertEqual(_FakePool.last["cert_reqs"], "CERT_REQUIRED")
+        self.assertEqual(_FakePool.last["headers"]["Host"], "example.com")
+
+    def test_the_path_and_query_survive_pinning(self):
+        with mock.patch("socket.getaddrinfo", _resolves_to("93.184.216.34")), _pool_patch():
+            net_guard.fetch("https://example.com/a/b.csv?v=2")
+        self.assertEqual(_FakePool.last["target"], "/a/b.csv?v=2")
+
+
 class TestRedirectsNotFollowed(unittest.TestCase):
     def test_redirect_is_refused(self):
         """Following a redirect re-enters the network at a location that was
         never validated, handing the whole check back to the caller."""
-        response = mock.Mock(is_redirect=True, is_permanent_redirect=False)
-        with mock.patch("socket.getaddrinfo", _resolves_to("93.184.216.34")), \
-             mock.patch("requests.get", return_value=response):
-            with self.assertRaises(net_guard.BlockedURL):
-                net_guard.fetch("https://example.com/data.csv")
-        response.close.assert_called_once()
+        with mock.patch("socket.getaddrinfo", _resolves_to("93.184.216.34")), _pool_patch():
+            with mock.patch.object(_FakePool, "request",
+                                   lambda self, m, t, **kw: _FakeResponse(status=302)):
+                with self.assertRaises(net_guard.BlockedURL):
+                    net_guard.fetch("https://example.com/data.csv")
 
     def test_oversized_response_is_cut_off(self):
         """Streamed with a running cap rather than trusting Content-Length,
         which a hostile server is free to understate."""
-        response = mock.Mock(is_redirect=False, is_permanent_redirect=False)
-        response.iter_content = lambda n: [b"x" * 1024] * 100
-        with mock.patch("socket.getaddrinfo", _resolves_to("93.184.216.34")), \
-             mock.patch("requests.get", return_value=response):
-            with self.assertRaises(net_guard.BlockedURL):
-                net_guard.fetch("https://example.com/data.csv", max_bytes=4096)
+        big = _FakeResponse(body=b"x" * 102_400)
+        with mock.patch("socket.getaddrinfo", _resolves_to("93.184.216.34")), _pool_patch():
+            with mock.patch.object(_FakePool, "request", lambda self, m, t, **kw: big):
+                with self.assertRaises(net_guard.BlockedURL):
+                    net_guard.fetch("https://example.com/data.csv", max_bytes=4096)
 
 
 class TestPrivacySessionOwnership(unittest.TestCase):
@@ -136,6 +219,139 @@ class TestPrivacySessionOwnership(unittest.TestCase):
         s = self.privacy._make_session("d.csv", b"x", owner_sub="user-a")
         self.assertIsNone(self.privacy._get_owned_session(s["session_id"], "user-b"))
         self.assertIsNone(self.privacy._get_owned_session("no-such-session", "user-b"))
+
+    def test_the_public_accessor_enforces_ownership(self):
+        """enclave-manager reaches sessions through `get_session`, which used to
+        be an unowned lookup — the way *around* the check rather than through
+        it. The pipeline routes inject a session's hierarchies and k into the
+        payload, so a foreign id there steers someone else's anonymisation."""
+        s = self.privacy._make_session("d.csv", b"a,b\n1,2\n", owner_sub="user-a")
+        self.assertIsNotNone(self.privacy.get_session(s["session_id"], "user-a"))
+        self.assertIsNone(self.privacy.get_session(s["session_id"], "user-b"))
+
+
+class TestCallbackSourceGuard(unittest.TestCase):
+    """`POST /internal/jobs/<id>/callback` sets a job's output_url, so reaching
+    it is enough to complete an arbitrary job with an attacker-chosen address.
+
+    The shared secret is one factor and it is a weak one: it is the same string
+    on six machines and cannot be rotated atomically, which is how it ended up
+    committed to git in the first place. The network check is the factor that
+    does not depend on anything staying secret.
+    """
+
+    def setUp(self):
+        from routes import jobs
+        self.jobs = jobs
+        self._saved = os.environ.get("CALLBACK_ALLOWED_CIDRS")
+        os.environ.pop("CALLBACK_ALLOWED_CIDRS", None)
+
+    def tearDown(self):
+        if self._saved is None:
+            os.environ.pop("CALLBACK_ALLOWED_CIDRS", None)
+        else:
+            os.environ["CALLBACK_ALLOWED_CIDRS"] = self._saved
+
+    def test_the_fleet_subnet_is_allowed(self):
+        for ip in ("10.30.1.4", "10.30.2.4", "10.30.5.4", "127.0.0.1"):
+            self.assertTrue(self.jobs._callback_source_allowed(ip), f"{ip} was refused")
+
+    def test_the_public_internet_is_refused(self):
+        for ip in ("93.184.216.34", "4.240.9.35", "172.16.0.4", "192.168.1.10"):
+            self.assertFalse(self.jobs._callback_source_allowed(ip), f"{ip} was allowed")
+
+    def test_an_ipv4_mapped_address_still_matches(self):
+        """A dual-stack socket reports 10.30.1.4 as ::ffff:10.30.1.4, which
+        matches no IPv4 network until it is unmapped — the fleet's callbacks
+        would all have been refused."""
+        self.assertTrue(self.jobs._callback_source_allowed("::ffff:10.30.1.4"))
+
+    def test_a_missing_or_malformed_address_is_refused(self):
+        for value in (None, "", "not-an-ip"):
+            self.assertFalse(self.jobs._callback_source_allowed(value))
+
+    def test_a_mistyped_cidr_does_not_open_the_door(self):
+        """Silently falling back to allow-all on a typo is how a guard becomes
+        decoration. The bad entry is dropped; the good one still applies."""
+        os.environ["CALLBACK_ALLOWED_CIDRS"] = "10.30.0.0/16,not-a-cidr"
+        self.assertTrue(self.jobs._callback_source_allowed("10.30.1.4"))
+        self.assertFalse(self.jobs._callback_source_allowed("93.184.216.34"))
+
+    def test_the_check_can_be_turned_off_deliberately(self):
+        os.environ["CALLBACK_ALLOWED_CIDRS"] = ""
+        self.assertTrue(self.jobs._callback_source_allowed("93.184.216.34"))
+
+
+class TestTheSecretIsNotInTheRepo(unittest.TestCase):
+    def test_the_unit_file_carries_no_inline_secret(self):
+        """It did, and that made repo read access enough to complete any job."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "buffermiddleware.service")) as fh:
+            unit = fh.read()
+        for line in unit.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("#"):
+                continue
+            self.assertNotRegex(
+                stripped, r"^Environment=TEE_CALLBACK_SECRET=.+",
+                "the callback secret must be loaded from a file, not committed")
+        self.assertIn("EnvironmentFile=/etc/p3dx/callback.conf", unit)
+
+
+def _bearer(sub: str) -> dict:
+    payload = base64.urlsafe_b64encode(
+        json.dumps({"sub": sub}).encode()).decode().rstrip("=")
+    return {"Authorization": f"Bearer e30.{payload}.sig"}
+
+
+class TestPrivacyRoutesRejectForeignSessions(unittest.TestCase):
+    """The unit check is only worth as much as the routes that call it.
+
+    Four routes looked sessions up without an owner. Each one reaches the raw
+    CSV or the derived config, so this is the difference between a session id
+    being a handle and being a bearer token for someone else's dataset.
+    """
+
+    def setUp(self):
+        from flask import Flask
+        from routes import privacy
+
+        self.privacy = privacy
+        privacy._sessions.clear()
+        app = Flask(__name__)
+        app.config["TESTING"] = True
+        privacy.register_privacy_routes(app)
+        self.client = app.test_client()
+        self.session = privacy._make_session("d.csv", b"a,b\n1,2\n", owner_sub="user-a")
+
+    def _post(self, path, sub, **body):
+        body["session_id"] = self.session["session_id"]
+        return self.client.post(path, json=body, headers=_bearer(sub))
+
+    def test_a_foreign_caller_gets_404_on_every_session_route(self):
+        for path, extra in (
+            ("/privacy/suggest", {"confirmed_identifiers": []}),
+            ("/privacy/chat", {"message": "hi"}),
+            ("/privacy/build-hierarchies", {}),
+            ("/privacy/refine", {"column": "a"}),
+        ):
+            with self.subTest(path=path):
+                resp = self._post(path, "user-b", **extra)
+                self.assertEqual(resp.status_code, 404,
+                                 f"{path} exposed user-a's session to user-b")
+
+    def test_an_anonymous_caller_gets_404_too(self):
+        resp = self.client.post("/privacy/chat",
+                                json={"session_id": self.session["session_id"],
+                                      "message": "hi"})
+        self.assertEqual(resp.status_code, 404)
+
+    def test_the_owner_is_not_locked_out(self):
+        """The check must reject the stranger without breaking the user — a
+        session route that 404s its own owner is just an outage."""
+        self.session["phase1_result"] = {"quasi_identifiers": {"categorical": []}}
+        resp = self._post("/privacy/build-hierarchies", "user-a")
+        self.assertNotEqual(resp.status_code, 404)
 
 
 if __name__ == "__main__":

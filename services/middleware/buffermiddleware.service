@@ -9,7 +9,18 @@ WorkingDirectory=/home/azureuser/p3dx-buffer-middleware
 
 Environment=JOB_DB_PATH=/var/lib/p3dx/spool/jobs.db
 Environment=JOB_SPOOL_ROOT=/var/lib/p3dx/spool/jobs
-Environment=TEE_CALLBACK_SECRET=8d8745e61ea4e4f9ae901212927493c79ee31f2e3242bf12a6c7da804df8f558
+# The shared secret authenticating POST /internal/jobs/<id>/callback, which
+# sets a job's output_url — so anyone holding it can complete an arbitrary job
+# with an address of their choosing. It lived inline here, in git, which made
+# repo read access sufficient to do that; it has since been rotated and the
+# committed value is dead.
+#
+# Now loaded from a root-owned 0600 file, the same way every enclave in the
+# fleet already loads it. Deliberately NOT prefixed with '-': if the file is
+# missing the service must refuse to start, because the alternative is a
+# middleware that runs happily and rejects every completion callback, and the
+# whole fleet's jobs hang until the stall timer reaps them one hour later.
+EnvironmentFile=/etc/p3dx/callback.conf
 
 # Signature verification is off until the Keycloak realm is identified. Until
 # then job ownership separates users but does not authenticate them.

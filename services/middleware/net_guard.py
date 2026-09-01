@@ -21,10 +21,20 @@ import ipaddress
 import socket
 from urllib.parse import urlparse
 
+import certifi
 import requests
+import urllib3
 
 #: Ports a dataset could plausibly live behind. Anything else is a scan.
 ALLOWED_PORTS = {80, 443}
+
+#: Budget for reaching the host, separate from waiting for its answer. A dropped
+#: packet to an address that is not listening otherwise costs the whole read
+#: timeout.
+CONNECT_TIMEOUT = 5
+
+#: Statuses urllib3 would follow if we let it. We do not.
+REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 
 
 class BlockedURL(ValueError):
@@ -81,30 +91,78 @@ def resolve_public(url: str) -> tuple[str, str]:
     return sorted(addresses)[0], parsed.hostname
 
 
-def fetch(url: str, *, timeout: int = 30, max_bytes: int | None = None) -> bytes:
-    """Fetch a caller-supplied URL, or raise BlockedURL.
-
-    Redirects are disabled: following one would re-enter the network with a
-    location we never validated, which hands the whole check back to the caller.
-    """
-    resolve_public(url)
-
-    resp = requests.get(url, timeout=timeout, stream=True, allow_redirects=False)
-    if resp.is_redirect or resp.is_permanent_redirect:
-        resp.close()
-        raise BlockedURL("redirects are not followed")
-    resp.raise_for_status()
-
+def _read_capped(resp, max_bytes: int | None) -> bytes:
     if max_bytes is None:
-        return resp.content
+        return resp.read()
 
     # Streamed with a running cap rather than trusting Content-Length, which a
     # hostile server is free to understate.
     chunks, total = [], 0
-    for chunk in resp.iter_content(64 * 1024):
+    for chunk in resp.stream(64 * 1024):
         total += len(chunk)
         if total > max_bytes:
-            resp.close()
             raise BlockedURL(f"response exceeds {max_bytes} bytes")
         chunks.append(chunk)
     return b"".join(chunks)
+
+
+def fetch(url: str, *, timeout: int = 30, max_bytes: int | None = None) -> bytes:
+    """Fetch a caller-supplied URL, or raise BlockedURL.
+
+    The connection is pinned to the address `resolve_public` validated. This is
+    the point of the module and it was the one thing missing: handing the URL
+    back to `requests` re-resolved it, and the second answer need not match the
+    first. A name that answers public once and private a moment later passed the
+    check and was then connected to anyway — the exact DNS-rebinding window the
+    docstring above claimed to close.
+
+    Pinning the address does not weaken TLS. `server_hostname` still drives SNI
+    and `assert_hostname` still drives the name checked against the
+    certificate, both set to the hostname rather than the IP — so an attacker
+    who controls DNS still cannot present a certificate that validates. (Left to
+    default, urllib3 would check the certificate against the pool's host, which
+    here is the IP, and nothing would ever validate.)
+
+    Redirects are disabled: following one would re-enter the network with a
+    location we never validated, which hands the whole check back to the caller.
+    """
+    ip, host = resolve_public(url)
+    parsed = urlparse(url)
+    port = parsed.port or 443
+    target = parsed.path or "/"
+    if parsed.query:
+        target += f"?{parsed.query}"
+
+    pool = urllib3.HTTPSConnectionPool(
+        ip,
+        port=port,
+        cert_reqs="CERT_REQUIRED",
+        ca_certs=certifi.where(),
+        assert_hostname=host,
+        server_hostname=host,
+        timeout=urllib3.Timeout(connect=CONNECT_TIMEOUT, read=timeout),
+        retries=False,
+    )
+    try:
+        try:
+            resp = pool.request("GET", target, headers={"Host": host},
+                                redirect=False, preload_content=False)
+        except urllib3.exceptions.TimeoutError as e:
+            # Re-raised in the shapes callers already handle. Leaking urllib3's
+            # exception hierarchy through a module whose whole surface has been
+            # `requests` would break every caller's except clause.
+            raise requests.exceptions.Timeout(str(e)) from e
+        except urllib3.exceptions.HTTPError as e:
+            raise requests.exceptions.RequestException(str(e)) from e
+
+        try:
+            if resp.status in REDIRECT_STATUSES:
+                raise BlockedURL("redirects are not followed")
+            if resp.status >= 400:
+                raise requests.exceptions.HTTPError(
+                    f"{resp.status} fetching dataset from {host}")
+            return _read_capped(resp, max_bytes)
+        finally:
+            resp.release_conn()
+    finally:
+        pool.close()

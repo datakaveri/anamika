@@ -29,6 +29,8 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -79,6 +81,51 @@ def _err(title: str, description: str, code: int):
 
 def _ceil_div(a: int, b: int) -> int:
     return -(-a // b)
+
+
+#: Networks the completion callback may arrive from. The fleet's private subnet,
+#: plus loopback for anything running on the middleware host itself. Overridable
+#: because the subnet is deployment-specific and a wrong value here fails every
+#: job's callback — set CALLBACK_ALLOWED_CIDRS to a comma-separated list.
+DEFAULT_CALLBACK_CIDRS = "10.30.0.0/16,127.0.0.0/8,::1/128"
+
+
+def _callback_networks() -> list:
+    raw = os.getenv("CALLBACK_ALLOWED_CIDRS", DEFAULT_CALLBACK_CIDRS)
+    networks = []
+    for entry in raw.split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            logging.error("ignoring unparseable CALLBACK_ALLOWED_CIDRS entry %r", entry)
+    return networks
+
+
+def _callback_source_allowed(remote_addr: str | None) -> bool:
+    """Is this callback coming from the fleet?
+
+    An empty allowlist means "do not check" — the escape hatch for a deployment
+    whose topology this does not describe. It is deliberately something an
+    operator has to ask for by setting CALLBACK_ALLOWED_CIDRS to an empty
+    string, rather than what happens when a CIDR is mistyped.
+    """
+    networks = _callback_networks()
+    if not networks:
+        return True
+    if not remote_addr:
+        return False
+    try:
+        addr = ipaddress.ip_address(remote_addr)
+    except ValueError:
+        return False
+    # An IPv4 address arriving over a dual-stack socket looks like ::ffff:10.30.1.4
+    # and matches no IPv4 network until it is unmapped.
+    if getattr(addr, "ipv4_mapped", None):
+        addr = addr.ipv4_mapped
+    return any(addr in net for net in networks)
 
 
 def _digest_root(digests: list[str]) -> str:
@@ -485,13 +532,28 @@ def register_job_routes(app, scheduler):
         """Completion signal from an enclave.
 
         Ground truth for whether a job finished; the scheduler's timeout is only
-        a backstop for a TEE that died without reporting. Authenticated by a
-        shared secret and should additionally be reachable only from the TEE
-        subnet — an unauthenticated caller here could mark any job complete with
-        an attacker-chosen output URL.
+        a backstop for a TEE that died without reporting. An unauthenticated
+        caller here could mark any job complete with an output URL of their
+        choosing, so it is guarded twice: the caller must come from the fleet
+        network *and* present the shared secret.
+
+        Two independent factors because each covers the other's failure. The
+        secret is shared across six machines and cannot be rotated atomically,
+        so it is the kind of thing that leaks; the network check does not depend
+        on secrecy at all. Equally, the network check alone would trust anything
+        that reaches the subnet.
         """
+        if not _callback_source_allowed(request.remote_addr):
+            logging.warning("callback for %s refused from %s", job_id, request.remote_addr)
+            return _err("Unauthorized", "Invalid callback credentials.", 401)
+
         expected = os.getenv("TEE_CALLBACK_SECRET", "")
-        if not expected or request.headers.get("X-Callback-Secret") != expected:
+        presented = request.headers.get("X-Callback-Secret", "")
+        # compare_digest, not ==: the naive comparison returns as soon as two
+        # bytes differ, which leaks the secret one byte at a time to a caller
+        # who can time it. Cheap to get right, and this endpoint is reachable
+        # from every machine in the fleet.
+        if not expected or not hmac.compare_digest(presented, expected):
             return _err("Unauthorized", "Invalid callback credentials.", 401)
 
         body = request.get_json(silent=True) or {}

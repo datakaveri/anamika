@@ -227,7 +227,12 @@ def forward_pipeline_request(method, path, timeout=300):
     if path in ("/run_k_anon_pipeline", "/run_chunkanon_pipeline"):
         session_id = payload.get("session_id")
         if session_id:
-            session = get_session(session_id)
+            # Scoped to the caller. Unowned, this was the more dangerous of the
+            # two lookups: the session's hierarchies and k are injected straight
+            # into the pipeline payload, so another user's id here does not just
+            # read their data, it steers their anonymisation parameters into
+            # this run.
+            session = get_session(session_id, username)
             if session:
                 if session.get("categorical_hierarchies"):
                     payload["categorical_hierarchies"] = normalize_hierarchies(
@@ -649,7 +654,7 @@ def build_hierarchy():
     session_id = body.get("session_id")  # optional
     columns    = body.get("columns", [])
 
-    session = get_session(session_id) if session_id else None
+    session = get_session(session_id, _get_username_from_jwt()) if session_id else None
 
     # columns may be {column, values} objects or bare strings
     columns_payload = []
