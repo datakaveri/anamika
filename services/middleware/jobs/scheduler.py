@@ -227,6 +227,22 @@ class Scheduler:
             tee_id = tee["tee_id"]
             if not tee["enabled"]:
                 continue
+            # A deallocated TEE cannot answer, and its address blackholes rather
+            # than refusing: the packets go nowhere, so the connection runs the
+            # full IDENTITY_TIMEOUT instead of failing fast. Polling the whole
+            # powered-off fleet therefore blocked the tick — and `_assign` runs
+            # in that same tick, so a job submitted while the loop was walking
+            # dead addresses waited out every one of them before anything looked
+            # at the queue. That is most of the delay the warm spare was
+            # supposed to remove, and the spare makes it *more* likely, since it
+            # keeps the fleet deliberately at one live machine and four dead
+            # ones.
+            #
+            # Nothing is lost by skipping them. `startable_tees` still offers
+            # them to `_manage_power`, and a TEE it starts moves to 'starting',
+            # which is polled — so the path back into the registry is unchanged.
+            if tee["power_state"] == "deallocated":
+                continue
             if now - self._last_poll.get(tee_id, 0) < config.IDENTITY_POLL_SECONDS:
                 continue
             self._last_poll[tee_id] = now

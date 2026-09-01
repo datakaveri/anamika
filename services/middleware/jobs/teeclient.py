@@ -26,6 +26,14 @@ from jobs import spool
 IDENTITY_TIMEOUT = int(os.getenv("TEE_IDENTITY_TIMEOUT", "10"))
 DEPLOY_TIMEOUT   = int(os.getenv("TEE_DEPLOY_TIMEOUT", "30"))
 
+#: Separate budget for *reaching* a TEE, as opposed to waiting for its answer.
+#: A powered-off VM's address blackholes — the packets are dropped rather than
+#: refused — so without a distinct connect timeout every call to a machine that
+#: is not there costs the whole read timeout, which for a slow endpoint means
+#: minutes. Establishing a TCP connection inside one Azure VNet takes
+#: milliseconds; anything approaching this bound means nothing is listening.
+CONNECT_TIMEOUT  = int(os.getenv("TEE_CONNECT_TIMEOUT", "5"))
+
 #: Step at which deploy_enclave.py blocks waiting for the encrypted bundle.
 #: Steps 1-6 spawn the TEE, mint the per-run keypair, measure the code and image,
 #: attest, and publish the JWT; only then is the enclave ready to be given a key.
@@ -83,7 +91,8 @@ class TeeClient:
 
     def _json(self, method: str, path: str, *, timeout: int, **kwargs):
         try:
-            resp = requests.request(method, self._url(path), timeout=timeout, **kwargs)
+            resp = requests.request(method, self._url(path),
+                                    timeout=(CONNECT_TIMEOUT, timeout), **kwargs)
         except requests.exceptions.RequestException as e:
             raise TeeError(f"{self.tee_id}: {method} {path} failed: {e}") from e
         if resp.status_code >= 400:
@@ -229,7 +238,8 @@ class TeeClient:
         url = self._url(f"/enclave/upload/{job_id}/chunk/{index}")
         try:
             with spool.open_chunk(job_id, index) as fh:
-                resp = requests.put(url, data=fh, headers=headers, timeout=CHUNK_TIMEOUT)
+                resp = requests.put(url, data=fh, headers=headers,
+                                    timeout=(CONNECT_TIMEOUT, CHUNK_TIMEOUT))
         except OSError as e:
             raise TeeError(f"{self.tee_id}: spool read failed for chunk {index}: {e}") from e
         except requests.exceptions.RequestException as e:

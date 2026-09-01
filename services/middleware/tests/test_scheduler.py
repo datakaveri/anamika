@@ -1623,6 +1623,55 @@ class TestBootFailuresDoNotStarveTheFleet(PowerTestCase):
         self.assertEqual(self.started_tees(), ["tee-1"], "one start, not one per tick")
 
 
+class TestTheTickDoesNotWalkDeadAddresses(SchedulerTestCase):
+    """A deallocated TEE must not be polled.
+
+    Its address blackholes rather than refusing — the packets are dropped, so
+    the connection runs the full identity timeout instead of failing fast. With
+    a mostly-powered-off fleet that is tens of seconds of every poll cycle spent
+    waiting on machines we already know are off, and `_assign` runs in the same
+    tick: a job submitted during that window waits out every dead address
+    before anything looks at the queue.
+
+    Measured on the live fleet at 10s per deallocated TEE, which put 33s between
+    a submission and its claim on an otherwise instant dispatch.
+    """
+
+    n_tees = 2
+
+    def setUp(self):
+        super().setUp()
+        self.polled: list[str] = []
+        real = Scheduler._poll_tee
+
+        def recording(scheduler_self, tee):
+            self.polled.append(tee["tee_id"])
+            return real(scheduler_self, tee)
+
+        p = patch.object(Scheduler, "_poll_tee", recording)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_a_deallocated_tee_is_not_polled(self):
+        config.WARM_SPARE = 0  # do not power it back on mid-test
+        store.update_tee("tee-2", power_state="deallocated")
+        self.mocks[1].stop()
+
+        self.pump(3)
+        self.assertIn("tee-1", self.polled)
+        self.assertNotIn("tee-2", self.polled,
+                         "a machine we know is off must not cost the tick a timeout")
+
+    def test_a_starting_tee_is_still_polled(self):
+        # The path back into the registry runs through 'starting'; skipping that
+        # too would mean a booted TEE never became healthy and never took a job.
+        config.WARM_SPARE = 0
+        store.update_tee("tee-2", power_state="starting")
+
+        self.pump(3)
+        self.assertIn("tee-2", self.polled)
+
+
 class TestRouteRegistration(unittest.TestCase):
     """The job routes must coexist with the legacy ones on a single app.
 
