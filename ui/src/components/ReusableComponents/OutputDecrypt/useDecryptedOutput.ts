@@ -3,8 +3,7 @@ import { useSelector } from "react-redux";
 import { selectAccessToken } from "@/store/auth/authSlice";
 import { tee_url } from "@/environments/environments";
 import { idbGet, idbSafe, STORE_OUTPUT_KEYS } from "@/utils/idb";
-import { RUN_ID_KEY } from "@/store/encryption/thunks/encryptFilesThunk";
-import { DIRECT_RUN_ID_KEY } from "@/components/pages/LocalFileSelector/LocalFileSelector";
+import { resolveRunId } from "@/utils/runId";
 import type { RootState } from "@/store/store";
 import type { OutputDownloadRequest, OutputDownloadResponse } from "@/types/outputContainerTypes";
 import DownloadWorker from "./outputDownloadWorker.ts?worker";
@@ -78,24 +77,13 @@ export function useDecryptedOutput(outputBlobUrl: string | undefined, autoLoad =
 			return;
 		}
 
-		// Three submit paths park the output key in IndexedDB, and they do not
-		// agree on how to point at it:
-		//
-		//   blob-mode job      keyed by job_id, no sessionStorage pointer at all
-		//   direct upload      keyed by job_id, pointer in DIRECT_RUN_ID_KEY
-		//   legacy bundle      keyed by bundle.runId, pointer in RUN_ID_KEY
-		//
-		// Reading only RUN_ID_KEY meant a blob-mode run reported its key as
-		// missing when it was sitting in IndexedDB the whole time, under the job
-		// id — the pointer was simply never written.
-		//
-		// The store's currentJobId is preferred over both pointers because it is
-		// the value the two job paths actually key by, and it survives a reload
-		// into a new tab, where sessionStorage would not.
-		const runId =
-			currentJobId ||
-			sessionStorage.getItem(DIRECT_RUN_ID_KEY) ||
-			sessionStorage.getItem(RUN_ID_KEY);
+		// Three submit paths park the output key in IndexedDB and historically
+		// disagreed on how to point at it — the blob path wrote no pointer at
+		// all, so its key sat in IndexedDB under the job id while this looked up
+		// one nobody had stored. resolveRunId knows all of them and prefers the
+		// live currentJobId, which is what the records are keyed by and which
+		// survives a reload into a new tab.
+		const runId = resolveRunId(currentJobId);
 
 		if (!runId) {
 			setState({

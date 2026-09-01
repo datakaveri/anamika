@@ -2,6 +2,7 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import { PayloadAction } from "@reduxjs/toolkit";
 import { fetchOutputApi } from "./thunks/fetchOutputThunk";
+import { pollJob } from "@/store/jobs/jobsSlice";
 import { RootState } from "../store";
 
 export interface OutputError {
@@ -55,6 +56,29 @@ export const outputSlice = createSlice({
 		},
 	},
 	extraReducers: (builder) => {
+		// The job poll is now the source of the result payload.
+		//
+		// The middleware captures the enclave's status.json from the completion
+		// callback and returns it on GET /jobs/<id>, so the run's result arrives
+		// on the same 3-second poll that already tracks its state — no second
+		// request, and nothing that stops working when the enclave deallocates.
+		//
+		// Populating this slice (rather than teaching each result component about
+		// jobs) means KAnonOutput, DPOutput, DicomOutput and ImageOutput are
+		// unchanged: they still read `state.output.output` exactly as before.
+		builder.addCase(pollJob.fulfilled, (state, action) => {
+			const result = action.payload.result;
+			if (!result) return;
+			state.output = result as OutputResponse;
+			if (result.status === "error") {
+				state.loading = "failed";
+				state.error = result.error?.message;
+			} else {
+				state.loading = "succeeded";
+				state.error = undefined;
+			}
+		});
+
 		builder.addCase(fetchOutput.pending, (state) => {
 			state.loading = "pending";
 			state.error = undefined;

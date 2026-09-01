@@ -1,6 +1,7 @@
 import { createSlice, createAsyncThunk, PayloadAction } from "@reduxjs/toolkit";
 import { getJobApi, getJobEventsApi, listJobsApi, cancelJobApi } from "./thunks/jobsApi";
 import { isTerminalJobState } from "@/types/jobTypes";
+import { rememberRunId } from "@/utils/runId";
 import type {
 	JobState,
 	JobEvent,
@@ -110,6 +111,8 @@ export const jobsSlice = createSlice({
 			state.submitting = false;
 			state.submitError = null;
 			sessionStorage.setItem(JOB_ID_KEY, action.payload.jobId);
+			// One pointer every reader can rely on, written by every submit path.
+			rememberRunId(action.payload.jobId);
 		},
 		clearCurrentJob(state) {
 			state.currentJobId = null;

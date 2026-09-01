@@ -82,6 +82,22 @@ export interface JobStatusResponse {
 	application?: JobApplication;
 	created_at?: string;
 	finished_at?: string;
+	/**
+	 * The enclave's own status payload for this run — the same shape
+	 * `GET /enclave/status` used to return, captured by the middleware from the
+	 * completion callback and stored against the job.
+	 *
+	 * This is what makes the job record a complete answer. The singleton status
+	 * endpoint answers about whichever enclave replied, goes silent once that
+	 * machine is deallocated, and can return another user's run; this field is
+	 * scoped to this job and outlives the enclave that produced it.
+	 *
+	 * Deliberately untyped beyond `status`: the contract is between the enclave
+	 * and the result components (outputs.dicom, outputs.image, outputs.direct,
+	 * parameter_grid, phase...), and the middleware relays it unchanged.
+	 */
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	result?: Record<string, any>;
 }
 
 /**

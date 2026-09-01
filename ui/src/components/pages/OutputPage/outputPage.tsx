@@ -145,9 +145,14 @@ const OutputPage = () => {
 	};
 
 	useEffect(() => {
-		// Initial fetch, only when there is no job to follow. With a job id the
-		// output is fetched on COMPLETED instead, so a queued job does not spend its
-		// wait asking a global endpoint about somebody else's run.
+		// Legacy runs only: those with no job id at all.
+		//
+		// A job-backed run gets its result from the job poll (see the reducer in
+		// outputSlice) — the middleware returns the enclave's status payload on
+		// GET /jobs/<id>. The global endpoint is kept for pre-job runs and for the
+		// manual "Check again" button, but nothing on the automatic path uses it:
+		// it answers about whichever enclave replied, which is meaningless once
+		// several enclaves serve several users.
 		if (isHistoryOutputMode) return;
 		if (sessionStorage.getItem(JOB_ID_KEY)) return;
 		dispatch(fetchOutput());
@@ -199,14 +204,13 @@ const OutputPage = () => {
 		dispatch(fetchJobEvents(jobId));
 	}, [dispatch, isHistoryOutputMode, jobId, jobState]);
 
-	// COMPLETED is the signal that the result exists. Fetching the output payload
-	// before then is what the old status polling did, and with a queue it means
-	// asking for a result while the job has not even been dispatched yet.
-	useEffect(() => {
-		if (isHistoryOutputMode) return;
-		if (jobState !== "COMPLETED") return;
-		dispatch(fetchOutput());
-	}, [dispatch, isHistoryOutputMode, jobState]);
+	// No fetch on COMPLETED any more.
+	//
+	// The very poll that reported COMPLETED also carried `result`, so the payload
+	// is already in the output slice by the time this would have run. Fetching
+	// again asked the singleton endpoint for something we had — and by then the
+	// enclave is often already deallocated, which is what produced "the enclave
+	// status service is unreachable" on a job that had in fact succeeded.
 
 	// The enclave flips status to "success" when the pipeline finishes, but in
 	// direct mode it still has to encrypt the result and upload it to blob before
@@ -238,13 +242,17 @@ const OutputPage = () => {
 					return;
 				}
 			}
-			dispatch(fetchOutput());
+			// Re-poll the JOB. `outputs.direct` appears in the enclave's status
+			// after it encrypts and uploads, and the middleware re-reads that on
+			// each callback — so the job poll is the same signal without the
+			// singleton's failure modes.
+			if (jobId) dispatch(pollJob(jobId));
 		}, POLLING_INTERVAL);
 
 		return () => {
 			clearInterval(intervalId);
 		};
-	}, [dispatch, isHistoryOutputMode, output?.status, awaitingDirectOutput]);
+	}, [dispatch, isHistoryOutputMode, output?.status, awaitingDirectOutput, jobId]);
 
 	useEffect(() => {
 		if (isHistoryOutputMode) return;
@@ -509,18 +517,23 @@ const OutputPage = () => {
 	/**
 	 * Is there a live job whose progress we should be showing?
 	 *
-	 * This is why the pipeline animation disappeared. The processing view is
-	 * gated on `output?.status === "processing"`, which was the old global
-	 * /enclave/status shape — but once a job id exists the initial fetchOutput()
-	 * is deliberately skipped (see the effect above) and the payload is only
-	 * fetched on COMPLETED. So through the entire run `output` is null and
-	 * `status` is "idle", which lands on the bare-skeleton branch: no stages, no
-	 * queue position, no job state. The animation was never removed; the
-	 * condition that showed it simply stopped being reachable for job-backed
-	 * runs, which is now every run.
+	 * The job state is the real signal, and now the primary one.
 	 *
-	 * Both conditions are kept — a legacy run with no job id still reports
-	 * "processing" the old way.
+	 * This gate used to be `output?.status === "processing"` alone — the old
+	 * global /enclave/status shape. That stopped being reachable for job-backed
+	 * runs (which is every run), because `output` stayed null for the whole run,
+	 * so the page fell through to a bare skeleton with no stages, no queue
+	 * position and no state. The animation was never removed; the condition that
+	 * showed it simply became unsatisfiable.
+	 *
+	 * `jobInFlight` is the honest replacement: a job that exists and has not
+	 * reached a terminal state IS in flight, which is exactly what the view wants
+	 * to know, and it is true from submission onward rather than only once some
+	 * enclave happens to answer.
+	 *
+	 * The payload now arrives with the job poll itself, so `output` is populated
+	 * the moment the run completes and this correctly flips to the result view.
+	 * The `output.status` condition is kept for legacy runs that have no job id.
 	 */
 	const jobInFlight = Boolean(jobId) && !isTerminalJobState(jobState);
 	const isProcessingView = output?.status === "processing" || (!isHistoryOutputMode && jobInFlight);
