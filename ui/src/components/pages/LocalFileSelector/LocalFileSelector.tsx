@@ -753,6 +753,11 @@ const LocalFileSelector = () => {
 					}),
 				undefined
 			);
+			// Pointer to the record above, matching what the direct-upload path
+			// does. Without it a blob-mode run reported its decryption key as
+			// missing while the key sat in IndexedDB the whole time — the reader
+			// had no id to look it up by.
+			sessionStorage.setItem(DIRECT_RUN_ID_KEY, submitted.job.job_id);
 
 			auditFleetJwts();
 			dispatch(incrementByAmount(isDPFlow ? 10 : 9));
