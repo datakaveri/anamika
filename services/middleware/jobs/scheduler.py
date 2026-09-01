@@ -271,7 +271,13 @@ class Scheduler:
         vm_id = tee["azure_vm_id"]
         if not vm_id:
             return
-        if now - self._last_power_check.get(tee_id, 0) < config.POWER_RECONCILE_SECONDS:
+        # `None`, not 0, for "never checked". `time.monotonic()` is time since
+        # the host booted, so shortly after a restart it is *smaller* than the
+        # interval and `now - 0` compares as "checked recently" — which delayed
+        # the very first reconcile by the full interval, exactly when a stale
+        # registry is most likely. Observed: nothing until uptime hit 300s.
+        last = self._last_power_check.get(tee_id)
+        if last is not None and now - last < config.POWER_RECONCILE_SECONDS:
             return
         self._last_power_check[tee_id] = now
 

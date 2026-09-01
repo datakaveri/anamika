@@ -1689,6 +1689,22 @@ class TestTheTickDoesNotWalkDeadAddresses(SchedulerTestCase):
         self.assertEqual(store.get_tee("tee-2")["power_state"], "running",
                          "the control plane knew; the registry has to ask")
 
+    def test_the_first_reconcile_is_not_delayed_by_a_full_interval(self):
+        """`time.monotonic()` counts from host boot, so soon after a restart it
+        is smaller than the interval and `now - 0` reads as "checked recently".
+        That postponed the first check by the whole interval — precisely when
+        the registry is most likely to be stale, because it has just been
+        reloaded from disk."""
+        config.WARM_SPARE = 0
+        config.POWER_RECONCILE_SECONDS = 10_000
+        store.update_tee("tee-2", power_state="deallocated",
+                         azure_vm_id="/vm/kanon-tee-2")
+        # A host that booted 90 seconds ago, against a 10000s interval.
+        with patch.object(azure_compute, "power_state", lambda vm_id: "running"), \
+             patch("jobs.scheduler.time.monotonic", lambda: 90.0):
+            self.scheduler._reconcile_powered_off(store.get_tee("tee-2"), 90.0)
+        self.assertEqual(store.get_tee("tee-2")["power_state"], "running")
+
     def test_the_control_plane_is_not_asked_on_every_tick(self):
         """The identity poll is skipped because it is expensive. Replacing it
         with an ARM call per tick would just move the cost."""
