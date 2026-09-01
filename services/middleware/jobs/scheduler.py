@@ -71,6 +71,9 @@ class Scheduler:
         self._dispatch_lock = threading.Lock()
         #: tee_id -> monotonic timestamp of last identity poll.
         self._last_poll: dict[str, float] = {}
+        #: tee_id -> monotonic timestamp of the last control-plane check for a
+        #: TEE we believe is powered off. Bounded by fleet size.
+        self._last_power_check: dict[str, float] = {}
         #: job_id -> monotonic timestamp of last liveness poll for a RUNNING job.
         self._last_liveness: dict[str, float] = {}
         #: tee_id -> monotonic timestamp of the start request, so we don't spam
@@ -242,11 +245,41 @@ class Scheduler:
             # them to `_manage_power`, and a TEE it starts moves to 'starting',
             # which is polled — so the path back into the registry is unchanged.
             if tee["power_state"] == "deallocated":
+                self._reconcile_powered_off(tee, now)
                 continue
             if now - self._last_poll.get(tee_id, 0) < config.IDENTITY_POLL_SECONDS:
                 continue
             self._last_poll[tee_id] = now
             self._poll_tee(tee)
+
+    def _reconcile_powered_off(self, tee: dict, now: float) -> None:
+        """Notice a TEE that is running despite us believing it is not.
+
+        Skipping the identity poll for powered-off machines is what keeps the
+        tick fast, but it also means nothing observes them at all — so a VM
+        started outside the scheduler stays recorded as deallocated forever:
+        never polled, never assigned a job, and billing the entire time. That is
+        not hypothetical; it happened the first time the fleet was powered on by
+        hand for a maintenance task.
+
+        ARM answers instead of dropping the packet, so unlike the identity poll
+        this costs the tick almost nothing. Correcting the record is all that is
+        needed — the normal poll path picks the machine up on the next tick and
+        `_manage_power` then either uses it or trims it as surplus.
+        """
+        tee_id = tee["tee_id"]
+        vm_id = tee["azure_vm_id"]
+        if not vm_id:
+            return
+        if now - self._last_power_check.get(tee_id, 0) < config.POWER_RECONCILE_SECONDS:
+            return
+        self._last_power_check[tee_id] = now
+
+        actual = azure_compute.power_state(vm_id)
+        if actual in ("deallocated", "unknown"):
+            return
+        log.warning("registry: %s is %s but was recorded deallocated", tee_id, actual)
+        store.update_tee(tee_id, power_state=actual)
 
     def _poll_tee(self, tee: dict) -> None:
         tee_id = tee["tee_id"]

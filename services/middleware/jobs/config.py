@@ -85,6 +85,17 @@ JWT_REFRESH_MARGIN_SECONDS = int(os.getenv("SCHED_JWT_REFRESH_MARGIN", "900"))
 #: Registry poll interval per TEE.
 IDENTITY_POLL_SECONDS = int(os.getenv("SCHED_IDENTITY_POLL_SECONDS", "30"))
 
+#: How often to ask the control plane about a TEE we believe is powered off.
+#:
+#: We do not identity-poll those — their addresses blackhole, and waiting out
+#: the timeout on every one of them is what used to block the tick. But without
+#: *some* check, a VM started outside the scheduler (an operator, a script, a
+#: half-finished maintenance window) stays invisible: recorded as deallocated,
+#: never polled, never used, and billing the whole time. Asking ARM is cheap —
+#: it answers rather than dropping the packet — so this closes the drift at a
+#: cost the tick can afford, on a much slower cadence than the identity poll.
+POWER_RECONCILE_SECONDS = int(os.getenv("SCHED_POWER_RECONCILE_SECONDS", "300"))
+
 
 def load_fleet() -> list[dict]:
     """Read `fleet.json`.

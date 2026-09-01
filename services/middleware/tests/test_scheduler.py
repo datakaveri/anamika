@@ -79,6 +79,7 @@ class SchedulerTestCase(unittest.TestCase):
         config.WARM_SPARE = 1
         config.BOOT_DEADLINE_SECONDS = 300
         config.START_RETRY_SECONDS = 60
+        config.POWER_RECONCILE_SECONDS = 10_000  # never reconcile mid-test
         config.JOB_POLL_SECONDS = 300
         config.JOB_STALL_SECONDS = 3600
         config.JOB_MAX_RUNTIME_SECONDS = 0
@@ -1670,6 +1671,36 @@ class TestTheTickDoesNotWalkDeadAddresses(SchedulerTestCase):
 
         self.pump(3)
         self.assertIn("tee-2", self.polled)
+
+    def test_a_tee_running_behind_our_back_is_noticed(self):
+        """Not polling powered-off machines means nothing observes them at all,
+        so a VM started outside the scheduler would stay recorded as
+        deallocated: never polled, never used, and billing the whole time.
+
+        This happened for real — the fleet was powered on by hand for a
+        maintenance task and four confidential VMs ran unnoticed.
+        """
+        config.WARM_SPARE = 0
+        config.POWER_RECONCILE_SECONDS = 0
+        store.update_tee("tee-2", power_state="deallocated",
+                         azure_vm_id="/vm/kanon-tee-2")
+        with patch.object(azure_compute, "power_state", lambda vm_id: "running"):
+            self.pump(3)
+        self.assertEqual(store.get_tee("tee-2")["power_state"], "running",
+                         "the control plane knew; the registry has to ask")
+
+    def test_the_control_plane_is_not_asked_on_every_tick(self):
+        """The identity poll is skipped because it is expensive. Replacing it
+        with an ARM call per tick would just move the cost."""
+        config.WARM_SPARE = 0
+        config.POWER_RECONCILE_SECONDS = 10_000
+        store.update_tee("tee-2", power_state="deallocated",
+                         azure_vm_id="/vm/kanon-tee-2")
+        calls = []
+        with patch.object(azure_compute, "power_state",
+                          lambda vm_id: calls.append(vm_id) or "deallocated"):
+            self.pump(4)
+        self.assertLessEqual(len(calls), 1, f"asked ARM {len(calls)} times")
 
 
 class TestRouteRegistration(unittest.TestCase):
