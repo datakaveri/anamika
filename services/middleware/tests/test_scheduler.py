@@ -778,6 +778,116 @@ class TestALostCallbackDoesNotHangForever(SchedulerTestCase):
             self.assertFalse(self.scheduler._job_alive(job))
 
 
+class TestLivenessKeepsLongJobsAlive(SchedulerTestCase):
+    """A job that is alive must not be reaped for being long.
+
+    `set_fields(job_id)` with no kwargs returned early, so neither the liveness
+    poll nor the chunk receiver ever moved `updated_at` — the stall clock never
+    reset and EVERY running job died at JOB_STALL_SECONDS.
+
+    The existing suite cannot see this: it sets JOB_POLL_SECONDS = 0, which makes
+    the poll always due so the stall branch never runs. These tests use a
+    production-shaped interval, where the poll is *not* due on most ticks.
+    """
+
+    n_tees = 1
+
+    def test_touch_writes_updated_at(self):
+        job_id = self.create_job()
+        before = store.get_job(job_id)["updated_at"]
+        time.sleep(1.1)
+        store.set_fields(job_id)
+        self.assertGreater(store.get_job(job_id)["updated_at"], before,
+                           "set_fields() with no kwargs must still touch updated_at")
+
+    def test_a_live_job_is_not_reaped_when_the_poll_is_not_due(self):
+        config.JOB_POLL_SECONDS = 300      # production-shaped: poll rarely due
+        config.JOB_STALL_SECONDS = 2
+
+        job_id = self.create_job()
+        self.assertTrue(self.settle(lambda: self.state_of(job_id) == model.RUNNING))
+
+        # Mark it polled-just-now and alive, exactly as a real liveness check
+        # would, then let the stall window elapse.
+        self.scheduler._last_liveness[job_id] = time.monotonic()
+        with patch.object(Scheduler, "_job_alive", return_value=True):
+            for _ in range(12):
+                self.scheduler.tick()
+                time.sleep(0.25)
+
+        self.assertEqual(self.state_of(job_id), model.RUNNING,
+                         "a live job was reaped because the stall clock never reset")
+
+
+class TestAnUnkeyedJobDoesNotWedgeTheQueue(SchedulerTestCase):
+    """One unrunnable job must not stop the fleet.
+
+    `_assign` treated "this job has no key" the same as "no TEE is free" and
+    `break`ed out of the FIFO scan. Nothing sweeps QUEUED, so a single unkeyed
+    job blocked every other user's work indefinitely.
+    """
+
+    n_tees = 1
+
+    def test_a_keyed_job_still_runs_behind_an_unkeyed_one(self):
+        blocker = self.create_job(sub="user-a", keyed=False)
+        runnable = self.create_job(sub="user-b")
+
+        self.assertTrue(
+            self.settle(lambda: self.state_of(runnable) in
+                        (model.RUNNING, model.COMPLETED)),
+            f"an unkeyed job blocked the queue; runnable job is "
+            f"{self.state_of(runnable)}",
+        )
+        self.assertEqual(self.state_of(blocker), model.QUEUED)
+
+    def test_an_unkeyed_job_is_eventually_failed_not_left_pending(self):
+        """Skipping it unblocks the queue, but it must not linger as a job the
+        user sees as 'queued' forever."""
+        config.UPLOAD_TTL_SECONDS = 0
+        job_id = self.create_job(keyed=False)
+        self.assertTrue(self.settle(lambda: self.state_of(job_id) == model.FAILED))
+        self.assertIn("no data key", store.get_job(job_id)["error"])
+
+
+class TestResultOutlivesTheEnclave(SchedulerTestCase):
+    """The run's status payload must survive the enclave being deallocated."""
+
+    n_tees = 1
+
+    def test_callback_result_is_stored_and_returned(self):
+        job_id = self.create_job()
+        self.settle(lambda: self.state_of(job_id) == model.RUNNING)
+
+        payload = {"status": "success", "application": "skald-dicom",
+                   "outputs": {"dicom": {"outputBlobUrl": "https://example/out.enc"}}}
+        self.scheduler.complete(job_id, "https://example/out.enc", None, payload)
+
+        resp = self.client.get(f"/jobs/{job_id}", headers=auth_headers("user-a"))
+        body = resp.get_json()
+        self.assertEqual(body["state"], model.COMPLETED)
+        self.assertEqual(
+            body["result"]["outputs"]["dicom"]["outputBlobUrl"],
+            "https://example/out.enc",
+            "the enclave payload must come back on the job record",
+        )
+
+    def test_a_failed_run_still_keeps_its_status(self):
+        """A failure's status explains why — worth more than the error string."""
+        job_id = self.create_job()
+        self.settle(lambda: self.state_of(job_id) == model.RUNNING)
+        self.scheduler.complete(job_id, None, "pipeline exploded",
+                                {"status": "error", "message": "bad config"})
+        self.assertEqual(store.get_result(job_id)["message"], "bad config")
+
+    def test_a_result_is_never_served_to_another_user(self):
+        job_id = self.create_job(sub="user-a")
+        self.settle(lambda: self.state_of(job_id) == model.RUNNING)
+        self.scheduler.complete(job_id, "https://example/out.enc", None,
+                                {"status": "success"})
+        self.assertIsNone(store.latest_result_for_owner("user-b"))
+
+
 class TestOwnership(SchedulerTestCase):
     n_tees = 1
 

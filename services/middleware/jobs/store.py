@@ -16,6 +16,7 @@ Nothing in this module can decrypt anything it stores. See jobs/schema.sql.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sqlite3
@@ -86,7 +87,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
     table-rebuild dance SQLite needs for a DROP COLUMN — and nothing reads them.
     """
     existing = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
-    for column, decl in (("wrapped_key", "BLOB"), ("output_wrapped_key", "BLOB")):
+    for column, decl in (("wrapped_key", "BLOB"), ("output_wrapped_key", "BLOB"),
+                         ("result_json", "TEXT")):
         if column not in existing:
             conn.execute(f"ALTER TABLE jobs ADD COLUMN {column} {decl}")
             logging.warning("migrated jobs table: added %s", column)
@@ -202,9 +204,20 @@ def set_state(job_id: str, to: str, *, detail: str | None = None, **fields: Any)
 
 
 def set_fields(job_id: str, **fields: Any) -> None:
-    """Update columns without a state change (upload progress, digest root...)."""
-    if not fields:
-        return
+    """Update columns without a state change (upload progress, digest root...).
+
+    Called with NO fields it still writes `updated_at`, and that is the whole
+    point of the no-argument form: two callers use it purely to say "this job is
+    making progress, do not reap it" — the liveness poll in the scheduler and the
+    chunk receiver. It used to return early when `fields` was empty, so neither
+    ever moved `updated_at`, the stall clock never reset, and **every** RUNNING
+    job was killed at JOB_STALL_SECONDS whether alive or not — with any upload
+    longer than UPLOAD_TTL_SECONDS failed mid-flight for the same reason.
+
+    The test suite could not see it: it sets JOB_POLL_SECONDS = 0, which makes
+    the liveness poll always due, so the stall branch that depends on this never
+    runs.
+    """
     fields["updated_at"] = now()
     assignments = ", ".join(f"{k} = ?" for k in fields)
     connect().execute(
@@ -343,6 +356,64 @@ def get_wrapped_key(job_id: str) -> dict[str, Any] | None:
     if row is None or row["wrapped_key"] is None:
         return None
     return row
+
+
+def put_result(job_id: str, result: Any) -> None:
+    """Store the enclave's status payload for a finished run.
+
+    Written from the completion callback, which is the last moment this data
+    exists anywhere we can reach: the enclave holds it in `status.json` on a
+    machine the scheduler deallocates minutes later.
+
+    Stored as JSON text and treated as opaque. This service does not interpret
+    the shape — that contract is between the enclave and the browser — so a new
+    application adding fields needs no change here.
+    """
+    if result is None:
+        return
+    connect().execute(
+        "UPDATE jobs SET result_json = ?, updated_at = ? WHERE job_id = ?",
+        (json.dumps(result), now(), job_id),
+    )
+
+
+def get_result(job_id: str) -> Any | None:
+    """The stored enclave payload for a job, or None.
+
+    Returns None rather than raising on unparseable JSON: a corrupt row must not
+    take down the status endpoint for every other job.
+    """
+    row = connect().execute(
+        "SELECT result_json FROM jobs WHERE job_id = ?", (job_id,)
+    ).fetchone()
+    if row is None or not row["result_json"]:
+        return None
+    try:
+        return json.loads(row["result_json"])
+    except ValueError:
+        logging.warning("job %s has unparseable result_json", job_id)
+        return None
+
+
+def latest_result_for_owner(owner_sub: str) -> Any | None:
+    """The most recent stored result belonging to this caller.
+
+    Backs `/enclave/status` for clients that ask "how did my run go" without
+    naming a job. Scoped to the owner so it can never answer with somebody
+    else's run — which is exactly what the singleton endpoint used to do.
+    """
+    row = connect().execute(
+        """SELECT result_json FROM jobs
+           WHERE owner_sub = ? AND result_json IS NOT NULL
+           ORDER BY created_at DESC LIMIT 1""",
+        (owner_sub,),
+    ).fetchone()
+    if row is None or not row["result_json"]:
+        return None
+    try:
+        return json.loads(row["result_json"])
+    except ValueError:
+        return None
 
 
 def drop_wrapped_keys(job_id: str) -> None:

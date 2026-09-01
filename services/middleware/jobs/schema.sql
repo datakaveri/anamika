@@ -49,6 +49,14 @@ CREATE TABLE IF NOT EXISTS jobs (
     output_wrapped_key BLOB,
 
     output_url        TEXT,
+    -- The enclave's own status.json for this run, verbatim, captured from the
+    -- completion callback. It is the ONLY copy that outlives the enclave: the
+    -- original lives on a machine that is deallocated minutes after the job
+    -- finishes, and it carries everything the result view needs that
+    -- `output_url` does not — application, phase, outputs.dicom/image/direct,
+    -- the k-anon parameter grid. Opaque to this service; stored and returned
+    -- unchanged.
+    result_json       TEXT,
     error             TEXT,
     attempts          INTEGER NOT NULL DEFAULT 0,
 

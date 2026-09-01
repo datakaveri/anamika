@@ -47,6 +47,19 @@ from jobs.teeclient import BUNDLE_WAIT_STEP, TeeClient, TeeError
 log = logging.getLogger("scheduler")
 
 
+class UnopenableKeyError(RuntimeError):
+    """This job's data key cannot be opened by this middleware, ever.
+
+    Distinct from every other dispatch failure because it is not about the
+    enclave and retrying cannot help: the key was wrapped for a public key this
+    middleware no longer holds, so no machine in the fleet can decrypt it.
+
+    It happens routinely rather than exceptionally — any middleware code change
+    moves PCR15, which forces a new sealed keypair, so a browser holding a cached
+    /attestation from before the deploy submits a job nobody can open.
+    """
+
+
 class Scheduler:
     def __init__(self, compose_urls: dict[str, str]):
         self._compose_urls = compose_urls
@@ -126,6 +139,8 @@ class Scheduler:
                 live = self._dispatching.get(job["job_id"])
             if live is None or not live.is_alive():
                 self._requeue_or_fail(job, "dispatch thread died")
+
+        self._sweep_unkeyed()
 
         for job in store.jobs_stalled_in(model.UPLOADING, config.UPLOAD_TTL_SECONDS):
             self._terminate(job, model.FAILED, "upload abandoned")
@@ -350,7 +365,16 @@ class Scheduler:
         log.warning("re-attested %s", tee_id)
 
     def _assign(self) -> None:
+        """Hand idle TEEs to queued jobs, oldest first."""
         for job in store.jobs_in_state(model.QUEUED):
+            if job["wrapped_key"] is None:
+                # Unrunnable, not merely unlucky: no enclave can decrypt for a
+                # job with no key, so it can never be claimed. It used to hit the
+                # same `break` as "no free TEE" and wedge the **entire fleet**
+                # indefinitely — nothing sweeps QUEUED, so one such job stopped
+                # every other user's work forever. Skip it and keep scanning.
+                continue
+
             claim = store.claim_tee_for_job(job["job_id"])
             if claim is None:
                 # Nothing free. Queue is FIFO, so stop rather than letting a
@@ -358,6 +382,23 @@ class Scheduler:
                 break
             tee_id, state = claim
             log.warning("assigned job %s -> %s (%s)", job["job_id"], tee_id, state)
+
+    def _sweep_unkeyed(self) -> None:
+        """Fail QUEUED jobs that have sat without a key past the upload TTL.
+
+        Skipping them in `_assign` stops them blocking the queue, but nothing
+        else would ever resolve them — they would accumulate as permanently
+        pending rows that a user sees as "queued" forever. This is the reaper
+        that was missing: QUEUED had no sweeper at all.
+        """
+        for job in store.jobs_stalled_in(model.QUEUED, config.UPLOAD_TTL_SECONDS):
+            if job["wrapped_key"] is not None:
+                continue
+            self._terminate(
+                job, model.FAILED,
+                "no data key was ever supplied for this job, so no enclave could "
+                "run it",
+            )
 
     def _dispatch_ready(self) -> None:
         for job in store.jobs_in_state(model.KEYED):
@@ -431,6 +472,10 @@ class Scheduler:
         try:
             store.set_state(job_id, model.DISPATCHING, detail=f"pushing to {tee['tee_id']}")
         except model.IllegalTransition:
+            # Returning here used to skip the try/finally below, leaking this
+            # job's entry in _dispatching forever.
+            with self._dispatch_lock:
+                self._dispatching.pop(job_id, None)
             return
 
         try:
@@ -469,12 +514,28 @@ class Scheduler:
             store.set_state(job_id, model.RUNNING, started_at=store.now(),
                             detail=f"running on {tee['tee_id']}")
             log.warning("dispatched job %s to %s", job_id, tee["tee_id"])
+        except UnopenableKeyError as e:
+            # Terminal, not retryable. No enclave can open this key, so cycling
+            # the fleet would burn three attempts and report a misleading
+            # "dispatch failed" while poisoning three machines on the way.
+            client.upload_abort(job_id, job["owner_sub"])
+            self._terminate(store.get_job(job_id) or job, model.FAILED, str(e))
         except (TeeError, OSError, ratls.RaTlsError) as e:
             # RaTlsError included deliberately: attestation now happens inside
             # this block, and it must fail closed like any other dispatch
             # failure — requeue onto a different machine, never send the key.
             client.upload_abort(job_id, job["owner_sub"])
             self._requeue_or_fail(store.get_job(job_id) or job, f"dispatch failed: {e}")
+        except Exception as e:
+            # Nothing may escape this thread. An unhandled exception here does
+            # not merely fail the job — it kills the worker silently and leaves
+            # the job in DISPATCHING holding its TEE for the full stall window,
+            # which is how a plain ValueError from an unwrap cost an hour of
+            # fleet capacity and gave the user no reason why.
+            log.exception("unexpected dispatch failure for %s", job_id)
+            client.upload_abort(job_id, job["owner_sub"])
+            self._requeue_or_fail(store.get_job(job_id) or job,
+                                  f"dispatch failed unexpectedly: {type(e).__name__}: {e}")
         finally:
             with self._dispatch_lock:
                 self._dispatching.pop(job_id, None)
@@ -522,7 +583,15 @@ class Scheduler:
 
         data_key = output_key = None
         try:
-            data_key = identity.unwrap(stored["wrapped_key"])
+            try:
+                data_key = identity.unwrap(stored["wrapped_key"])
+            except Exception as e:
+                raise UnopenableKeyError(
+                    "this job's data key was wrapped for a different middleware "
+                    "key and cannot be opened. Reload the page so the browser "
+                    "fetches the current attestation, then submit the job again."
+                ) from e
+
             rewrapped = {
                 "wrapped_key": _rsa_wrap(verified.public_key, data_key),
                 "output_wrapped_key": None,
@@ -655,15 +724,27 @@ class Scheduler:
         spool.destroy(job_id)
         log.warning("job %s -> %s: %s", job_id, state, reason)
 
-    def complete(self, job_id: str, output_url: str | None, error: str | None) -> None:
+    def complete(self, job_id: str, output_url: str | None, error: str | None,
+                 result: object | None = None) -> None:
         """Handle the enclave's completion callback. Called from the request
         thread, not the tick — completion should be visible to the user
-        immediately, not up to a tick later."""
+        immediately, not up to a tick later.
+
+        `result` is the enclave's own status payload. This callback is the last
+        moment it exists anywhere reachable: it lives in status.json on a machine
+        the scheduler deallocates minutes later, and it carries everything the
+        result view needs that `output_url` does not. Stored before the state
+        change so a reader that sees COMPLETED always finds the result with it.
+        """
         job = store.get_job(job_id)
         if job is None:
             return
         if job["state"] in model.TERMINAL:
             return
+        # Stored even on the failure path: a failed run's status explains *why*,
+        # and that is worth more to the user than the bare error string.
+        if result is not None:
+            store.put_result(job_id, result)
         if error:
             self._requeue_or_fail(job, f"enclave reported failure: {error}")
             return

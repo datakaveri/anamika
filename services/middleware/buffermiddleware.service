@@ -18,6 +18,20 @@ Environment=JWT_VERIFY=0
 Environment=AZURE_COMPUTE_DRY_RUN=0
 Environment=SCHED_IDLE_DEALLOCATE_SECONDS=300
 
+# The privacy/LLM service (AnonAgent). Its defaults in routes/privacy.py are a
+# docker-bridge address (172.19.0.6) that only resolved inside the network the
+# OLD middleware shared with it, plus a public fallback that no longer points at
+# the machine. Neither is reachable from this VM, so /privacy/scan failed here
+# from the day it was built.
+#
+# AnonAgent lives in japaneast on 172.16.0.4; this VM is in centralindia on
+# 10.30.0.0/16, and the two VNets are not peered — so the public address is the
+# only route today, and it is the primary rather than the fallback to avoid
+# paying a doomed connection attempt on every request. The private address is
+# kept as the fallback so peering the VNets later is a one-line swap.
+Environment=LLM_SERVICE_URL=http://20.222.17.238:5000
+Environment=LLM_SERVICE_URL_FALLBACK=http://172.16.0.4:5000
+
 # This host is a confidential VM, so the middleware measures its own code into
 # PCR15 and unseals its keypair at startup. Set to 0 only for a non-TEE
 # development host, where /attestation will then return 503 — which is correct,

@@ -181,7 +181,7 @@ def register_job_routes(app, scheduler):
         job_id = store.create_job(owner_sub, application, ingest_mode, fmt=fmt)
         store.set_fields(
             job_id,
-            config_ciphertext=str(config_ciphertext).encode("utf-8"),
+            config_ciphertext=_ciphertext_json(config_ciphertext),
             urls_ciphertext=_ciphertext_json(body.get("urls_ciphertext")),
             base_iv=body.get("base_iv"),
             output_base_iv=body.get("output_base_iv"),
@@ -392,6 +392,18 @@ def register_job_routes(app, scheduler):
             body["output_url"] = job["output_url"]
         if job["error"]:
             body["error"] = job["error"]
+
+        # The enclave's own status payload for this run, captured at completion.
+        #
+        # This is what makes the job record a complete answer. Without it a
+        # client had to ask the singleton /enclave/status for the actual result —
+        # an endpoint that answers about whichever enclave replied, returns
+        # nothing once that machine is deallocated, and can hand back another
+        # user's run. Returned for any state that has one, so a failed run can
+        # still explain itself.
+        result = store.get_result(job_id)
+        if result is not None:
+            body["result"] = result
         return jsonify(body), 200
 
     @app.route("/jobs", methods=["GET"])
@@ -483,7 +495,14 @@ def register_job_routes(app, scheduler):
             return _err("Unauthorized", "Invalid callback credentials.", 401)
 
         body = request.get_json(silent=True) or {}
-        scheduler.complete(job_id, body.get("output_url"), body.get("error"))
+        scheduler.complete(
+            job_id,
+            body.get("output_url"),
+            body.get("error"),
+            # The enclave's status.json, verbatim. Optional so an older enclave
+            # that does not send it still completes jobs normally.
+            body.get("result"),
+        )
         return jsonify({"ok": True}), 200
 
     # ── Fleet ─────────────────────────────────────────────────────────────────

@@ -22,7 +22,20 @@ CORS(
                 "https://spider.p3dx.iudx.org.in"
             ],
             "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
-            "allow_headers": ["Content-Type", "Authorization", "X-Requested-With", "X-Chunk-SHA256"],
+            # X-Chunk-Plaintext-SHA256 is as required as X-Chunk-SHA256 — the
+            # upload path rejects a chunk without it — but it was added to the
+            # protocol and not to this list, so every browser upload died in
+            # preflight with a CORS error that named the header and nothing else.
+            # A non-browser client (curl, the e2e script) sails past preflight
+            # entirely, which is why this survived until someone uploaded from a
+            # real page.
+            "allow_headers": [
+                "Content-Type",
+                "Authorization",
+                "X-Requested-With",
+                "X-Chunk-SHA256",
+                "X-Chunk-Plaintext-SHA256",
+            ],
             "expose_headers": ["Content-Type", "Authorization", "Content-Disposition"],
             "supports_credentials": True,
             "max_age": 3600
@@ -82,23 +95,86 @@ def _get_username_from_jwt() -> str | None:
         return None
 
 
-def forward_request(method, path):
-    url = f"{ENCLAVE_131_BASE}{path}"
-    payload = request.get_json(silent=True) or {}
+def _enclave_base_for_caller():
+    """Base URL of the enclave running THIS caller's job, or the configured one.
 
-    logging.warning(f"FORWARD → {method} {path}")
-    logging.warning(f"Payload: {payload}")
+    `ENCLAVE_131_BASE` is a single hardcoded address from the days when there was
+    one enclave. In a fleet it is wrong twice over:
+
+      * the named node is deallocated whenever it is idle, so proxying to it
+        returns a 30-second connect timeout and a "Broker Error" 502; and
+      * worse, when it *is* up but running someone else's job, it answers about
+        that job — silently wrong status rather than an error.
+
+    Both were masked until recently by a scheduler bug that left the whole fleet
+    powered on, which kept the hardcoded node alive and, by luck, usually the one
+    running the caller's job.
+
+    Resolving through the caller's own job fixes both: the answer comes from the
+    machine actually executing their work, or not at all.
+    """
+    sub = _get_username_from_jwt()
+    if not sub:
+        return ENCLAVE_131_BASE, None
+
+    try:
+        from jobs import model, store
+
+        # Two passes, and the second one matters more than it looks.
+        #
+        # A job in HOLDS_TEE is unambiguous — that enclave is running it now. But
+        # the page fetches its output *on COMPLETED*, by which point the job holds
+        # nothing, and falling through to the configured address returns whatever
+        # unrelated run last touched that machine. That is how a DICOM job came
+        # back with a k-anon status carrying no outputs.dicom at all: right shape,
+        # wrong run.
+        #
+        # `jobs.tee_id` survives completion, so the finished job still knows which
+        # enclave produced its result. Reading from there is correct until that
+        # enclave is deallocated and its status.json goes with it — the residual
+        # gap that wants the completion callback to carry the payload.
+        recent = store.list_jobs(sub, limit=10)
+        for job in recent:
+            if job["state"] in model.HOLDS_TEE and job["tee_id"]:
+                tee = store.get_tee(job["tee_id"])
+                if tee and tee["base_url"]:
+                    return tee["base_url"], job["tee_id"]
+
+        for job in recent:
+            if job["tee_id"]:
+                tee = store.get_tee(job["tee_id"])
+                if tee and tee["base_url"]:
+                    return tee["base_url"], job["tee_id"]
+    except Exception as e:
+        # Never fail the proxy over a lookup problem — fall back to the
+        # configured address, which is what this did unconditionally before.
+        logging.warning("could not resolve the caller's enclave: %s", e)
+
+    return ENCLAVE_131_BASE, None
+
+
+def forward_request(method, path):
+    base, tee_id = _enclave_base_for_caller()
+    url = f"{base}{path}"
+    payload = request.get_json(silent=True) or {}
+    logging.warning("FORWARD → %s %s via %s", method, path, tee_id or "configured base")
+
+    # (connect, read). A 3-second connect ceiling matters because the common
+    # failure here is a deallocated enclave, which does not refuse the connection
+    # — it black-holes it. At the old flat 30s every poll from a page that polls
+    # on a timer stacked up a half-minute hang before reporting the same error.
+    timeouts = (3, 30)
 
     try:
         if method == "GET":
-            resp = requests.get(url, params=request.args, timeout=30)
+            resp = requests.get(url, params=request.args, timeout=timeouts)
 
         elif method == "POST":
             resp = requests.post(
                 url,
                 json=payload,
                 headers={"Content-Type": "application/json"},
-                timeout=30
+                timeout=timeouts
             )
         else:
             return jsonify({"error": "Method not supported"}), 405
@@ -110,7 +186,20 @@ def forward_request(method, path):
         )
 
     except requests.exceptions.RequestException as e:
-        logging.error(f"Forwarding failed: {e}")
+        logging.error("Forwarding %s %s to %s failed: %s", method, path, url, e)
+        if tee_id is None:
+            # No job of the caller's is holding an enclave, so this was a guess at
+            # the configured address and it did not answer. Say that, rather than
+            # surfacing a connection trace about a machine the user has no reason
+            # to have heard of.
+            return jsonify({
+                "title": "No active run",
+                "description": (
+                    "No enclave is currently running a job for you, so there is "
+                    "no live status to report. A finished run's results come from "
+                    "the job record, not from here."
+                ),
+            }), 409
         return jsonify({
             "title": "Broker Error",
             "description": str(e)
@@ -118,8 +207,16 @@ def forward_request(method, path):
 
 
 def forward_pipeline_request(method, path, timeout=300):
-    """Forward pipeline/run requests to TEE VM, injecting username from JWT."""
-    url = f"{ENCLAVE_131_BASE}{path}"
+    """Forward pipeline/run requests to the caller's TEE, injecting their username.
+
+    Resolves the target the same way every other proxy route does. It used to
+    hardcode ENCLAVE_131_BASE, which in a fleet means one of two wrong answers:
+    the named node is deallocated (a 30-second hang, then a 502), or it is up
+    running somebody else's job and answers about *that* run.
+    """
+    base, tee_id = _enclave_base_for_caller()
+    url = f"{base}{path}"
+    logging.warning("PIPELINE → %s %s via %s", method, path, tee_id or "configured base")
     payload = request.get_json(silent=True) or {}
 
     username = _get_username_from_jwt()
@@ -395,7 +492,36 @@ def proxy_bundle_upload():
 
 @app.route("/enclave/status", methods=["GET"])
 def proxy_status():
-    return forward_request("GET", "/enclave/status")
+    """This caller's run status — live from their enclave, or stored.
+
+    Prefers the enclave that ran the caller's job, because only it has the live
+    view while a pipeline is in flight. But an enclave is deallocated minutes
+    after finishing, so once it is gone the live answer is either a timeout or
+    another user's run. In that case serve the copy captured from the completion
+    callback, which is scoped to this caller by construction.
+
+    `GET /jobs/<id>` is the better endpoint — it names the run rather than
+    guessing at "the caller's latest" — and this exists for clients that have not
+    moved to it.
+    """
+    live = forward_request("GET", "/enclave/status")
+    status = live[1] if isinstance(live, tuple) else getattr(live, "status_code", 200)
+    if status < 400:
+        return live
+
+    sub = _get_username_from_jwt()
+    if sub:
+        try:
+            from jobs import store
+            stored = store.latest_result_for_owner(sub)
+        except Exception as e:
+            logging.warning("could not read a stored result for %s: %s", sub, e)
+            stored = None
+        if stored is not None:
+            logging.warning("serving stored result for %s (enclave unreachable)", sub)
+            return jsonify(stored), 200
+
+    return live
 
 
 def _stream_output_blob(blob_url: str):
