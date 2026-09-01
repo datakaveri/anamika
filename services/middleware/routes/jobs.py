@@ -29,6 +29,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import json
 import logging
 import os
 
@@ -50,6 +51,26 @@ MAX_TOTAL_BYTES  = {
 #: RSA-2048 OAEP output is exactly 256 bytes. Anything else is not a wrapped key
 #: for these enclaves, and rejecting it here beats a decrypt failure at dispatch.
 WRAPPED_KEY_BYTES = int(os.getenv("WRAPPED_KEY_BYTES", "256"))
+
+
+def _ciphertext_json(value) -> bytes | None:
+    """Serialise a client-supplied ciphertext blob to canonical JSON bytes.
+
+    `str()` was doing this, and it is wrong the moment the client sends an
+    object rather than a pre-serialised string: `str({"blobUrl": "..."})` is a
+    Python repr with single quotes, which is not JSON. Nothing here noticed —
+    the value is opaque to us — and it surfaced three hops away as the enclave
+    failing to read its own bundle with "'str' object has no attribute 'get'",
+    a message that points nowhere near this line.
+
+    Accepts either shape: a dict/list is dumped, a string is assumed to already
+    be JSON text and passed through unchanged.
+    """
+    if value is None:
+        return None
+    if isinstance(value, (dict, list)):
+        return json.dumps(value).encode("utf-8")
+    return str(value).encode("utf-8")
 
 
 def _err(title: str, description: str, code: int):
@@ -161,8 +182,7 @@ def register_job_routes(app, scheduler):
         store.set_fields(
             job_id,
             config_ciphertext=str(config_ciphertext).encode("utf-8"),
-            urls_ciphertext=(str(body["urls_ciphertext"]).encode("utf-8")
-                             if body.get("urls_ciphertext") else None),
+            urls_ciphertext=_ciphertext_json(body.get("urls_ciphertext")),
             base_iv=body.get("base_iv"),
             output_base_iv=body.get("output_base_iv"),
             filename=body.get("filename"),
@@ -237,7 +257,7 @@ def register_job_routes(app, scheduler):
         # first call after creation, so it is the earliest point the client can
         # encrypt that URL. Still opaque to us — we store the ciphertext.
         if body.get("urls_ciphertext"):
-            fields["urls_ciphertext"] = str(body["urls_ciphertext"]).encode("utf-8")
+            fields["urls_ciphertext"] = _ciphertext_json(body["urls_ciphertext"])
         store.set_fields(job_id, **fields)
         if job["state"] == model.CREATED:
             store.set_state(job_id, model.UPLOADING, detail="upload started")

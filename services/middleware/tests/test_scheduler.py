@@ -37,7 +37,7 @@ from flask import Flask  # noqa: E402
 
 from jobs import azure_compute, config, model, spool, store  # noqa: E402
 from jobs.scheduler import Scheduler  # noqa: E402
-from jobs.teeclient import TeeClient, TeeError, public_key_fingerprint  # noqa: E402
+from jobs.teeclient import BUNDLE_WAIT_STEP, TeeClient, TeeError, public_key_fingerprint  # noqa: E402
 from routes.jobs import register_job_routes  # noqa: E402
 from tests.mock_enclave import MockEnclave  # noqa: E402
 from tests.test_ratls import EnclaveStub, make_cert  # noqa: E402
@@ -602,6 +602,180 @@ class TestWaitsForTheDeployToBeReady(unittest.TestCase):
             with self.assertRaises(TeeError) as ctx:
                 self.client().wait_until_ready_for_bundle("j1", timeout=1)
         self.assertIn("did not reach the bundle wait", str(ctx.exception))
+
+
+class TestCiphertextSerialisation(SchedulerTestCase):
+    """The ciphertext the browser hands us must reach the enclave as JSON.
+
+    It used to be stored with `str()`, which is correct for a pre-serialised
+    string and silently wrong for an object: `str({"blobUrl": "..."})` is a
+    Python repr with single quotes. Nothing in the middleware noticed, because
+    the value is deliberately opaque here — it surfaced three hops away as the
+    enclave rejecting its own bundle with "'str' object has no attribute 'get'",
+    a message pointing nowhere near the cause. Four real jobs died on it.
+    """
+
+    def _urls_of(self, job_id: str):
+        import json as _json
+        raw = store.get_job(job_id)["urls_ciphertext"]
+        return _json.loads(raw.decode())
+
+    def _create(self, urls):
+        body = {
+            "application": "skald",
+            "ingest_mode": model.INGEST_BLOB,
+            "config_ciphertext": "gAAAAA-fake",
+            "urls_ciphertext": urls,
+            "wrapped_key": base64.b64encode(b"\xab" * 256).decode(),
+        }
+        resp = self.client.post("/jobs", json=body, headers=auth_headers("user-a"))
+        self.assertEqual(resp.status_code, 201, resp.get_data(as_text=True))
+        return resp.get_json()["job_id"]
+
+    def test_an_object_is_stored_as_json_not_a_python_repr(self):
+        job_id = self._create({"blobUrl": "gAAAA-blob", "keyVaultUrl": "gAAAA-kv"})
+        self.assertEqual(self._urls_of(job_id),
+                         {"blobUrl": "gAAAA-blob", "keyVaultUrl": "gAAAA-kv"})
+
+    def test_a_json_string_still_round_trips(self):
+        """Older clients send it pre-serialised; both shapes must work."""
+        job_id = self._create('{"blobUrl": "gAAAA-blob"}')
+        self.assertEqual(self._urls_of(job_id), {"blobUrl": "gAAAA-blob"})
+
+    def test_the_bundle_carries_encrypted_urls_as_an_object(self):
+        """The shape the enclave actually indexes into. A string here is what
+        broke it: payload['encryptedUrls'].get('blobUrl') needs a mapping."""
+        job_id = self._create({"blobUrl": "gAAAA-blob"})
+        job = store.get_job(job_id)
+        bundle = self.scheduler._build_bundle(
+            job, {"wrapped_key": b"\xab" * 256, "output_wrapped_key": None}
+        )
+        urls = bundle["payload"]["encryptedUrls"]
+        self.assertIsInstance(urls, dict,
+                              "the enclave indexes into this; a string breaks it")
+        self.assertEqual(urls.get("blobUrl"), "gAAAA-blob")
+
+
+class TestHealthDoesNotDependOnACachedToken(SchedulerTestCase):
+    """An enclave with a stale cached attestation is still dispatchable.
+
+    Health used to require `jwt_exp > now`. That was right when the browser
+    consumed enclave tokens through /fleet/keys, and wrong the moment the
+    middleware started attesting each enclave fresh over RA-TLS at dispatch —
+    nothing reads the cached token any more.
+
+    Left in, it deadlocked the whole fleet: eight hours after the last deploy
+    (or immediately after one, since deploy clears jwt-response.txt) every node
+    reported "unattested", no job could be claimed, and the scheduler answered
+    the growing queue by starting all five machines and assigning to none. A real
+    job sat QUEUED while the entire fleet powered on around it.
+    """
+
+    n_tees = 1
+
+    def test_a_job_is_dispatched_to_an_enclave_with_an_expired_token(self):
+        for mock in self.mocks:
+            mock.jwt_exp = store.now() - 3600      # expired an hour ago
+
+        job_id = self.create_job()
+        self.assertTrue(
+            self.settle(lambda: self.state_of(job_id) in
+                        (model.RUNNING, model.COMPLETED)),
+            f"an expired cached token blocked dispatch: {self.state_of(job_id)}",
+        )
+
+    def test_health_is_ok_when_the_enclave_answers_with_a_key(self):
+        for mock in self.mocks:
+            mock.jwt_exp = store.now() - 3600
+        self.pump(3)
+        self.assertEqual(store.get_tee("tee-1")["health"], "ok")
+
+    def test_an_enclave_with_no_keypair_is_still_unattested(self):
+        """The check that remains: a node that cannot name a public key has
+        nothing to dispatch to."""
+        for mock in self.mocks:
+            mock.public_key = None
+        self.pump(3)
+        self.assertEqual(store.get_tee("tee-1")["health"], "unattested")
+
+
+class TestAFailedDispatchDoesNotPoisonAnEnclave(unittest.TestCase):
+    """A dispatch that fails after deploy must not remove a machine from the fleet.
+
+    The enclave clears its state only on a successful step 11, or when a new
+    deploy restarts the service. So a dispatch that fails after deploy leaves it
+    parked at the bundle wait indefinitely — the wait raises on timeout and
+    nothing resets the step.
+
+    Counting that as busy deadlocked the node: busy -> health never returns to
+    "ok" -> claim_tee_for_job skips it -> it can never receive the deploy that
+    would have cleared it. One failed dispatch cost a machine until someone
+    power-cycled it, and a job retrying across the fleet poisoned every node it
+    touched — which is exactly what four consecutive live jobs did.
+    """
+
+    def busy_at(self, step):
+        with patch.object(TeeClient, "state", return_value={"step": step}):
+            return Scheduler._enclave_busy(TeeClient("tee-x", "http://127.0.0.1:9"))
+
+    def test_an_abandoned_bundle_wait_is_reclaimable(self):
+        self.assertFalse(self.busy_at(BUNDLE_WAIT_STEP),
+                         "a node parked at the bundle wait is stranded, not busy")
+
+    def test_real_work_still_counts_as_busy(self):
+        """Steps 8-10 are decrypting and computing. Redeploying there destroys
+        work that is genuinely in flight."""
+        for step in (8, 9, 10):
+            self.assertTrue(self.busy_at(step), f"step {step} must count as busy")
+
+    def test_deploy_in_progress_still_counts_as_busy(self):
+        for step in (1, 2, 5):
+            self.assertTrue(self.busy_at(step), f"step {step} must count as busy")
+
+    def test_idle_and_complete_are_not_busy(self):
+        self.assertFalse(self.busy_at(0))
+        self.assertFalse(self.busy_at(11))
+
+    def test_an_unreadable_state_fails_closed(self):
+        """Failing open costs a job; failing closed costs a scheduling round."""
+        with patch.object(TeeClient, "state", side_effect=TeeError("unreachable")):
+            self.assertTrue(
+                Scheduler._enclave_busy(TeeClient("tee-x", "http://127.0.0.1:9")))
+
+
+class TestALostCallbackDoesNotHangForever(SchedulerTestCase):
+    """A finished enclave must not read as "still working".
+
+    Step 11 is "Secure Computation Complete". Counting it as alive turned a lost
+    completion callback into a permanent hang: the enclave sat at 11 still
+    reporting our job id, every liveness poll reset the stall clock, and the job
+    stayed RUNNING with nothing left to advance it. That is not hypothetical —
+    it happened to a real job while the fleet was still calling back to a
+    middleware address that had been deleted.
+    """
+
+    n_tees = 1
+
+    def test_a_finished_enclave_is_not_reported_alive(self):
+        job = {"job_id": "job-1", "tee_id": "tee-1"}
+        with patch.object(TeeClient, "state",
+                          return_value={"step": 11, "job_id": "job-1"}):
+            self.assertFalse(self.scheduler._job_alive(job),
+                             "a completed enclave must not keep the stall clock alive")
+
+    def test_a_working_enclave_is_still_alive(self):
+        job = {"job_id": "job-1", "tee_id": "tee-1"}
+        for step in (1, 7, 10):
+            with patch.object(TeeClient, "state",
+                              return_value={"step": step, "job_id": "job-1"}):
+                self.assertTrue(self.scheduler._job_alive(job),
+                                f"step {step} is real work in flight")
+
+    def test_an_enclave_working_on_another_job_is_not_ours(self):
+        job = {"job_id": "job-1", "tee_id": "tee-1"}
+        with patch.object(TeeClient, "state",
+                          return_value={"step": 9, "job_id": "someone-else"}):
+            self.assertFalse(self.scheduler._job_alive(job))
 
 
 class TestOwnership(SchedulerTestCase):

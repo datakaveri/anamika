@@ -42,7 +42,7 @@ from cryptography.hazmat.primitives.asymmetric import padding
 import attest
 from enclave import identity
 from jobs import azure_compute, config, model, ratls, spool, store
-from jobs.teeclient import TeeClient, TeeError
+from jobs.teeclient import BUNDLE_WAIT_STEP, TeeClient, TeeError
 
 log = logging.getLogger("scheduler")
 
@@ -186,7 +186,21 @@ class Scheduler:
         reported = state.get("job_id")
         if reported and reported != job["job_id"]:
             return False
-        return 0 < step <= 11
+
+        # Step 11 is "Secure Computation Complete" — finished, not working. It
+        # used to count as alive, which turned a lost completion callback into a
+        # permanent hang: the enclave sat at 11 reporting our job id, every
+        # liveness poll said "alive" and reset the stall clock, and the job
+        # stayed RUNNING forever with nothing left to advance it. Exactly that
+        # happened when the fleet was still calling back to a middleware address
+        # that no longer existed.
+        #
+        # Reporting it as not-alive lets the stall detector do its job. That
+        # still ends in a requeue or failure rather than recovering the result —
+        # the enclave has genuinely finished and its output is in blob storage —
+        # but a bounded, visible failure beats a job that hangs until someone
+        # notices by hand.
+        return 0 < step < 11
 
     def _refresh_registry(self) -> None:
         now = time.monotonic()
@@ -225,7 +239,24 @@ class Scheduler:
 
         self._starting.pop(tee_id, None)
         jwt_exp = int(identity.get("jwt_exp") or 0)
-        healthy = bool(identity.get("public_key_pem")) and jwt_exp > store.now()
+
+        # Health is reachability plus a keypair — NOT a live cached attestation.
+        #
+        # This used to require `jwt_exp > now`, which made sense when the browser
+        # consumed enclave tokens through /fleet/keys and a stale one was
+        # genuinely useless. Nothing reads that cached token any more: the
+        # middleware attests each enclave *fresh*, over the RA-TLS channel it is
+        # about to send the key on, at dispatch. Requiring an unexpired copy of a
+        # token we will not use meant that once the fleet's tokens aged out —
+        # eight hours, or one deploy, since the deploy clears jwt-response.txt —
+        # every enclave went "unattested", no job could be claimed, and the
+        # scheduler responded to the growing queue by starting all five machines
+        # and then assigning to none of them.
+        #
+        # A node that answers /enclave/identity with a public key can receive a
+        # dispatch. Whether it is genuinely our enclave running our code is
+        # decided at dispatch by attest.verify, which fails closed.
+        healthy = bool(identity.get("public_key_pem"))
 
         health = "ok" if healthy else "unattested"
         if healthy and tee["current_job_id"] is None and self._enclave_busy(client):
@@ -253,17 +284,40 @@ class Scheduler:
 
     @staticmethod
     def _enclave_busy(client: TeeClient) -> bool:
-        """True while the enclave is mid-pipeline.
+        """True while the enclave is doing work that a redeploy would destroy.
 
         The enclave reports progress as a step number: 0 is "Inactive" and 11 is
-        the final "Secure Computation Complete", so anything strictly between
-        them means work is in flight. An unreadable state is treated as busy —
-        failing closed costs a scheduling round, failing open costs a job.
+        the final "Secure Computation Complete". An unreadable state is treated
+        as busy — failing closed costs a scheduling round, failing open costs a
+        job.
+
+        **The bundle wait is deliberately excluded, and this is not a detail.**
+        The enclave only clears its state on a successful step 11 or when a new
+        deploy restarts the service. So a dispatch that fails *after* deploy —
+        attestation refused, bundle rejected, our process killed — leaves the
+        enclave parked at the bundle wait forever: `wait_for_bundle_from_ui`
+        raises after its timeout and nothing resets the step.
+
+        Counting that as busy created a deadlock. The node reported "busy", so
+        health never returned to "ok", so `claim_tee_for_job` skipped it, so it
+        could never receive the deploy that would have cleared it. One failed
+        dispatch removed a machine from the fleet until someone power-cycled it,
+        and a job retrying across the fleet poisoned every node it touched.
+
+        Excluding it is safe because the bundle wait is a state only *we* put
+        the enclave into and only we can advance: nothing has been decrypted, no
+        data key has been delivered, and there is no work to destroy. Mutual
+        exclusion between jobs does not rest on this check anyway — a TEE holding
+        a job is unclaimable via `current_job_id` and HOLDS_TEE regardless.
+        Steps 8-10, where the enclave is actually decrypting and computing, still
+        count as busy, because clobbering those would destroy real work.
         """
         try:
             step = int(client.state().get("step", 0))
         except (TeeError, TypeError, ValueError):
             return True
+        if step == BUNDLE_WAIT_STEP:
+            return False
         return 0 < step < 11
 
     def _refresh_attestation(self, tee_id: str, client: TeeClient) -> None:
