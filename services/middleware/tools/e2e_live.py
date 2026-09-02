@@ -12,8 +12,8 @@ decrypting all of it.
 Deliberately mirrors the browser's sequence, so a divergence here is a
 divergence the UI would hit:
 
-    GET  /fleet/keys      verify attestation, take the key FROM the token
-    POST /jobs            wrap for every attested TEE, submit
+    GET  /attestation     verify the middleware, take the key FROM the token
+    POST /jobs            wrap once for the middleware, submit
     PUT  .../chunk/N      AES-GCM ciphertext, AAD bound to job_id
     POST .../complete     queued
     GET  /jobs/<id>       watch it get assigned, dispatched, run
@@ -90,12 +90,12 @@ def wrap(key: bytes, public_key) -> str:
 
 
 def key_from_token(maa_jwt: str) -> tuple[str, object]:
-    """Extract the enclave public key from inside the attestation token.
+    """Extract the public key from inside the attestation token.
 
     This is the browser's contract and the reason the whole design holds: the
-    key is taken from the MAA-signed token, never from the middleware's copy.
-    We compare the two and abort on mismatch — a middleware that substituted its
-    own key would be able to read every dataset.
+    key is taken from the MAA-signed token, never from the copy returned beside
+    it. We compare the two and abort on mismatch — a middleware that substituted
+    its own key would be able to read every dataset.
     """
     payload = maa_jwt.split(".")[1]
     payload += "=" * (-len(payload) % 4)
@@ -116,24 +116,21 @@ def main() -> int:
     args = ap.parse_args()
     sub = args.user
 
-    print("1. fetching fleet keys")
-    r = requests.get(f"{BASE}/fleet/keys", headers=headers(sub), timeout=30)
-    r.raise_for_status()
-    tees = r.json()["tees"]
-    if not tees:
-        print("   no attested TEEs -- nothing to run against")
+    print("1. attesting the middleware")
+    r = requests.get(f"{BASE}/attestation", headers=headers(sub), timeout=300)
+    if r.status_code == 503:
+        print("   this middleware cannot attest itself -- refusing to send data")
         return 1
+    r.raise_for_status()
+    att = r.json()
 
-    verified = {}
-    for t in tees:
-        inner, pub = key_from_token(t["maa_jwt"])
-        if inner != t["public_key_pem"].strip():
-            raise SystemExit(f"{t['tee_id']}: key in token != key from middleware; refusing")
-        fp = hashlib.sha256(base64.b64decode(inner)).hexdigest()
-        if fp != t["key_fingerprint"]:
-            raise SystemExit(f"{t['tee_id']}: fingerprint mismatch; refusing")
-        verified[t["tee_id"]] = pub
-        print(f"   {t['tee_id']}: attested, key matches token, fp {fp[:16]}")
+    inner, middleware_pub = key_from_token(att["maa_jwt"])
+    if inner != att["public_key"].strip():
+        raise SystemExit("key in token != key beside it; refusing")
+    fp = hashlib.sha256(base64.b64decode(inner)).hexdigest()
+    if fp != att["fingerprint"]:
+        raise SystemExit("fingerprint mismatch; refusing")
+    print(f"   attested, key matches token, fp {fp[:16]}")
 
     print("2. generating keys and encrypting")
     data_key, output_key = AESGCM.generate_key(256), AESGCM.generate_key(256)
@@ -163,17 +160,11 @@ def main() -> int:
         },
     }).encode()
 
-    wrapped_keys = {
-        tee_id: {
-            "key_fingerprint": hashlib.sha256(
-                base64.b64decode(next(t["public_key_pem"] for t in tees if t["tee_id"] == tee_id))
-            ).hexdigest(),
-            "wrapped_key": wrap(data_key, pub),
-            "output_wrapped_key": wrap(output_key, pub),
-        }
-        for tee_id, pub in verified.items()
-    }
-    print(f"   wrapped the data key for {len(wrapped_keys)} TEE(s)")
+    # One wrap, for the middleware — not one per TEE. The enclave that will run
+    # this job has not been chosen yet and does not need to be: the middleware
+    # re-wraps under the enclave's freshly attested key at dispatch. Wrapping
+    # per TEE could not survive enclaves minting ephemeral per-run keypairs.
+    print(f"   wrapping for the middleware, fp {fp[:16]}")
 
     print("3. creating job")
     body = {
@@ -185,13 +176,15 @@ def main() -> int:
         "config_ciphertext": fernet_encrypt(pipeline_config, data_key),
         "base_iv": base64.b64encode(base_iv).decode(),
         "output_base_iv": base64.b64encode(output_base_iv).decode(),
-        "wrapped_keys": wrapped_keys,
+        "wrapped_key": wrap(data_key, middleware_pub),
+        "output_wrapped_key": wrap(output_key, middleware_pub),
     }
     r = requests.post(f"{BASE}/jobs", json=body, headers=headers(sub), timeout=30)
     if r.status_code != 201:
         raise SystemExit(f"job creation failed: {r.status_code} {r.text}")
-    job_id = r.json()["job_id"]
-    print(f"   job_id {job_id}, wrapped for {r.json()['wrapped_for']}")
+    created = r.json()
+    job_id = created["job_id"]
+    print(f"   job_id {job_id}, keyed={created.get('keyed')}")
 
     # blobUrl has to name this job's own upload, and job_id only exists now --
     # which is why /upload/init accepts the URL bundle rather than only /jobs.
