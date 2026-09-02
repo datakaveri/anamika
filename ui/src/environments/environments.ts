@@ -32,15 +32,23 @@ export const inference_visualizer = {
 };
 
 // Middleware base URL — BufferMiddleware-CVM, the middleware's own SEV-SNP
-// confidential VM. gunicorn binds 0.0.0.0:4000, so addressing it by IP means
-// port 4000 over plain http; there is no TLS terminator in front of a bare IP.
+// confidential VM, behind Caddy terminating TLS on the VM itself.
+//
+// It MUST be https. This app is served over https from spider.p3dx.iudx.org.in,
+// and a page loaded over https cannot call a plain http address at all —
+// browsers block active mixed content outright, with no warning the user can
+// dismiss. The previous value here (http://4.240.9.35:4000) therefore could not
+// work from the deployed site; it worked only from `npm run dev` on
+// http://localhost:5173, which is itself http.
 //
 // The previous host (20.207.206.172) was the non-confidential middleware and is
 // stopped — its scheduler competed with this one for the same enclave fleet.
 //
-// Override with VITE_TEE_URL in .env.local to point at a local mock.
+// Override with VITE_TEE_URL in .env.local to point at a local mock. The
+// default is the real deployment rather than an env var someone has to remember
+// at build time: a build that forgets it should still be correct.
 export const tee_url={
-	url: import.meta.env.VITE_TEE_URL || "http://4.240.9.35:4000",
+	url: import.meta.env.VITE_TEE_URL || "https://buffer-middleware.iudx.org.in",
 }
 
 /**
