@@ -17,7 +17,6 @@ import AccountTreeIcon from "@mui/icons-material/AccountTree";
 import InfoIcon from "@mui/icons-material/Info";
 import DownloadIcon from "@mui/icons-material/Download";
 import ChatIcon from "@mui/icons-material/Chat";
-import WarningIcon from "@mui/icons-material/Warning";
 import LinkIcon from "@mui/icons-material/Link";
 import { useDispatch, useSelector } from "react-redux";
 import {
@@ -356,19 +355,6 @@ const Phase2View = ({ onOpenChat }: Phase2ViewProps) => {
 					</Button>
 				</Box>
 			</Box>
-
-			{phase2Result.conflict_warnings.length > 0 && (
-				<Alert severity="warning" icon={<WarningIcon />} sx={{ mb: 2, mt: 2 }}>
-					<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
-						Conflict warnings
-					</Typography>
-					{phase2Result.conflict_warnings.map((w, i) => (
-						<Typography key={i} variant="body2">
-							{w}
-						</Typography>
-					))}
-				</Alert>
-			)}
 
 			{Object.keys(phase2Result.derivative_columns).length > 0 && (
 				<Alert severity="info" icon={<LinkIcon />} sx={{ mb: 2 }}>

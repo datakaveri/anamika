@@ -1,20 +1,19 @@
 import {
-	DICOM_OPTION_DEFAULTS,
+	DATE_MASK_CHAR,
+	DATE_TO_YEAR_MASK_POSITIONS,
 	DICOM_TECHNIQUES,
 	IDENTIFYING_TAGS,
-	PIXEL_METHODS,
 	PROFILE_TECHNIQUE_FOR,
+	UID_TAGS,
 	isSelectableTag,
-	type DicomOptions,
 	type DicomPipelineConfig,
 	type DicomProfileName,
 	type DicomTagAction,
 	type DicomTechnique,
-	type PixelMethod,
 } from "@/types/dicomTypes";
 
 /**
- * The half of the DICOM config the user can never influence.
+ * The half of the DICOM config the user cannot influence.
  *
  * Three of these are security boundaries rather than defaults, and the reasons
  * are worth stating where someone might be tempted to make them configurable:
@@ -29,9 +28,16 @@ import {
  *                       survives in readable form even though the pixels were
  *                       blacked out. Exactly the `ocr` flag's failure mode in
  *                       the image pipeline.
- *   emit_uid_crosswalk  Must stay false. The original→remapped UID map is a
- *                       re-identification key for the whole study; publishing it
- *                       next to the output undoes the remap.
+ *   emit_uid_crosswalk  Must stay false. Nothing remaps UIDs any more, so there
+ *                       is no crosswalk to write — but the flag stays pinned
+ *                       because an enclave that grows the capability later must
+ *                       not start publishing the map beside the output.
+ *
+ * The pixel block joined this half when the redaction controls were removed:
+ * burned-in text is always blacked out and always verified. Blur was the only
+ * alternative and it is partially reversible on text, which is the one thing
+ * this pass exists to prevent — so it was a choice between a right answer and a
+ * wrong one, which is not a choice worth putting on screen.
  *
  * fail_on_unparsable is not a security boundary but is fixed for a related
  * reason: a DICOM the enclave cannot parse must fail loudly, never pass through
@@ -46,12 +52,14 @@ export const FIXED_DICOM_CONFIG = Object.freeze({
 	emit_pixel_text_report: false as const,
 	emit_uid_crosswalk: false as const,
 	fail_on_unparsable: true as const,
+	pixel: Object.freeze({
+		redact_burned_in_text: true as const,
+		method: "black" as const,
+		verify: true as const,
+	}),
 });
 
 export class DicomConfigError extends Error {}
-
-/** The largest shift that still keeps a study inside a plausible decade. */
-const MAX_DATE_SHIFT_DAYS = 3650;
 
 /** Live-form slice for one DICOM dataset: `values[data_type]`. */
 type DicomFormSlice = Record<string, unknown> | undefined;
@@ -86,14 +94,11 @@ export function readTagTechniques(slice: DicomFormSlice): Record<string, DicomTe
  *
  * `readTagTechniques` collapses these deterministically so the emitted config
  * never carries two actions for one tag — but that resolution is invisible, and
- * a user who put StudyInstanceUID in both Remove and Remap UIDs is entitled to
- * know only one of them is happening.
+ * a user who put PatientID in both Remove and Hash is entitled to know only one
+ * of them is happening.
  *
  * Reachable because the DICOM page reuses the tabular technique panels, whose
- * getAvailableColumnsFor* helpers exclude tags by the tabular field list and so
- * have never heard of generalize / date_shift / uid_remap. Warning is the honest
- * fix here: teaching those shared helpers about DICOM-only fields would put
- * format-specific knowledge into the one place both formats depend on.
+ * getAvailableColumnsFor* helpers exclude tags by their own field list.
  */
 export function findDoubleAssignedTags(slice: DicomFormSlice): Record<string, DicomTechnique[]> {
 	const claims: Record<string, DicomTechnique[]> = {};
@@ -107,82 +112,31 @@ export function findDoubleAssignedTags(slice: DicomFormSlice): Record<string, Di
 	return Object.fromEntries(Object.entries(claims).filter(([, list]) => list.length > 1));
 }
 
-const asBool = (value: unknown, fallback: boolean): boolean =>
-	typeof value === "boolean" ? value : fallback;
-
-/** Coerce whatever is in the form back into known-good file-level options. */
-export function readDicomOptions(raw: unknown): DicomOptions {
-	const value = (raw ?? {}) as Partial<DicomOptions>;
-	const shift = Number(value.date_shift_days);
-
-	return {
-		redact_burned_in_text: asBool(
-			value.redact_burned_in_text,
-			DICOM_OPTION_DEFAULTS.redact_burned_in_text
-		),
-		pixel_method: PIXEL_METHODS.includes(value.pixel_method as PixelMethod)
-			? (value.pixel_method as PixelMethod)
-			: DICOM_OPTION_DEFAULTS.pixel_method,
-		verify_pixels: asBool(value.verify_pixels, DICOM_OPTION_DEFAULTS.verify_pixels),
-		remove_private_tags: asBool(
-			value.remove_private_tags,
-			DICOM_OPTION_DEFAULTS.remove_private_tags
-		),
-		remove_curves_and_overlays: asBool(
-			value.remove_curves_and_overlays,
-			DICOM_OPTION_DEFAULTS.remove_curves_and_overlays
-		),
-		date_shift_days: Number.isInteger(shift) ? shift : DICOM_OPTION_DEFAULTS.date_shift_days,
-	};
-}
-
 export function validateDicomConfig(
-	tagTechniques: Record<string, DicomTechnique>,
-	options: DicomOptions
+	tagTechniques: Record<string, DicomTechnique>
 ): string | null {
 	// Reject unknown values rather than forwarding them: the enclave would either
 	// fail deep in the pipeline or silently fall back to a default the user did
 	// not choose.
-	if (!PIXEL_METHODS.includes(options.pixel_method)) {
-		return `Invalid pixel redaction method "${options.pixel_method}". Expected one of ${PIXEL_METHODS.join(
-			", "
-		)}.`;
-	}
 	const unknown = Object.entries(tagTechniques).find(
 		([, technique]) => !DICOM_TECHNIQUES.includes(technique)
 	);
 	if (unknown) {
 		return `"${unknown[1]}" is not a DICOM technique (tag ${unknown[0]}).`;
 	}
-
-	const shifting = Object.values(tagTechniques).includes("date_shift");
-	if (shifting) {
-		if (!Number.isInteger(options.date_shift_days)) {
-			return "Date shift must be a whole number of days.";
-		}
-		if (Math.abs(options.date_shift_days) > MAX_DATE_SHIFT_DAYS) {
-			return `Date shift must be within ±${MAX_DATE_SHIFT_DAYS} days.`;
-		}
-		// A shift of zero is a no-op dressed as a transformation: the user asked
-		// for dates to be shifted and would get the originals back, believing
-		// otherwise.
-		if (options.date_shift_days === 0) {
-			return "A date shift of 0 days leaves every date unchanged. Choose a non-zero offset, or use remove or generalise on those tags.";
-		}
-	}
 	return null;
 }
 
 /**
- * Warnings, not errors: choices that are legitimate but weaken the output, and
- * that the user should be told about before the run rather than after it.
+ * Warnings, not errors: choices that are legitimate but weaken the output, or
+ * produce a file a reader may reject, and that the user should be told about
+ * before the run rather than after it.
  *
- * `presentTags` is what this file actually carries, so the unassigned-PHI
+ * `presentTags` is what this file actually carries, so the unassigned-tag
  * warning names tags the user can see rather than the whole standard.
  */
 export function dicomConfigWarnings(
 	tagTechniques: Record<string, DicomTechnique>,
-	options: DicomOptions,
 	presentTags: string[],
 	doubleAssigned: Record<string, DicomTechnique[]> = {}
 ): string[] {
@@ -210,26 +164,18 @@ export function dicomConfigWarnings(
 		);
 	}
 
-	if (!options.redact_burned_in_text) {
+	// A blanked UID is not a weaker de-identification, it is an invalid file:
+	// these are Type 1 attributes and a reader is entitled to reject one that is
+	// present and empty.
+	const suppressedUids = UID_TAGS.filter((tag) => tagTechniques[tag] === "suppress");
+	if (suppressedUids.length > 0) {
 		warnings.push(
-			"Burned-in text redaction is off. Any PHI printed into the pixels — names, MRNs, dates on the image itself — will survive de-identification untouched."
+			`${suppressedUids.join(
+				", "
+			)} would be blanked. UIDs are mandatory, non-empty attributes, so the result may not load in a DICOM reader — leave them unassigned and let the enclave apply its own UID policy.`
 		);
 	}
-	if (options.redact_burned_in_text && options.pixel_method === "blur") {
-		warnings.push(
-			"Blur is partially reversible on text. Use blackout where the burned-in text is the PHI you are removing."
-		);
-	}
-	if (options.redact_burned_in_text && !options.verify_pixels) {
-		warnings.push(
-			"Pixel verification is off, so the run cannot report whether any burned-in text survived redaction."
-		);
-	}
-	if (!options.remove_private_tags) {
-		warnings.push(
-			"Private tags are being kept. Vendor-private blocks routinely carry patient names and operator IDs that no standard profile knows to look for."
-		);
-	}
+
 	return warnings;
 }
 
@@ -247,9 +193,8 @@ export function buildDicomConfig(
 	datasetName: string
 ): DicomPipelineConfig {
 	const tagTechniques = readTagTechniques(slice);
-	const options = readDicomOptions(slice?.dicom_options);
 
-	const problem = validateDicomConfig(tagTechniques, options);
+	const problem = validateDicomConfig(tagTechniques);
 	if (problem) throw new DicomConfigError(problem);
 
 	const maskingParams = (slice?.masking_params ?? {}) as Record<
@@ -293,19 +238,6 @@ export function buildDicomConfig(
 			...FIXED_DICOM_CONFIG,
 			default_action: "keep",
 			tag_actions,
-			// Only carried when it means something — a shift value sitting beside no
-			// date_shift tag reads as a policy the enclave is ignoring.
-			date_shift_days: Object.values(tagTechniques).includes("date_shift")
-				? options.date_shift_days
-				: 0,
-			pixel: {
-				redact_burned_in_text: options.redact_burned_in_text,
-				method: options.pixel_method,
-				// Verification only means anything if something was redacted.
-				verify: options.redact_burned_in_text && options.verify_pixels,
-			},
-			remove_private_tags: options.remove_private_tags,
-			remove_curves_and_overlays: options.remove_curves_and_overlays,
 		},
 	};
 }
@@ -316,7 +248,7 @@ export function buildDicomConfig(
  * Returns technique → tags for every tag in `presentTags` the profile has an
  * opinion about, so the caller can write them straight into the form. Tags the
  * file does not carry are not seeded — a config naming absent tags is noise the
- * user then has to read past.
+ * user then has to read past. UIDs are never seeded (see UID_TAGS).
  */
 export function seedProfile(
 	profile: DicomProfileName,
@@ -336,6 +268,29 @@ export function seedProfile(
 		});
 
 	return seeded;
+}
+
+/**
+ * The masking parameters a profile implies, as tag → params.
+ *
+ * Only the safe profile has any: it masks `PatientBirthDate` down to its year.
+ * Selecting a column to mask does nothing on its own — the pipeline needs to
+ * know WHICH characters — so a profile that assigns masking has to fill these in
+ * too, or it would seed a technique that passes the value through unchanged.
+ */
+export function seedMaskingParams(
+	profile: DicomProfileName,
+	presentTags: string[]
+): Record<string, { masking_char: string; characters_to_mask: number[] }> {
+	const seeded = seedProfile(profile, presentTags);
+	const params: Record<string, { masking_char: string; characters_to_mask: number[] }> = {};
+	seeded.masking.forEach((tag) => {
+		params[tag] = {
+			masking_char: DATE_MASK_CHAR,
+			characters_to_mask: DATE_TO_YEAR_MASK_POSITIONS,
+		};
+	});
+	return params;
 }
 
 /** Does this assignment match a named profile exactly? Drives the profile chips. */

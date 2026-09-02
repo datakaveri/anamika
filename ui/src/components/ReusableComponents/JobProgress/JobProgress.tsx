@@ -50,6 +50,11 @@ function elapsed(events: JobEvent[]): string | null {
 }
 
 interface JobProgressProps {
+	/**
+	 * Presence check only — the id gates whether this panel renders at all, and
+	 * is deliberately not displayed. It means nothing to the user and the state
+	 * chips below carry everything they need to read the run.
+	 */
 	jobId: string | null;
 	state: JobState | null;
 	queuePosition: number | null;
@@ -78,8 +83,6 @@ const JobProgress = ({
 	return (
 		<Box sx={{ mb: 3 }}>
 			<Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1, flexWrap: "wrap" }}>
-				<Typography variant="subtitle2">Job</Typography>
-				<Chip size="small" label={jobId} variant="outlined" sx={{ fontFamily: "monospace" }} />
 				<Chip
 					size="small"
 					label={LABELS[state ?? ""] || state || "…"}

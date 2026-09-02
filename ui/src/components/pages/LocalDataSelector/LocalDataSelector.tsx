@@ -187,7 +187,7 @@ const SAMPLE_DATASETS: SampleDataset[] = [
 	{
 		id: "chest_xray_burned_2",
 		name: "Chest X-ray — Portable AP (DICOM)",
-		description: "Portable AP chest DX with a patient name embedded in the StudyDescription text. Tests: PHI hiding in free-text description fields, not just the obvious tags.",
+		description: "Portable AP chest DX with patient, physician and institution tags populated. Tests: tag de-identification on a large single-frame image.",
 		domain: "Healthcare",
 		csvPath: "/samples/chest_xray_burned_in_sample_2_c4d30fff-ff30-4.dcm",
 		inputBlobUrl:
@@ -1083,7 +1083,14 @@ const LocalDataSelector = () => {
 					</Alert>
 				)}
 
-				{isDataLoaded && previewRows.length > 0 && (
+				{/*
+				 * DICOM is excluded on purpose. Its "preview rows" are a single row of
+				 * ~30 tag keywords, which renders as one very wide, one-row table that
+				 * has to be scrolled sideways to read and tells the user nothing they
+				 * are being asked to decide here. The tags get a proper viewer on the
+				 * config step — image alongside values — which is where they matter.
+				 */}
+				{isDataLoaded && previewRows.length > 0 && datasetFormat !== "dicom" && (
 					<Container maxWidth="xl" sx={{ mt: 4 }}>
 						<Typography variant="h6" sx={{ mb: 2 }}>
 							Dataset Preview: {datasetName}

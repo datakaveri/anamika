@@ -68,6 +68,88 @@ export async function previewCsvHead(
 	return { rows, columns, estimatedRowCount };
 }
 
+export interface CsvScanSample {
+	/** What to send: the original file when it already fits, a head slice otherwise. */
+	file: File;
+	/** True when the file was cut down, i.e. the agent will not see all of it. */
+	sampled: boolean;
+	/** Data rows in the sample. Null when the file was sent whole and never counted. */
+	sampledRows: number | null;
+	/** Estimated rows in the source. Null when the file was sent whole. */
+	estimatedTotalRows: number | null;
+}
+
+/** Data lines in a chunk of CSV text, header excluded. */
+function countDataRows(text: string): number {
+	return Math.max(text.split("\n").length - 1, 0);
+}
+
+/**
+ * Cut a CSV down to a head slice that fits the /privacy/scan body limit.
+ *
+ * A file already under `maxBytes` is returned untouched — no decode, no
+ * re-encode, and the agent gets every row. `maxRows` deliberately does NOT
+ * apply to that case: those rows cost nothing against the server limit, and
+ * more distinct values is strictly better for the hierarchies the agent builds.
+ * `maxRows` exists to bound the slice taken from a file that is over the limit,
+ * so an oversized dataset ships ~20k rows rather than blindly filling 32 MB.
+ *
+ * Only a file over the limit is cut, and it is cut by slicing bytes rather than
+ * by parsing: a full Papa.parse of a 100 MB CSV is the exact allocation this
+ * module exists to avoid.
+ *
+ * Sizing is two-pass. A small probe gives bytes-per-row, which sets the real
+ * slice so it carries roughly `maxRows` rather than however many rows happen to
+ * fit in `maxBytes`. `maxBytes` is still a hard clamp — it is the cap the server
+ * enforces with a 413 — while `maxRows` is advisory, since an exact row count
+ * needs the full parse we are refusing to do.
+ *
+ * Known limit: the trailing partial record is dropped at the last newline, which
+ * lands inside the field if that newline is inside a quoted value. That corrupts
+ * at most the final row of the sample. It is the same trade previewCsvHead
+ * already makes, and it is why the sample is taken from the head only — the
+ * header sits at offset 0, so no other boundary has to be repaired.
+ *
+ * A head sample is also a BIASED sample. CSVs are commonly sorted by date,
+ * region or id, in which case the first N rows under-represent the real value
+ * range and any hierarchy built from them covers less than it appears to.
+ * Fixing that needs a strided sample, which reintroduces the quoted-newline
+ * boundary problem at every slice.
+ */
+export async function buildCsvScanSample(
+	file: File,
+	maxBytes: number,
+	maxRows: number,
+	probeBytes: number
+): Promise<CsvScanSample> {
+	if (file.size <= maxBytes) {
+		return { file, sampled: false, sampledRows: null, estimatedTotalRows: null };
+	}
+
+	// Bytes per row, measured against the probe's BYTE length rather than the
+	// decoded string length — the two differ for any non-ASCII data, and only
+	// the byte figure can be compared against maxBytes.
+	const probeSize = Math.min(probeBytes, file.size);
+	const probeRows = countDataRows(await readHeadText(file, probeSize));
+	const bytesPerRow = probeRows > 0 ? probeSize / probeRows : 0;
+
+	const bytesForMaxRows =
+		bytesPerRow > 0 ? Math.ceil(bytesPerRow * (maxRows + 1)) : maxBytes;
+	const sliceBytes = Math.min(maxBytes, Math.max(bytesForMaxRows, probeSize));
+
+	const text = await readHeadText(file, sliceBytes);
+	// The slice lands mid-record; drop the partial final line.
+	const lastNewline = text.lastIndexOf("\n");
+	const safeText = lastNewline > 0 ? text.slice(0, lastNewline) : text;
+
+	return {
+		file: new File([safeText], file.name, { type: "text/csv" }),
+		sampled: true,
+		sampledRows: countDataRows(safeText),
+		estimatedTotalRows: bytesPerRow > 0 ? Math.round(file.size / bytesPerRow) : null,
+	};
+}
+
 /**
  * Pull the first few objects out of a JSON array without parsing the whole file.
  *

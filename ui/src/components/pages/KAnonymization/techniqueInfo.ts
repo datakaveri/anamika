@@ -41,16 +41,6 @@ export const TECHNIQUE_INFO: Record<string, string> = {
 	sensitive:
 		"A sensitive attribute is the value an attacker would learn if they re-identified a record — a diagnosis, a caste, an income band. It is not generalised itself; it is the thing K-anonymisation and l-diversity protect, and it is usually the reason the dataset is sensitive at all.",
 
-	// DICOM-only. No tabular equivalent: these act on the structure of a DICOM
-	// value (a date, a UID) rather than on a column of independent records.
-	generalize:
-		"Coarsens the value in place rather than removing it — a birth date becomes a year, an age becomes a band. The attribute stays usable for grouping while stopping short of identifying anyone.",
-
-	date_shift:
-		"Moves every selected date by one constant offset. The intervals between studies survive, so a follow-up two weeks after a scan is still two weeks after it, but the absolute dates no longer pin the patient to a real point in time.",
-
-	uid_remap:
-		"Replaces the UID with a freshly generated one, applied consistently across the file so every internal reference still resolves. Without this the file can be matched back to the original study by anyone holding it, however thoroughly the other tags were cleaned.",
 };
 
 // The assistant names the two halves of SKALD generalisation separately, but

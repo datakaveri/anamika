@@ -175,6 +175,37 @@ export const direct_upload = {
 	sessionTtlMs: 30 * 60 * 1000,
 } as const;
 
+/**
+ * Privacy Assistant scan sample.
+ *
+ * /privacy/scan takes the dataset as a multipart body and the enclave rejects
+ * anything over 40 MB, so a 100 MB dataset has to be cut down in the browser
+ * before it is sent. The cut is a head slice, not a full parse - see
+ * utils/headPreview.ts for why the whole file is never materialised.
+ *
+ * Both caps apply and whichever binds first wins. maxRows is the one that
+ * usually binds (20k rows of a typical 20-column CSV is ~6 MB) and it exists
+ * because the agent stops getting more accurate long before the byte budget
+ * runs out. What it needs rows for is DISTINCT VALUES: the categorical
+ * hierarchy lattice, the derived-column relationships and the quasi-identifier
+ * cardinality estimates all come from the values, not the column names. That
+ * is also why the sample is not cut to a handful of rows - a two-row sample
+ * reduces the agent to guessing from headers and makes `coverage: "complete"`
+ * on a hierarchy impossible to establish.
+ *
+ * maxBytes is the hard one: exceed it and the request comes back 413. It sits
+ * under the enclave's 40 MB rather than on it, to leave room for multipart
+ * framing and in case the limit is enforced on the encoded body.
+ */
+export const privacy_scan = {
+	/** Hard ceiling on the multipart body. Must stay under the enclave's 40 MB. */
+	maxBytes: Number(import.meta.env.VITE_PRIVACY_SCAN_MAX_BYTES) || 32 * MB,
+	/** Advisory: enforced by estimate, since an exact count needs a full parse. */
+	maxRows: Number(import.meta.env.VITE_PRIVACY_SCAN_MAX_ROWS) || 20_000,
+	/** Head slice read to estimate bytes-per-row before choosing the real slice. */
+	probeBytes: 256 * 1024,
+} as const;
+
 export const issuer = {
 	url: "https://sharedeus2.eus2.attest.azure.net"
 }

@@ -6,18 +6,13 @@ import {
 	findDoubleAssignedTags,
 	FIXED_DICOM_CONFIG,
 	matchingProfile,
-	readDicomOptions,
 	readTagTechniques,
+	seedMaskingParams,
 	seedProfile,
 	validateDicomConfig,
 } from "./dicomConfig";
-import { DICOM_OPTION_DEFAULTS, type DicomOptions } from "@/types/dicomTypes";
+import { DICOM_TECHNIQUES, type DicomTechnique } from "@/types/dicomTypes";
 import { buildTagsCsv, sendableTags } from "./dicomTagsForAssistant";
-
-const options = (overrides: Partial<DicomOptions> = {}): DicomOptions => ({
-	...DICOM_OPTION_DEFAULTS,
-	...overrides,
-});
 
 /** A tag row shaped like the one dicomToRow produces. */
 const TAG_ROW = {
@@ -28,10 +23,39 @@ const TAG_ROW = {
 	PatientBirthDate: "19780412",
 	StudyDate: "20240301",
 	StudyDescription: "CHEST PA — Jane Doe",
+	AccessionNumber: "ACC900",
 	StudyInstanceUID: "1.2.840.113619.2.55.3",
 	Modality: "DX",
 };
 const PRESENT_TAGS = Object.keys(TAG_ROW);
+
+/** seedProfile output flattened to tag → technique, as the UI form would hold it. */
+const profileMap = (profile: "basic" | "safe"): Record<string, DicomTechnique> => {
+	const map: Record<string, DicomTechnique> = {};
+	const seeded = seedProfile(profile, PRESENT_TAGS);
+	(Object.entries(seeded) as [DicomTechnique, string[]][]).forEach(([technique, tags]) =>
+		tags.forEach((tag) => {
+			map[tag] = technique;
+		})
+	);
+	return map;
+};
+
+describe("DICOM_TECHNIQUES", () => {
+	it("is exactly what the DICOM application implements, with nothing invented", () => {
+		// No generalize / date_shift / uid_remap, and no free_text_anonymization —
+		// the DICOM app has none of them, and offering one would emit a config
+		// instructing work that cannot happen.
+		expect([...DICOM_TECHNIQUES]).toEqual([
+			"suppress",
+			"hashing_with_salt",
+			"encrypt",
+			"masking",
+			"tokenization",
+			"charcloak",
+		]);
+	});
+});
 
 describe("buildDicomConfig", () => {
 	it("keeps the four fields the previous fixed config sent", () => {
@@ -44,28 +68,23 @@ describe("buildDicomConfig", () => {
 
 	it("flattens the per-technique tag arrays into one tag_actions map", () => {
 		const config = buildDicomConfig(
-			{
-				suppress: ["PatientName"],
-				hashing_with_salt: ["PatientID"],
-				uid_remap: ["StudyInstanceUID"],
-			},
+			{ suppress: ["PatientName"], hashing_with_salt: ["PatientID"] },
 			"x",
 			"x.dcm"
 		);
 		expect(config.dicom_deidentify.tag_actions).toEqual({
 			PatientName: { action: "suppress" },
 			PatientID: { action: "hashing_with_salt" },
-			StudyInstanceUID: { action: "uid_remap" },
 		});
 	});
 
 	it("lists the techniques in use as operations, so an unsupported one is caught up front", () => {
 		const config = buildDicomConfig(
-			{ suppress: ["PatientName"], uid_remap: ["StudyInstanceUID"] },
+			{ suppress: ["PatientName"], tokenization: ["AccessionNumber"] },
 			"x",
 			"x.dcm"
 		);
-		expect(config.operations).toEqual(["dicom_deidentify", "suppress", "uid_remap"]);
+		expect(config.operations).toEqual(["dicom_deidentify", "suppress", "tokenization"]);
 	});
 
 	it("carries masking and encrypt params through from the same fields the tabular flow uses", () => {
@@ -102,7 +121,7 @@ describe("buildDicomConfig", () => {
 
 	it("emits the fixed half regardless of what the form holds", () => {
 		const config = buildDicomConfig(
-			{ dicom_options: { ...DICOM_OPTION_DEFAULTS, temp_dir: "/app/output" } } as never,
+			{ dicom_options: { temp_dir: "/app/output", pixel: { method: "blur" } } } as never,
 			"x",
 			"x.dcm"
 		);
@@ -113,52 +132,46 @@ describe("buildDicomConfig", () => {
 		expect(config.dicom_deidentify.default_action).toBe("keep");
 	});
 
-	it("defaults the file-level options to the safe side", () => {
+	it("always blacks out and always verifies burned-in text", () => {
+		// No longer a choice: blur is partially reversible on text, which is the one
+		// thing this pass exists to prevent.
 		const config = buildDicomConfig({}, "x", "x.dcm");
 		expect(config.dicom_deidentify.pixel).toEqual({
 			redact_burned_in_text: true,
 			method: "black",
 			verify: true,
 		});
-		expect(config.dicom_deidentify.remove_private_tags).toBe(true);
-		expect(config.dicom_deidentify.remove_curves_and_overlays).toBe(true);
 	});
 
-	it("drops the date shift when no tag is being shifted", () => {
+	it("emits no field for a setting the enclave does not offer", () => {
+		const block = buildDicomConfig({}, "x", "x.dcm").dicom_deidentify as Record<string, unknown>;
+		["remove_private_tags", "remove_curves_and_overlays", "date_shift_days"].forEach((key) => {
+			expect(key in block).toBe(false);
+		});
+	});
+
+	it("throws rather than emitting a technique the enclave could not honour", () => {
+		expect(() => buildDicomConfig({ uid_remap: ["StudyInstanceUID"] }, "x", "x.dcm")).not.toThrow();
+		// An unknown technique cannot come from the form fields (they are read by
+		// name), so validate() guards the map itself.
+		expect(() => {
+			const bad = { StudyInstanceUID: "uid_remap" } as never;
+			if (validateDicomConfig(bad)) throw new DicomConfigError(validateDicomConfig(bad)!);
+		}).toThrow(DicomConfigError);
+	});
+
+	it("ignores a field named after a removed technique", () => {
+		// A saved session from an earlier draft could still carry either of these.
 		const config = buildDicomConfig(
-			{ suppress: ["StudyDate"], dicom_options: options({ date_shift_days: 90 }) },
+			{
+				uid_remap: ["StudyInstanceUID"],
+				free_text_anonymization: ["StudyDescription"],
+				suppress: ["PatientName"],
+			},
 			"x",
 			"x.dcm"
 		);
-		expect(config.dicom_deidentify.date_shift_days).toBe(0);
-	});
-
-	it("carries the date shift when a tag is being shifted", () => {
-		const config = buildDicomConfig(
-			{ date_shift: ["StudyDate"], dicom_options: options({ date_shift_days: -90 }) },
-			"x",
-			"x.dcm"
-		);
-		expect(config.dicom_deidentify.date_shift_days).toBe(-90);
-	});
-
-	it("never asks the enclave to verify a redaction that did not run", () => {
-		const config = buildDicomConfig(
-			{ dicom_options: options({ redact_burned_in_text: false, verify_pixels: true }) },
-			"x",
-			"x.dcm"
-		);
-		expect(config.dicom_deidentify.pixel.verify).toBe(false);
-	});
-
-	it("throws rather than emitting a policy the enclave could not honour", () => {
-		expect(() =>
-			buildDicomConfig(
-				{ date_shift: ["StudyDate"], dicom_options: options({ date_shift_days: 0 }) },
-				"x",
-				"x.dcm"
-			)
-		).toThrow(DicomConfigError);
+		expect(Object.keys(config.dicom_deidentify.tag_actions)).toEqual(["PatientName"]);
 	});
 });
 
@@ -176,8 +189,6 @@ describe("readTagTechniques", () => {
 	});
 
 	it("resolves a tag claimed by two techniques deterministically", () => {
-		// suppress comes before tokenization in DICOM_TECHNIQUES, so the later one
-		// wins — the point is that it is decided, not that it is arbitrary.
 		expect(readTagTechniques({ suppress: ["PatientID"], tokenization: ["PatientID"] })).toEqual({
 			PatientID: "tokenization",
 		});
@@ -186,67 +197,55 @@ describe("readTagTechniques", () => {
 
 describe("validateDicomConfig", () => {
 	it("accepts an empty assignment — it is weak, not invalid", () => {
-		expect(validateDicomConfig({}, options())).toBeNull();
+		expect(validateDicomConfig({})).toBeNull();
 	});
 
-	it("rejects a zero-day shift, which would silently leave dates untouched", () => {
+	it("accepts every technique in the set", () => {
+		DICOM_TECHNIQUES.forEach((technique) => {
+			expect(validateDicomConfig({ PatientName: technique })).toBeNull();
+		});
+	});
+
+	it("rejects a technique outside the set", () => {
+		expect(validateDicomConfig({ StudyDate: "date_shift" as never })).toContain("date_shift");
 		expect(
-			validateDicomConfig({ StudyDate: "date_shift" }, options({ date_shift_days: 0 }))
-		).toContain("0 days");
-	});
-
-	it("ignores the shift value when nothing is being shifted", () => {
-		expect(
-			validateDicomConfig({ StudyDate: "suppress" }, options({ date_shift_days: 0 }))
-		).toBeNull();
-	});
-
-	it("rejects an out-of-range shift", () => {
-		expect(
-			validateDicomConfig({ StudyDate: "date_shift" }, options({ date_shift_days: 99999 }))
-		).toContain("±3650");
-	});
-
-	it("rejects an unknown pixel method", () => {
-		expect(
-			validateDicomConfig({}, options({ pixel_method: "swirl" as never }))
-		).toContain("swirl");
-	});
-});
-
-describe("readDicomOptions", () => {
-	it("returns the defaults for an absent block", () => {
-		expect(readDicomOptions(undefined)).toEqual(DICOM_OPTION_DEFAULTS);
-	});
-
-	it("preserves a false the user actually set", () => {
-		// asBool must not treat `false` as "missing" and restore the default true.
-		expect(readDicomOptions({ redact_burned_in_text: false }).redact_burned_in_text).toBe(false);
-	});
-
-	it("coerces a non-integer shift back to the default", () => {
-		expect(readDicomOptions({ date_shift_days: "soon" }).date_shift_days).toBe(
-			DICOM_OPTION_DEFAULTS.date_shift_days
-		);
+			validateDicomConfig({ StudyDescription: "free_text_anonymization" as never })
+		).toContain("free_text_anonymization");
 	});
 });
 
 describe("seedProfile", () => {
-	it("basic removes every identifying tag and remaps the UIDs", () => {
+	it("basic removes every identifying tag", () => {
 		const seeded = seedProfile("basic", PRESENT_TAGS);
 		expect(seeded.suppress.sort()).toEqual(
-			["PatientBirthDate", "PatientID", "PatientName", "StudyDate", "StudyDescription"].sort()
+			["AccessionNumber", "PatientBirthDate", "PatientID", "PatientName", "StudyDate"].sort()
 		);
-		expect(seeded.uid_remap).toEqual(["StudyInstanceUID"]);
 	});
 
-	it("safe keeps records joinable and dates comparable", () => {
+	it("safe keeps records joinable and the birth year readable", () => {
 		const seeded = seedProfile("safe", PRESENT_TAGS);
-		expect(seeded.hashing_with_salt).toEqual(["PatientID"]);
-		expect(seeded.generalize).toEqual(["PatientBirthDate"]);
-		expect(seeded.date_shift).toEqual(["StudyDate"]);
-		expect(seeded.free_text_anonymization).toEqual(["StudyDescription"]);
-		expect(seeded.uid_remap).toEqual(["StudyInstanceUID"]);
+		expect(seeded.hashing_with_salt.sort()).toEqual(["AccessionNumber", "PatientID"]);
+		expect(seeded.masking).toEqual(["PatientBirthDate"]);
+		expect(seeded.suppress.sort()).toEqual(["PatientName", "StudyDate"]);
+	});
+
+	it("never touches a free-text description", () => {
+		// Nothing can redact a name out of a description while keeping the
+		// description, and deleting it takes the clinical text too — so no profile
+		// decides that on the user's behalf.
+		["basic", "safe"].forEach((profile) => {
+			const all = Object.values(seedProfile(profile as "basic" | "safe", PRESENT_TAGS)).flat();
+			expect(all).not.toContain("StudyDescription");
+		});
+	});
+
+	it("never seeds a UID — no available technique can act on one correctly", () => {
+		// Type 1 attributes: blanking makes an invalid file, and a hash is not a
+		// valid UID. Left unassigned so the enclave applies its own UID policy.
+		["basic", "safe"].forEach((profile) => {
+			const all = Object.values(seedProfile(profile as "basic" | "safe", PRESENT_TAGS)).flat();
+			expect(all).not.toContain("StudyInstanceUID");
+		});
 	});
 
 	it("never seeds a non-identifying tag or a pixel key", () => {
@@ -257,23 +256,27 @@ describe("seedProfile", () => {
 	});
 
 	it("only seeds tags the file actually carries", () => {
-		const seeded = seedProfile("basic", ["PatientName"]);
-		expect(Object.values(seeded).flat()).toEqual(["PatientName"]);
+		expect(Object.values(seedProfile("basic", ["PatientName"])).flat()).toEqual(["PatientName"]);
+	});
+});
+
+describe("seedMaskingParams", () => {
+	it("masks a birth date down to its year, so the technique is not a no-op", () => {
+		// DICOM dates are YYYYMMDD, so 5-8 is exactly the month and day.
+		expect(seedMaskingParams("safe", PRESENT_TAGS)).toEqual({
+			PatientBirthDate: { masking_char: "*", characters_to_mask: [5, 6, 7, 8] },
+		});
+	});
+
+	it("has nothing to add for a profile that assigns no masking", () => {
+		expect(seedMaskingParams("basic", PRESENT_TAGS)).toEqual({});
 	});
 });
 
 describe("matchingProfile", () => {
 	it("names an assignment that matches a profile exactly", () => {
-		const toMap = (profile: "basic" | "safe") => {
-			const seeded = seedProfile(profile, PRESENT_TAGS);
-			const map: Record<string, string> = {};
-			Object.entries(seeded).forEach(([technique, tags]) =>
-				tags.forEach((tag) => { map[tag] = technique; })
-			);
-			return map as never;
-		};
-		expect(matchingProfile(toMap("basic"), PRESENT_TAGS)).toBe("basic");
-		expect(matchingProfile(toMap("safe"), PRESENT_TAGS)).toBe("safe");
+		expect(matchingProfile(profileMap("basic"), PRESENT_TAGS)).toBe("basic");
+		expect(matchingProfile(profileMap("safe"), PRESENT_TAGS)).toBe("safe");
 	});
 
 	it("reports custom once anything diverges", () => {
@@ -282,46 +285,45 @@ describe("matchingProfile", () => {
 });
 
 describe("dicomConfigWarnings", () => {
-	it("says nothing when the basic profile is applied in full", () => {
-		const seeded = seedProfile("basic", PRESENT_TAGS);
-		const map: Record<string, never> = {};
-		Object.entries(seeded).forEach(([technique, tags]) =>
-			tags.forEach((tag) => { map[tag] = technique as never; })
-		);
-		expect(dicomConfigWarnings(map, options(), PRESENT_TAGS)).toEqual([]);
+	it("says nothing when a profile is applied in full", () => {
+		expect(dicomConfigWarnings(profileMap("basic"), PRESENT_TAGS)).toEqual([]);
+		expect(dicomConfigWarnings(profileMap("safe"), PRESENT_TAGS)).toEqual([]);
 	});
 
 	it("names identifying tags left unassigned — the hazard of a per-tag model", () => {
-		const warnings = dicomConfigWarnings({ PatientName: "suppress" }, options(), PRESENT_TAGS);
+		const warnings = dicomConfigWarnings({ PatientName: "suppress" }, PRESENT_TAGS);
 		expect(warnings.length).toBe(1);
 		expect(warnings[0]).toContain("PatientID");
-		expect(warnings[0]).toContain("StudyInstanceUID");
-		// Not PHI, and never flagged as unassigned.
+		expect(warnings[0]).toContain("StudyDate");
+		// Not PHI, and never flagged.
 		expect(warnings[0]).not.toContain("Modality");
+		// No technique can act on a UID correctly, so it is not the user's problem.
+		expect(warnings[0]).not.toContain("StudyInstanceUID");
+		// Descriptions are deliberately left alone; the panel says so instead of
+		// warning about a tag no profile assigns.
+		expect(warnings[0]).not.toContain("StudyDescription");
+	});
+
+	it("warns that blanking a UID produces a file a reader may reject", () => {
+		const warnings = dicomConfigWarnings(
+			{ ...profileMap("basic"), StudyInstanceUID: "suppress" },
+			PRESENT_TAGS
+		);
+		expect(warnings.length).toBe(1);
+		expect(warnings[0]).toContain("StudyInstanceUID");
+		expect(warnings[0]).toContain("mandatory");
 	});
 
 	it("names a tag claimed by two techniques, and which action actually runs", () => {
-		const slice = { suppress: ["StudyInstanceUID"], uid_remap: ["StudyInstanceUID"] };
+		const slice = { suppress: ["PatientID"], hashing_with_salt: ["PatientID"] };
 		const warnings = dicomConfigWarnings(
 			readTagTechniques(slice),
-			options(),
-			["StudyInstanceUID"],
+			["PatientID"],
 			findDoubleAssignedTags(slice)
 		);
-		expect(warnings[0]).toContain("StudyInstanceUID");
-		expect(warnings[0]).toContain("suppress, uid_remap");
-		expect(warnings[0]).toContain("Only uid_remap");
-	});
-
-	it("warns when burned-in text is left in the pixels", () => {
-		const seeded = seedProfile("basic", PRESENT_TAGS);
-		const map: Record<string, never> = {};
-		Object.entries(seeded).forEach(([technique, tags]) =>
-			tags.forEach((tag) => { map[tag] = technique as never; })
-		);
-		const warnings = dicomConfigWarnings(map, options({ redact_burned_in_text: false }), PRESENT_TAGS);
-		expect(warnings.length).toBe(1);
-		expect(warnings[0]).toContain("pixels");
+		expect(warnings[0]).toContain("PatientID");
+		expect(warnings[0]).toContain("suppress, hashing_with_salt");
+		expect(warnings[0]).toContain("Only hashing_with_salt");
 	});
 });
 

@@ -1,59 +1,20 @@
 # Prompt for the skald-dicom repo's Claude Code
 
-Two ways to use this. The first is better.
+Paste everything below the line, whole, into Claude Code **in the skald-dicom repo**.
+Self-contained — it needs no other file and asks nothing back.
+
+(If you would rather it read the full contract, `cp
+docs/dicom-deidentify-config-contract.md` into that repo first and add "the full contract
+is in `docs/dicom-deidentify-config-contract.md`" to the top. The prompt works either
+way.)
 
 ---
 
-## Option A — copy the contract, use the short prompt (recommended)
+The SPIDEr UI has changed the config document it sends this application
+(`application: "skald_dicom"`, dispatched by the middleware, arriving Fernet-encrypted as
+`config_ciphertext` and decrypted to JSON). Implement the changes below.
 
-```bash
-cp docs/dicom-deidentify-config-contract.md /path/to/skald-dicom-repo/docs/
-```
-
-Then paste this into Claude Code **in the skald-dicom repo**:
-
-> The SPIDEr UI has changed the config document it sends this application. The new
-> contract is in `docs/dicom-deidentify-config-contract.md` — read it first. (Its
-> markdown links point at files in the UI repo and won't resolve here; ignore them, the
-> doc is self-contained.)
->
-> Before writing any code: find where this app receives and parses its pipeline config,
-> and where each de-identification step is applied. Then tell me
->
-> 1. which of the ten `tag_actions` actions already have an implementation I can point at
->    `tag_actions`, and which are genuinely new;
-> 2. what the app does today with tags the config doesn't mention, since the contract
->    requires `default_action: "keep"` and explicitly forbids defaulting to suppress;
-> 3. anything in the contract this app can't do, or shouldn't.
->
-> Don't implement anything until I've read that. Two hard requirements to keep in mind
-> while you look: a config that has no `dicom_deidentify` block must behave exactly as it
-> does today, and the six fixed fields (`temp_dir`, `emit_pixel_text_report`,
-> `emit_uid_crosswalk`, `input_dir`, `output_dir`, `fail_on_unparsable`) must be enforced
-> from server-side constants and never read off the wire — two of them are the difference
-> between de-identifying a file and republishing the PHI beside it.
-
-That's it. Everything else it needs is in the doc.
-
----
-
-## Option B — self-contained prompt (if you can't copy the file)
-
-Paste everything below the line into Claude Code in the skald-dicom repo.
-
----
-
-I'm changing the config document the SPIDEr UI sends this application
-(`application: "skald_dicom"`, dispatched by the middleware, arriving
-Fernet-encrypted as `config_ciphertext` and decrypted to the JSON below).
-
-**Do not write code yet.** First find where this app receives and parses its pipeline
-config, and where each de-identification step is applied, then report back with: which
-actions below already exist here, which are new, what happens today to tags the config
-doesn't mention, and anything you think is wrong or unimplementable. I'll review that
-before you change anything.
-
-### What it looks like today
+## What arrives today
 
 ```json
 {
@@ -64,9 +25,9 @@ before you change anything.
 }
 ```
 
-The UI told users "no configuration required" and this app applied its own policy.
+The UI told users "no configuration required" and this app applied its own fixed policy.
 
-### What it will send
+## What arrives now
 
 ```jsonc
 {
@@ -74,49 +35,41 @@ The UI told users "no configuration required" and this app applied its own polic
   "dataset_name": "chest_xray.dcm",
   "format": "dicom",
 
-  // "dicom_deidentify" plus every technique used below, so you can reject a config
-  // naming a technique you don't implement up front rather than mid-file.
-  "operations": ["dicom_deidentify", "suppress", "hashing_with_salt", "uid_remap"],
+  // "dicom_deidentify" plus every action used below.
+  "operations": ["dicom_deidentify", "suppress", "hashing_with_salt", "masking"],
 
   "dicom_deidentify": {
-    // ---- FIXED. Enforce from your own constants; ignore these on the wire. ----
+    // Fixed. Enforce from your own constants and ignore these values on the wire.
     "input_dir":  "/app/data",
     "output_dir": "/app/output",
     "temp_dir":   "/tmp/skald-dicom",
     "emit_pixel_text_report": false,
     "emit_uid_crosswalk":     false,
     "fail_on_unparsable":     true,
+    "pixel": { "redact_burned_in_text": true, "method": "black", "verify": true },
 
-    // ---- chosen by the user ----
+    // The only part that varies between runs.
     "default_action": "keep",
     "tag_actions": {
       "PatientName":       { "action": "suppress" },
       "PatientID":         { "action": "hashing_with_salt" },
+      "AccessionNumber":   { "action": "hashing_with_salt" },
       "PatientBirthDate":  { "action": "masking", "masking_char": "*",
                              "characters_to_mask": [5, 6, 7, 8] },
-      "PatientAge":        { "action": "generalize" },
-      "StudyDate":         { "action": "date_shift" },
-      "StudyDescription":  { "action": "free_text_anonymization" },
-      "AccessionNumber":   { "action": "tokenization" },
       "InsuranceID":       { "action": "encrypt", "format_preserving": true },
-      "StudyInstanceUID":  { "action": "uid_remap" }
-    },
-    "date_shift_days": 90,
-    "pixel": {
-      "redact_burned_in_text": true,
-      "method": "black",
-      "verify": true
-    },
-    "remove_private_tags": true,
-    "remove_curves_and_overlays": true
+      "InstitutionName":   { "action": "suppress" }
+    }
   }
 }
 ```
 
-### `tag_actions`
+**Only `tag_actions` varies.** Everything else is fixed or derived from it. The four
+original top-level fields are unchanged and in the same place.
 
-Keyed by **tag keyword**, not `(gggg,eeee)` — that's what the browser parses and what the
-user picked. The full keyword set the UI can send, and the tags they mean:
+## 1. Read `tag_actions` and dispatch per tag
+
+Keys are tag **keywords**, not `(gggg,eeee)` — that is what the browser parses and what
+the user selected. Map keyword → tag. The full set the UI can send:
 
 | Keyword | Tag | | Keyword | Tag |
 |---|---|---|---|---|
@@ -136,81 +89,97 @@ user picked. The full keyword set the UI can send, and the tags they mean:
 | `PerformingPhysicianName` | (0008,1050) | | `Columns` | (0028,0011) |
 | `OperatorsName` | (0008,1070) | | `BitsAllocated` | (0028,0100) |
 
-`PixelDataSample` and `PixelDataBytes` exist in the UI's preview but are filtered out and
+`PixelDataSample` and `PixelDataBytes` appear in the UI's preview but are filtered out and
 will never appear in `tag_actions` — the pixels are the redaction pass's job.
 
-### The ten actions
+## 2. Implement the six actions
 
-The first seven are the same techniques, with the same names, that the tabular (CSV)
-pipeline already implements — so if this repo shares code with it, they may be reusable.
+**Nothing here is a new concept.** These are k-anonymisation techniques with the same
+names and meanings as in the tabular (CSV) pipeline — if this repo shares code with it,
+point `tag_actions` at the existing implementations rather than writing new ones. Check
+for that first.
 
-| Action | Required behaviour |
+| Action | Behaviour |
 |---|---|
 | `suppress` | Blank the attribute — zero length, **tag retained**. Deleting the tag breaks readers that expect a Type 2 attribute to be present. |
-| `hashing_with_salt` | Salted one-way hash. **Salt must be per-run and must never leave the enclave** — same input → same output within a run so records still join, different across runs so there's no cross-run linkage. Preserve the VR: a hash written into an `LO` must fit its length limit. |
-| `encrypt` | Encrypt the value. `format_preserving: true` means the ciphertext keeps the input's shape and VR — the only variant safe to write into a typed element. With `false`, expect to widen or re-encode. |
-| `masking` | Replace the characters at `characters_to_mask` (**1-based** positions) with `masking_char`, leave the rest. |
-| `tokenization` | Opaque generated value, no relation to the input, no stability across records. For where linkage is *not* wanted. |
-| `charcloak` | Character-level obfuscation, as in the tabular flow. Parity only; rarely right for DICOM. |
-| `free_text_anonymization` | Free-text redaction over the value, writing back the redacted string with non-identifying text left readable. This is what catches a patient name typed into `StudyDescription`. |
-| `generalize` | **New.** Coarsen in place: `PatientBirthDate` → year only (`YYYY0101`), `PatientAge` → 5- or 10-year band. Never more precise than the original. |
-| `date_shift` | **New.** Add `date_shift_days` to the date **and its matching time attributes**, one offset for the whole file so intervals survive. A study moved 400 days that keeps its acquisition time is still pinned to the hour. |
-| `uid_remap` | **New.** Fresh UID under our own root, applied consistently within the run so every internal reference still resolves — `StudyInstanceUID` on the study, `SOPInstanceUID` inside a referenced-image sequence, and so on. |
+| `hashing_with_salt` | Salted one-way hash. **Salt must be per-run and must never leave the enclave**: same input → same output within a run so records still join, different across runs so there is no cross-run linkage. Preserve the VR — a hash written into an `LO` must fit its length limit. |
+| `encrypt` | Encrypt the value. `format_preserving: true` means the ciphertext keeps the input's shape and VR, the only variant safe to write into a typed element. With `false`, expect to widen or re-encode. |
+| `masking` | Replace the characters at `characters_to_mask` (**1-based** positions) with `masking_char`; leave the rest. |
+| `tokenization` | Opaque generated value, no relation to the input, no stability across records. |
+| `charcloak` | Character-level obfuscation, as in the tabular flow. |
 
-### `default_action`
+Reject any `operations` entry you do not implement, at parse time, rather than
+discovering it mid-file.
 
-Always `"keep"`. A tag absent from `tag_actions` is written through unchanged.
+`masking` does double duty worth knowing about: there is no generalisation action, so
+coarsening a date is expressed as masking. DICOM dates are `YYYYMMDD`, so positions 5-8
+are exactly the month and day and `19780412` becomes `1978****`. The UI's Research-safe
+profile emits precisely that for `PatientBirthDate`. Treat it as an ordinary mask — no
+date-awareness needed.
 
-**Do not "helpfully" default unlisted tags to `suppress`.** Users legitimately keep
+There is deliberately **no** `generalize`, `date_shift`, `uid_remap` or
+`free_text_anonymization`. Earlier drafts of this contract had them; they were removed
+because this application does not implement them, and a config describing work that
+cannot happen is worse than one that stays quiet about it.
+
+## 3. Leave everything else untouched
+
+`default_action` is always `"keep"`. **A tag absent from `tag_actions` is written through
+unchanged.**
+
+Do not "helpfully" default unlisted tags to `suppress`. Users legitimately keep
 `Modality`, `BodyPartExamined` and `Manufacturer`, and quietly removing them destroys the
-file's usefulness with no way to tell why. The UI handles the under-configuration risk on
-its side: it seeds a standard profile when a file loads and warns before the run about any
-identifying tag left unassigned.
+file's usefulness with no way to tell why.
 
-### `date_shift_days`
+Three categories are normally absent from `tag_actions`, each on purpose:
 
-Integer within ±3650. Non-zero only when at least one tag has `action: "date_shift"`; the
-UI zeroes it otherwise, so you never have to guess whether a shift is live. **Reject a
-shift of 0 with a live `date_shift`** — it's a no-op wearing a transformation's name, and
-the user would believe their dates had moved. The UI already rejects it; make it two
-independent checks.
+- **`StudyDescription` / `SeriesDescription`.** Free text that can carry a hand-typed
+  patient name, but with no free-text redaction the only outcomes available are keeping
+  the field whole or deleting it whole — and deleting takes "CHEST PA" along with "Jane
+  Doe". No profile makes that trade for the user. **Pass them through byte-identical**
+  unless named. The UI states this on the config page and offers Remove, so a
+  `{"action": "suppress"}` on a description is a deliberate choice — honour it literally.
+- **`StudyInstanceUID` / `SeriesInstanceUID` / `SOPInstanceUID`.** None of the six actions
+  can act on one correctly: they are Type 1 attributes, so `suppress` produces an invalid
+  file, and a hash or token is not a valid UID. **Apply whatever UID policy you already
+  have** to any UID not named. A user can assign one anyway and is warned the result may
+  not load; honour that literally too.
+- **`Modality`, `BodyPartExamined`, `Manufacturer`, `Rows`, `Columns`, `BitsAllocated`.**
+  Not PHI, and what a reader needs to know what the image is.
 
-### `pixel`
+## 4. `pixel` is fixed, not a setting
 
-| Field | Meaning |
-|---|---|
-| `redact_burned_in_text` | Detect text in the pixel data and cover it. The only thing that touches PHI printed *into the image*, which no tag action can reach. |
-| `method` | `black` (opaque fill) or `blur`. Blur is partially reversible on text; the UI warns and allows it. |
-| `verify` | Re-run detection over the redacted pixels and report the result as `pixel_verification_status`. Already sent as `false` whenever redaction is off, so you're never asked to verify a pass that didn't run. **A file whose verification fails must still be written**, with a clearly failed status — the user needs to see the redaction was incomplete, not receive nothing and no explanation. |
+```jsonc
+"pixel": { "redact_burned_in_text": true, "method": "black", "verify": true }
+```
 
-### The other two flags
+Always these three values. Burned-in text is always detected, always blacked out, and the
+result is always verified. The UI briefly offered these as switches and they were removed:
+turning redaction off leaves PHI printed into the pixels that no tag action can reach, and
+`blur` is partially reversible on text, which is the one thing the pass exists to prevent.
 
-- `remove_private_tags` — strip vendor-private blocks. They routinely carry patient names
-  and operator IDs no standard profile looks for, and they never appear in `tag_actions`
-  because the browser can't enumerate them.
-- `remove_curves_and_overlays` — strip curve data and overlay planes (60xx groups).
-  Overlays can hold text annotations drawn over the image, outside the pixel data the
-  redaction pass inspects.
+`verify` produces `pixel_verification_status`. **A file whose verification fails must
+still be written**, with a clearly failed status — the user needs to see that redaction
+was incomplete, not receive nothing and no explanation.
 
-### The fixed six — enforce server-side
+## 5. Enforce the fixed fields server-side
 
-These are set by the UI and are not user-settable. A config is just a document and this
-one arrives from a browser, so **enforce them from your own constants and ignore the
-values on the wire.** Then a tampered config can't move them even if a future UI bug lets
-one through.
+A config is just a document and this one arrives from a browser. **Use your own constants
+and ignore these on the wire**, so a tampered config cannot move them even if a future UI
+bug lets one through.
 
 | Field | Why |
 |---|---|
 | `temp_dir` | Must stay under `/tmp`. Any path beneath `/app/output` writes the **original, still-identified** DICOM onto the volume that leaves the enclave. |
 | `emit_pixel_text_report` | Must stay `false`. When true, the recognised burned-in text — patient names, MRNs — is written to a plaintext sidecar on the output volume, so the PHI survives in readable form even though the pixels were blacked out. |
-| `emit_uid_crosswalk` | Must stay `false`. The original→remapped UID map is a re-identification key for the whole study; publishing it beside the output undoes the remap completely. |
+| `emit_uid_crosswalk` | Must stay `false`. Nothing here remaps UIDs so there is no crosswalk today, but keep it pinned: an enclave that grows the capability later must not start publishing a re-identification key beside the output. |
 | `input_dir` / `output_dir` | Fixed mount points. |
-| `fail_on_unparsable` | Must stay `true`. A DICOM you can't parse must fail loudly — never pass through un-de-identified on the grounds that nothing could be found to remove. |
+| `fail_on_unparsable` | Must stay `true`. A DICOM you cannot parse must fail loudly — never pass through un-de-identified on the grounds that nothing could be found to remove. |
+| `pixel` | See §4. |
 
-### What to return
+## 6. Keep the response shape
 
-Unchanged from today; the UI's output view already reads this shape and every manifest
-field is optional:
+Unchanged from today; the UI already reads this and every manifest field is optional:
 
 ```jsonc
 {
@@ -223,7 +192,7 @@ field is optional:
           "pixel_verification_status": "PASSED",     // or FAILED / SKIPPED
           "redacted_regions": 3,
           "tags_touched": 14,
-          "tags_by_technique": { "suppress": 9, "hashing_with_salt": 3, "uid_remap": 2 }
+          "tags_by_technique": { "suppress": 9, "hashing_with_salt": 3, "masking": 1 }
         }]
       }
     }
@@ -231,27 +200,31 @@ field is optional:
 }
 ```
 
-Key `tags_by_technique` off the same action identifiers as `tag_actions` — they now line
-up exactly, which they didn't before.
+Key `tags_by_technique` off the same six action identifiers — they line up exactly now.
 
-**Direct-upload runs** (`ingest_mode: "upload"`) currently report only
-`outputs.direct.outputBlobUrl` with no manifest. The UI copes — it falls back through
-`outputs.dicom` → `outputs.direct` → the job's `output_url` — but those users lose the
-manifest panel. Populating `outputs.dicom.manifest` for direct runs too is a small
-improvement worth doing if it's cheap where you are.
+Direct-upload runs (`ingest_mode: "upload"`) currently report only
+`outputs.direct.outputBlobUrl` with no manifest. The UI copes, falling back through
+`outputs.dicom` → `outputs.direct` → the job's `output_url`, but those users lose the
+manifest panel. Populate `outputs.dicom.manifest` for direct runs too if it is cheap
+where you are.
 
-### Backwards compatibility — hard requirement
+## 7. Backwards compatibility — hard requirement
 
-A config with no `dicom_deidentify` block must behave **exactly** as it does today. The
-four original top-level fields are unchanged and in the same place. The UI's default
-profile suppresses every identifying tag and remaps the UIDs, so a user who clicks through
-without reading gets no less de-identification than before this existed — don't undermine
-that by making the new path weaker than the old default.
+**A config with no `dicom_deidentify` block must behave exactly as it does today.** Keep
+the existing fixed-policy path and use it whenever the block is absent.
 
-### Also
+The UI's default profile suppresses every identifying tag, so a user who clicks through
+without reading gets no less de-identification than before this contract existed. Do not
+undermine that by making the new path weaker than the old default.
 
-Add tests for the action semantics that are easy to get subtly wrong and silent when they
-are: hash stability within a run and instability across runs, UID remapping staying
-consistent across internal references, `date_shift` moving times as well as dates,
-`masking` positions being 1-based, and `suppress` leaving the tag present rather than
-deleting it.
+## 8. Tests
+
+Cover the semantics that fail silently — where a wrong result still looks like a
+successfully de-identified file:
+
+- `hashing_with_salt` stable within a run, different across runs;
+- `masking` positions being 1-based, not 0-based;
+- `suppress` leaving the tag present and empty, not deleting it;
+- `encrypt` with `format_preserving: true` producing a value still valid for the VR;
+- a tag absent from `tag_actions` — a description especially — coming out byte-identical;
+- a config with no `dicom_deidentify` block taking the old path unchanged.

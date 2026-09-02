@@ -1,8 +1,8 @@
 /**
  * SPIDEr DICOM de-identification (skald-dicom) configuration.
  *
- * Technique and action names are literal snake_case identifiers and are part of
- * the enclave contract — they are not display strings and must not be prettified.
+ * Technique names are literal snake_case identifiers and are part of the enclave
+ * contract — they are not display strings and must not be prettified.
  *
  * The config is shaped like the CSV one, deliberately: you pick TAGS per
  * technique exactly as you pick columns per technique everywhere else, using the
@@ -10,13 +10,15 @@
  * the same Privacy Assistant. A DICOM tag row is already a row of named values —
  * `dicomToRow` turns a file into `{ PatientName: "…", PatientID: "…" }` and
  * `extractColumnNames` feeds those keys into `datasetColumns` — so "column" and
- * "tag" were the same object all along. The earlier design grouped tags into
- * eight fixed buckets with one action each, which meant learning a second
- * configuration model for the sake of one format.
+ * "tag" are the same object.
  *
- * Three techniques exist here that the tabular flow has no use for
- * (`generalize`, `date_shift`, `uid_remap`), and three settings apply to the
- * file rather than to any tag (pixel redaction, private tags, overlays).
+ * The technique set is EXACTLY what the enclave implements for DICOM, and nothing
+ * more. An earlier draft invented three DICOM-only techniques (`generalize`,
+ * `date_shift`, `uid_remap`) and offered `free_text_anonymization`, none of which
+ * the DICOM application has — so configuring them would have produced a document
+ * instructing work that cannot happen. Anything not expressible with the six
+ * below is left to the enclave's own policy rather than described in a config
+ * that lies.
  *
  * @see docs/dicom-deidentify-config-contract.md for the enclave-side contract.
  */
@@ -24,11 +26,16 @@
 import { PHI_TAG_KEYWORDS } from "@/utils/dicom";
 
 /**
- * Per-tag techniques.
+ * Per-tag techniques — a subset of the k-anonymisation set, unchanged in name
+ * and meaning.
  *
- * The first seven are the tabular techniques, unchanged in name and meaning, so
- * a suggestion the Privacy Assistant makes for a column applies to a tag without
- * translation. The last three are DICOM-only.
+ * Because these are the same identifiers the tabular flow uses, a Privacy
+ * Assistant suggestion for a column applies to a tag without translation and the
+ * enclave's existing per-technique implementations are reusable as-is.
+ *
+ * `free_text_anonymization` is deliberately absent: the tabular pipeline has it,
+ * the DICOM application does not. Free-text tags therefore have no redact-in-
+ * place option and get suppressed instead — see FREE_TEXT_TAGS.
  */
 export const DICOM_TECHNIQUES = [
 	"suppress",
@@ -37,19 +44,8 @@ export const DICOM_TECHNIQUES = [
 	"masking",
 	"tokenization",
 	"charcloak",
-	"free_text_anonymization",
-	"generalize",
-	"date_shift",
-	"uid_remap",
 ] as const;
 export type DicomTechnique = (typeof DICOM_TECHNIQUES)[number];
-
-/** The three that only exist for DICOM — they get their own panels. */
-export const DICOM_ONLY_TECHNIQUES: DicomTechnique[] = [
-	"generalize",
-	"date_shift",
-	"uid_remap",
-];
 
 /**
  * Row keys that are not DICOM tags and must never be offered as one.
@@ -64,13 +60,38 @@ export const NON_TAG_ROW_KEYS = ["PixelDataSample", "PixelDataBytes"];
 
 export const isSelectableTag = (keyword: string) => !NON_TAG_ROW_KEYS.includes(keyword);
 
-/** Tags whose value is a UID — only `uid_remap` or leaving them alone applies. */
+/**
+ * Tags whose value is a UID.
+ *
+ * Left out of every profile, and out of the unassigned-tag warning, because none
+ * of the seven techniques can act on one correctly: these are Type 1 attributes
+ * (mandatory, non-empty), so `suppress` produces a file that is invalid DICOM,
+ * and a hash or token is not a valid UID unless it is format-preserving in the
+ * UID sense — which is a UID-remapping implementation by another name, and the
+ * enclave does not have one.
+ *
+ * They stay selectable, because a user who knows their consumer tolerates it may
+ * want one; assigning `suppress` to one earns a warning instead of silence.
+ */
 export const UID_TAGS = ["StudyInstanceUID", "SeriesInstanceUID", "SOPInstanceUID"];
 
-/** Tags whose value is a date — the ones `date_shift` and `generalize` are for. */
+/** Tags whose value is a date. `masking` is the available way to coarsen one. */
 export const DATE_TAGS = ["StudyDate", "SeriesDate", "AcquisitionDate", "PatientBirthDate"];
 
-/** Free-text tags that routinely hide a hand-typed patient name. */
+/**
+ * Free-text tags, left untouched by every profile.
+ *
+ * With no `free_text_anonymization` for DICOM, the only two options are keeping
+ * the description or deleting it whole, and deleting it takes "CHEST PA" along
+ * with any name someone typed in — so no profile does either automatically.
+ * These stay selectable, so a user who knows their descriptions are dirty can
+ * suppress them by hand.
+ *
+ * Excluded from IDENTIFYING_TAGS for the same reason UIDs are: a tag no profile
+ * assigns should not produce an unassigned-tag warning the user cannot act on
+ * without losing clinical context. The panel states plainly that descriptions
+ * pass through instead.
+ */
 export const FREE_TEXT_TAGS = ["StudyDescription", "SeriesDescription"];
 
 /** Tags identifying a person directly that want a stable pseudonym, not deletion. */
@@ -90,16 +111,27 @@ export const MODALITY_CONTEXT_TAGS = [
 ];
 
 /**
- * Every tag a de-identification pass is expected to act on.
+ * Every tag a profile assigns, and the set the unassigned-tag warning covers.
  *
- * Sourced from `PHI_TAG_KEYWORDS` (the policy list the DICOM service already
- * mirrors) plus the categories above that it does not cover — dates other than
- * the birth date, descriptions, and UIDs are all identifying without being
- * "PHI tags" in the narrow sense.
+ * `PHI_TAG_KEYWORDS` (the policy list the DICOM service already mirrors) plus
+ * dates, which are identifying without being "PHI tags" in the narrow sense.
+ * UIDs and free-text descriptions are deliberately absent — see UID_TAGS and
+ * FREE_TEXT_TAGS. Both remain selectable by hand.
  */
 export const IDENTIFYING_TAGS: string[] = Array.from(
-	new Set([...PHI_TAG_KEYWORDS, ...DATE_TAGS, ...FREE_TEXT_TAGS, ...UID_TAGS])
-);
+	new Set([...PHI_TAG_KEYWORDS, ...DATE_TAGS])
+).filter((tag) => !UID_TAGS.includes(tag) && !FREE_TEXT_TAGS.includes(tag));
+
+/**
+ * Masking positions that leave a date's year and blank the month and day.
+ *
+ * DICOM dates are `YYYYMMDD`, so characters 5-8 are exactly the month and day:
+ * "19780412" becomes "1978****". With no `generalize` technique available, this
+ * is how a birth date gets coarsened to a year using a technique the enclave
+ * already implements.
+ */
+export const DATE_TO_YEAR_MASK_POSITIONS = [5, 6, 7, 8];
+export const DATE_MASK_CHAR = "*";
 
 /**
  * Named starting points, as tag → technique.
@@ -108,60 +140,26 @@ export const IDENTIFYING_TAGS: string[] = Array.from(
  * the user edits from there, exactly as a pre-configured sample dataset does in
  * the tabular flow.
  *
- * basic  Remove everything identifying. What the old fixed config did, and the
+ * basic  Remove every identifying tag. What the old fixed config did, and the
  *        default — a user who opens this page, reads nothing and clicks through
  *        must get no less de-identification than they got before this panel
  *        existed.
- * safe   De-identified but still analysable: stable pseudonyms so records join,
- *        coarsened demographics, shifted dates, descriptions redacted in place.
+ * safe   De-identified but still analysable: stable pseudonyms so records join
+ *        and the birth date coarsened to its year, with everything else removed.
  */
 export type DicomProfileName = "basic" | "safe";
 
-const basicFor = (tag: string): DicomTechnique =>
-	UID_TAGS.includes(tag) ? "uid_remap" : "suppress";
+const basicFor = (): DicomTechnique => "suppress";
 
 const safeFor = (tag: string): DicomTechnique => {
-	if (UID_TAGS.includes(tag)) return "uid_remap";
 	if (LINKABLE_ID_TAGS.includes(tag)) return "hashing_with_salt";
-	if (FREE_TEXT_TAGS.includes(tag)) return "free_text_anonymization";
-	if (tag === "PatientBirthDate" || tag === "PatientAge") return "generalize";
-	if (DATE_TAGS.includes(tag)) return "date_shift";
+	if (tag === "PatientBirthDate") return "masking";
 	return "suppress";
 };
 
 export const PROFILE_TECHNIQUE_FOR: Record<DicomProfileName, (tag: string) => DicomTechnique> = {
 	basic: basicFor,
 	safe: safeFor,
-};
-
-/** How burned-in text found in the pixel data is covered. */
-export const PIXEL_METHODS = ["black", "blur"] as const;
-export type PixelMethod = (typeof PIXEL_METHODS)[number];
-
-/**
- * The settings that apply to the file rather than to any one tag.
- *
- * Held in the form at `values[data_type].dicom_options`, beside the per-tag
- * technique arrays, so everything about a DICOM run lives in one place.
- */
-export interface DicomOptions {
-	redact_burned_in_text: boolean;
-	pixel_method: PixelMethod;
-	/** Re-run text detection over the redacted pixels and fail if any survives. */
-	verify_pixels: boolean;
-	remove_private_tags: boolean;
-	remove_curves_and_overlays: boolean;
-	/** One constant offset for every tag assigned `date_shift`. Must be non-zero. */
-	date_shift_days: number;
-}
-
-export const DICOM_OPTION_DEFAULTS: DicomOptions = {
-	redact_burned_in_text: true,
-	pixel_method: "black",
-	verify_pixels: true,
-	remove_private_tags: true,
-	remove_curves_and_overlays: true,
-	date_shift_days: 90,
 };
 
 /** Per-tag entry in the emitted config. Params mirror the tabular equivalents. */
@@ -188,17 +186,15 @@ export interface DicomPipelineConfig {
 		emit_pixel_text_report: false;
 		emit_uid_crosswalk: false;
 		fail_on_unparsable: true;
+		/** Burned-in text is always blacked out and always verified. Not a choice. */
+		pixel: {
+			redact_burned_in_text: true;
+			method: "black";
+			verify: true;
+		};
 
 		/** Tags not listed in tag_actions. Always "keep" — see the contract doc. */
 		default_action: "keep";
 		tag_actions: Record<string, DicomTagAction>;
-		date_shift_days: number;
-		pixel: {
-			redact_burned_in_text: boolean;
-			method: PixelMethod;
-			verify: boolean;
-		};
-		remove_private_tags: boolean;
-		remove_curves_and_overlays: boolean;
 	};
 }

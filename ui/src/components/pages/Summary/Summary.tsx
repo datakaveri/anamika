@@ -10,12 +10,14 @@ import { AppDispatch } from "@/store/store";
 import { updateFormValues } from "@/store/pipeline/pipelineSlice";
 import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+import { getLocalDatasetFormat } from "@/store/localDataset/localDatasetSlice";
 import { resetAttestation } from "@/store/attestationStatus/attestationStatusSlice";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import {
 	getIncompleteMaskingColumns,
 	describeMaskingIssue,
 } from "@/utils/maskingValidation";
+import { getRunBlockers } from "@/utils/runValidation";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ReplayIcon from "@mui/icons-material/Replay";
@@ -39,6 +41,7 @@ const Summary = () => {
 	const form = useContext(FormControlContext);
 	const datasetColumns = useSelector(getDatasetColumns);
 	const columnTypes = useSelector(getDatasetColumnTypes);
+	const datasetFormat = useSelector(getLocalDatasetFormat);
 	const [isSummaryExpanded, setIsSummaryExpanded] = useState(false);
 
 	const getInsensitiveColumnOptions = (dataType, values, allColumns) => {
@@ -297,6 +300,14 @@ const Summary = () => {
 	const incompleteMaskingColumns = getIncompleteMaskingColumns(values, values?.data_type);
 	const hasMaskingIssue = incompleteMaskingColumns.length > 0;
 
+	// Required configuration that is missing entirely: no technique assigned, or
+	// k / suppression limit left blank. Checked against the live form values
+	// rather than mergedValues, which has defaults merged over the top. The
+	// format decides which rules apply — image de-identification configures
+	// itself through skald_image rather than through `operations`.
+	const runBlockers = getRunBlockers(values, datasetFormat);
+	const cannotRun = hasMaskingIssue || runBlockers.length > 0;
+
 	/**
 	 * Move on to attestation.
 	 *
@@ -307,7 +318,7 @@ const Summary = () => {
 	 * held open for a browser session that no longer needs to stay open.
 	 */
 	const handleRunApplication = () => {
-		if (hasMaskingIssue) return;
+		if (cannotRun) return;
 		localStorage.setItem("formValues", JSON.stringify(mergedValues));
 		dispatch(resetAttestation());
 		const isDPFlow = values.operations?.includes("dp");
@@ -335,6 +346,21 @@ const Summary = () => {
 			</Box>
 
 			{isSummaryExpanded && <InputValues values={mergedValues} />}
+
+			{runBlockers.length > 0 && (
+				<Alert severity="warning" sx={{ mt: 2, mb: 2 }}>
+					<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+						{runBlockers.length === 1
+							? "This run is not ready yet"
+							: "This run is missing required settings"}
+					</Typography>
+					{runBlockers.map((blocker) => (
+						<Typography key={blocker.id} variant="body2">
+							{blocker.message}
+						</Typography>
+					))}
+				</Alert>
+			)}
 
 			{hasMaskingIssue && (
 				<Alert severity="warning" sx={{ mt: 2, mb: 2 }}>
@@ -378,7 +404,7 @@ const Summary = () => {
 					endIcon={<PlayArrowIcon />}
 					onClick={handleRunApplication}
 					color="#009e5f"
-					disabled={hasMaskingIssue}
+					disabled={cannotRun}
 				>
 					Run the Application
 				</CustomButton>

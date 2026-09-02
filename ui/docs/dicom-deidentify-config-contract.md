@@ -1,21 +1,22 @@
-# DICOM de-identification — proposed enclave config contract
+# DICOM de-identification — enclave config contract
 
 The UI configures DICOM the same way it configures a CSV: you pick **tags** per
 technique exactly as you pick columns per technique, using the same panels, the same
-Privacy Assistant, and the same technique names. This document is the config that
-produces, so the `skald_dicom` enclave application can be changed to match.
+Privacy Assistant, and **six of the k-anonymisation techniques**. This document is the
+config that produces, so the `skald_dicom` application can be changed to match.
 
-**Nothing here changes the transport.** The config is still one JSON document, still
-Fernet-encrypted into `config_ciphertext` at `POST /jobs`, still dispatched with
-`application: "skald_dicom"`. Only the document's contents are new.
+**Nothing here changes the transport.** Still one JSON document, still Fernet-encrypted
+into `config_ciphertext` at `POST /jobs`, still dispatched with
+`application: "skald_dicom"`. Only the contents are new.
 
-> **Supersedes an earlier draft in this file** that grouped tags into eight fixed
-> buckets with one action each. That model asked the enclave — and the user — to learn a
-> second configuration vocabulary for the sake of one format. A DICOM tag row is already
-> a row of named values (`dicomToRow` produces `{PatientName: "…", PatientID: "…"}`), so
-> a tag and a column are the same object and deserve the same treatment. If you have
-> already started on the group model, the per-tag map below is strictly more general:
-> a group action is just the same action repeated over that group's tags.
+> **Earlier drafts of this file are superseded.** One grouped tags into eight fixed
+> buckets with one action each; another invented three DICOM-only techniques
+> (`generalize`, `date_shift`, `uid_remap`), offered `free_text_anonymization`, and
+> carried a set of pixel and whole-file switches. **There is nothing new to implement in
+> this version.** The technique set is a subset of what the tabular pipeline already has,
+> and everything the DICOM application does not do has been removed — because a config
+> that describes work the enclave cannot perform is worse than one that stays quiet
+> about it.
 
 ---
 
@@ -33,17 +34,15 @@ required":
 }
 ```
 
-The enclave applied its own policy. That is a reasonable default and a poor contract:
-de-identification for DICOM is roughly thirty decisions, with genuinely different right
-answers depending on what the data is for. A birth date usually wants coarsening rather
-than deletion; a patient ID wants a salted hash so records still join across a study;
-study UIDs want consistent remapping so the series stays coherent; an institution name
-is frequently fine to keep. One switch throws away utility that costs nothing to
-preserve — and hides from the user what was actually done to their data.
+The enclave applied its own policy. Reasonable default, poor contract: the user could not
+see or influence what happened to their data, and every tag got the same treatment
+whether or not that was the right one. A patient ID usually wants a stable hash so
+records still join across a study; a birth date wants coarsening rather than deletion; a
+study description is free text that needs redacting, not blanking.
 
-The new document is a superset. **Every previous field is unchanged and in the same
-place**, so an enclave that ignores the new `dicom_deidentify` block keeps working
-exactly as it does today.
+The new document is a **superset**. Every previous field is unchanged and in the same
+place, so an enclave that ignores `dicom_deidentify` keeps working exactly as it does
+today.
 
 ---
 
@@ -55,10 +54,9 @@ exactly as it does today.
   "dataset_name": "chest_xray.dcm",
   "format": "dicom",
 
-  // dicom_deidentify, plus every technique actually used below. Lets you reject a
-  // config naming a technique you do not implement, up front, instead of
-  // discovering it halfway through a file.
-  "operations": ["dicom_deidentify", "suppress", "hashing_with_salt", "uid_remap"],
+  // "dicom_deidentify" plus every technique used below, so you can reject a config
+  // naming a technique you do not implement up front rather than mid-file.
+  "operations": ["dicom_deidentify", "suppress", "hashing_with_salt", "masking"],
 
   "dicom_deidentify": {
     // ---- fixed by the UI, never user-settable (see §5) --------------------
@@ -68,129 +66,161 @@ exactly as it does today.
     "emit_pixel_text_report": false,
     "emit_uid_crosswalk":     false,
     "fail_on_unparsable":     true,
+    "pixel": { "redact_burned_in_text": true, "method": "black", "verify": true },
 
     // ---- chosen by the user ----------------------------------------------
     "default_action": "keep",
     "tag_actions": {
       "PatientName":       { "action": "suppress" },
       "PatientID":         { "action": "hashing_with_salt" },
+      "AccessionNumber":   { "action": "hashing_with_salt" },
       "PatientBirthDate":  { "action": "masking", "masking_char": "*",
                              "characters_to_mask": [5, 6, 7, 8] },
-      "PatientAge":        { "action": "generalize" },
-      "StudyDate":         { "action": "date_shift" },
-      "StudyDescription":  { "action": "free_text_anonymization" },
-      "AccessionNumber":   { "action": "tokenization" },
       "InsuranceID":       { "action": "encrypt", "format_preserving": true },
-      "StudyInstanceUID":  { "action": "uid_remap" }
-    },
-    "date_shift_days": 90,
-    "pixel": {
-      "redact_burned_in_text": true,
-      "method": "black",
-      "verify": true
-    },
-    "remove_private_tags": true,
-    "remove_curves_and_overlays": true
+      "InstitutionName":   { "action": "suppress" }
+    }
   }
 }
 ```
 
-Shape defined in [`src/types/dicomTypes.ts`](../src/types/dicomTypes.ts)
-(`DicomPipelineConfig`), built by
-[`src/utils/dicomConfig.ts`](../src/utils/dicomConfig.ts) (`buildDicomConfig`).
+That is the whole document. **Only `tag_actions` varies** between runs; everything else
+is either fixed or derived from it.
+
+Shape: `DicomPipelineConfig` in [`src/types/dicomTypes.ts`](../src/types/dicomTypes.ts),
+built by [`src/utils/dicomConfig.ts`](../src/utils/dicomConfig.ts) (`buildDicomConfig`).
 
 ---
 
 ## 3. `tag_actions`
 
-Keyed by dicom-parser tag **keyword** (`PatientName`, not `(0010,0010)`), because that is
-what the browser's preview parses and what the user selected. Map keyword → tag in the
-enclave; the keywords used are the ones in
-[`src/utils/dicom.ts`](../src/utils/dicom.ts) `DICOM_TAGS`.
+Keyed by dicom-parser tag **keyword** (`PatientName`, not `(0010,0010)`) — that is what
+the browser's preview parses and what the user selected. Map keyword → tag in the
+enclave; the keyword set is `DICOM_TAGS` in [`src/utils/dicom.ts`](../src/utils/dicom.ts).
 
-### 3.1 Actions
+`PixelDataSample` and `PixelDataBytes` appear in the UI's preview row but are filtered
+out and will never appear here — the pixels are the redaction pass's job.
 
-The first seven are the tabular techniques, **unchanged in name and meaning** — so the
-Privacy Assistant's suggestion for a column applies to a tag without translation, and
-whatever already implements them for CSV should be reusable.
+### 3.1 The six actions
+
+**These are tabular techniques, unchanged in name and meaning.** If `skald_dicom` shares
+code with the CSV pipeline, the implementations should be reusable directly; if it does
+not, they are the same six behaviours.
+
+The tabular flow's seventh, `free_text_anonymization`, is **not** in this set — the DICOM
+application does not have it. See §3.4.
 
 | Action | Required behaviour |
 |---|---|
 | `suppress` | Blank the attribute — zero length, **tag retained**. Deleting the tag outright breaks readers that expect a Type 2 attribute to be present. |
-| `hashing_with_salt` | Salted one-way hash. **The salt must be per-run and must not leave the enclave**, so the same input maps to the same output within a run (records still join) and to a different one across runs (no cross-run linkage). Preserve the VR: a hash written into an `LO` must fit its length limit. |
-| `encrypt` | Encrypt the value. `format_preserving: true` means the ciphertext must keep the input's shape and VR — the only variant that is safe to write into a typed DICOM element. When `false`, expect to widen or re-encode the element. |
-| `masking` | Replace the characters at `characters_to_mask` (1-based positions) with `masking_char`, leaving the rest. Same semantics as the tabular masking technique. |
-| `tokenization` | Opaque generated value with no relation to the input, and no stability across records. Use where linkage is *not* wanted. |
-| `charcloak` | Character-level obfuscation, as in the tabular flow. Included for parity; rarely the right answer for DICOM. |
-| `free_text_anonymization` | Run free-text redaction over the value and write back the redacted string, leaving non-identifying text readable. This is the one that catches a patient name typed into `StudyDescription`. |
-| `generalize` | **DICOM-only.** Coarsen in place: `PatientBirthDate` → year only (`YYYY0101`), `PatientAge` → 5- or 10-year band. Never a value more precise than the original. |
-| `date_shift` | **DICOM-only.** Add `date_shift_days` to the date **and the matching time attributes**, using one offset for the whole file so intervals survive. See §3.3. |
-| `uid_remap` | **DICOM-only.** Generate a fresh UID under our own root, applied consistently within the run so every internal reference (`StudyInstanceUID` on the study, `SOPInstanceUID` in a referenced-image sequence, …) still resolves. |
+| `hashing_with_salt` | Salted one-way hash. **Salt must be per-run and must not leave the enclave**: same input → same output within a run so records still join, different across runs so there is no cross-run linkage. Preserve the VR — a hash written into an `LO` must fit its length limit. |
+| `encrypt` | Encrypt the value. `format_preserving: true` means the ciphertext keeps the input's shape and VR, the only variant safe to write into a typed element. With `false`, expect to widen or re-encode. |
+| `masking` | Replace the characters at `characters_to_mask` (**1-based** positions) with `masking_char`, leave the rest. |
+| `tokenization` | Opaque generated value, no relation to the input, no stability across records. Where linkage is *not* wanted. |
+| `charcloak` | Character-level obfuscation, as in the tabular flow. Parity only; rarely the right answer here. |
+
+`masking` doing double duty is worth noting: with no generalisation technique available,
+coarsening a DICOM date is expressed as masking. DICOM dates are `YYYYMMDD`, so positions
+5-8 are exactly the month and day and `19780412` becomes `1978****`. The Research-safe
+profile emits precisely that for `PatientBirthDate`.
 
 ### 3.2 `default_action`
 
 Always `"keep"`. A tag absent from `tag_actions` is written through unchanged.
 
-This is the one place the per-tag model is weaker than the old group model, and it is
-handled in the UI rather than the contract: the config is **seeded from a profile** the
-moment a DICOM file is loaded (Basic by default, which suppresses every identifying tag
-and remaps the UIDs), and the panel warns before the run whenever an identifying tag
-present in the file has no technique assigned. So an under-configured file is reachable
-but never silent.
+This is the one place a per-tag model is weaker than a fixed policy, and it is handled in
+the UI rather than the contract: a profile is **seeded the moment a DICOM file loads**
+(Basic by default, which suppresses every identifying tag), and the page warns before the
+run about any identifying tag present in the file with no technique. An under-configured
+file is reachable but never silent.
 
-**Do not "helpfully" default unlisted tags to `suppress` in the enclave.** The user can
-legitimately keep `Modality`, `BodyPartExamined` and `Manufacturer`, and quietly removing
-them would destroy the file's usefulness with no way to tell why.
+Two categories are outside that warning by design — UIDs (§3.4) and free-text
+descriptions (§3.3) — because no profile assigns them and the user cannot act on them
+without a cost. The page states what happens to those instead of warning about them.
 
-### 3.3 `date_shift_days`
+**Do not "helpfully" default unlisted tags to `suppress`.** Users legitimately keep
+`Modality`, `BodyPartExamined` and `Manufacturer`, and quietly removing them destroys the
+file's usefulness with no way to tell why.
 
-Integer in ±3650. Present and non-zero only when at least one tag has
-`action: "date_shift"`; the UI zeroes it otherwise, so the enclave never has to guess
-whether a shift is live.
+### 3.3 Free-text descriptions
 
-The UI rejects a shift of 0 — a no-op wearing a transformation's name, where the user
-would believe their dates had moved. The enclave should reject it too.
+`StudyDescription` and `SeriesDescription` are **normally absent from `tag_actions`**, and
+that is deliberate. They are free text and routinely carry a hand-typed patient name, but
+with no `free_text_anonymization` the only two available outcomes are keeping the field
+whole or deleting it whole — and deleting it takes "CHEST PA" along with "Jane Doe". No
+profile makes that trade on the user's behalf.
 
-Shift **times alongside dates**, or a study moved by 400 days keeps an acquisition time
-that pins it to the hour.
+**Leave them exactly as they arrive** unless `tag_actions` names one. The UI states
+plainly on the config page that they pass through unchanged and offers Remove for a user
+whose descriptions are known to be dirty, so a `{"action": "suppress"}` on a description
+is a deliberate choice and should be honoured literally.
+
+If free-text redaction is ever added to the DICOM application, `free_text_anonymization`
+is the identifier to use — it already means exactly this in the tabular pipeline, and the
+Privacy Assistant already suggests it for description tags (the UI currently drops that
+suggestion for DICOM rather than substituting removal).
+
+### 3.4 UIDs
+
+`StudyInstanceUID`, `SeriesInstanceUID` and `SOPInstanceUID` are **normally absent from
+`tag_actions`**, and that is deliberate: none of the six techniques can act on one
+correctly. They are Type 1 attributes, so `suppress` produces a file that is invalid
+DICOM, and a hash or token is not a valid UID. Remapping them consistently is a real
+capability, but not one of these six — so the UI does not pretend to configure it.
+
+**Apply whatever UID policy you already have** to any UID not named in `tag_actions`.
+That is the same "the enclave decides" arrangement as before this contract existed.
+
+A user *can* assign one anyway (the tags stay selectable), and the UI warns that the
+result may not load in a reader. If you see a UID with `action: "suppress"`, honouring it
+literally is correct — the user was told.
 
 ---
 
-## 4. The rest of the block
+## 4. `pixel` — fixed, not configurable
 
-| Field | Meaning |
-|---|---|
-| `pixel.redact_burned_in_text` | Detect text in the pixel data and cover it. The only thing that touches PHI printed *into the image*, which no tag action can reach. |
-| `pixel.method` | `black` (opaque fill) or `blur`. Blur is partially reversible on text; the UI warns and allows it. |
-| `pixel.verify` | Re-run detection over the redacted pixels and report the result as `pixel_verification_status`. Already sent as `false` whenever redaction is off, so it never asks you to verify a pass that did not run. A file where verification fails should still be written, with a clearly failed status — the user needs to see that the redaction was incomplete, not receive nothing and no explanation. |
-| `remove_private_tags` | Strip vendor-private blocks. They routinely carry patient names and operator IDs no standard profile knows to look for, and they never appear in `tag_actions` because the browser cannot enumerate them. |
-| `remove_curves_and_overlays` | Strip curve data and overlay planes (60xx groups). Overlays can hold text annotations drawn over the image, outside the pixel data the redaction pass inspects. |
+```jsonc
+"pixel": { "redact_burned_in_text": true, "method": "black", "verify": true }
+```
+
+Always these three values. Burned-in text is always detected, always blacked out, and the
+result is always verified.
+
+The UI briefly offered these as choices and they were removed, because two of the three
+had only one defensible setting: turning redaction off leaves PHI printed into the pixels
+that no tag action can reach, and `blur` is partially reversible on text — which is the
+one thing this pass exists to prevent. A switch whose other position is a mistake is not
+a setting.
+
+`verify` is what produces `pixel_verification_status` in the manifest. **A file whose
+verification fails must still be written**, with a clearly failed status — the user needs
+to see that the redaction was incomplete, not receive nothing and no explanation.
 
 ---
 
 ## 5. The fixed half — enforce server-side
 
-Set by the UI and **not** user-settable. Three are security boundaries and must be
-enforced in the enclave as well, because a config is just a document and this one arrives
-from a browser:
+Set by the UI and not user-settable. Three are security boundaries and must be enforced
+in the enclave too, because a config is just a document and this one arrives from a
+browser:
 
 | Field | Why it is fixed |
 |---|---|
 | `temp_dir` | Must stay under `/tmp`. Any path beneath `/app/output` would write the **original, still-identified** DICOM onto the volume that leaves the enclave. |
 | `emit_pixel_text_report` | Must stay `false`. When true, the pipeline writes the burned-in text it recognised — patient names, MRNs — to a plaintext sidecar on the output volume, so the PHI survives in readable form even though the pixels were blacked out. Exactly the failure mode the `ocr` flag has in the image pipeline. |
-| `emit_uid_crosswalk` | Must stay `false`. The original→remapped UID map is a re-identification key for the entire study; publishing it beside the output undoes the remap completely. |
+| `emit_uid_crosswalk` | Must stay `false`. Nothing in this contract remaps UIDs, so there is no crosswalk to write — but keep the flag pinned, so an enclave that grows the capability later cannot start publishing a re-identification key beside the output. |
 | `input_dir` / `output_dir` | Fixed mount points. |
-| `fail_on_unparsable` | Must stay `true`. A DICOM the enclave cannot parse has to fail loudly — never pass through un-de-identified on the grounds that nothing could be found to remove. |
+| `fail_on_unparsable` | Must stay `true`. A DICOM you cannot parse must fail loudly — never pass through un-de-identified on the grounds that nothing could be found to remove. |
+| `pixel` | See §4. |
 
-**Recommendation:** have the enclave ignore these on the wire entirely and use its own
-constants. Then a tampered config cannot move them even if a future UI bug lets one
-through.
+**Recommendation:** ignore these on the wire entirely and use your own constants. Then a
+tampered config cannot move them even if a future UI bug lets one through.
 
 ---
 
 ## 6. What the enclave should return
 
-Unchanged from today — the output view already reads this shape
+Unchanged from today — the output view already reads this shape, and every manifest field
+it renders is optional
 ([`DicomOutput.tsx`](../src/components/pages/OutputPage/DicomOutput.tsx)):
 
 ```jsonc
@@ -199,29 +229,26 @@ Unchanged from today — the output view already reads this shape
     "dicom": {
       "outputBlobUrl": "https://…/deidentified.dcm.enc",
       "manifest": {
-        "files": [
-          {
-            "error": null,
-            "pixel_verification_status": "PASSED",   // or FAILED / SKIPPED
-            "redacted_regions": 3,
-            "tags_touched": 14,
-            "tags_by_technique": { "suppress": 9, "hashing_with_salt": 3, "uid_remap": 2 }
-          }
-        ]
+        "files": [{
+          "error": null,
+          "pixel_verification_status": "PASSED",   // or FAILED / SKIPPED
+          "redacted_regions": 3,
+          "tags_touched": 14,
+          "tags_by_technique": { "suppress": 9, "hashing_with_salt": 3, "masking": 1 }
+        }]
       }
     }
   }
 }
 ```
 
-`tags_by_technique` now lines up exactly with the action names above, which it did not
-under the group model — worth keying it off the same identifiers.
+Key `tags_by_technique` off the same six action identifiers — they now line up exactly.
 
-**Direct-upload runs** report the result under `outputs.direct.outputBlobUrl` instead,
-with no manifest. The UI handles both: `DicomOutput` resolves the URL from
-`outputs.dicom`, then `outputs.direct`, then the job's `output_url`, and every manifest
-field it renders is optional. Populating `outputs.dicom.manifest` for direct runs too
-would be a straight improvement, but nothing breaks without it.
+**Direct-upload runs** (`ingest_mode: "upload"`) report the result under
+`outputs.direct.outputBlobUrl` with no manifest. The UI copes: `DicomOutput` falls back
+through `outputs.dicom` → `outputs.direct` → the job's `output_url`. Those users just lose
+the manifest panel, so populating `outputs.dicom.manifest` for direct runs too is a small
+improvement worth doing if it is cheap.
 
 ---
 
@@ -232,15 +259,26 @@ sends the file's tags and their values and gets back a technique per tag.
 
 **Today it reuses `/privacy/scan` unchanged** by synthesising a one-row CSV: header line
 of tag keywords, one line of their values
-([`src/utils/dicomTagsForAssistant.ts`](../src/utils/dicomTagsForAssistant.ts)).
-The pixel sample and byte count are excluded. That needs no service change, and one row
-is not a shortcut — a DICOM file genuinely holds one set of tag values, so there is no
-second row to send.
+([`src/utils/dicomTagsForAssistant.ts`](../src/utils/dicomTagsForAssistant.ts)), with the
+pixel sample and byte count excluded. No service change needed, and one row is not a
+shortcut — a DICOM file genuinely holds one set of tag values.
 
 ```csv
-PatientName,PatientID,PatientBirthDate,StudyDescription,StudyInstanceUID
-DOE^JANE^A,MRN0042,19780412,"CHEST PA, Jane Doe",1.2.840.113619.2.55.3
+PatientName,PatientID,PatientBirthDate,StudyDescription
+DOE^JANE^A,MRN0042,19780412,"CHEST PA, Jane Doe"
 ```
+
+The assistant's vocabulary is a superset of the DICOM technique set, so most suggestions
+apply with no translation. Two are **dropped** for DICOM rather than substituted:
+
+- a quasi-identifier suggestion (`quasi_categorical` / `quasi_numerical`) — there is no
+  k-anonymisation to do across a single-record file, and no generalisation technique to
+  redirect it into;
+- `free_text_anonymization` — the application does not have it, and turning "redact the
+  name out of this description" into "delete the description" is not a substitution to
+  make on the user's behalf.
+
+In both cases the user assigns those tags by hand if they want them handled.
 
 **A structured route would be better**, if the privacy service is being touched anyway:
 
@@ -255,12 +293,11 @@ POST /privacy/scan
 }
 ```
 
-The VR and the numeric tag are real signal the CSV throws away — `PN` says "person name"
-with no inference required — and it removes the pretence that a DICOM file is a
-spreadsheet. The response shape would be unchanged (`Phase1Result` / `Phase2Result`,
-keyed by `column`, which for DICOM is the keyword). Until that exists, the CSV path works
-and fails gracefully: a scan error shows in the modal with a retry, and Manual Config and
-the profiles remain available.
+The VR is real signal the CSV throws away — `PN` says "person name" with no inference
+required. Response shape unchanged (`Phase1Result` / `Phase2Result`, keyed by `column`,
+which for DICOM is the keyword). Until that exists the CSV path works and fails
+gracefully: a scan error shows in the modal with a retry, and Manual Config and the
+profiles remain available.
 
 ---
 
@@ -268,10 +305,28 @@ the profiles remain available.
 
 | Enclave state | Result |
 |---|---|
-| Ignores `dicom_deidentify` entirely | Works exactly as today. The four original top-level fields are unchanged. |
-| Honours it | The user gets what they configured. The Basic profile — seeded by default — suppresses every identifying tag and remaps the UIDs, so a user who opens the page, reads nothing and clicks through gets no less de-identification than before this panel existed. |
+| Ignores `dicom_deidentify` | Works exactly as today. The four original top-level fields are unchanged. |
+| Honours it | The user gets what they configured. The Basic profile — seeded by default — suppresses every identifying tag, so a user who opens the page, reads nothing and clicks through gets no less de-identification than before this panel existed. |
 
 Any *weakening* has to be something the user actively chose, and the UI warns before the
-run on every choice that weakens the output: unassigned identifying tags, burned-in
-redaction off, blur over text, private tags kept (`dicomConfigWarnings` in
-`dicomConfig.ts`).
+run on each one: identifying tags left unassigned, a tag claimed by two techniques (only
+one runs), and a UID assigned `suppress` (`dicomConfigWarnings` in `dicomConfig.ts`).
+Free-text descriptions passing through is stated on the page rather than warned about,
+since no profile assigns them.
+
+---
+
+## 9. Implementation checklist
+
+1. Parse `dicom_deidentify.tag_actions`; treat its absence as "behave as today".
+2. Map tag keyword → DICOM tag.
+3. Apply the six actions per tag. Reuse the tabular implementations if they exist here.
+4. Leave every tag not named in `tag_actions` **untouched**, except UIDs, which get your
+   existing UID policy. That explicitly includes `StudyDescription` and
+   `SeriesDescription` (§3.3).
+5. Reject any `operations` entry you do not implement, at parse time.
+6. Enforce the fixed six plus `pixel` from your own constants; ignore them on the wire.
+7. Report `tags_by_technique` keyed by the same six identifiers.
+8. Test the semantics that fail silently: hash stability within a run and instability
+   across runs, `masking` positions being 1-based, `suppress` leaving the tag present
+   rather than deleting it, and format-preserving encryption keeping the VR valid.

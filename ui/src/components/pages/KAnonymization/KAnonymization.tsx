@@ -15,18 +15,20 @@ import ARX from "./ARX/ARX";
 import SKALD from "./SKALD/SKALD";
 import SkaldImage from "./SkaldImage/SkaldImage";
 import DicomDeidentify from "./DicomDeidentify/DicomDeidentify";
-import DicomTagTechnique from "./DicomTechniques/DicomTagTechnique";
 import ConfigEntryButtons from "./ConfigEntryButtons";
 import { TECHNIQUE_INFO } from "./techniqueInfo";
 import {
-	DATE_TAGS,
 	DICOM_TECHNIQUES,
-	UID_TAGS,
 	isSelectableTag,
 	type DicomProfileName,
 	type DicomTechnique,
 } from "@/types/dicomTypes";
-import { matchingProfile, readTagTechniques, seedProfile } from "@/utils/dicomConfig";
+import {
+	matchingProfile,
+	readTagTechniques,
+	seedMaskingParams,
+	seedProfile,
+} from "@/utils/dicomConfig";
 import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
@@ -62,10 +64,6 @@ const DICOM_TECHNIQUE_LABEL: Record<DicomTechnique, string> = {
 	masking: "Mask",
 	tokenization: "Tokenise",
 	charcloak: "Charcloak",
-	free_text_anonymization: "Redact free text",
-	generalize: "Generalise",
-	date_shift: "Shift dates",
-	uid_remap: "Remap UIDs",
 };
 
 const DICOM_PROFILE_OPTIONS: { value: DicomProfileName; label: string; helper: string }[] = [
@@ -73,13 +71,13 @@ const DICOM_PROFILE_OPTIONS: { value: DicomProfileName; label: string; helper: s
 		value: "basic",
 		label: "Basic",
 		helper:
-			"PS3.15 Annex E — remove every identifying tag and regenerate the UIDs. Safest, and least useful downstream.",
+			"Remove every identifying tag. Safest, and least useful downstream.",
 	},
 	{
 		value: "safe",
 		label: "Research-safe",
 		helper:
-			"De-identified but still analysable: hashed IDs that still join, coarsened age and birth date, shifted study dates, descriptions redacted in place.",
+			"De-identified but still analysable: patient and accession IDs hashed so records still join, birth date masked down to its year, everything else removed.",
 	},
 ];
 
@@ -191,6 +189,10 @@ const KAnonymization = () => {
 			form.change(`${dataType}.${technique}`, tags);
 			if (tags.length > 0) operations.push(technique);
 		});
+		// Masking does nothing without character positions, so a profile that
+		// assigns it has to supply them or it would seed a technique that passes
+		// the value straight through.
+		form.change(`${dataType}.masking_params`, seedMaskingParams(profile, dicomTags));
 		form.change("operations", operations);
 	};
 
@@ -505,7 +507,11 @@ const toArray = (value: unknown): string[] => {
 		if (charcloakColumns.length > 0) {
 			form.change(`${dataType}.charcloak`, charcloakColumns);
 		}
-		if (freeTextAnonymizationColumns.length > 0) {
+		// Skipped for DICOM: the application has no free-text redaction, and the
+		// alternative — deleting the whole description — is not a substitution to
+		// make on the user's behalf, since it takes the clinical text with it.
+		// Writing the field anyway would look configured and do nothing.
+		if (freeTextAnonymizationColumns.length > 0 && !isDicom) {
 			form.change(`${dataType}.free_text_anonymization`, freeTextAnonymizationColumns);
 		}
 
@@ -525,12 +531,15 @@ const toArray = (value: unknown): string[] => {
 		if (parsedMasking.columns.length > 0) addOperation("masking");
 		if (tokenizationColumns.length > 0) addOperation("tokenization");
 		if (charcloakColumns.length > 0) addOperation("charcloak");
-		if (freeTextAnonymizationColumns.length > 0) addOperation("free_text_anonymization");
-		// For DICOM there is no k-anonymisation to do — one file is one record — so
-		// a quasi-identifier suggestion means "coarsen this value", which is the
-		// generalize technique. applySuggestions already wrote the tags into
-		// `${dataType}.generalize`; this just opens the right panel for them.
-		if (quasiIdentifiers.length > 0) addOperation(isDicom ? "generalize" : "SKALD");
+		if (freeTextAnonymizationColumns.length > 0 && !isDicom) {
+			addOperation("free_text_anonymization");
+		}
+		// For DICOM there is no k-anonymisation to do — one file is one record — and
+		// no generalisation technique to redirect a quasi-identifier suggestion
+		// into, so it is dropped rather than turned into a SKALD panel that cannot
+		// work on a single-record file. The assistant's other suggestions still
+		// apply; the user can assign these tags a technique by hand.
+		if (quasiIdentifiers.length > 0 && !isDicom) addOperation("SKALD");
 
 		form.change("operations", nextOperations);
 	};
@@ -807,45 +816,6 @@ const toArray = (value: unknown): string[] => {
 
 				{values.operations?.includes("charcloak") && (
 					<TechniqueSection operation="charcloak" onDelete={handleDeleteTechnique}><Charcloak /></TechniqueSection>
-				)}
-
-				{values.operations?.includes("free_text_anonymization") && (
-					<TechniqueSection operation="free_text_anonymization" onDelete={handleDeleteTechnique}><FreeTextAnonymization /></TechniqueSection>
-				)}
-
-				{/* DICOM-only: no tabular equivalent, so no panel to reuse. */}
-				{values.operations?.includes("generalize") && (
-					<TechniqueSection operation="generalize" onDelete={handleDeleteTechnique}>
-						<DicomTagTechnique
-							technique="generalize"
-							heading="Generalisation"
-							label="Tags to coarsen"
-						/>
-					</TechniqueSection>
-				)}
-
-				{values.operations?.includes("date_shift") && (
-					<TechniqueSection operation="date_shift" onDelete={handleDeleteTechnique}>
-						<DicomTagTechnique
-							technique="date_shift"
-							heading="Date Shift"
-							label="Dates to shift"
-							only={DATE_TAGS}
-							emptyNote="This file carries none of the date tags a shift can be applied to."
-						/>
-					</TechniqueSection>
-				)}
-
-				{values.operations?.includes("uid_remap") && (
-					<TechniqueSection operation="uid_remap" onDelete={handleDeleteTechnique}>
-						<DicomTagTechnique
-							technique="uid_remap"
-							heading="UID Remapping"
-							label="UIDs to regenerate"
-							only={UID_TAGS}
-							emptyNote="This file carries no study, series or SOP instance UID."
-						/>
-					</TechniqueSection>
 				)}
 
 				<DicomDeidentify />

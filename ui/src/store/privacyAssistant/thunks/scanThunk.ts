@@ -1,12 +1,34 @@
 import axios from "axios";
-import { tee_url, PRIVACY_MOCK } from "@/environments/environments";
+import { tee_url, PRIVACY_MOCK, privacy_scan } from "@/environments/environments";
 import { Phase1Result } from "@/types/privacyAssistantTypes";
+import { buildCsvScanSample, CsvScanSample } from "@/utils/headPreview";
 import { MOCK_PHASE1, MOCK_PHASE1_STANDARD } from "../mockData";
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const isStandardDataset = (nameOrUrl: string) =>
 	nameOrUrl.toLowerCase().includes("standard");
+
+/**
+ * Tell the user the agent saw a sample rather than the whole file.
+ *
+ * Phase1View already renders `notes` as an info banner, so this surfaces with no
+ * new plumbing — and it needs to surface, because every judgement in the result
+ * is drawn from these rows alone.
+ */
+const withSampleNote = (result: Phase1Result, sample: CsvScanSample): Phase1Result => {
+	const rows = sample.sampledRows?.toLocaleString() ?? "the first";
+	const total = sample.estimatedTotalRows
+		? `~${sample.estimatedTotalRows.toLocaleString()}`
+		: "the full file";
+	return {
+		...result,
+		notes: [
+			...(result.notes ?? []),
+			`This dataset was too large to send in full, so the analysis is based on the first ${rows} rows of ${total}. Columns whose values only vary later in the file may be judged on an incomplete picture.`,
+		],
+	};
+};
 
 export const scanCsvApi = async (file: File): Promise<Phase1Result> => {
 	if (PRIVACY_MOCK) {
@@ -15,15 +37,26 @@ export const scanCsvApi = async (file: File): Promise<Phase1Result> => {
 		const prefix = isStandardDataset(file.name) ? "mock-standard" : "mock-mismatch";
 		return { ...base, session_id: `${prefix}-${Date.now()}` };
 	}
+
+	// The enclave rejects a /privacy/scan body over 40 MB, so a larger dataset is
+	// cut to a head sample first. The caps live in environments.privacy_scan; the
+	// cut itself is in utils/headPreview and never parses the whole file.
+	const sample = await buildCsvScanSample(
+		file,
+		privacy_scan.maxBytes,
+		privacy_scan.maxRows,
+		privacy_scan.probeBytes
+	);
+
 	const formData = new FormData();
-	formData.append("file", file);
+	formData.append("file", sample.file);
 	const res = await axios({
 		url: `${tee_url.url}/privacy/scan`,
 		method: "post",
 		headers: { "content-type": "multipart/form-data" },
 		data: formData,
 	});
-	return res.data;
+	return sample.sampled ? withSampleNote(res.data, sample) : res.data;
 };
 
 export const scanUrlApi = async (datasetUrl: string): Promise<Phase1Result> => {
@@ -33,6 +66,8 @@ export const scanUrlApi = async (datasetUrl: string): Promise<Phase1Result> => {
 		const prefix = isStandardDataset(datasetUrl) ? "mock-standard" : "mock-mismatch";
 		return { ...base, session_id: `${prefix}-${Date.now()}` };
 	}
+	// No sampling here: the enclave fetches the blob itself, so the request body
+	// is a URL and the multipart size limit does not apply.
 	const res = await axios({
 		url: `${tee_url.url}/privacy/scan`,
 		method: "post",
