@@ -39,7 +39,14 @@ def _session_ttl_hours():
     return int(os.getenv("SESSION_TTL_HOURS", "24"))
 
 
-MAX_FILE_SIZE    = 10 * 1024 * 1024  # 10 MB
+#: Largest dataset the privacy assistant will scan, in bytes.
+#:
+#: Configurable rather than hard-coded because the ceiling is a product
+#: decision, not a property of the code, and it had to be raised once already.
+#: Note the whole file is held in memory here and posted onward to the LLM
+#: service, so this bounds request memory on an 8-thread worker as well as
+#: upload size — eight concurrent scans at the maximum is eight times this.
+MAX_FILE_SIZE    = int(os.getenv("PRIVACY_MAX_FILE_MB", "40")) * 1024 * 1024
 MAX_CHAT_HISTORY = 20                # turns stored in session
 CHAT_LLM_WINDOW  = 10               # turns sent to LLM
 
@@ -491,7 +498,18 @@ def register_privacy_routes(app):
             return jsonify({"error": "INVALID_FILE", "message": "Provide a CSV file or a dataset_url."}), 400
 
         if len(csv_bytes) > MAX_FILE_SIZE:
-            return jsonify({"error": "FILE_TOO_LARGE", "message": "Maximum file size is 10MB."}), 413
+            # Both numbers come from the same place the check does. The message
+            # used to say "10MB" as a literal, which is one edit away from
+            # telling the user a limit that is not the one being enforced, and
+            # it never said how big their file actually was — leaving them to
+            # guess by how much they had overshot.
+            limit_mb = MAX_FILE_SIZE // (1024 * 1024)
+            actual_mb = len(csv_bytes) / (1024 * 1024)
+            return jsonify({
+                "error": "FILE_TOO_LARGE",
+                "message": (f"That file is {actual_mb:.1f}MB. "
+                            f"The maximum is {limit_mb}MB."),
+            }), 413
 
         try:
             resp = _post_to_llm(
