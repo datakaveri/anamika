@@ -130,10 +130,6 @@ def open_chunk(job_id: str, index: int):
     return open(_chunk_path(job_id, index), "rb")
 
 
-def chunk_size_on_disk(job_id: str, index: int) -> int:
-    return os.path.getsize(_chunk_path(job_id, index))
-
-
 def has_chunk(job_id: str, index: int) -> bool:
     return os.path.exists(_chunk_path(job_id, index))
 
@@ -175,13 +171,3 @@ def _quiet_unlink(path: str) -> None:
         pass
 
 
-def orphan_dirs(known_job_ids: set[str]) -> list[str]:
-    """Spool directories with no corresponding job row.
-
-    These accumulate when the process dies between creating a directory and
-    committing the job row. The sweeper reconciles disk against the database
-    rather than trusting either alone.
-    """
-    ensure_root()
-    return [d for d in os.listdir(SPOOL_ROOT)
-            if os.path.isdir(os.path.join(SPOOL_ROOT, d)) and d not in known_job_ids]

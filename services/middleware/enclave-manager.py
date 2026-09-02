@@ -1,5 +1,4 @@
 from flask import Flask, request, jsonify, Response
-import base64
 import requests
 import os
 import json
@@ -7,6 +6,7 @@ import logging
 import time
 from datetime import datetime, timezone
 from flask_cors import CORS
+import auth
 from azure_helpers import fetch_keyvault_secret, get_blob_stream, is_allowed_output_blob
 from routes.privacy import register_privacy_routes, get_session, normalize_hierarchies, _get_unique_column_values, _llm_url, _llm_url_fallback, _llm_timeout, _fire_history, _auth_api_key
 from routes.upload import register_upload_routes
@@ -48,8 +48,6 @@ logging.basicConfig(level=logging.WARNING)
 
 register_privacy_routes(app)
 
-jwt_wait_time = 180
-
 def load_stuff():
     config_path = os.path.join(os.path.dirname(__file__), "DPconfig.json")
     with open(config_path, "r") as f:
@@ -71,28 +69,19 @@ ENCLAVE_131_BASE, MAA_URL, COMPOSE_URLS, KEYVAULT_CONFIG, IMDS_CONFIG = load_stu
 
 register_upload_routes(app, ENCLAVE_131_BASE)
 
-state = {
-    "step": 0,
-    "maxSteps": 5,
-    "title": "Inactive",
-    "description": "Inactive"
-}
-
-is_app_running = False
-
-
 def _get_username_from_jwt() -> str | None:
-    """Decode the Bearer JWT and return sub/username/email without verification."""
-    auth = request.headers.get("Authorization", "")
-    if not auth.startswith("Bearer "):
-        return None
-    try:
-        payload_b64 = auth[7:].split(".")[1]
-        payload_b64 += "=" * (-len(payload_b64) % 4)
-        payload = json.loads(base64.urlsafe_b64decode(payload_b64))
-        return payload.get("sub") or payload.get("username") or payload.get("email")
-    except Exception:
-        return None
+    """The caller's identity, via the one decoder that honours JWT_VERIFY.
+
+    Was a third hand-rolled copy of the same `sub or username or email` chain,
+    decoding without a signature check and never consulting JWT_VERIFY. This
+    value picks which enclave a legacy route is proxied to and scopes the
+    privacy session whose hierarchies and k are injected into the pipeline
+    payload, so an unverified identity here steers another user's run.
+
+    Identical behaviour while JWT_VERIFY=0; the difference appears the day
+    signature checking is switched on.
+    """
+    return auth.current_sub()
 
 
 def _enclave_base_for_caller():
@@ -313,15 +302,7 @@ def forward_pipeline_request(method, path, timeout=300):
 
 @app.route("/enclave/deploy", methods=["POST"])
 def deploy_enclave():
-    global is_app_running, state
-
-    logging.warning("DEPLOY requested on 153")
-
-    # if is_app_running:
-    #     return jsonify({
-    #         "title": "Error",
-    #         "description": "Deployment already in progress"
-    #     }), 409
+    logging.warning("DEPLOY requested")
 
     content = request.get_json(silent=True) or {}
     application = str(content.get("application", "")).lower()
@@ -350,13 +331,6 @@ def deploy_enclave():
             "commands": []
         }
 
-    state = {
-        "step": 1,
-        "maxSteps": 5,
-        "title": "Spawning Trusted Execution Environment (TEE)",
-        "description": "Step 1"
-    }
-
     try:
         resp = requests.post(
             f"{ENCLAVE_131_BASE}/enclave/deploy",
@@ -367,15 +341,12 @@ def deploy_enclave():
         if resp.status_code != 200:
             raise RuntimeError(resp.text)
 
-        is_app_running = True
-
         return jsonify({
             "title": "Success",
             "description": "SKALD application execution has started."
         }), 200
 
     except Exception as e:
-        is_app_running = False
         logging.error(f"Failed to start SKALD: {e}")
 
         return jsonify({

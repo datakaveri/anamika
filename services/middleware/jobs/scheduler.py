@@ -30,7 +30,6 @@ every other job from being assigned.
 from __future__ import annotations
 
 import base64
-import hashlib
 import logging
 import threading
 import time
@@ -42,7 +41,8 @@ from cryptography.hazmat.primitives.asymmetric import padding
 import attest
 from enclave import identity
 from jobs import azure_compute, config, model, ratls, spool, store
-from jobs.teeclient import BUNDLE_WAIT_STEP, TeeClient, TeeError
+from jobs.teeclient import (BUNDLE_WAIT_STEP, TeeClient, TeeError,
+                            public_key_fingerprint)
 
 log = logging.getLogger("scheduler")
 
@@ -1019,4 +1019,12 @@ def _config_filename(application: str) -> str:
 
 
 def _fingerprint(public_key_b64: str) -> str:
-    return hashlib.sha256(base64.b64decode(public_key_b64)).hexdigest()
+    """Kept as a name, not an implementation.
+
+    This was a third hand-rolled SHA-256-over-the-DER, with no base64 validation
+    and no PEM handling — so a key that arrived armoured would have hashed the
+    armour and produced a fingerprint matching nothing, silently. Both forms
+    circulate here (the browser re-armours what it reads out of the attestation
+    token), which is exactly why `public_key_fingerprint` accepts either.
+    """
+    return public_key_fingerprint(public_key_b64)

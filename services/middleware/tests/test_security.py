@@ -230,6 +230,58 @@ class TestPrivacySessionOwnership(unittest.TestCase):
         self.assertIsNone(self.privacy.get_session(s["session_id"], "user-b"))
 
 
+class TestOneDecoderForTheUserToken(unittest.TestCase):
+    """Identity must come from `auth`, which is the only thing honouring JWT_VERIFY.
+
+    Two modules used to decode the Keycloak token themselves — same
+    `sub or username or email` chain, but unconditionally unverified and with no
+    reference to the flag. Setting JWT_VERIFY=1 would have protected jobs while
+    privacy sessions and pipeline forwarding carried on trusting whatever a
+    caller pasted into the header, which is a checked front door and an
+    unchecked side door onto the same lock.
+
+    Not a test that verification is *on* — it is deliberately off. A test that
+    the switch would reach everywhere when it is thrown.
+    """
+
+    def test_privacy_identity_delegates_to_auth(self):
+        from routes import privacy
+        with mock.patch("auth.current_sub", return_value="user-from-auth"):
+            self.assertEqual(privacy._extract_username_from_request(), "user-from-auth")
+
+    def test_enclave_manager_identity_delegates_to_auth(self):
+        # `enclave-manager.py` is hyphenated and so cannot be imported by name;
+        # importing it would also construct the Flask app and read DPconfig.json.
+        # The delegation is asserted on the source instead.
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "enclave-manager.py")) as fh:
+            source = fh.read()
+        self.assertIn("return auth.current_sub()", source)
+        self.assertNotIn("urlsafe_b64decode", source,
+                         "enclave-manager decoded a user token itself again")
+
+    def test_no_module_hand_rolls_a_user_token_decode(self):
+        """The MAA decoder in enclave/attestation.py is a different token for a
+        different purpose and is deliberately excluded."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        offenders = []
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames
+                           if d not in {".git", ".venv", "__pycache__", "tests", "tools"}]
+            for name in filenames:
+                if not name.endswith(".py"):
+                    continue
+                path = os.path.join(dirpath, name)
+                rel = os.path.relpath(path, root)
+                if rel in ("auth.py", os.path.join("enclave", "attestation.py")):
+                    continue
+                with open(path) as fh:
+                    if "urlsafe_b64decode" in fh.read():
+                        offenders.append(rel)
+        self.assertEqual(offenders, [],
+                         f"these decode a token without honouring JWT_VERIFY: {offenders}")
+
+
 class TestCallbackSourceGuard(unittest.TestCase):
     """`POST /internal/jobs/<id>/callback` sets a job's output_url, so reaching
     it is enough to complete an arbitrary job with an attacker-chosen address.

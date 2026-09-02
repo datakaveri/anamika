@@ -308,14 +308,6 @@ def chunk_digests(job_id: str) -> list[str]:
     return [r["plaintext_sha256"] for r in rows]
 
 
-def chunk_ciphertext_digests(job_id: str) -> list[str]:
-    """Per-chunk ciphertext digests — what we verified on arrival."""
-    rows = connect().execute(
-        "SELECT sha256 FROM job_chunks WHERE job_id = ? ORDER BY idx", (job_id,)
-    ).fetchall()
-    return [r["sha256"] for r in rows]
-
-
 def spooled_bytes(job_id: str) -> int:
     row = connect().execute(
         "SELECT COALESCE(SUM(bytes), 0) AS n FROM job_chunks WHERE job_id = ?", (job_id,)

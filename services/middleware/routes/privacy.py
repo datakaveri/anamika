@@ -1,4 +1,3 @@
-import base64
 import csv
 import io
 import json
@@ -11,6 +10,7 @@ from datetime import datetime, timezone, timedelta
 import requests
 from flask import jsonify, request, Response
 
+import auth
 import net_guard
 
 
@@ -137,17 +137,24 @@ def _post_to_llm(path: str, **kwargs) -> requests.Response:
 
 
 def _extract_username_from_request() -> str | None:
-    """Decode the Bearer JWT from the current request and return the user identity."""
-    auth = request.headers.get("Authorization", "")
-    if not auth.startswith("Bearer "):
-        return None
-    try:
-        payload_b64 = auth[7:].split(".")[1]
-        payload_b64 += "=" * (-len(payload_b64) % 4)
-        payload = json.loads(base64.urlsafe_b64decode(payload_b64))
-        return payload.get("sub") or payload.get("username") or payload.get("email")
-    except Exception:
-        return None
+    """The caller's identity, via the one decoder that honours JWT_VERIFY.
+
+    This used to decode the Keycloak token itself: the same
+    `sub or username or email` chain as `auth.current_sub`, but *unconditionally
+    unverified* and with no reference to JWT_VERIFY at all. That made the flag a
+    lie in this file — switching signature checking on would have protected jobs
+    while every privacy route carried on trusting whatever a caller pasted into
+    the header. Session ownership is keyed on this value, so it is exactly the
+    wrong place to skip verification: a checked front door and an unchecked side
+    door onto the same lock.
+
+    Behaviour is unchanged while JWT_VERIFY=0 — the chains are identical. The
+    point is that the switch means what it says when someone flips it.
+
+    The name stays because eleven call sites use it, and what mattered was one
+    decoder, not one name.
+    """
+    return auth.current_sub()
 
 
 def _fire_history(endpoint: str, payload: dict) -> None:
