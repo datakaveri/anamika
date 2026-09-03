@@ -3,17 +3,23 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
 from models.types import DatasetProfile
+from services.masking_variants import determine_masking_config
 
-# Direct identifiers — columns that on their own identify a specific individual.
-# Names are direct identifiers: full name + one other column usually re-identifies.
-DIRECT_IDENTIFIER_TOKENS = {
-    "id", "uuid", "aadhaar", "customerid",
-    "name", "firstname", "lastname", "fullname", "surname",
+# Government-issued IDs — suppress entirely (no analytical value, re-identification risk
+# even from a coarsened form). Only truly government-issued identifiers go here.
+SUPPRESS_TOKENS = {
+    "aadhaar", "ssn", "passport", "voterid", "drivinglicense",
+    "nric", "pesel", "bsn", "medicare", "nhsnumber",
+}
+
+# Personal names — hash (pseudonymisation; hash preserves cross-dataset linkage).
+# NOT suppressed — hashed name lets you link records without exposing the raw value.
+HASH_NAME_TOKENS = {
+    "name", "firstname", "lastname", "fullname", "surname", "middlename",
 }
 
 # Sensitive parameters — not direct identifiers, but reveal private facts about
 # a person. Medical diagnoses, protected characteristics, psychographic attributes.
-# These warrant hash + encryption rather than suppress/tokenize.
 SENSITIVE_TOKENS = {
     "disease", "diagnosis", "condition", "illness", "allergy",
     "medication", "prescription", "hivstatus", "mentalhealth",
@@ -30,11 +36,18 @@ INCOME_TOKENS = {"salary", "income", "wage", "compensation", "bonus", "ctc"}
 HASH_TOKENS = {"password", "credential", "secret", "otp"}
 
 QUASI_IDENTIFIER_TOKENS = {"age", "gender", "sex", "zipcode", "pincode"}
-STD_ENCRYPT_TOKENS = {"phone", "mobile"}
+STD_ENCRYPT_TOKENS = {"phone", "mobile"}  # kept for any other callers; routing overridden below
 FPE_ENCRYPT_TOKENS = {"email"}
 MASKING_TOKENS = {"birth", "dateofbirth"}
-TOKENIZATION_TOKENS = {"address", "street"}
+# Street-level address fields — suppress (precise enough to identify a household)
+SUPPRESS_ADDRESS_TOKENS = {"address", "street", "housenumber", "houseno", "locality", "landmark", "doorno"}
+# Broader geographic fields — not anonymized (district/mandal/city/state are QI candidates
+# but categorical QI is disabled for now; leave them as-is)
+GEO_AREA_TOKENS = {"district", "mandal", "taluk", "tehsil", "block", "village", "city", "state", "province", "region", "zone"}
 CHARCLOAK_TOKENS = {"ifsc", "pan", "iban"}
+# Long free-text/narrative fields — PII (names, phones, addresses) is often embedded
+# within otherwise-useful prose. Redact in-text rather than suppressing the whole column.
+FREE_TEXT_TOKENS = {"complaint", "complaints", "grievance", "remark", "remarks", "feedback", "comment", "comments"}
 
 
 @dataclass
@@ -48,6 +61,8 @@ class RuleResult:
     categorical_qi: List[Dict[str, Any]] = field(default_factory=list)
     numerical_qi: List[Dict[str, Any]] = field(default_factory=list)
     sensitive: List[str] = field(default_factory=list)
+    not_anonymized: List[str] = field(default_factory=list)
+    free_text_anonymization: List[str] = field(default_factory=list)
     unknown: List[str] = field(default_factory=list)
 
 
@@ -59,18 +74,45 @@ def _match_tokens(normalized: str, token_set: set) -> bool:
     return any(token in normalized for token in token_set)
 
 
+def _is_generic_id(normalized: str) -> bool:
+    """True for columns that are system/application IDs (not government IDs).
+    Matches: exactly 'id'/'uuid'/'guid', or names ending with 'id'/'uuid'
+    with a meaningful prefix (length >= 6 to avoid 'valid', 'fluid', etc.)."""
+    if normalized in {"id", "uuid", "guid"}:
+        return True
+    if len(normalized) >= 6 and normalized.endswith("id"):
+        return True
+    if len(normalized) >= 8 and normalized.endswith("uuid"):
+        return True
+    return False
+
+
 def apply_rules(profile: DatasetProfile) -> RuleResult:
     result = RuleResult()
 
     for col_name, stats in profile.columns.items():
         norm = _normalize(col_name)
 
-        if _match_tokens(norm, DIRECT_IDENTIFIER_TOKENS):
+        if _match_tokens(norm, SUPPRESS_TOKENS):
             result.suppress.append(col_name)
+        elif _match_tokens(norm, HASH_NAME_TOKENS):
+            result.suppress.append(col_name)
+        elif _is_generic_id(norm):
+            result.hashing_with_salt.append(col_name)
         elif _match_tokens(norm, MASKING_TOKENS):
-            result.masking.append({"column": col_name, "masking_char": "*"})
-        elif _match_tokens(norm, TOKENIZATION_TOKENS):
-            result.tokenization.append({"column": col_name, "prefix": "TK-", "digits": 8})
+            samples = [
+                str(row.get(col_name, ""))
+                for row in profile.sample_rows
+                if str(row.get(col_name, "")).strip()
+            ][:5]
+            cfg = determine_masking_config(col_name, stats.dtype, samples)
+            result.masking.append({"column": col_name, **cfg})
+        elif _match_tokens(norm, FREE_TEXT_TOKENS):
+            result.free_text_anonymization.append(col_name)
+        elif _match_tokens(norm, SUPPRESS_ADDRESS_TOKENS):
+            result.suppress.append(col_name)
+        elif _match_tokens(norm, GEO_AREA_TOKENS):
+            result.not_anonymized.append(col_name)
         elif _match_tokens(norm, CHARCLOAK_TOKENS):
             result.charcloak.append(col_name)
         elif _match_tokens(norm, SENSITIVE_TOKENS):
@@ -86,12 +128,14 @@ def apply_rules(profile: DatasetProfile) -> RuleResult:
         elif _match_tokens(norm, FPE_ENCRYPT_TOKENS):
             result.encrypt.append({col_name: {"format_preserving": True}})
         elif _match_tokens(norm, STD_ENCRYPT_TOKENS):
-            result.encrypt.append({col_name: {"format_preserving": False}})
+            result.suppress.append(col_name)
         elif _match_tokens(norm, QUASI_IDENTIFIER_TOKENS):
             if stats.dtype in {"int", "float"}:
                 result.numerical_qi.append({"column": col_name, "type": stats.dtype})
             else:
-                result.categorical_qi.append({"column": col_name})
+                # Categorical QI (gender, zipcode, etc.) — not anonymized for now;
+                # hierarchy building is in place and can be re-enabled later.
+                result.not_anonymized.append(col_name)
         else:
             result.unknown.append(col_name)
 

@@ -41,6 +41,7 @@ def _technique_hints(action: str) -> List[str]:
         "tokenize":     ["tokenization", "suppress", "masking (position-based)"],
         "encrypt_fpe":  ["fpe (AES-FF1)", "masking (pattern-based)"],
         "encrypt_std":  ["fpe (AES-FF1)", "aes-256-gcm", "masking (position-based)"],
+        "free_text_anonymization": ["free_text_anonymization (NER-based in-text redaction)"],
     }.get(action, ["suppress", "hash (HMAC-SHA-256)", "tokenization"])
 
 
@@ -53,6 +54,8 @@ def _infer_action(col: str, rules: RuleResult) -> str:
         return "charcloak"
     if col in rules.sensitive:
         return "sensitive"
+    if col in rules.free_text_anonymization:
+        return "free_text_anonymization"
     for item in rules.masking:
         if item.get("column") == col:
             return "mask"
@@ -75,6 +78,8 @@ def _direct_identifier_entries(rules: RuleResult) -> List[Tuple[str, str, str]]:
         entries.append((col, "Rule engine: sensitive personal attribute requiring pseudonymisation", "hash"))
     for col in rules.charcloak:
         entries.append((col, "Rule engine: structured financial/regulatory code", "charcloak"))
+    for col in rules.free_text_anonymization:
+        entries.append((col, "Rule engine: free-text narrative field — PII may be embedded within prose", "free_text_anonymization"))
     for item in rules.tokenization:
         col = item["column"]
         entries.append((col, "Rule engine: tokenizable direct identifier (address / location)", "tokenize"))

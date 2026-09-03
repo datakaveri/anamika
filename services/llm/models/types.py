@@ -53,6 +53,9 @@ class KeyIdentifierScanResponse:
     notes: List[str]
     sensitive_parameters: List[Dict[str, Any]] = field(default_factory=list)
     context_insights: List[Dict[str, Any]] = field(default_factory=list)
+    categorical_hierarchies: List[Dict[str, Any]] = field(default_factory=list)
+    k: int = 5
+    suppression_limit: int = 5
     phase: str = "key_identifier_scan"
 
     def to_dict(self) -> Dict[str, Any]:
@@ -61,11 +64,15 @@ class KeyIdentifierScanResponse:
             "individual_candidates": self.individual_candidates,
             "composite_candidates": self.composite_candidates,
             "notes": self.notes,
+            "k": self.k,
+            "suppression_limit": self.suppression_limit,
         }
         if self.sensitive_parameters:
             d["sensitive_parameters"] = self.sensitive_parameters
         if self.context_insights:
             d["context_insights"] = self.context_insights
+        if self.categorical_hierarchies:
+            d["categorical_hierarchies"] = self.categorical_hierarchies
         return d
 
 
@@ -87,21 +94,45 @@ class SuggestConfigResponse:
     derivative_columns: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     conflict_warnings: List[str] = field(default_factory=list)
     ola_pending: List[str] = field(default_factory=list)
+    categorical_hierarchies: List[Dict[str, Any]] = field(default_factory=list)
+    not_anonymized: List[str] = field(default_factory=list)
+    free_text_anonymization: List[str] = field(default_factory=list)
+    k: int = 5
+    suppression_limit: int = 5
 
     def to_dict(self) -> Dict[str, Any]:
         result: Dict[str, Any] = {
             "phase": self.phase,
-            "suppress": self.suppress,
-            "encrypt": self.encrypt,
-            "hashing_with_salt": self.hashing_with_salt,
-            "masking": self.masking,
-            "tokenization": self.tokenization,
-            "charcloak": self.charcloak,
-            "quasi_identifiers": self.quasi_identifiers,
             "notes": self.notes,
         }
+        # Only emit technique buckets that actually have columns assigned
+        if self.suppress:
+            result["suppress"] = self.suppress
+        if self.encrypt:
+            result["encrypt"] = self.encrypt
+        if self.hashing_with_salt:
+            result["hashing_with_salt"] = self.hashing_with_salt
+        if self.masking:
+            result["masking"] = self.masking
+        if self.tokenization:
+            result["tokenization"] = self.tokenization
+        if self.charcloak:
+            result["charcloak"] = self.charcloak
         if self.sensitive:
             result["sensitive"] = self.sensitive
+        # k-anonymity params only relevant when quasi-identifiers exist
+        has_qi = bool(
+            self.quasi_identifiers.get("categorical")
+            or self.quasi_identifiers.get("numerical")
+        )
+        if has_qi:
+            result["quasi_identifiers"] = self.quasi_identifiers
+            result["k"] = self.k
+            result["suppression_limit"] = self.suppression_limit
+        if self.not_anonymized:
+            result["not_anonymized"] = self.not_anonymized
+        if self.free_text_anonymization:
+            result["free_text_anonymization"] = self.free_text_anonymization
         if self.review_needed:
             result["review_needed"] = self.review_needed
         if self.key_identifier_techniques:
@@ -112,4 +143,6 @@ class SuggestConfigResponse:
             result["conflict_warnings"] = self.conflict_warnings
         if self.ola_pending:
             result["ola_pending"] = self.ola_pending
+        if self.categorical_hierarchies:
+            result["categorical_hierarchies"] = self.categorical_hierarchies
         return result

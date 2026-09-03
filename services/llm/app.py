@@ -114,12 +114,77 @@ def chat():
     if not user_message:
         return jsonify({"title": "Bad Request", "description": "'message' field is required."}), 400
 
-    context = body.get("context")     # Phase 1 / Phase 2 result dict
-    history = body.get("history")     # prior conversation turns
-    model   = body.get("model")       # optional per-request model override
+    context         = body.get("context")          # Phase 1 / Phase 2 result dict
+    dataset_profile = body.get("dataset_profile")  # {name, rows, columns:{col:{dtype,samples}}}
+    history         = body.get("history")           # prior conversation turns
+    model           = body.get("model")             # optional per-request model override
 
-    result = ollama_chat(user_message, context=context, history=history, model=model)
+    result = ollama_chat(
+        user_message,
+        context=context,
+        dataset_profile=dataset_profile,
+        history=history,
+        model=model,
+    )
     return jsonify(result), 200
+
+
+# ─── Hierarchy builder ─────────────────────────────────────────────────────────
+
+@app.post("/build-hierarchy")
+def build_hierarchy():
+    """
+    Build (or refine) k-anonymity generalisation hierarchies for categorical columns.
+
+    Use when sample data was insufficient — pass all unique values from the actual
+    column to get complete coverage for partial hierarchies.
+
+    Body (JSON):
+        {
+          "columns": [
+            {"column": "profession", "values": ["Doctor", "Nurse", "Engineer", ...]},
+            {"column": "blood_group", "values": ["A+", "B-", "O+"]}
+          ]
+        }
+
+    Response:
+        {"hierarchies": [{column, coverage, max_levels, hierarchy}, ...]}
+    """
+    from services.ollama_classifier import build_categorical_hierarchies, is_available
+
+    if not is_available():
+        return jsonify({"title": "Unavailable", "description": "LLM backend is not running."}), 503
+
+    body = request.get_json(force=True, silent=True) or {}
+    columns = body.get("columns", [])
+
+    if not columns or not isinstance(columns, list):
+        return jsonify({"title": "Bad Request", "description": "'columns' list is required."}), 400
+
+    normalised = []
+    for item in columns:
+        col = (item.get("column") or "").strip()
+        if not col:
+            continue
+        vals = item.get("values") or item.get("samples") or []
+        normalised.append({"column": col, "samples": list(vals)[:200]})
+
+    if not normalised:
+        return jsonify({"title": "Bad Request", "description": "No valid column entries found."}), 400
+
+    try:
+        # Process in batches of 3 to avoid LLM timeouts on large column sets
+        BATCH = 3
+        all_hierarchies = []
+        for i in range(0, len(normalised), BATCH):
+            batch = normalised[i:i + BATCH]
+            results = build_categorical_hierarchies(batch)
+            all_hierarchies.extend(results)
+
+        return jsonify({"hierarchies": all_hierarchies}), 200
+    except Exception as exc:
+        logger.error("build_hierarchy error: %s", exc, exc_info=True)
+        return jsonify({"title": "Error", "description": "An internal error occurred."}), 500
 
 
 # ─── Health ────────────────────────────────────────────────────────────────────

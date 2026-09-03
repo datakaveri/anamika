@@ -22,6 +22,8 @@ _NOTE_OLA        = "Quasi-identifier columns are blocked from transformation unt
 def _merge_classified(
     rules: RuleResult, classified: Dict[str, str], profile: DatasetProfile
 ) -> int:
+    from services.masking_variants import determine_masking_config
+
     count = 0
     for col_name, action in classified.items():
         count += 1
@@ -37,15 +39,26 @@ def _merge_classified(
         elif action == "hash":
             rules.hashing_with_salt.append(col_name)
         elif action == "mask":
-            rules.masking.append({"column": col_name, "masking_char": "*"})
+            samples = [
+                str(row.get(col_name, ""))
+                for row in profile.sample_rows
+                if str(row.get(col_name, "")).strip()
+            ][:5]
+            cfg = determine_masking_config(col_name, dtype, samples)
+            rules.masking.append({"column": col_name, **cfg})
         elif action == "tokenize":
             rules.tokenization.append({"column": col_name, "prefix": "TK-", "digits": 8})
         elif action == "charcloak":
             rules.charcloak.append(col_name)
         elif action == "sensitive":
             rules.sensitive.append(col_name)
+        elif action == "free_text_anonymization":
+            rules.free_text_anonymization.append(col_name)
+        elif action == "ignore":
+            rules.not_anonymized.append(col_name)
         elif action == "quasi_categorical":
-            rules.categorical_qi.append({"column": col_name})
+            # Categorical QI disabled for now — hierarchy support exists but not active
+            rules.not_anonymized.append(col_name)
         elif action == "quasi_numerical":
             rules.numerical_qi.append({"column": col_name, "type": dtype})
     return count
@@ -82,6 +95,53 @@ def _run_classification(profile: DatasetProfile) -> tuple[RuleResult, int, List[
     return rules, classified_count, review_needed
 
 
+def _suggest_k_params(rules: RuleResult, row_count: int) -> tuple[int, int]:
+    """Rule-based k and suppression_limit based on QI count and dataset size."""
+    qi_count = len(rules.categorical_qi) + len(rules.numerical_qi)
+    if qi_count >= 4:
+        k = 10
+    elif qi_count == 3:
+        k = 5
+    elif qi_count == 2:
+        k = 3
+    else:
+        k = 2
+
+    if row_count < 1000:
+        suppression_limit = 20
+    elif row_count < 10000:
+        suppression_limit = 10
+    else:
+        suppression_limit = 5
+
+    return k, suppression_limit
+
+
+def _build_categorical_hierarchies(
+    rules: RuleResult,
+    profile: "DatasetProfile",
+) -> List[Dict[str, Any]]:
+    """Call LLM to build generalisation hierarchies for all categorical QI columns."""
+    from services.ollama_classifier import build_categorical_hierarchies, is_available
+
+    if not rules.categorical_qi or not is_available():
+        return []
+
+    columns = []
+    for item in rules.categorical_qi:
+        col = item.get("column", "")
+        if not col:
+            continue
+        samples = [
+            str(row.get(col, ""))
+            for row in profile.sample_rows
+            if str(row.get(col, "")).strip()
+        ][:10]
+        columns.append({"column": col, "samples": samples})
+
+    return build_categorical_hierarchies(columns)
+
+
 # ---------------------------------------------------------------------------
 # Phase 1
 # ---------------------------------------------------------------------------
@@ -102,12 +162,16 @@ def build_key_identifier_scan(profile: DatasetProfile) -> KeyIdentifierScanRespo
     if review_needed:
         notes.append(_NOTE_REVIEW.format(n=len(review_needed)))
 
+    k, suppression_limit = _suggest_k_params(rules, profile.row_count)
+
     return KeyIdentifierScanResponse(
         individual_candidates=scan["individual_candidates"],
         composite_candidates=scan["composite_candidates"],
         sensitive_parameters=scan["sensitive_parameters"],
         context_insights=scan["context_insights"],
         notes=notes,
+        k=k,
+        suppression_limit=suppression_limit,
     )
 
 
@@ -148,6 +212,8 @@ def build_config_suggestion(
     if ola_pending:
         notes.append(_NOTE_OLA)
 
+    k, suppression_limit = _suggest_k_params(rules, profile.row_count)
+
     return SuggestConfigResponse(
         suppress=rules.suppress,
         encrypt=rules.encrypt,
@@ -160,10 +226,14 @@ def build_config_suggestion(
             "numerical":   rules.numerical_qi,
         },
         sensitive=rules.sensitive,
+        not_anonymized=rules.not_anonymized,
+        free_text_anonymization=rules.free_text_anonymization,
         notes=notes,
         review_needed=review_needed,
         key_identifier_techniques=kit,
         derivative_columns=derivatives,
         conflict_warnings=conflict_warnings,
         ola_pending=ola_pending,
+        k=k,
+        suppression_limit=suppression_limit,
     )

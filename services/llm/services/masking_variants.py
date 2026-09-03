@@ -1,5 +1,5 @@
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 _PHONE_TOKENS    = {"phone", "mobile", "tel", "cell", "fax", "gsm"}
 _DATE_TOKENS     = {"date", "dob", "birth", "joining", "expiry", "expiration", "hired", "start", "end"}
@@ -98,3 +98,86 @@ def determine_masking_variant(
         "masking_char": "*",
         "description": "Full fixed-symbol mask — consider suppression if no partial visibility required",
     }
+
+
+# ---------------------------------------------------------------------------
+# New-format masking config (used in the masking list of suggest-config)
+# Returns: {masking_char?, characters_to_mask?, regex_patterns?}
+# ---------------------------------------------------------------------------
+
+def _infer_date_mask_positions(samples: List[str]) -> List[int]:
+    """Return 1-based character positions that should be masked in a date string."""
+    for s in samples:
+        if re.match(r"\d{4}[-/]\d{2}[-/]\d{2}", s):
+            # YYYY-MM-DD → mask month (6,7) and day (9,10), keep year
+            return [6, 7, 9, 10]
+        if re.match(r"\d{2}[-/]\d{2}[-/]\d{4}", s):
+            # DD-MM-YYYY → mask day (1,2) and month (4,5), keep year
+            return [1, 2, 4, 5]
+        if re.match(r"\d{2}[-/]\d{2}[-/]\d{2}", s):
+            # DD-MM-YY → mask day (1,2) and month (4,5)
+            return [1, 2, 4, 5]
+    return [6, 7, 9, 10]  # default: assume YYYY-MM-DD
+
+
+def _modal_length(samples: List[str]) -> Optional[int]:
+    lengths = [len(s) for s in samples if s]
+    return max(set(lengths), key=lengths.count) if lengths else None
+
+
+def determine_masking_config(
+    col_name: str,
+    dtype: str,
+    samples: List[str],
+) -> Dict[str, Any]:
+    """
+    Return a masking config compatible with the Rust masking engine:
+        {
+            "masking_char":        str (optional),
+            "characters_to_mask":  [int, ...] (optional, 1-based),
+            "regex_patterns":      [{type, delimiter|start/end, masking_char?, length?}, ...]
+                                   (optional),
+        }
+
+    Strategy selection:
+    - Email / delimiter-based fields  → regex_patterns
+    - Fixed-width fields (phone, date, codes) → characters_to_mask
+    - Unknown structure               → masking_char only
+    """
+    norm = _norm(col_name)
+    clean = [s.strip() for s in samples if s.strip()]
+
+    # Email — mask everything before @
+    if any(t in norm for t in _EMAIL_TOKENS) or _looks_like_email(clean):
+        return {
+            "masking_char": "*",
+            "regex_patterns": [
+                {"type": "before", "delimiter": "@", "masking_char": "*"}
+            ],
+        }
+
+    # Phone — 10-digit Indian mobile: mask first 6, keep last 4
+    if any(t in norm for t in _PHONE_TOKENS) or _looks_like_phone(clean):
+        return {
+            "masking_char": "X",
+            "characters_to_mask": list(range(1, 7)),
+        }
+
+    # Date — mask day and month, keep year
+    if dtype == "date" or any(t in norm for t in _DATE_TOKENS) or _looks_like_date(clean):
+        return {
+            "masking_char": "*",
+            "characters_to_mask": _infer_date_mask_positions(clean),
+        }
+
+    # Alphanumeric codes (PAN=10, IFSC=11, etc.) — mask all but last 4
+    if any(t in norm for t in _CODE_TOKENS) or _looks_like_alphanumeric_code(clean):
+        length = _modal_length(clean) or 10
+        mask_end = max(length - 4, 1)
+        return {
+            "masking_char": "X",
+            "characters_to_mask": list(range(1, mask_end + 1)),
+        }
+
+    # Fallback — no structural information, just specify the replacement char
+    return {"masking_char": "*"}

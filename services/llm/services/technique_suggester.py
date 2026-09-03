@@ -79,6 +79,8 @@ def _infer_action(col: str, rules: RuleResult) -> str:
         return "charcloak"
     if col in rules.sensitive:
         return "sensitive"
+    if col in rules.free_text_anonymization:
+        return "free_text_anonymization"
     for item in rules.masking:
         if item.get("column") == col:
             return "mask"
@@ -106,6 +108,18 @@ def _characterize(
     Apply characterization rules and return candidate techniques (pre-conflict-check).
     Multiple techniques are emitted when they serve different pipeline stages.
     """
+    # Free-text narrative fields get their own dedicated technique — PII is embedded
+    # within otherwise-useful prose, so none of the whole-column transforms below apply.
+    if action == "free_text_anonymization":
+        return [TechniqueAssignment(
+            technique="free_text_anonymization",
+            reason=(
+                "Free-text narrative field — PII may be embedded within otherwise "
+                "useful prose; engine runs NER-based in-text redaction instead of "
+                "transforming or dropping the whole column"
+            ),
+        )]
+
     norm = _norm(col)
     techniques: List[TechniqueAssignment] = []
 
