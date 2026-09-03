@@ -1,8 +1,4 @@
 {
-  "operations": [
-    "suppress",
-    "hashing_with_salt"
-  ],
   "data_type": "telangana_ration",
   "telangana_ration": {
     "insensitive_columns": [
@@ -29,10 +25,56 @@
       "fsc_type",
       "hof",
       "uid",
-      "address"
+      "address",
+      "mandal"
     ],
     "hashing_with_salt": [
       "fsc_no"
-    ]
-  }
+    ],
+    "masking": [
+      {
+        "column": "dob",
+        "masking_char": "*",
+        "apply_order": [
+          "characters",
+          "regex"
+        ],
+        "characters_to_mask": [
+          6,
+          7,
+          9,
+          10
+        ]
+      }
+    ],
+    "pass": "pass2",
+    "output_path": "anonymized.csv",
+    "output_directory": "output",
+    "clean_output": true,
+    "suppression_limit": 0.05,
+    "compute_parameter_grid": false,
+    "quasi_identifiers": {
+      "categorical": [],
+      "numerical": [
+        {
+          "column": "age",
+          "encode": false,
+          "type": "int"
+        }
+      ]
+    },
+    "size": {
+      "age": 5
+    },
+    "_k": "Every released age band must cover at least this many people. Age alone is weakly identifying in 100k records, so k has to be large before banding kicks in; with a second quasi-identifier such as district, a much smaller k bites.",
+    "k_anonymize": {
+      "k": 2000
+    }
+  },
+  "operations": [
+    "suppress",
+    "hashing_with_salt",
+    "masking",
+    "k_anonymize"
+  ]
 }
