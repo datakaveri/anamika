@@ -1,4 +1,4 @@
-import { useEffect, useContext } from 'react';
+import { useEffect, useContext, useMemo, useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { FormValuesContext } from '@/components/pages';
 import { incrementByAmount, decrement } from '@/store/counter/counterSlice';
@@ -8,52 +8,90 @@ import {
 	Typography,
 	Alert,
 	CircularProgress,
-	Card,
-	CardContent,
 	Divider,
-	Chip,
+	Tooltip,
+	IconButton,
+	Collapse,
 } from '@mui/material';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
-import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import CustomButton from '@/components/ReusableComponents/CustomButton/CustomButton';
 import { RootState, AppDispatch } from '@/store/store';
 import {
 	setVerifying,
 	setVerified,
 	setVerificationFailed,
-	type AttestationStatus as AttestationStatusType,
 } from '@/store/attestationStatus/attestationStatusSlice';
 import { fetchAttestation } from '@/store/fleet/fleetSlice';
 import './AttestationStatus.scss';
-import { STATUS_CONFIG } from './Status_config';
 import { formatTimestamp } from '@/utils/formatTimestamp';
-import { issuer } from '@/environments/environments';
+import { buildAttestationEvidence, type EvidenceRow } from '@/utils/attestationEvidence';
 
 interface AttestationStatusProps {
 	onVerificationSuccess?: () => void;
 }
 
-const renderStatusIcon = (status: AttestationStatusType) => {
-	switch (status) {
-		case 'verifying':
-			return <CircularProgress size={48} />;
-		case 'idle':
-			return <HourglassEmptyIcon color="disabled" sx={{ fontSize: 48 }} />;
-		case 'verified':
-			return <CheckCircleIcon color="success" sx={{ fontSize: 48 }} />;
-		case 'failed':
-			return <ErrorIcon color="error" sx={{ fontSize: 48 }} />;
-	}
+/**
+ * One row of attestation evidence.
+ *
+ * Long hex values are truncated in `buildAttestationEvidence` but the full value
+ * is copyable — a fingerprint the reader cannot copy is a fingerprint they
+ * cannot check against anything.
+ */
+const EvidenceLine = ({ row }: { row: EvidenceRow }) => {
+	const [copied, setCopied] = useState(false);
+
+	const copy = () => {
+		navigator.clipboard?.writeText(row.value).then(
+			() => {
+				setCopied(true);
+				setTimeout(() => setCopied(false), 1500);
+			},
+			() => undefined
+		);
+	};
+
+	return (
+		<Box className="attestation-evidence__row">
+			<Tooltip title={row.hint || ''} placement="top-start" arrow disableHoverListener={!row.hint}>
+				<Typography
+					variant="body2"
+					className="attestation-evidence__label"
+					sx={{ borderBottom: row.hint ? '1px dotted rgba(0,0,0,0.3)' : 'none' }}
+				>
+					{row.label}
+				</Typography>
+			</Tooltip>
+			<Box className="attestation-evidence__value-wrap">
+				<Typography
+					variant="body2"
+					className={row.mono ? 'attestation-evidence__value--mono' : 'attestation-evidence__value'}
+					color={row.warn ? 'error.main' : 'text.primary'}
+					fontWeight={row.warn ? 600 : 500}
+				>
+					{row.value}
+				</Typography>
+				{row.mono && (
+					<Tooltip title={copied ? 'Copied' : 'Copy full value'} arrow>
+						<IconButton size="small" onClick={copy} aria-label={`Copy ${row.label}`}>
+							<ContentCopyIcon sx={{ fontSize: 14 }} />
+						</IconButton>
+					</Tooltip>
+				)}
+			</Box>
+		</Box>
+	);
 };
 
 export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusProps) => {
 	const dispatch = useDispatch<AppDispatch>();
 	const values = useContext(FormValuesContext);
 	const isDPFlow = values?.operations?.includes('dp');
+	const [showRaw, setShowRaw] = useState(false);
 
 	const fleetStatus = useSelector((state: RootState) => state.fleet.status);
 	const fleetError = useSelector((state: RootState) => state.fleet.error);
@@ -66,7 +104,6 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 
 	const isVerified = attestationStatus === 'verified';
 	const isVerifying = fleetStatus === 'loading';
-	const statusConfig = STATUS_CONFIG[attestationStatus];
 
 	/**
 	 * Attestation is a hard gate.
@@ -79,6 +116,25 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 	 */
 	const canProceed = isVerified;
 
+	// Claims come from the attestation slice rather than straight off
+	// `fleet.middleware`, because two paths populate it: the real
+	// `fetchAttestation`, and the local-dev stub in useDevAttestation, which
+	// dispatches `setVerified` with synthetic claims and never fills
+	// `fleet.middleware` at all. Reading the slice means this panel renders on
+	// both, instead of going blank on a laptop for a reason nobody would guess.
+	const claims = verificationDetails?.claims ?? middleware?.claims ?? null;
+
+	const evidence = useMemo(
+		() =>
+			claims
+				? buildAttestationEvidence(claims as Record<string, any>, {
+						fingerprint: middleware?.fingerprint ?? null,
+						codeIdentityVerified: middleware?.codeIdentityVerified ?? false,
+				  })
+				: null,
+		[claims, middleware]
+	);
+
 	useEffect(() => {
 		if (fleetStatus === 'idle') {
 			dispatch(fetchAttestation());
@@ -89,6 +145,10 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 	// pinned MAA issuer, hardware policy, and the check that the advertised key
 	// matches the one inside the token. This mirrors the outcome into the
 	// attestation slice that the rest of the flow reads.
+	//
+	// The values below come from the verified token. They used to be the
+	// configured issuer URL, `Date.now()` and an empty claims object — so the
+	// page reported an "Issued At" that was simply the moment it rendered.
 	useEffect(() => {
 		if (fleetStatus === 'loading') {
 			dispatch(setVerifying());
@@ -97,10 +157,10 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 		if (fleetStatus === 'verified' && middleware) {
 			dispatch(
 				setVerified({
-					issuer: issuer.url,
+					issuer: middleware.issuer,
 					exp: middleware.jwtExp,
-					iat: Math.floor(Date.now() / 1000),
-					claims: {},
+					iat: middleware.issuedAt,
+					claims: middleware.claims as Record<string, any>,
 				})
 			);
 			return;
@@ -128,42 +188,28 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 		<Box className="attestation-status__container">
 			<Paper elevation={3} className="attestation-status__paper">
 				<Box className="attestation-status__header">
-					<Typography variant="h4" component="h1">
-						MAA Attestation Status
+					<Typography variant="h4" component="h1" className="attestation-status__title">
+						Verify Secure Environment
 					</Typography>
 				</Box>
 
 				<Divider className="attestation-status__divider" />
 
-				<Box className="attestation-status__status-section">
-					<Box className="attestation-status__icon-container">
-						{isVerifying ? <CircularProgress size={48} /> : renderStatusIcon(attestationStatus)}
-					</Box>
-					<Typography
-						variant="h5"
-						color={isVerifying ? 'info.main' : `${statusConfig.color}.main`}
-						className="attestation-status__status-text"
-					>
-						{isVerifying ? 'Verifying the TEE…' : statusConfig.text}
-					</Typography>
-					<Chip
-						label={isVerifying ? 'VERIFYING' : attestationStatus.toUpperCase()}
-						color={
-							isVerifying
-								? 'info'
-								: statusConfig.color === 'default'
-								? undefined
-								: statusConfig.color
-						}
-						variant="outlined"
-						className="attestation-status__status-chip"
-					/>
-				</Box>
+				{isVerifying && (
+					<Alert severity="info" className="attestation-status__info-alert">
+						<Box display="flex" alignItems="center" gap={1.5}>
+							<CircularProgress size={18} />
+							<Typography variant="body2">
+								Fetching the attestation token and verifying its signature…
+							</Typography>
+						</Box>
+					</Alert>
+				)}
 
 				{attestationError && (
-					<Alert severity="error" className="attestation-status__error-alert">
+					<Alert severity="error" icon={<ErrorIcon />} className="attestation-status__error-alert">
 						<Typography variant="body1" fontWeight="bold">
-							Verification Error:
+							Verification failed
 						</Typography>
 						<Typography variant="body2">{attestationError}</Typography>
 						<Typography variant="body2" sx={{ mt: 1 }}>
@@ -171,64 +217,55 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 							deployed it may still be re-keying — retry in a moment.
 						</Typography>
 						<Box sx={{ mt: 2 }}>
-							<CustomButton
-								startIcon={<RefreshIcon />}
-								onClick={() => dispatch(fetchAttestation())}
-							>
+							<CustomButton startIcon={<RefreshIcon />} onClick={() => dispatch(fetchAttestation())}>
 								Retry verification
 							</CustomButton>
 						</Box>
 					</Alert>
 				)}
 
-			
-
-				{verificationDetails && (
-					<Card variant="outlined" className="attestation-status__details-card">
-						<CardContent>
-							<Typography variant="h6" gutterBottom>
-								Verification Details
-							</Typography>
-							<Divider sx={{ mb: 2 }} />
-							<Box className="attestation-status__details-grid">
-								<Box className="attestation-status__detail-item">
-									<Typography variant="body2" color="text.secondary">
-										Issuer:
-									</Typography>
-									<Typography variant="body1" fontWeight="medium">
-										{verificationDetails.issuer || 'N/A'}
-									</Typography>
-								</Box>
-								<Box className="attestation-status__detail-item">
-									<Typography variant="body2" color="text.secondary">
-										Issued At:
-									</Typography>
-									<Typography variant="body1" fontWeight="medium">
-										{formatTimestamp(verificationDetails.issuedAt)}
-									</Typography>
-								</Box>
-								<Box className="attestation-status__detail-item">
-									<Typography variant="body2" color="text.secondary">
-										Expires At:
-									</Typography>
-									<Typography variant="body1" fontWeight="medium">
-										{formatTimestamp(verificationDetails.expiration)}
-									</Typography>
-								</Box>
+				{isVerified && evidence && (
+					<>
+						<Box className="attestation-evidence__grid">
+							{evidence.rows.map((row) => (
+								<EvidenceLine key={row.label} row={row} />
+							))}
+							<Box className="attestation-evidence__row">
+								<Typography variant="body2" className="attestation-evidence__label">
+									Issued at
+								</Typography>
+								<Typography variant="body2" className="attestation-evidence__value" fontWeight={500}>
+									{formatTimestamp(verificationDetails?.issuedAt ?? null)}
+								</Typography>
 							</Box>
-						</CardContent>
-					</Card>
-				)}
-
-				{isVerifying && (
-					<Alert severity="info" className="attestation-status__info-alert">
-						<Box display="flex" alignItems="center" gap={1}>
-							<CircularProgress size={16} />
-							<Typography variant="body2">
-								Fetching the middleware's attestation token and verifying it…
-							</Typography>
+							<Box className="attestation-evidence__row">
+								<Typography variant="body2" className="attestation-evidence__label">
+									Expires at
+								</Typography>
+								<Typography variant="body2" className="attestation-evidence__value" fontWeight={500}>
+									{formatTimestamp(verificationDetails?.expiration ?? null)}
+								</Typography>
+							</Box>
 						</Box>
-					</Alert>
+
+						<Box className="attestation-evidence__raw-toggle">
+							<CustomButton
+								endIcon={
+									<ExpandMoreIcon
+										sx={{ transform: showRaw ? 'rotate(180deg)' : 'none', transition: '0.2s' }}
+									/>
+								}
+								onClick={() => setShowRaw((v) => !v)}
+							>
+								{showRaw ? 'Hide raw claims' : 'View raw claims'}
+							</CustomButton>
+						</Box>
+						<Collapse in={showRaw}>
+							<Box component="pre" className="attestation-evidence__raw">
+								{JSON.stringify(claims ?? {}, null, 2)}
+							</Box>
+						</Collapse>
+					</>
 				)}
 
 				<Box sx={{ mt: 3, display: 'flex', justifyContent: 'center', gap: 2 }}>
@@ -236,11 +273,7 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 						Previous
 					</CustomButton>
 					{canProceed && (
-						<CustomButton
-							endIcon={<ArrowForwardIcon />}
-							onClick={handleProceed}
-							color="#009e5f"
-						>
+						<CustomButton endIcon={<ArrowForwardIcon />} onClick={handleProceed} color="#009e5f">
 							Proceed to Encryption
 						</CustomButton>
 					)}

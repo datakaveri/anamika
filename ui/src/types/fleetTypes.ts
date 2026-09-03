@@ -39,4 +39,16 @@ export interface VerifiedMiddleware {
 	maaJwt: string;
 	/** False while reference values are unpublished — hardware verified, code identity not. */
 	codeIdentityVerified: boolean;
+	/**
+	 * The verified token's own `iss` and `iat`, and its claims.
+	 *
+	 * Carried because the attestation page had nothing real to show without
+	 * them: it was displaying `issuer.url` from configuration and `Date.now()`
+	 * as "Issued At", neither of which came from the token it had just verified.
+	 * A page whose purpose is to let someone inspect attestation evidence has to
+	 * show the evidence, not values that merely look like it.
+	 */
+	issuer: string;
+	issuedAt: number;
+	claims: Record<string, unknown>;
 }

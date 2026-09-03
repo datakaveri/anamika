@@ -71,5 +71,12 @@ export const fetchAttestationApi = async (): Promise<VerifiedMiddleware> => {
 		jwtExp: body.jwt_exp,
 		maaJwt: body.maa_jwt,
 		codeIdentityVerified: result.codeIdentityVerified ?? false,
+		// From the verified token, not from the response body around it and not
+		// from configuration. The attestation page renders these, so anything
+		// taken from a less trustworthy source would be evidence in appearance
+		// only.
+		issuer: result.issuer,
+		issuedAt: result.iat,
+		claims: result.claims,
 	};
 };
