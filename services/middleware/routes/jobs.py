@@ -44,11 +44,28 @@ _MB = 1024 * 1024
 
 MAX_CHUNKS       = int(os.getenv("UPLOAD_MAX_CHUNKS", "16"))
 MAX_CHUNK_BYTES  = int(os.getenv("UPLOAD_MAX_CHUNK_BYTES", str(64 * _MB + 64)))
+#: Per-format upload caps, and — because `format` is validated against these
+#: keys at job creation — the direct-upload format allow-list itself.
+#:
+#: csv/json/dicom carry the raised 300 MB cap: the transport never holds more
+#: than 2xchunkSize, so the real cost is inside the enclave, whose tmpfs scratch
+#: is grown to 2 GiB in the same deploy. Do not raise these past what that
+#: scratch can hold (reassembled dataset + output container, plus pandas at
+#: ~8-10x on-disk for a tabular run) — see docs/direct-upload-all-formats.md
+#: §1.3a.
+#:
+#: excel and image stay at 25 MB, bounded by browser memory at preview time
+#: (a zip workbook has no head slice; an image is decoded in full), not by the
+#: transport — raising the enclave's headroom does nothing for them.
+#:
+#: The enclave enforces the same table independently (belt and braces); it is
+#: the side that cannot be bypassed.
 MAX_TOTAL_BYTES  = {
-    "csv":   int(os.getenv("UPLOAD_MAX_BYTES_CSV",   str(100 * _MB))),
-    "json":  int(os.getenv("UPLOAD_MAX_BYTES_JSON",  str(100 * _MB))),
+    "csv":   int(os.getenv("UPLOAD_MAX_BYTES_CSV",   str(300 * _MB))),
+    "json":  int(os.getenv("UPLOAD_MAX_BYTES_JSON",  str(300 * _MB))),
     "excel": int(os.getenv("UPLOAD_MAX_BYTES_EXCEL", str(25 * _MB))),
-    "dicom": int(os.getenv("UPLOAD_MAX_BYTES_DICOM", str(100 * _MB))),
+    "dicom": int(os.getenv("UPLOAD_MAX_BYTES_DICOM", str(300 * _MB))),
+    "image": int(os.getenv("UPLOAD_MAX_BYTES_IMAGE", str(25 * _MB))),
 }
 #: RSA-2048 OAEP output is exactly 256 bytes. Anything else is not a wrapped key
 #: for these enclaves, and rejecting it here beats a decrypt failure at dispatch.

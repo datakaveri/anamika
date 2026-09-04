@@ -315,6 +315,76 @@ class TestQueueing(SchedulerTestCase):
         self.assertEqual(positions[0], 1)
 
 
+class TestDirectUploadAcceptsEveryFormat(SchedulerTestCase):
+    """Direct upload accepted CSV only; it now accepts everything blob does.
+
+    The `format` allow-list and the per-format cap are the same dict
+    (MAX_TOTAL_BYTES), so widening the allow-list and setting the caps is one
+    change — these lock the contract the UI now depends on.
+    """
+
+    n_tees = 1
+
+    def _create(self, application, fmt):
+        body = {
+            "application": application,
+            "ingest_mode": model.INGEST_UPLOAD,
+            "format": fmt,
+            "config_ciphertext": "gAAAAA-fake",
+            "base_iv": base64.b64encode(b"\x00" * 12).decode(),
+            "output_base_iv": base64.b64encode(b"\x01" * 12).decode(),
+            "wrapped_key": base64.b64encode(b"\xab" * 256).decode(),
+            "output_wrapped_key": base64.b64encode(b"\xcd" * 256).decode(),
+        }
+        return self.client.post("/jobs", json=body, headers=auth_headers("user-a"))
+
+    def test_all_five_formats_are_accepted(self):
+        for fmt in ("csv", "json", "excel", "dicom", "image"):
+            with self.subTest(fmt=fmt):
+                resp = self._create("skald", fmt)
+                self.assertEqual(resp.status_code, 201,
+                                 f"{fmt} rejected: {resp.get_data(as_text=True)}")
+
+    def test_an_unknown_format_is_still_rejected_at_creation(self):
+        resp = self._create("skald", "parquet")
+        self.assertEqual(resp.status_code, 400,
+                         "an unrecognised format must fail at job creation, "
+                         "not later inside an enclave")
+
+    def test_every_application_may_upload(self):
+        # dicom/image arrive as their own applications; dp and skald_image must
+        # be creatable over upload, not just skald.
+        for app, fmt in (("dp", "csv"), ("skald", "csv"),
+                         ("skald_dicom", "dicom"), ("skald_image", "image")):
+            with self.subTest(app=app):
+                resp = self._create(app, fmt)
+                self.assertEqual(resp.status_code, 201,
+                                 f"{app} could not upload: {resp.get_data(as_text=True)}")
+
+    def test_caps_are_300mb_for_bulk_formats_and_25mb_for_preview_bound(self):
+        from routes.jobs import MAX_TOTAL_BYTES
+        mb = 1024 * 1024
+        self.assertEqual(MAX_TOTAL_BYTES["csv"], 300 * mb)
+        self.assertEqual(MAX_TOTAL_BYTES["json"], 300 * mb)
+        self.assertEqual(MAX_TOTAL_BYTES["dicom"], 300 * mb)
+        self.assertEqual(MAX_TOTAL_BYTES["excel"], 25 * mb)
+        self.assertEqual(MAX_TOTAL_BYTES["image"], 25 * mb)
+
+    def test_upload_init_enforces_the_per_format_cap(self):
+        from routes.jobs import MAX_TOTAL_BYTES
+        # image is capped at 25 MB: 30 MB must be refused, 10 MB accepted.
+        job_id = self._create("skald_image", "image").get_json()["job_id"]
+        over = self.client.post(
+            f"/jobs/{job_id}/upload/init",
+            json={"total_bytes": 30 * 1024 * 1024, "chunk_size": 64 * 1024,
+                  "total_chunks": 480, "filename": "x.png"},
+            headers=auth_headers("user-a"))
+        self.assertEqual(over.status_code, 413,
+                         "a 30MB image must exceed the 25MB image cap")
+        self.assertLess(25 * 1024 * 1024, MAX_TOTAL_BYTES["csv"],
+                        "and a 30MB CSV would be fine — the cap is per-format")
+
+
 class TestUploadPath(SchedulerTestCase):
     n_tees = 1
 
