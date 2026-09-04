@@ -380,10 +380,13 @@ class TestPrivacyRoutesRejectForeignSessions(unittest.TestCase):
         body["session_id"] = self.session["session_id"]
         return self.client.post(path, json=body, headers=_bearer(sub))
 
-    def test_a_foreign_caller_gets_404_on_every_session_route(self):
+    def test_a_foreign_caller_gets_404_on_every_dataset_route(self):
+        # /privacy/chat is deliberately NOT here: a caller who does not own the
+        # session is treated like a caller with no session at all — a general
+        # question, forwarded message-only. The dataset routes still 404, and
+        # that chat leaks nothing is asserted separately below.
         for path, extra in (
             ("/privacy/suggest", {"confirmed_identifiers": []}),
-            ("/privacy/chat", {"message": "hi"}),
             ("/privacy/build-hierarchies", {}),
             ("/privacy/refine", {"column": "a"}),
         ):
@@ -392,11 +395,89 @@ class TestPrivacyRoutesRejectForeignSessions(unittest.TestCase):
                 self.assertEqual(resp.status_code, 404,
                                  f"{path} exposed user-a's session to user-b")
 
-    def test_an_anonymous_caller_gets_404_too(self):
-        resp = self.client.post("/privacy/chat",
-                                json={"session_id": self.session["session_id"],
-                                      "message": "hi"})
-        self.assertEqual(resp.status_code, 404)
+    def _capture_llm(self):
+        """Patch _post_to_llm to record the forwarded payload and answer 200."""
+        captured = {}
+
+        class _Resp:
+            status_code = 200
+
+            def json(self):
+                return {"response": "ok", "followups": [], "updates": None}
+
+        def _fake(path, **kwargs):
+            captured["path"] = path
+            captured["json"] = kwargs.get("json")
+            return _Resp()
+
+        return captured, mock.patch.object(self.privacy, "_post_to_llm", side_effect=_fake)
+
+    def test_foreign_chat_forwards_only_the_message_no_session_data(self):
+        """The security property that replaces the old blanket 404: a caller who
+        does not own the session may still ask a general question, but the
+        fallback must carry ONLY their own message — never the owner's dataset
+        profile, derived context, or chat history."""
+        captured, patch = self._capture_llm()
+        with patch:
+            resp = self._post("/privacy/chat", "user-b", message="What is k-anonymity?")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(captured["path"], "/chat")
+        self.assertEqual(set(captured["json"].keys()), {"message"},
+                         "foreign chat forwarded session-derived fields to the LLM")
+        self.assertEqual(captured["json"]["message"], "What is k-anonymity?")
+
+    def test_anonymous_chat_also_forwards_only_the_message(self):
+        captured, patch = self._capture_llm()
+        with patch:
+            resp = self.client.post("/privacy/chat",
+                                    json={"session_id": self.session["session_id"],
+                                          "message": "hi"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(set(captured["json"].keys()), {"message"})
+
+    def test_sessionless_chat_is_not_404(self):
+        """The bug this fixes: a general question with no session at all used to
+        404, so the global chat panel never worked before a scan."""
+        captured, patch = self._capture_llm()
+        with patch:
+            resp = self.client.post("/privacy/chat", json={"message": "hi"},
+                                    headers=_bearer("user-b"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(set(captured["json"].keys()), {"message"})
+
+    def test_owner_chat_still_forwards_dataset_profile_and_history(self):
+        """The obvious trap while fixing the fallback: regressing the session
+        path so masking loses its samples and follow-ups lose their history."""
+        self.session["phase2_result"] = {"columns": []}
+        self.session["chat_history"] = [{"role": "user", "content": "earlier"}]
+        captured, patch = self._capture_llm()
+        with patch:
+            resp = self._post("/privacy/chat", "user-a", message="use tokenization instead")
+        self.assertEqual(resp.status_code, 200)
+        for field in ("message", "dataset_profile", "context", "history"):
+            self.assertIn(field, captured["json"],
+                          f"owner chat dropped {field} — a silent feature break")
+
+    def test_chat_forwards_the_request_id(self):
+        """X-Request-ID must reach the LLM so one UI action is traceable across
+        both hops. Exercises the real header injection in _post_to_llm."""
+        seen = {}
+
+        class _Resp:
+            status_code = 200
+            headers = {}
+
+            def json(self):
+                return {"response": "ok", "followups": [], "updates": None}
+
+        def _fake_post(url, **kwargs):
+            seen["headers"] = kwargs.get("headers") or {}
+            return _Resp()
+
+        with mock.patch.object(self.privacy.requests, "post", side_effect=_fake_post):
+            self.client.post("/privacy/chat", json={"message": "hi"},
+                             headers={**_bearer("user-b"), "X-Request-ID": "req-abc-123"})
+        self.assertEqual(seen["headers"].get("X-Request-ID"), "req-abc-123")
 
     def test_the_owner_is_not_locked_out(self):
         """The check must reject the stranger without breaking the user — a

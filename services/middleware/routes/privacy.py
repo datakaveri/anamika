@@ -133,7 +133,19 @@ def _purge_expired():
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _post_to_llm(path: str, **kwargs) -> requests.Response:
-    """POST to LLM service, falling back to public IP if private VNet IP fails."""
+    """POST to LLM service, falling back to public IP if private VNet IP fails.
+
+    Forwards the caller's X-Request-ID so a single UI action is traceable across
+    both hops: the LLM service logs its per-request shapes under this id, and
+    without it every downstream line reads `[-]`. Applied here rather than at
+    each call site so /scan, /suggest, /chat and /build-hierarchy all get it.
+    """
+    rid = request.headers.get("X-Request-ID")
+    if rid:
+        headers = dict(kwargs.pop("headers", None) or {})
+        headers.setdefault("X-Request-ID", rid)
+        kwargs["headers"] = headers
+
     primary  = _llm_url()
     fallback = _llm_url_fallback()
     try:
@@ -141,6 +153,33 @@ def _post_to_llm(path: str, **kwargs) -> requests.Response:
     except requests.exceptions.ConnectionError:
         logging.warning("LLM primary %s unreachable, trying fallback %s", primary, fallback)
         return requests.post(f"{fallback}{path}", **kwargs)
+
+
+def _call_chat_llm(payload: dict):
+    """POST to the LLM `/chat` and parse it.
+
+    Returns `(llm_result, None)` on success, or `(None, (json, status))` on any
+    failure — so the two chat paths (session-scoped and the dataset-less general
+    question) share one identical error contract instead of duplicating the
+    timeout / non-200 / bad-JSON handling.
+    """
+    unavailable = (jsonify({"error": "CHAT_UNAVAILABLE",
+                            "message": "AI assistant is temporarily unavailable."}), 503)
+    try:
+        resp = _post_to_llm("/chat", json=payload, timeout=_chat_timeout())
+    except requests.exceptions.Timeout:
+        logging.error("LLM /chat timeout")
+        return None, unavailable
+    except requests.exceptions.RequestException as e:
+        logging.error("LLM /chat error: %s", e)
+        return None, unavailable
+    if resp.status_code != 200:
+        logging.error("LLM /chat non-200 %s", resp.status_code)
+        return None, unavailable
+    try:
+        return resp.json(), None
+    except Exception:
+        return None, unavailable
 
 
 def _extract_username_from_request() -> str | None:
@@ -722,43 +761,44 @@ def register_privacy_routes(app):
         if not message:
             return jsonify({"error": "MISSING_MESSAGE", "message": "'message' field is required."}), 400
 
-        if not session_id:
-            return jsonify({"error": "SESSION_NOT_FOUND", "message": "Session not found or expired."}), 404
+        session = (_get_owned_session(session_id, _extract_username_from_request())
+                   if session_id else None)
 
-        session = _get_owned_session(session_id, _extract_username_from_request())
+        # No session: a general privacy question with no dataset loaded.
+        #
+        # The chat panel is mounted globally and is meant to answer "what is
+        # k-anonymity?" or "what does the TEE actually see?" before any dataset
+        # is scanned. With no scan there is no session, so the UI sends a
+        # client-generated id we do not know. Forwarding message-only — the LLM
+        # guards each optional field (`if context:` / `if dataset_profile:` /
+        # `if history:`) and returns a correct general answer — is the intended
+        # use, not an error. This exemption is chat-only: /scan, /suggest and
+        # /build-hierarchies genuinely need a dataset and keep their 404.
+        #
+        # No history is recorded here: there is no session to attach a turn to,
+        # and `_fire_history` keys on a real session_id.
         if not session:
-            return jsonify({"error": "SESSION_NOT_FOUND", "message": "Session not found or expired."}), 404
+            llm_result, err = _call_chat_llm({"message": message})
+            if err:
+                return err
+            return jsonify({
+                "response":  llm_result.get("response", ""),
+                "followups": llm_result.get("followups", []),
+                "updates":   llm_result.get("updates"),
+            }), 200
 
         context         = session.get("phase2_result") or session.get("phase1_result")
         history         = session.get("chat_history", [])[-CHAT_LLM_WINDOW:]
         dataset_profile = _build_dataset_profile(session["csv_bytes"], session["filename"])
 
-        try:
-            resp = _post_to_llm(
-                "/chat",
-                json={
-                    "message":        message,
-                    "dataset_profile": dataset_profile,
-                    "context":        context,
-                    "history":        history,
-                },
-                timeout=_chat_timeout(),
-            )
-        except requests.exceptions.Timeout:
-            logging.error("LLM /chat timeout")
-            return jsonify({"error": "CHAT_UNAVAILABLE", "message": "AI assistant is temporarily unavailable."}), 503
-        except requests.exceptions.RequestException as e:
-            logging.error("LLM /chat error: %s", e)
-            return jsonify({"error": "CHAT_UNAVAILABLE", "message": "AI assistant is temporarily unavailable."}), 503
-
-        if resp.status_code != 200:
-            logging.error("LLM /chat non-200 %s", resp.status_code)
-            return jsonify({"error": "CHAT_UNAVAILABLE", "message": "AI assistant is temporarily unavailable."}), 503
-
-        try:
-            llm_result = resp.json()
-        except Exception:
-            return jsonify({"error": "CHAT_UNAVAILABLE", "message": "AI assistant is temporarily unavailable."}), 503
+        llm_result, err = _call_chat_llm({
+            "message":        message,
+            "dataset_profile": dataset_profile,
+            "context":        context,
+            "history":        history,
+        })
+        if err:
+            return err
 
         # Append turn to rolling history
         chat_history = session.get("chat_history", [])
