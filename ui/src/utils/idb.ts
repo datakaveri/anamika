@@ -10,10 +10,24 @@
  */
 
 const DB_NAME = "spider.directUpload";
-const DB_VERSION = 1;
+// v2 adds STORE_PA_SESSIONS. The upgrade handler creates stores only when
+// absent, so an existing database gains the new store and keeps the other two
+// with their contents — an in-flight upload survives the version bump.
+const DB_VERSION = 2;
 
 export const STORE_PENDING_UPLOADS = "pendingUploads";
 export const STORE_OUTPUT_KEYS = "outputKeys";
+/**
+ * Privacy Assistant sessions, one per (user, dataset).
+ *
+ * IndexedDB rather than the single localStorage key this replaced: that key held
+ * one session for the whole app, so scanning a second dataset offered you the
+ * first one's results to resume, and a signed-in colleague on a shared browser
+ * was offered yours. A scan result is also not small — phase 1 and 2 plus chat
+ * history plus preview rows — and several of them do not fit comfortably in a
+ * 5 MB synchronous store.
+ */
+export const STORE_PA_SESSIONS = "paSessions";
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -28,6 +42,9 @@ function openDb(): Promise<IDBDatabase> {
 			}
 			if (!db.objectStoreNames.contains(STORE_OUTPUT_KEYS)) {
 				db.createObjectStore(STORE_OUTPUT_KEYS, { keyPath: "runId" });
+			}
+			if (!db.objectStoreNames.contains(STORE_PA_SESSIONS)) {
+				db.createObjectStore(STORE_PA_SESSIONS, { keyPath: "id" });
 			}
 		};
 		req.onsuccess = () => resolve(req.result);

@@ -16,8 +16,6 @@ import {
 } from "@/types/privacyAssistantTypes";
 import { buildHierarchyApi } from "./thunks/buildHierarchyThunk";
 
-export const PA_STORAGE_KEY = "pa_session_v1";
-
 export interface SavedLocalDataset {
 	fileName: string;
 	datasetName: string;
@@ -44,43 +42,47 @@ export interface SavedSession {
 	savedAt: number;
 }
 
-export const loadPersistedSession = (): SavedSession | null => {
-	try {
-		const raw = localStorage.getItem(PA_STORAGE_KEY);
-		return raw ? (JSON.parse(raw) as SavedSession) : null;
-	} catch {
-		return null;
-	}
-};
-
-export const persistSession = (
+/**
+ * Snapshot the resumable half of the assistant's state.
+ *
+ * Takes the whole slice and picks what is worth restoring, so callers do not
+ * have to. The modal used to hand-assemble this object field by field from a
+ * dozen selectors — which meant every new field in PrivacyAssistantState broke
+ * the call site, and any field someone forgot was silently lost from every
+ * saved session.
+ *
+ * Deliberately excluded: `liveOverrides` (chat changes are applied to the form
+ * as they happen; replaying them on restore would apply them twice),
+ * `pendingUpdates` (an unanswered question from a previous session), and the
+ * transient loading/error fields.
+ */
+export const snapshotSession = (
 	state: PrivacyAssistantState,
 	localDataset?: SavedLocalDataset | null,
-): void => {
-	if (state.assistantPhase === "idle") return;
-	try {
-		const session: SavedSession = {
-			assistantPhase: state.assistantPhase,
-			sessionId: state.sessionId,
-			filename: state.filename,
-			blobUrl: state.blobUrl,
-			phase1Result: state.phase1Result,
-			phase2Result: state.phase2Result,
-			confirmedIdentifiers: state.confirmedIdentifiers,
-			overrides: state.overrides,
-			chatHistory: state.chatHistory,
-			chatFollowups: state.chatFollowups,
-			hierarchies: state.hierarchies,
-			localDataset: localDataset ?? undefined,
-			savedAt: Date.now(),
-		};
-		localStorage.setItem(PA_STORAGE_KEY, JSON.stringify(session));
-	} catch {}
+): SavedSession | null => {
+	if (state.assistantPhase === "idle") return null;
+	return {
+		assistantPhase: state.assistantPhase,
+		sessionId: state.sessionId,
+		filename: state.filename,
+		blobUrl: state.blobUrl,
+		phase1Result: state.phase1Result,
+		phase2Result: state.phase2Result,
+		confirmedIdentifiers: state.confirmedIdentifiers,
+		overrides: state.overrides,
+		chatHistory: state.chatHistory,
+		chatFollowups: state.chatFollowups,
+		hierarchies: state.hierarchies,
+		localDataset: localDataset ?? undefined,
+		savedAt: Date.now(),
+	};
 };
 
-export const clearPersistedSession = (): void => {
-	try { localStorage.removeItem(PA_STORAGE_KEY); } catch {}
-};
+/** Selector form, so a component can snapshot without knowing the slice shape. */
+export const getSessionSnapshot =
+	(localDataset?: SavedLocalDataset | null) =>
+	(state: RootState): SavedSession | null =>
+		snapshotSession(state.privacyAssistant, localDataset);
 
 interface PrivacyAssistantState {
 	assistantPhase: AssistantPhase;
@@ -98,6 +100,19 @@ interface PrivacyAssistantState {
 	chatHistory: ChatMessage[];
 	chatFollowups: string[];
 	pendingUpdates: ChatUpdate[] | null;
+	/**
+	 * Why the last chat request failed, if it did.
+	 *
+	 * Kept apart from chatHistory because the two mean different things and were
+	 * being conflated: `runChat.rejected` used to push the SAME line the reducer
+	 * uses for an empty LLM response — "I couldn't generate an explanation. Try
+	 * asking in a different way." So a 404 on an unknown session, a network
+	 * failure and a genuinely unhelpful answer were indistinguishable, and the
+	 * advice ("ask differently") was actively wrong for two of the three. A user
+	 * rephrasing the same question against a dead endpoint gets the same reply
+	 * every time and concludes the feature does not work.
+	 */
+	chatError: string | undefined;
 	hierarchies: CategoricalHierarchy[];
 	hierarchyRefining: string[];
 	allHierarchiesLoading: boolean;
@@ -120,6 +135,7 @@ const initialState: PrivacyAssistantState = {
 	chatHistory: [],
 	chatFollowups: [],
 	pendingUpdates: null,
+	chatError: undefined,
 	hierarchies: [],
 	hierarchyRefining: [],
 	allHierarchiesLoading: false,
@@ -272,7 +288,8 @@ export const privacyAssistantSlice = createSlice({
 			state.error = undefined;
 		},
 		resetAssistant() {
-			clearPersistedSession();
+			// The stored copy is keyed by (user, dataset) and this reducer knows
+			// neither, so removing it is the caller's job — see handleNewScan.
 			return initialState;
 		},
 	},
@@ -336,24 +353,50 @@ export const privacyAssistantSlice = createSlice({
 			})
 			.addCase(runChat.pending, (state) => {
 				state.chatLoading = true;
+				state.chatError = undefined;
 			})
 			.addCase(runChat.fulfilled, (state, action) => {
 				state.chatLoading = false;
-				state.chatHistory.push({
-					role: "assistant",
-					content: action.payload.response || "I couldn't generate an explanation. Try asking in a different way.",
-				});
+				state.chatError = undefined;
+
+				const updates = action.payload.updates ?? [];
+				const prose = (action.payload.response ?? "").trim();
+
+				/**
+				 * An empty `response` alongside real `updates` is not a failure.
+				 *
+				 * Observed on every live call (2026-09-03): the model answers with
+				 * only its <updates> and <followups> blocks and no prose, and
+				 * ollama_classifier's _extract_block strips both, leaving "". The old
+				 * fallback then told the user "I don't have an answer for that" while
+				 * displaying a correct, applicable change right underneath it —
+				 * which reads as a bug in the change rather than a gap in the prose.
+				 *
+				 * So describe the proposal instead. The fallback is kept for the case
+				 * it was written for: no prose AND nothing to apply.
+				 */
+				const content = prose
+					? prose
+					: updates.length > 0
+					? `Proposed: ${updates
+							.map((u) => `${u.column} → ${u.new_action}`)
+							.join(", ")}. Review and apply below.`
+					: "I don't have an answer for that. Try asking in a different way.";
+
+				state.chatHistory.push({ role: "assistant", content });
 				state.chatFollowups = action.payload.followups ?? [];
-				if (action.payload.updates && action.payload.updates.length > 0) {
-					state.pendingUpdates = action.payload.updates;
+				if (updates.length > 0) {
+					state.pendingUpdates = updates;
 				}
 			})
-			.addCase(runChat.rejected, (state) => {
+			.addCase(runChat.rejected, (state, action) => {
 				state.chatLoading = false;
-				state.chatHistory.push({
-					role: "assistant",
-					content: "I couldn't generate an explanation. Try asking in a different way.",
-				});
+				// No assistant bubble: the assistant did not answer, the request
+				// failed. Putting words in its mouth here is what made a broken
+				// endpoint look like a stupid model.
+				state.chatError =
+					action.error.message ||
+					"The privacy assistant service did not respond.";
 				state.chatFollowups = [];
 			})
 			.addCase(runBuildHierarchy.pending, (state, action) => {
@@ -413,6 +456,7 @@ export const getLiveOverrides = (state: RootState) => state.privacyAssistant.liv
 export const getChatHistory = (state: RootState) => state.privacyAssistant.chatHistory;
 export const getChatFollowups = (state: RootState) => state.privacyAssistant.chatFollowups;
 export const getPendingUpdates = (state: RootState) => state.privacyAssistant.pendingUpdates;
+export const getChatError = (state: RootState) => state.privacyAssistant.chatError;
 export const getAssistantLoading = (state: RootState) => state.privacyAssistant.loading;
 export const getChatLoading = (state: RootState) => state.privacyAssistant.chatLoading;
 export const getAssistantError = (state: RootState) => state.privacyAssistant.error;

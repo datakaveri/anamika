@@ -14,6 +14,17 @@ export interface UploadedSheet {
 	rows: Record<string, unknown>[];
 }
 
+/**
+ * Drop zone for the "I have data on cloud" flow.
+ *
+ * Wording is specific to that flow — the file picked here is a SAMPLE, read for
+ * its column names so the pipeline can be configured, while the real dataset
+ * stays in the user's cloud storage and is fetched by the enclave. That is not
+ * obvious from a generic "Upload a file", and a user who thinks they are
+ * uploading their dataset will wonder why they are asked for blob URLs two steps
+ * later. LocalDataSelector is the only caller; if this is ever reused for a flow
+ * where the file IS the data, the copy below needs a prop.
+ */
 interface FileUploaderProps {
 	onFileLoad: (
 		data: Record<string, unknown>[],
@@ -311,10 +322,13 @@ const FileUploader = ({
 					<>
 						<UploadFileIcon sx={{ fontSize: 48, color: isDark ? "#2dd4a7" : "#666" }} />
 						<Typography variant="h6" sx={{ color: isDark ? "#dde6f0" : "inherit" }}>
-							Upload a file
+							Upload a sample
 						</Typography>
 						<Typography variant="caption" color="text.secondary">
 							{describeFormats(allowedFormats)} — drag & drop or click
+						</Typography>
+						<Typography variant="caption" color="text.secondary">
+							Only the column names are read here. Your real data stays in cloud storage.
 						</Typography>
 					</>
 				)}

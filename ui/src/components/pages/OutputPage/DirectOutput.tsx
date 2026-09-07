@@ -254,9 +254,9 @@ const DirectOutput = () => {
 					}
 				>
 					<AlertTitle>Finalising the anonymised output</AlertTitle>
-					The run finished and the enclave is encrypting the result before making it
+					The run finished and the secure environment is encrypting the result before making it
 					available. This page refreshes on its own — if it stays here for more than a
-					minute or two, the enclave did not publish an output location
+					minute or two, the secure environment did not publish an output location
 					(<code>outputs.direct.outputBlobUrl</code>).
 				</Alert>
 			</Box>
@@ -316,7 +316,7 @@ const DirectOutput = () => {
 			<Alert severity="warning" sx={{ mb: 2 }}>
 				<AlertTitle>Download before you close this tab</AlertTitle>
 				This result is not stored anywhere you can get back to. It is encrypted with a key held
-				only by this browser and is deleted from the enclave when it expires — after that, the
+				only by this browser and is deleted from the secure environment when it expires — after that, the
 				run has to be repeated.
 			</Alert>
 
@@ -367,7 +367,7 @@ const DirectOutput = () => {
 
 			{saved && (
 				<Alert severity="success" sx={{ mb: 2 }}>
-					Decrypted and saved. Integrity verified against the enclave's checksum.
+					Decrypted and saved. Integrity verified against the secure environment's checksum.
 				</Alert>
 			)}
 

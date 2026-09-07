@@ -61,40 +61,27 @@
 	width: 100%;
 }
 
-.spider-logo {
+/*
+ * The Anamika mark, rendered as an image rather than a mask.
+ *
+ * The previous SPIDEr logo was a single-colour silhouette, so it was painted by
+ * masking two pseudo-elements — navy underneath, with an orange ellipse clipped
+ * over roughly where the padlock sat. That trick cannot carry this artwork: the
+ * mark is already full-colour, and masking it would flatten every stroke to navy
+ * and drop an orange ellipse wherever the old lock happened to be.
+ *
+ * The mark ships in two inks (see anamika-mark-dark.png). Its navy is about
+ * 1.2:1 against the dark theme's background, so on dark the mark would be
+ * legible only by its orange padlock; Homepage picks the variant.
+ */
+.anamika-logo {
 	display: block;
 	width: clamp(13rem, 24vw, 26rem);
-	aspect-ratio: 567 / 569;
+	height: auto;
 	margin-top: var(--spacing-sm);
 	margin-left: auto;
 	margin-right: auto;
-	position: relative;
 	filter: drop-shadow(0 4px 10px rgba(15, 23, 42, 0.2));
-}
-
-.spider-logo::before,
-.spider-logo::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	-webkit-mask-image: var(--spider-logo-url);
-	-webkit-mask-repeat: no-repeat;
-	-webkit-mask-position: center;
-	-webkit-mask-size: contain;
-	mask-image: var(--spider-logo-url);
-	mask-repeat: no-repeat;
-	mask-position: center;
-	mask-size: contain;
-}
-
-.spider-logo::before {
-	background: #153275;
-}
-
-.spider-logo::after {
-	background: #f28a2a;
-	/* Highlight only the lock core region */
-	clip-path: ellipse(7% 10% at 52% 47%);
 }
 
 .section-badge {
@@ -267,7 +254,7 @@
 		flex-direction: column-reverse;
 	}
 
-	.spider-logo {
+	.anamika-logo {
 		margin-left: 0;
 	}
 

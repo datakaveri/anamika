@@ -22,6 +22,8 @@ import {
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { computeLiveNoisy } from "@/utils/laplacePdf";
+import DPKmeansSection, { type KmeansResultPayload } from "./DPKmeansSection";
+import { KMEANS_QUERY } from "@/utils/dpKmeans";
 
 const DEFAULT_EPSILON = 0.1;
 
@@ -68,6 +70,14 @@ type OutputQueryItem = {
 	title: string;
 	query: string;
 	result: QueryResultPayload;
+};
+
+/** Tab labels for a single-query result, which reports only the raw name. */
+const QUERY_TITLES: Record<string, string> = {
+	mean: "Mean",
+	count: "Count",
+	histogram: "Histogram",
+	kmeans: "K-Means",
 };
 
 const formatMetricValue = (value: number) =>
@@ -277,7 +287,7 @@ const parseEntryToQueryItems = (entryKey: string, entryResult: any): OutputQuery
 		return [
 			{
 				key: entryKey,
-				title: entryResult.query,
+				title: QUERY_TITLES[entryResult.query as string] ?? entryResult.query,
 				query: entryResult.query,
 				result: entryResult,
 			},
@@ -302,6 +312,13 @@ const getDPQueryExplanation = (result: QueryResultPayload): string => {
 	}
 	if (query === "histogram") {
 		return `${level}-level histogram distribution for ${result.attribute || "selected attribute"}.`;
+	}
+	if (query === KMEANS_QUERY) {
+		const attributes = Array.isArray(result.attributes)
+			? (result.attributes as string[])
+			: [];
+		const pair = attributes.length === 2 ? attributes.join(" and ") : "the selected attributes";
+		return `${level}-level k-means: ${result.K ?? "K"} clusters over ${pair}, each a representative point standing for an approximate number of records.`;
 	}
 	return "Differential privacy query result.";
 };
@@ -432,6 +449,10 @@ const DPOutput = () => {
 			)}
 
 			{activeQuery === "histogram" && <DPHistogramSection result={activeResult} />}
+
+			{activeQuery === KMEANS_QUERY && (
+				<DPKmeansSection result={activeResult as KmeansResultPayload} />
+			)}
 		</Box>
 	);
 };

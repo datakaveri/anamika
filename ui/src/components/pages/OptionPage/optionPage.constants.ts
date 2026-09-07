@@ -16,7 +16,7 @@ export const samples: Record<string, { title: string; content: string }> = {
 	right_tee: {
 		title: "DP TEE Runtime",
 		content:
-			"DP query execution runs inside the enclave with in-memory clipping, noise addition, and strict key-access policy.",
+			"DP query execution runs inside the secure environment with in-memory clipping, noise addition, and strict key-access policy.",
 	},
 	aggregation: {
 		title: "Aggregation Example",
@@ -41,7 +41,7 @@ export const samples: Record<string, { title: string; content: string }> = {
 	key_vault: {
 		title: "Input Key Vault Example",
 		content:
-			"Managed keys in vault:\n- data_encryption_key\n- key_encryption_key\nAccess: managed identity + enclave attestation",
+			"Managed keys in vault:\n- data_encryption_key\n- key_encryption_key\nAccess: managed identity + secure environment attestation",
 	},
 	output_key_vault: {
 		title: "Output Key Vault Example",

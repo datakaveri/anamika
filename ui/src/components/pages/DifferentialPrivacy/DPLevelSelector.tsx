@@ -11,8 +11,9 @@ import {
 	Typography,
 	Paper,
 } from "@mui/material";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { incrementByAmount } from "@/store/counter/counterSlice";
+import { getIsDirectUpload } from "@/store/directUpload/directUploadSlice";
 import { useContext } from "react";
 import { FormControlContext, FormValuesContext } from "@/components/pages";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
@@ -26,6 +27,13 @@ const DPLevelSelector = () => {
 	const dispatch = useDispatch();
 	const form = useContext(FormControlContext);
 	const values = useContext(FormValuesContext);
+	// A direct upload never passes through the Data URLs step (5) — it has no
+	// blob URLs to give, and LocalDataSelector clears the ones a sample left
+	// behind. Sending Previous there would land on a page whose required fields
+	// are empty and whose Next is therefore disabled: a dead end. Go back to
+	// where the user actually came from.
+	const isDirectUpload = useSelector(getIsDirectUpload);
+	const previousStep = isDirectUpload ? 4 : 5;
 	const dataType = values?.data_type || "";
 	const level = values?.[dataType]?.level || "item";
 
@@ -127,7 +135,7 @@ const DPLevelSelector = () => {
 					<div className="buttons">
 						<CustomButton
 							startIcon={<ArrowBackIcon />}
-							onClick={() => dispatch(incrementByAmount(5))}
+							onClick={() => dispatch(incrementByAmount(previousStep))}
 						>
 							Previous
 						</CustomButton>

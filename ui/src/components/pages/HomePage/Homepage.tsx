@@ -3,7 +3,25 @@ import { useTheme } from "@mui/material/styles";
 import { incrementByAmount } from "@/store/counter/counterSlice";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
-import homepageImage from "@/assets/images/logo.png";
+import anamikaLogo from "@/assets/images/anamika-logo.png";
+import anamikaLogoDark from "@/assets/images/anamika-logo-dark.png";
+
+/**
+ * "ANAMIKA" expanded, as [emphasised initial, remainder] pairs.
+ *
+ * Reading the first element of each pair top to bottom spells ANAMIKA, which is
+ * the whole point of the styling and the one thing that would be easy to break
+ * silently while editing the wording.
+ */
+const ANAMIKA_EXPANSION: [string, string][] = [
+	["AN", "onymization "],
+	["A", "nd "],
+	["M", "asking "],
+	["", "for "],
+	["I", "ntelligent "],
+	["K", "nowledge "],
+	["A", "nalytics"],
+];
 import { selectIsAuthenticated } from "@/store/auth/authSlice";
 import ParticleNetwork from "@/components/ReusableComponents/ParticleNetwork/ParticleNetwork";
 import "./styles.scss";
@@ -62,16 +80,27 @@ function Homepage() {
 								component="h1"
 								className="section-title"
 							>
-								<Box component="span" sx={{ color: isDark ? "inherit" : "#000000" }}>
-									Secure Pipeline for Information{" "}
-								</Box>
-								<Box component="span" sx={{ color: "#f28a2a" }}>
-									De-identification
-								</Box>
-								<Box component="span" sx={{ color: isDark ? "inherit" : "#000000" }}>
-									{" "}
-									with Encryption
-								</Box>
+								{/*
+								 * The expansion carries its acronym in orange, the way the
+								 * logo does — AN·A·M·I·K·A. Split into initial/remainder pairs
+								 * rather than written as prose so the emphasis cannot drift out
+								 * of step with the letters it is meant to spell.
+								 */}
+								{ANAMIKA_EXPANSION.map(([initial, rest]) => (
+									<Box component="span" key={initial + rest}>
+										{initial && (
+											<Box component="span" sx={{ color: "#f28a2a" }}>
+												{initial}
+											</Box>
+										)}
+										<Box
+											component="span"
+											sx={{ color: isDark ? "inherit" : "#000000" }}
+										>
+											{rest}
+										</Box>
+									</Box>
+								))}
 							</Typography>
 							<Typography className="section-description">
 								Connect, discover and anonymise with a secure platform for
@@ -88,7 +117,7 @@ function Homepage() {
 											onClick={handleLaunch}
 											disabled={!isAuthenticated}
 										>
-											Launch SPIDEr
+											Launch ANAMIKA
 										</Button>
 									</span>
 								</Tooltip>
@@ -96,19 +125,25 @@ function Homepage() {
 									className="secondary-cta"
 									onClick={handleOverviewOpen}
 								>
-									SPIDEr Overview
+									ANAMIKA Overview
 								</Button>
 							</Box>
 						</Box>
+						{/*
+						 * The full lockup — emblem, wordmark and expansion — as supplied.
+						 *
+						 * An emblem-only crop is also built (anamika-mark*.png) and was used
+						 * here first, on the reasoning that the <h1> alongside already spells
+						 * the name out. That was the wrong call to make silently: the wordmark
+						 * is the recognisable half of the brand, and dropping it read as the
+						 * logo having lost its name. If the repetition ever grates, shorten the
+						 * heading rather than amputating the logo.
+						 */}
 						<Box
-							className="spider-logo"
-							role="img"
-							aria-label="SPIDEr Logo"
-							sx={
-								{
-									"--spider-logo-url": `url(${homepageImage})`,
-								} as React.CSSProperties
-							}
+							component="img"
+							className="anamika-logo"
+							src={isDark ? anamikaLogoDark : anamikaLogo}
+							alt="Anamika — ANonymization And Masking for Intelligent Knowledge Analytics"
 						/>
 					</Box>
 				</Box>
@@ -152,7 +187,7 @@ function Homepage() {
 								data-testid="homepage-start-button"
 								disabled={!isAuthenticated}
 							>
-								Launch SPIDEr
+								Launch ANAMIKA
 							</Button>
 						</span>
 					</Tooltip>

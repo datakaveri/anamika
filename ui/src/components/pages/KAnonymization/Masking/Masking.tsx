@@ -10,6 +10,7 @@ import { getAvailableColumnsForMasking } from "@/utils/getAvailableColumns";
 import { getLocalDatasetPreviewRows } from "@/store/localDataset/localDatasetSlice";
 import { CharacterSelector } from "./CharacterSelector";
 import { getIncompleteMaskingColumns } from "@/utils/maskingValidation";
+import { getDefaultMaskingMode } from "@/utils/maskingDefaults";
 import "./Masking.scss";
 
 export const Masking = () => {
@@ -81,7 +82,7 @@ export const Masking = () => {
 
 			{selectedMaskingColumns.length > 0 && (
 				<Box sx={{ mt: 3 }}>
-					{selectedMaskingColumns.map((column: string, index: number) => {
+					{selectedMaskingColumns.map((column: string) => {
 						const sampleValues = getSampleValues(column);
 						const maskingParams = values[values.data_type]?.masking_params?.[column] || {};
 						const selectedIndices = Array.isArray(maskingParams.characters_to_mask)
@@ -90,15 +91,27 @@ export const Masking = () => {
 						const regexPatterns = Array.isArray(maskingParams.regex_patterns)
 							? maskingParams.regex_patterns
 							: [];
+						// Respect data that's already there (e.g. loaded from a suggestion) before
+						// falling back to the sample-length heuristic, so switching columns never
+						// hides rules the user or an assistant already configured.
+						const mode =
+							maskingParams.mask_mode ||
+							(selectedIndices.length > 0
+								? "index"
+								: regexPatterns.length > 0
+									? "regex"
+									: getDefaultMaskingMode(sampleValues));
 
 						return (
 							<CharacterSelector
-								key={index}
+								key={column}
 								column={column}
 								sampleValues={sampleValues}
 								selectedIndices={selectedIndices}
 								maskingChar={maskingParams.masking_char}
 								regexPatterns={regexPatterns}
+								mode={mode}
+								onModeChange={(m) => change(column, "mask_mode", m)}
 								onIndicesChange={(indices) => change(column, "characters_to_mask", indices)}
 								onMaskingCharChange={(char) => change(column, "masking_char", char)}
 								onRegexPatternsChange={(p) => change(column, "regex_patterns", p)}

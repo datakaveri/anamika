@@ -416,6 +416,42 @@ const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
 						</Typography>
 					</Box>
 				</MenuItem>
+				<Divider />
+				<MenuItem
+					onClick={() => window.open("https://arxiv.org/abs/2502.04749", "_blank")}
+					sx={{ alignItems: "flex-start", py: 1.5 }}
+				>
+					<Box>
+						<Typography variant="subtitle2" fontWeight={700}>
+							Bounding User Contributions for User-Level Differentially Private Mean
+							Estimation
+						</Typography>
+						<Typography variant="body2" color="text.secondary">
+							V. Arvind Rameshwar, Anshoo Tandon
+						</Typography>
+						<Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+							February 2025 · DOI: 10.48550/arXiv.2502.04749
+						</Typography>
+					</Box>
+				</MenuItem>
+				<Divider />
+				<MenuItem
+					onClick={() => window.open("https://arxiv.org/abs/2603.26963", "_blank")}
+					sx={{ alignItems: "flex-start", py: 1.5 }}
+				>
+					<Box>
+						<Typography variant="subtitle2" fontWeight={700}>
+							On the Optimal Number of Grids for Differentially Private Non-Interactive
+							K-Means Clustering
+						</Typography>
+						<Typography variant="body2" color="text.secondary">
+							Gokularam Muthukrishnan, Anshoo Tandon
+						</Typography>
+						<Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+							March 2026 · DOI: 10.48550/arXiv.2603.26963
+						</Typography>
+					</Box>
+				</MenuItem>
 			</Menu>
 
 			<JWTManagement open={jwtDialogOpen} onClose={handleCloseJwtDialog} />

@@ -13,12 +13,14 @@ import {
 	readSkaldImageState,
 	validateSkaldImageConfig,
 } from "@/utils/skaldImageConfig";
+import { isKmeansQuery, validateKmeansQuery } from "@/utils/dpKmeans";
 
 export type RunBlockerId =
 	| "no-technique"
 	| "image-config-invalid"
 	| "k-missing"
-	| "suppression-limit-missing";
+	| "suppression-limit-missing"
+	| "dp-query-invalid";
 
 export interface RunBlocker {
 	id: RunBlockerId;
@@ -44,16 +46,19 @@ function isMissingNumber(value: unknown): boolean {
  */
 export function getRunBlockers(
 	values: Record<string, any> | null | undefined,
-	datasetFormat?: string | null
+	datasetFormat?: string | null,
+	columnTypes?: Record<string, string>
 ): RunBlocker[] {
 	const blockers: RunBlocker[] = [];
 	const operations: string[] = Array.isArray(values?.operations)
 		? values.operations
 		: [];
 
-	// The DP flow carries its own parameters on its own page. None of the
-	// k-anonymisation rules below apply to it.
-	if (operations.includes("dp")) return blockers;
+	// The DP flow carries its own parameters on its own page, so none of the
+	// k-anonymisation rules below apply to it — but its own rules do.
+	if (operations.includes("dp")) {
+		return getDpBlockers(values, columnTypes);
+	}
 
 	const dataType = values?.data_type;
 
@@ -123,6 +128,47 @@ export function getRunBlockers(
 				"Suppression limit has no value. Enter a share between 0 and 1 under K-anonymity Parameters above.",
 		});
 	}
+
+	return blockers;
+}
+
+
+/**
+ * What stops a differentially private run, if anything.
+ *
+ * Only k-means is checked for now: mean, histogram and count have required
+ * fields on their own controls and a small enough parameter set that the enclave
+ * rejecting one is self-explanatory. K-means has eleven parameters, several of
+ * them interdependent (max above min, K against the grid size, both attributes
+ * numeric and distinct), and its failures come back as a single CONFIG_INVALID
+ * once the run is already in flight — so they are worth catching here.
+ *
+ * The messages are the same strings the fields show, produced by the same
+ * function, so the blocker list reads as a summary of the form rather than a
+ * second opinion about it.
+ */
+function getDpBlockers(
+	values: Record<string, any> | null | undefined,
+	columnTypes?: Record<string, string>
+): RunBlocker[] {
+	const dataType = values?.data_type;
+	if (!dataType) return [];
+
+	const queries = values?.[dataType]?.queries;
+	if (!Array.isArray(queries)) return [];
+
+	const blockers: RunBlocker[] = [];
+	queries.forEach((query, index) => {
+		if (!isKmeansQuery(query)) return;
+		const label = queries.length > 1 ? `Query ${index + 1}: ` : "";
+		validateKmeansQuery(query, columnTypes).forEach((issue) => {
+			blockers.push({
+				id: "dp-query-invalid",
+				field: `${label}${issue.field}`,
+				message: `${label}${issue.message}`,
+			});
+		});
+	});
 
 	return blockers;
 }

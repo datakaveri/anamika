@@ -98,9 +98,9 @@ export function buildAttestationEvidence(
 
 	rows.push({
 		label: "Debuggable",
-		value: debuggable ? "Yes — the host can inspect this enclave" : "No",
+		value: debuggable ? "Yes — the host can inspect this secure environment" : "No",
 		warn: debuggable,
-		hint: "A debuggable enclave offers no confidentiality against its host.",
+		hint: "A debuggable secure environment offers no confidentiality against its host.",
 	});
 
 	rows.push({

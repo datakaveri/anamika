@@ -846,7 +846,7 @@ const LocalFileSelector = () => {
 							{isImage ? (
 								<Alert severity="info" className="local-file-selector__config-alert">
 									pipeline_config.json is generated from the Image De-identification panel.
-									Paths, OCR and model settings are fixed by the enclave and are not
+									Paths, OCR and model settings are fixed by the secure environment and are not
 									configurable.
 								</Alert>
 							) : isDicom ? (
@@ -858,7 +858,7 @@ const LocalFileSelector = () => {
 										<>
 											dicom-config.json is generated from the DICOM De-identification panel.
 											Paths and the UID-crosswalk / recognised-text switches are fixed by the
-											enclave and are not configurable.
+											secure environment and are not configurable.
 										</>
 									)}
 								</Alert>
@@ -946,7 +946,7 @@ const LocalFileSelector = () => {
 									>
 										<strong>Interrupted upload found</strong> —{" "}
 										{resumeRecord.sentIndices.length} of {resumeRecord.totalChunks} chunks
-										already reached the enclave. Re-select{" "}
+										already reached the secure environment. Re-select{" "}
 										<strong>{resumeRecord.fileName}</strong> to continue where it stopped.
 										{resumeNotice && (
 											<Typography variant="caption" color="error" display="block" sx={{ mt: 0.5 }}>
@@ -970,8 +970,8 @@ const LocalFileSelector = () => {
 								{directUpload.status === "idle" && !resumeRecord && (
 									<Alert severity="info" sx={{ mb: 2 }}>
 										Your dataset is encrypted here in the browser and streamed to the
-										enclave in {formatFileSize(direct_upload.chunkSize)} chunks. The
-										encryption key is wrapped with each attested enclave's public key, so
+										secure environment in {formatFileSize(direct_upload.chunkSize)} chunks. The
+										encryption key is wrapped with each attested secure environment's public key, so
 										nothing in between can read it.
 										<Typography variant="body2" sx={{ mt: 1 }}>
 											The upload starts when you submit below. It cannot start earlier:
@@ -1020,7 +1020,7 @@ const LocalFileSelector = () => {
 								{isDirectUpload ? (
 									<>
 										<Typography variant="body2" color="text.secondary">
-											• Input: streamed directly to the enclave
+											• Input: streamed directly to the secure environment
 											{directUpload.jobId ? ` (job ${directUpload.jobId})` : " — queued on submit"}
 										</Typography>
 										<Typography variant="body2" color="text.secondary">
@@ -1055,7 +1055,7 @@ const LocalFileSelector = () => {
 									<Alert severity="info" className="local-file-selector__attestation-warning">
 										Your data key is sealed to the attested middleware.
 										<strong> Once the upload finishes you can close this tab</strong> — the
-										job runs when an enclave frees up, and the result will be waiting in
+										job runs when a secure environment frees up, and the result will be waiting in
 										your run history.
 									</Alert>
 								) : (
@@ -1078,7 +1078,7 @@ const LocalFileSelector = () => {
 									{isSubmitting
 										? "Submitting…"
 										: isDirectUpload
-										? "Encrypt & Upload to Enclave"
+										? "Encrypt & Upload to Secure Environment"
 										: "Encrypt & Submit Job"}
 								</Button>
 								<Button

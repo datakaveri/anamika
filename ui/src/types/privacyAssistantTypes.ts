@@ -109,10 +109,36 @@ export interface ChatMessage {
 	content: string;
 }
 
+/**
+ * Technique parameters a chat update can carry.
+ *
+ * Without these, "mask only the day of DateOfBirth" can only ever move the
+ * column into `masking` — it cannot say WHICH characters, so the pipeline masks
+ * nothing and the column passes through in the clear. The technique looks
+ * configured and does nothing, which is the worst of the three outcomes.
+ *
+ * Every field is optional and forward-compatible: the privacy service does not
+ * send them yet (see docs/privacy-assistant-chat-contract.md), and the UI
+ * derives a sensible default when they are absent rather than emitting a no-op.
+ */
+export interface ChatUpdateParams {
+	/** masking — the character to substitute. Defaults to "*". */
+	masking_char?: string;
+	/** masking — 1-based character positions to replace. */
+	characters_to_mask?: number[];
+	/** encrypt — keep the value's shape, so a typed field stays valid. */
+	format_preserving?: boolean;
+	/** tokenization */
+	prefix?: string;
+	digits?: number;
+}
+
 export interface ChatUpdate {
 	column: string;
 	new_action: string;
 	reason: string;
+	/** Optional per-technique parameters. See ChatUpdateParams. */
+	params?: ChatUpdateParams;
 }
 
 export interface ChatResponse {

@@ -1,0 +1,11 @@
+connection_id,consumer_name,aadhaar_number,phone_number,service_address,ward_no,zone,property_type,connection_date,meter_number,monthly_consumption_kl,billing_amount_inr,arrears_inr,meter_status
+WC0000001,Swapna Shetty,474521405829,9376322242,219 Park Avenue,32,South,Commercial,2009-06-17,MTR5811771,98,3332,0,Working
+WC0000002,Swapna Kumar,234875901057,6757962498,2 Nehru Nagar,28,West,Residential,2016-02-01,MTR5342377,13,156,1648,Working
+WC0000003,Kavitha Chowdary,784313640907,9399063647,25 Station Road,113,West,Residential,2009-12-08,MTR4655175,6,72,0,Replaced
+WC0000004,Rekha Sastry,604211098027,8199005283,171 Tank Bund Road,2,West,Residential,2006-08-10,MTR4065036,37,444,0,Working
+WC0000005,Venkat Reddy,314269471377,9246954916,162 Gandhi Street,81,Central,Commercial,2014-03-03,MTR8653275,34,1156,0,Replaced
+WC0000006,Sunita Pillai,496049323545,9849582260,4 Temple Street,94,Central,Residential,2006-03-12,MTR7024184,16,192,4455,Working
+WC0000007,Anil Mehta,491309718843,6101690737,228 Lake View Road,7,South,Residential,2014-02-21,MTR5971999,9,108,8682,Working
+WC0000008,Geetha Prasad,796144639138,6849324450,202 MG Road,5,East,Residential,2005-07-24,MTR4903941,22,264,8128,Working
+WC0000009,Karthik Bhat,871735786270,9559038521,35 Market Street,39,South,Residential,2021-07-16,MTR5934064,19,228,0,Working
+WC0000010,Swapna Verma,996986501241,6608955389,166 Tank Bund Road,18,Central,Industrial,2020-07-25,MTR5342551,289,15028,0,Replaced

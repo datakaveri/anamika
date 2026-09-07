@@ -30,6 +30,22 @@ const papers: Paper[] = [
 		link: "https://arxiv.org/abs/2412.09222",
 		linkLabel: "View on arXiv",
 	},
+	{
+		title: "Bounding User Contributions for User-Level Differentially Private Mean Estimation",
+		authors: "V. Arvind Rameshwar, Anshoo Tandon",
+		venue: "February 2025",
+		doi: "10.48550/arXiv.2502.04749",
+		link: "https://arxiv.org/abs/2502.04749",
+		linkLabel: "View on arXiv",
+	},
+	{
+		title: "On the Optimal Number of Grids for Differentially Private Non-Interactive K-Means Clustering",
+		authors: "Gokularam Muthukrishnan, Anshoo Tandon",
+		venue: "March 2026",
+		doi: "10.48550/arXiv.2603.26963",
+		link: "https://arxiv.org/abs/2603.26963",
+		linkLabel: "View on arXiv",
+	},
 ];
 
 const Publications = () => {

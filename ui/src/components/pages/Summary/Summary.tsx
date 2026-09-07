@@ -4,6 +4,7 @@ import InputValues from "@/components/ReusableComponents/InputValues/InputValues
 import { FormControlContext, FormValuesContext } from "@/components/pages";
 import { useContext, useEffect, useState } from "react";
 import { convertStringsToNumbers } from "@/utils/convertStringsToNumbers";
+import { normalizeDpBlock } from "@/utils/dpConfig";
 import { deepMerge } from "@/utils/deepMerge";
 import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch } from "@/store/store";
@@ -36,7 +37,20 @@ import {
 } from "../KAnonymization/SKALD/transform";
 import { getDatasetColumnTypes } from "@/store/datasetColumnTypes/datasetColumnTypesSlice";
 
-const Summary = () => {
+/**
+ * @param onPrevious Overrides what Previous does.
+ *
+ * Summary's Previous normally steps the wizard back. The K-anonymization step
+ * now has two views of its own — pick-how-to-configure, then review — and on the
+ * review view "Previous" has to mean "back to the chooser", not "back to the
+ * Data step. Passing a handler keeps that decision with the page that knows it
+ * has an earlier view, instead of teaching Summary about stages it cannot see.
+ */
+interface SummaryProps {
+	onPrevious?: () => void;
+}
+
+const Summary = ({ onPrevious }: SummaryProps = {}) => {
 	const values = useContext(FormValuesContext);
 	const form = useContext(FormControlContext);
 	const datasetColumns = useSelector(getDatasetColumns);
@@ -129,59 +143,7 @@ const Summary = () => {
 	}
 
 	if (values.operations?.includes("dp") && dataType && finalOutput[dataType]) {
-		const dpConfig = finalOutput[dataType];
-		const sourceQueries =
-			Array.isArray(dpConfig.queries) && dpConfig.queries.length > 0
-				? dpConfig.queries
-				: [
-						{
-							query: dpConfig.query || "mean",
-							attribute: dpConfig.attribute,
-							bin_width: dpConfig.bin_width,
-							epsilon: dpConfig.epsilon,
-							min_value: dpConfig.min_value,
-							max_value: dpConfig.max_value,
-							count_attribute: dpConfig.count_attribute,
-							count_operator: dpConfig.count_operator,
-							count_value: dpConfig.count_value,
-						},
-				  ];
-
-		dpConfig.queries = sourceQueries.map((query: any) => {
-			const queryType = query?.query || "mean";
-			const normalizedQuery: any = {
-				query: queryType,
-				epsilon: query?.epsilon,
-				min_value: query?.min_value,
-				max_value: query?.max_value,
-			};
-
-			if (queryType === "count") {
-				normalizedQuery.count_attribute =
-					query?.count_attribute ?? query?.attribute ?? dpConfig.attribute;
-				normalizedQuery.count_operator = query?.count_operator;
-				normalizedQuery.count_value = query?.count_value;
-			} else {
-				normalizedQuery.attribute =
-					query?.attribute ?? query?.count_attribute ?? dpConfig.attribute;
-			}
-
-			if (queryType === "histogram" && query?.bin_width !== undefined) {
-				normalizedQuery.bin_width = query.bin_width;
-			}
-
-			return normalizedQuery;
-		});
-
-		delete dpConfig.query;
-		delete dpConfig.attribute;
-		delete dpConfig.bin_width;
-		delete dpConfig.epsilon;
-		delete dpConfig.min_value;
-		delete dpConfig.max_value;
-		delete dpConfig.count_attribute;
-		delete dpConfig.count_operator;
-		delete dpConfig.count_value;
+		finalOutput[dataType] = normalizeDpBlock(finalOutput[dataType]);
 	}
 
 	if (
@@ -305,7 +267,7 @@ const Summary = () => {
 	// rather than mergedValues, which has defaults merged over the top. The
 	// format decides which rules apply — image de-identification configures
 	// itself through skald_image rather than through `operations`.
-	const runBlockers = getRunBlockers(values, datasetFormat);
+	const runBlockers = getRunBlockers(values, datasetFormat, columnTypes);
 	const cannotRun = hasMaskingIssue || runBlockers.length > 0;
 
 	/**
@@ -378,7 +340,9 @@ const Summary = () => {
 			<div className="buttons">
 				<CustomButton
 					onClick={() => {
-						if (values.operations?.includes("dp")) {
+						if (onPrevious) {
+							onPrevious();
+						} else if (values.operations?.includes("dp")) {
 							dispatch(incrementByAmount(6));
 						} else {
 							dispatch(decrement());

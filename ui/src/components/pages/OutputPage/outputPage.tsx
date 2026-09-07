@@ -15,6 +15,7 @@ import { getLocalDatasetFormat } from "@/store/localDataset/localDatasetSlice";
 import { getIsDirectUpload } from "@/store/directUpload/directUploadSlice";
 import { pollJob, fetchJobEvents, cancelJob, JOB_ID_KEY } from "@/store/jobs/jobsSlice";
 import JobProgress from "@/components/ReusableComponents/JobProgress/JobProgress";
+import SecureDataLink from "@/components/ReusableComponents/SecureDataLink/SecureDataLink";
 import ReportIssueDialog from "@/components/ReusableComponents/ReportIssue/ReportIssueDialog";
 import BugReportIcon from "@mui/icons-material/BugReport";
 import { isTerminalJobState } from "@/types/jobTypes";
@@ -300,12 +301,12 @@ const OutputPage = () => {
 				return queuePosition && queuePosition > 0
 					? `Queued — ${queuePosition} ${queuePosition === 1 ? "job" : "jobs"} ahead of yours. ` +
 							`You can close this tab; the result will be waiting in your run history.`
-					: "Queued — waiting for an enclave to free up. You can close this tab.";
+					: "Queued — waiting for a secure environment to free up. You can close this tab.";
 			case "KEYED":
 			case "DISPATCHING":
-				return "An enclave has been assigned and is starting your job…";
+				return "A secure environment has been assigned and is starting your job…";
 			case "RUNNING":
-				return "Running inside the enclave — this may take a few minutes…";
+				return "Running inside the secure environment — this may take a few minutes…";
 			default:
 				return null;
 		}
@@ -327,9 +328,14 @@ const OutputPage = () => {
 					{jobError}
 				</Alert>
 			)}
-			<Typography variant="body2" sx={{ color: isDark ? "primary.main" : "#1d4ed8", fontWeight: 500, mb: 3, textAlign: "center" }}>
+			<Typography variant="body2" sx={{ color: isDark ? "primary.main" : "#1d4ed8", fontWeight: 500, mb: 2, textAlign: "center" }}>
 				{jobStateMessage() || output?.message || "Pipeline running — this may take a few minutes…"}
 			</Typography>
+
+			{/* Dead time with nothing to do is the natural moment to read the
+			  * walkthrough. It opens in a dialog, so this page stays mounted and
+			  * keeps polling the job underneath it. */}
+			<SecureDataLink sx={{ mb: 3 }} note="Opens here — your job keeps running behind it." />
 
 			{/* Animated pipeline stages */}
 			<Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 0, mb: 4, flexWrap: "nowrap", overflow: "hidden" }}>

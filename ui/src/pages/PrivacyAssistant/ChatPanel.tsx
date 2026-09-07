@@ -21,6 +21,7 @@ import {
 	getAssistantPhase,
 	getChatFollowups,
 	getChatHistory,
+	getChatError,
 	getChatLoading,
 	getPendingUpdates,
 	getSessionId,
@@ -49,6 +50,7 @@ const ChatPanel = ({ open = true, zIndex = 1400 }: ChatPanelProps) => {
 	const chatFollowups = useSelector(getChatFollowups);
 	const chatLoading = useSelector(getChatLoading);
 	const pendingUpdates = useSelector(getPendingUpdates);
+	const chatError = useSelector(getChatError);
 	const [inputValue, setInputValue] = useState("");
 	const [minimized, setMinimized] = useState(true);
 	const bottomRef = useRef<HTMLDivElement>(null);
@@ -69,16 +71,49 @@ const ChatPanel = ({ open = true, zIndex = 1400 }: ChatPanelProps) => {
 		bottomRef.current?.scrollIntoView({ behavior: "smooth" });
 	}, [chatHistory, chatLoading]);
 
+	/**
+	 * Count the wait out loud.
+	 *
+	 * Answers take 30-50s: the model is qwen3:8b on CPU on the agent host, and
+	 * measured round trips through the middleware were 28s, 45s and 49s. A bare
+	 * "Thinking…" for three quarters of a minute reads as hung, and the natural
+	 * response is to reload — losing the session. Showing the seconds, and saying
+	 * up front that a minute is normal, costs nothing and removes the doubt.
+	 */
+	const [waitedSeconds, setWaitedSeconds] = useState(0);
+	useEffect(() => {
+		if (!chatLoading) {
+			setWaitedSeconds(0);
+			return;
+		}
+		const started = Date.now();
+		const id = window.setInterval(
+			() => setWaitedSeconds(Math.round((Date.now() - started) / 1000)),
+			1000
+		);
+		return () => window.clearInterval(id);
+	}, [chatLoading]);
+
 	// Expand automatically when a new message arrives
 	useEffect(() => {
 		if (chatHistory.length > 0) setMinimized(false);
 	}, [chatHistory.length]);
 
+	const [lastQuestion, setLastQuestion] = useState<string | null>(null);
+
 	const sendMessage = (text: string) => {
 		if (!text.trim() || chatLoading) return;
 		dispatch(addChatMessage({ role: "user", content: text }));
+		setLastQuestion(text);
 		setInputValue("");
 		dispatch(runChat({ sessionId: effectiveSessionId, message: text }) as any);
+	};
+
+	// The question is already in the transcript, so a retry re-sends rather than
+	// appending a duplicate user bubble.
+	const retryLastQuestion = () => {
+		if (!lastQuestion || chatLoading) return;
+		dispatch(runChat({ sessionId: effectiveSessionId, message: lastQuestion }) as any);
 	};
 
 	const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -220,10 +255,46 @@ const ChatPanel = ({ open = true, zIndex = 1400 }: ChatPanelProps) => {
 							{chatLoading && (
 								<Box className="chat-bubble chat-bubble--assistant chat-bubble--loading">
 									<CircularProgress size={14} />
-									<Typography variant="body2" color="text.secondary" sx={{ ml: 1 }}>
-										Thinking…
-									</Typography>
+									<Box sx={{ ml: 1 }}>
+										<Typography variant="body2" color="text.secondary">
+											Thinking… {waitedSeconds > 2 ? `${waitedSeconds}s` : ""}
+										</Typography>
+										{waitedSeconds > 6 && (
+											<Typography variant="caption" color="text.secondary">
+												The model takes time to respond. Don't reload.
+											</Typography>
+										)}
+									</Box>
 								</Box>
+							)}
+
+							{chatError && (
+								<Alert
+									severity="error"
+									sx={{ mb: 1, fontSize: "0.78rem" }}
+									action={
+										lastQuestion ? (
+											<Button size="small" color="inherit" onClick={retryLastQuestion}>
+												Retry
+											</Button>
+										) : undefined
+									}
+								>
+									<Typography variant="body2" fontWeight={600} sx={{ mb: 0.25 }}>
+										Could not reach the assistant
+									</Typography>
+									<Typography variant="caption">
+										{chatError}
+										{!hasScanSession && (
+											<>
+												{" "}
+												Chat currently needs a scan session even for general questions — open{" "}
+												<strong>Privacy Assistant</strong> on the configuration step and run a
+												scan first.
+											</>
+										)}
+									</Typography>
+								</Alert>
 							)}
 
 							{pendingUpdates && pendingUpdates.length > 0 && (

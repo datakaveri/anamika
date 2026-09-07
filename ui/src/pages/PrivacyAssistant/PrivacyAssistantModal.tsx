@@ -22,13 +22,6 @@ import {
 	getAssistantError,
 	getAssistantLoading,
 	getAssistantPhase,
-	getConfirmedIdentifiers,
-	getChatFollowups,
-	getChatHistory,
-	getBlobUrl,
-	getFilename,
-	getHierarchies,
-	getOverrides,
 	getPhase1Result,
 	getPhase2Result,
 	getSessionId,
@@ -37,8 +30,7 @@ import {
 	runScan,
 	runScanFromUrl,
 	runSuggest,
-	loadPersistedSession,
-	persistSession,
+	getSessionSnapshot,
 	SavedSession,
 } from "@/store/privacyAssistant/privacyAssistantSlice";
 import Papa from "papaparse";
@@ -51,6 +43,18 @@ import {
 	setLocalDatasetMetadata,
 } from "@/store/localDataset/localDatasetSlice";
 import { buildTagsCsvFile, sendableTags } from "@/utils/dicomTagsForAssistant";
+import { getInputBlobUrl } from "@/store/blobUrls/blobUrlsSlice";
+import { selectAccessToken } from "@/store/auth/authSlice";
+import type { RootState } from "@/store/store";
+import {
+	datasetKeyFor,
+	deleteSessionFor,
+	loadSessionFor,
+	migrateLegacySession,
+	pruneSessions,
+	saveSessionFor,
+	userKeyFor,
+} from "@/store/privacyAssistant/sessionStore";
 import { Phase2Result, SampleDataset } from "@/types/privacyAssistantTypes";
 import Phase2View from "./Phase2View";
 import SampleDatasetPicker from "./SampleDatasetPicker";
@@ -75,17 +79,11 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 	const error = useSelector(getAssistantError);
 	const phase2Result = useSelector(getPhase2Result);
 
-	// Selectors for session persistence
+	// Only what this component actually renders or acts on. The resumable state is
+	// snapshotted by the slice (getSessionSnapshot) rather than reassembled here,
+	// which is why there is no longer a selector per saved field.
 	const sessionId = useSelector(getSessionId);
-	const filename = useSelector(getFilename);
-	const blobUrl  = useSelector(getBlobUrl);
 	const phase1Result = useSelector(getPhase1Result);
-	const confirmedIdentifiers = useSelector(getConfirmedIdentifiers);
-	const overrides = useSelector(getOverrides);
-	const chatHistory = useSelector(getChatHistory);
-	const chatFollowups = useSelector(getChatFollowups);
-
-	const hierarchies = useSelector(getHierarchies);
 	const localDatasetMetadata = useSelector(getLocalDatasetMetadata);
 
 	// DICOM has no file to upload here and no sample list to choose from: the tags
@@ -99,51 +97,65 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 	const tagRow = (previewRows?.[0] ?? {}) as Record<string, unknown>;
 	const dicomTags = isDicom ? sendableTags(tagRow) : [];
 
+	/**
+	 * Which saved scan, if any, belongs to the person and the data in front of us.
+	 *
+	 * Both halves matter. Keyed on the dataset alone, scanning a second file
+	 * offers the first one's results; keyed on neither — which is what the single
+	 * localStorage key amounted to — a shared browser offers one user's column
+	 * analysis to the next.
+	 */
+	const accessToken = useSelector(selectAccessToken);
+	const inputBlobUrl = useSelector(getInputBlobUrl);
+	const userKey = userKeyFor(accessToken);
+	const datasetKey = datasetKeyFor({
+		blobUrl: inputBlobUrl,
+		file: localFileRef.file,
+		fileName: localDatasetMetadata?.fileName,
+	});
+	const datasetLabel =
+		localDatasetMetadata?.fileName || localFileRef.file?.name || inputBlobUrl || "dataset";
+
+	// Snapshotting is the slice's job, so a new field in its state is saved
+	// without this component being edited.
+	const sessionSnapshot = useSelector((s: RootState) =>
+		getSessionSnapshot(localDatasetMetadata ?? null)(s),
+	);
+
 	const [selectedSample, setSelectedSample] = useState<SampleDataset | null>(null);
 	const [localFile, setLocalFile] = useState<File | null>(null);
 	const [savedSession, setSavedSession] = useState<SavedSession | null>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 
-	// On modal open: sync local file, check for saved session (but don't reset current session)
+	// On modal open: sync local file, and look for a saved scan of THIS dataset by
+	// THIS user. Never resets the session already in progress.
 	useEffect(() => {
-		if (open) {
-			setLocalFile(localFileRef.file);
-			if (assistantPhase === "idle") {
-				const saved = loadPersistedSession();
-				setSavedSession(saved);
-			}
-		}
-	}, [open]);
+		if (!open) return;
+		setLocalFile(localFileRef.file);
+		if (assistantPhase !== "idle") return;
 
-	// Persist session to localStorage whenever key state changes
+		let cancelled = false;
+		(async () => {
+			const existing = await loadSessionFor(userKey, datasetKey);
+			const record =
+				existing ?? (await migrateLegacySession(userKey, datasetKey, datasetLabel));
+			if (!cancelled) setSavedSession(record?.session ?? null);
+			void pruneSessions(userKey);
+		})();
+		return () => {
+			cancelled = true;
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [open, userKey, datasetKey]);
+
+	// Save under (user, dataset) whenever the resumable state changes. Fire and
+	// forget: losing a save costs a resume offer, and blocking on IndexedDB —
+	// which is unavailable in some privacy modes — would cost the scan.
 	useEffect(() => {
-		if (assistantPhase !== "idle") {
-			persistSession(
-				{
-					assistantPhase,
-					sessionId,
-					filename,
-					blobUrl,
-					phase1Result,
-					phase2Result,
-					confirmedIdentifiers,
-					overrides,
-					liveOverrides: [],
-					chatHistory,
-					chatFollowups,
-					hierarchies,
-					hierarchyRefining: [],
-					allHierarchiesLoading: false,
-					pendingUpdates: null,
-					loading: loading as any,
-					chatLoading: false,
-					error: undefined,
-					autoOpenModal: false,
-				},
-				localDatasetMetadata,
-			);
-		}
-	}, [assistantPhase, chatHistory, overrides, confirmedIdentifiers, phase2Result, localDatasetMetadata]);
+		if (!sessionSnapshot) return;
+		void saveSessionFor(userKey, datasetKey, datasetLabel, sessionSnapshot);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [sessionSnapshot, userKey, datasetKey]);
 
 	const handleSelectSample = (sample: SampleDataset) => {
 		setSelectedSample(sample);
@@ -226,6 +238,9 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 	const handleNewScan = () => {
 		dispatch(resetAssistant());
 		setSavedSession(null);
+		// resetAssistant cannot do this — the reducer knows neither the user nor
+		// the dataset the record is filed under.
+		void deleteSessionFor(userKey, datasetKey);
 	};
 
 	// Auto-proceed: skip Phase 1 review, go straight to suggest

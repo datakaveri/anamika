@@ -19,7 +19,9 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import InfoIcon from '@mui/icons-material/Info';
 import CustomButton from '@/components/ReusableComponents/CustomButton/CustomButton';
+import SecureDataLink from '@/components/ReusableComponents/SecureDataLink/SecureDataLink';
 import { RootState, AppDispatch } from '@/store/store';
 import {
 	setVerifying,
@@ -42,6 +44,15 @@ interface AttestationStatusProps {
  * is copyable — a fingerprint the reader cannot copy is a fingerprint they
  * cannot check against anything.
  */
+/** Placeholder tooltip copy — to be filled in per row once written. */
+const EvidenceInfo = () => (
+	<Tooltip placement="top-end" title="">
+		<IconButton size="small" className="infoIconButton">
+			<InfoIcon fontSize="small" />
+		</IconButton>
+	</Tooltip>
+);
+
 const EvidenceLine = ({ row }: { row: EvidenceRow }) => {
 	const [copied, setCopied] = useState(false);
 
@@ -82,6 +93,9 @@ const EvidenceLine = ({ row }: { row: EvidenceRow }) => {
 						</IconButton>
 					</Tooltip>
 				)}
+			</Box>
+			<Box className="attestation-evidence__info">
+				<EvidenceInfo />
 			</Box>
 		</Box>
 	);
@@ -237,6 +251,9 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 								<Typography variant="body2" className="attestation-evidence__value" fontWeight={500}>
 									{formatTimestamp(verificationDetails?.issuedAt ?? null)}
 								</Typography>
+								<Box className="attestation-evidence__info">
+				<EvidenceInfo />
+			</Box>
 							</Box>
 							<Box className="attestation-evidence__row">
 								<Typography variant="body2" className="attestation-evidence__label">
@@ -245,6 +262,9 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 								<Typography variant="body2" className="attestation-evidence__value" fontWeight={500}>
 									{formatTimestamp(verificationDetails?.expiration ?? null)}
 								</Typography>
+								<Box className="attestation-evidence__info">
+				<EvidenceInfo />
+			</Box>
 							</Box>
 						</Box>
 
@@ -268,7 +288,15 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 					</>
 				)}
 
-				<Box sx={{ mt: 3, display: 'flex', justifyContent: 'center', gap: 2 }}>
+				{/*
+				  * Sits above the nav buttons rather than inside the verified
+				  * branch: someone stuck on a failed attestation is exactly the
+				  * reader most likely to want to know what is being verified
+				  * and why it gates the upload.
+				  */}
+				<SecureDataLink sx={{ mt: 3 }} note="Opens here — close it and carry on from this step." />
+
+				<Box sx={{ mt: 2, display: 'flex', justifyContent: 'center', gap: 2 }}>
 					<CustomButton startIcon={<ArrowBackIcon />} onClick={handlePrevious}>
 						Previous
 					</CustomButton>

@@ -93,7 +93,7 @@ const DicomDeidentify = () => {
 						</Typography>
 					)}
 					<Typography variant="body2">
-						Paths, the UID crosswalk and the recognised-text report are fixed by the enclave
+						Paths, the UID crosswalk and the recognised-text report are fixed by the secure environment
 						and are not configurable — writing either of the latter two beside the output
 						would republish the PHI this pipeline exists to remove.
 					</Typography>

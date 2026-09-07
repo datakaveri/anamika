@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { useTheme } from "@mui/material/styles";
 import { useDispatch, useSelector } from "react-redux";
 import {
@@ -89,7 +89,24 @@ interface SampleDataset {
 	csvPath: string; // local preview file (.csv, or .dcm for DICOM samples)
 	inputBlobUrl: string;
 	format?: LocalDatasetFormat; // defaults to "csv"
+	/**
+	 * Which DP query this sample is pre-configured to demonstrate. Anonymisation
+	 * samples never set this — the card badge it drives only makes sense once a
+	 * dataset is tied to one specific query, which is true of every DP sample and
+	 * true of none of the others.
+	 */
+	dpQuery?: "mean" | "histogram" | "kmeans";
 }
+
+/** Badge text and colour for a DP sample's query, keyed the same as dpQuery. */
+const DP_QUERY_BADGE: Record<
+	NonNullable<SampleDataset["dpQuery"]>,
+	{ label: string; color: "primary" | "secondary" | "info" }
+> = {
+	mean: { label: "Private Mean Query", color: "primary" },
+	histogram: { label: "Private Histogram Query", color: "info" },
+	kmeans: { label: "Private K-Means Query", color: "secondary" },
+};
 
 const SAMPLE_DATASETS: SampleDataset[] = [
 	{
@@ -210,18 +227,19 @@ const SAMPLE_DATASETS: SampleDataset[] = [
 // flip to true only in the build meant to ship this curated flow.
 const CURATED_SAMPLES_ONLY = false;
 const CURATED_SAMPLE_IDS = ["healthcare_standard", "banking_transactions"];
-const VISIBLE_SAMPLE_DATASETS = CURATED_SAMPLES_ONLY
+const VISIBLE_ANONYMISATION_SAMPLES = CURATED_SAMPLES_ONLY
 	? SAMPLE_DATASETS.filter((s) => CURATED_SAMPLE_IDS.includes(s.id))
 	: SAMPLE_DATASETS;
 
 // Filter bar options, in display order — only formats actually present among
 // the visible samples get a chip, and counts stay in sync if samples are added.
 const FORMAT_FILTER_ORDER: LocalDatasetFormat[] = ["csv", "excel", "json", "image", "dicom"];
-const FORMAT_FILTER_OPTIONS = FORMAT_FILTER_ORDER.map((format) => ({
-	value: format,
-	label: FORMAT_LABEL[format],
-	count: VISIBLE_SAMPLE_DATASETS.filter((s) => (s.format ?? "csv") === format).length,
-})).filter((opt) => opt.count > 0);
+const buildFormatFilterOptions = (samples: SampleDataset[]) =>
+	FORMAT_FILTER_ORDER.map((format) => ({
+		value: format,
+		label: FORMAT_LABEL[format],
+		count: samples.filter((s) => (s.format ?? "csv") === format).length,
+	})).filter((opt) => opt.count > 0);
 
 // Pre-filled pipeline configs for specific samples, in the LIVE-FORM shape
 // (flat string arrays for suppress/hashing_with_salt/encrypt/masking/quasi_identifiers,
@@ -268,6 +286,116 @@ const SAMPLE_PREFILLED_CONFIGS: Record<string, Record<string, unknown>> = {
 	},
 };
 
+// ─── Differential privacy samples ───────────────────────────────────────────────
+//
+// The DP flow gets its OWN sample list — one dataset per query it demonstrates,
+// each shaped so the query has something to show: consumption with a real spread
+// for the mean, four genuine size/value bands for k-means, and mass in all nine
+// bins for the histogram.
+//
+// It cannot share the anonymisation catalogue above, because those samples exist
+// to exercise suppression / hashing / k-anonymity and their pre-filled configs
+// set `operations` to the anonymisation techniques. Applying one in the DP flow
+// overwrote `operations: ["dp"]` — and "dp" is the ONLY thing that marks the
+// flow, so SwitchComponent then rendered K-Anonymization instead of the DP
+// pages. That is the bug this split fixes; applyPrefilledSampleConfig also
+// refuses the write now, so no future sample can reintroduce it.
+//
+// `id` doubles as the dataset name the enclave sees (handleSelectSample loads
+// the sample as `${id}.csv`) and as the `data_type` the config is keyed by, so
+// it must stay equal to the CSV's basename. Plaintext masters live in data/csv/,
+// the ten-row previews the browser fetches in public/samples/, and the Fernet
+// tokens the enclave reads in data/encrypted/ — see tools/encrypt-sample.py.
+const DP_SAMPLE_DATASETS: SampleDataset[] = [
+	{
+		id: "water_connections",
+		name: "Mean — Water Consumption",
+		dpQuery: "mean",
+		description: "Municipal water connections with monthly consumption in kilolitres. Demonstrates: DP mean with Laplace noise and the epsilon slider.",
+		domain: "Municipal",
+		csvPath: "/samples/water_connections.csv",
+		inputBlobUrl: "https://anondata2.blob.core.windows.net/encrypted-data/water_connections.csv.enc",
+	},
+	{
+		id: "bus_trips",
+		name: "Histogram — Trip Duration",
+		dpQuery: "histogram",
+		description: "City bus trips by duration, across nine 20-minute bins from 0 to 180. Demonstrates: DP histogram, true bins against noisy bins.",
+		domain: "Mobility",
+		csvPath: "/samples/bus_trips.csv",
+		inputBlobUrl: "https://anondata2.blob.core.windows.net/encrypted-data/bus_trips.csv.enc",
+	},
+	{
+		id: "property_assessments",
+		name: "K-Means — Property Profiles",
+		dpQuery: "kmeans",
+		description: "Property tax assessments in four size and rental-value bands. Demonstrates: DP k-means — four representative property profiles.",
+		domain: "Municipal",
+		csvPath: "/samples/property_assessments.csv",
+		inputBlobUrl: "https://anondata2.blob.core.windows.net/encrypted-data/property_assessments.csv.enc",
+	},
+];
+
+// DP pre-fills, in the LIVE-FORM shape DPLevelSelector and DPForm read: `level`
+// plus a `queries` array. Deliberately no `operations` key — the DP flow owns
+// `operations` and a sample must not touch it.
+//
+// The k-means `bounds` and `n_public` here are domain figures, not measurements:
+// 0-8000 sqft and 0-4,000,000 rupees are ranges a municipal schedule would
+// publish, and 50000 is a rounded stand-in for a file that actually holds 48,732
+// rows. Both values are echoed into the result, so a figure computed from the
+// data would publish the data — which is why nothing in this flow derives them.
+const DP_SAMPLE_PREFILLED_CONFIGS: Record<string, Record<string, unknown>> = {
+	water_connections: {
+		level: "item",
+		queries: [
+			{
+				query: "mean",
+				attribute: "monthly_consumption_kl",
+				epsilon: 1.0,
+				min_value: 0,
+				max_value: 300,
+			},
+		],
+	},
+	bus_trips: {
+		level: "item",
+		queries: [
+			{
+				query: "histogram",
+				attribute: "trip_duration_min",
+				epsilon: 1.0,
+				U: 0,
+				V: 180,
+				bins: 9,
+				min_value: 0,
+				max_value: 180,
+			},
+		],
+	},
+	property_assessments: {
+		level: "item",
+		queries: [
+			{
+				query: "kmeans",
+				attributes: ["built_up_area_sqft", "annual_rental_value_inr"],
+				bounds: {
+					built_up_area_sqft: { min: 0, max: 8000 },
+					annual_rental_value_inr: { min: 0, max: 4000000 },
+				},
+				K: 4,
+				epsilon: 1.0,
+				n_public: 50000,
+				grid_method: "rugnik",
+				n_init: 10,
+				max_iter: 30,
+				seed: 42,
+				negative_weight_policy: "floor",
+			},
+		],
+	},
+};
+
 type DataSourceMode = "upload" | "existing" | "direct";
 
 /**
@@ -292,13 +420,13 @@ const DATA_SOURCE_OPTIONS: { value: DataSourceMode; label: string; helper: strin
 		value: "direct",
 		label: "I have data in my local",
 		helper:
-			"Your file is encrypted in this browser and sent straight to the secure enclave. Nothing is stored in the cloud, and the result comes back only to this tab.",
+			"Your file is encrypted in this browser and sent straight to the secure envvironment. Nothing is stored in the cloud, and the result comes back only to this tab.",
 	},
 	{
 		value: "upload",
 		label: "I have data on cloud",
 		helper:
-			"Pick a local file so we can read its column names for configuration. The enclave reads the real data from your cloud storage — you will be asked for those links later.",
+			"Upload a sample to go ahead — we read its column names so you can configure the pipeline. The real data stays in your cloud storage; the secure environment reads it from there, and you will be asked for those links later.",
 	},
 	{
 		value: "existing",
@@ -357,6 +485,7 @@ const DOMAIN_COLOR: Record<string, "primary" | "success" | "warning" | "info" | 
 	Ecommerce: "secondary",
 	Mobility: "info",
 	Haryana: "warning",
+	Municipal: "success",
 };
 
 const LocalDataSelector = () => {
@@ -371,6 +500,21 @@ const LocalDataSelector = () => {
 	const [isSampleLoading, setIsSampleLoading] = useState(false);
 	const [selectedSampleId, setSelectedSampleId] = useState<string | null>(null);
 	const [formatFilter, setFormatFilter] = useState<"all" | LocalDatasetFormat>("all");
+
+	// "dp" in `operations` is what identifies the DP flow — set on the Option
+	// page, before any dataset exists. It decides which sample catalogue and
+	// which pre-fill shape this step offers.
+	const isDPFlow = Boolean(
+		Array.isArray(values?.operations) && values.operations.includes("dp")
+	);
+	const visibleSampleDatasets = useMemo(
+		() => (isDPFlow ? DP_SAMPLE_DATASETS : VISIBLE_ANONYMISATION_SAMPLES),
+		[isDPFlow]
+	);
+	const formatFilterOptions = useMemo(
+		() => buildFormatFilterOptions(visibleSampleDatasets),
+		[visibleSampleDatasets]
+	);
 	const [directFileInfo, setDirectFileInfo] = useState<{
 		name: string;
 		size: number;
@@ -498,11 +642,22 @@ const LocalDataSelector = () => {
 
 	// Apply a sample's pre-filled config (if one exists) to the live form —
 	// top-level fields (operations) plus everything nested under the data type.
+	//
+	// The catalogue is chosen by flow: the same dataset id carries a DP config
+	// (level + queries) in the DP flow and an anonymisation config (operations +
+	// per-column technique lists) otherwise.
 	const applyPrefilledSampleConfig = (sampleId: string, dataType: string) => {
-		const config = SAMPLE_PREFILLED_CONFIGS[sampleId];
+		const config = isDPFlow
+			? DP_SAMPLE_PREFILLED_CONFIGS[sampleId]
+			: SAMPLE_PREFILLED_CONFIGS[sampleId];
 		if (!config) return;
 		Object.entries(config).forEach(([key, value]) => {
 			if (key === "operations") {
+				// A sample configures techniques; it does not get to change which
+				// FLOW we are in. Writing an anonymisation sample's `operations`
+				// here dropped "dp" and sent the DP flow to the K-Anonymization
+				// step right after data selection.
+				if (isDPFlow) return;
 				form.change("operations", value);
 			} else if (key === "k_anonymize") {
 				// Elsewhere in the app this is always set at the leaf (`.k`), never
@@ -675,7 +830,7 @@ const LocalDataSelector = () => {
 			dispatch(
 				setLocalDatasetError(
 					`This file is ${formatFileSize(file.size)} and would need ${neededChunks} chunks of ` +
-						`${formatFileSize(direct_upload.chunkSize)}, but the enclave accepts at most ` +
+						`${formatFileSize(direct_upload.chunkSize)}, but the secure environment accepts at most ` +
 						`${direct_upload.maxChunks} — a ${formatFileSize(maxFile)} limit at this chunk size.`
 				)
 			);
@@ -773,9 +928,9 @@ const LocalDataSelector = () => {
 		setSelectedSampleId(null);
 		setDirectFileInfo(null);
 		dispatch(resetDirectUpload());
-		if (dataSourceMode === "existing") {
-			handleSelectSample(VISIBLE_SAMPLE_DATASETS[0]);
-		} else {
+		if (dataSourceMode === "existing" && visibleSampleDatasets.length > 0) {
+			handleSelectSample(visibleSampleDatasets[0]);
+		} else if (dataSourceMode !== "existing") {
 			// Uploading your own file — the sample blob/key-vault/output URLs
 			// don't correspond to this data, so don't leave them pre-filled.
 			dispatch(setInputBlobUrl(""));
@@ -813,8 +968,8 @@ const LocalDataSelector = () => {
 
 	const filteredSampleDatasets =
 		formatFilter === "all"
-			? VISIBLE_SAMPLE_DATASETS
-			: VISIBLE_SAMPLE_DATASETS.filter((s) => (s.format ?? "csv") === formatFilter);
+			? visibleSampleDatasets
+			: visibleSampleDatasets.filter((s) => (s.format ?? "csv") === formatFilter);
 
 	return (
 		<>
@@ -853,7 +1008,7 @@ const LocalDataSelector = () => {
 						<strong>For very large datasets use the cloud option.</strong> A local upload is
 						encrypted and chunked in this browser, so it is capped at{" "}
 						{formatFileSize(LARGEST_DIRECT_UPLOAD)} — and less for some formats. Data already
-						in cloud storage is read by the enclave itself and has no such limit.
+						in cloud storage is read by the secure environment itself and has no such limit.
 					</Alert>
 				</Box>
 
@@ -921,7 +1076,7 @@ const LocalDataSelector = () => {
 										  )} was read for this preview. `
 										: ""}
 									The file is encrypted and uploaded at the Encryption step, once the
-									enclave has been attested.
+									secure environment has been attested.
 								</Typography>
 							</Alert>
 						)}
@@ -962,27 +1117,32 @@ const LocalDataSelector = () => {
 						) : (
 							<>
 								<Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-									Select a dataset — the Data URLs page will be pre-filled automatically.
+									{isDPFlow
+										? "Select a dataset — each one comes pre-configured to demonstrate one differentially private query."
+										: "Select a dataset — the Data URLs page will be pre-filled automatically."}
 								</Typography>
-								<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mb: 2 }}>
-									<Chip
-										label={`All (${VISIBLE_SAMPLE_DATASETS.length})`}
-										size="small"
-										onClick={() => setFormatFilter("all")}
-										color={formatFilter === "all" ? "primary" : "default"}
-										variant={formatFilter === "all" ? "filled" : "outlined"}
-									/>
-									{FORMAT_FILTER_OPTIONS.map((opt) => (
+								{/* One format means one chip plus "All", which says nothing. */}
+								{formatFilterOptions.length > 1 && (
+									<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mb: 2 }}>
 										<Chip
-											key={opt.value}
-											label={`${opt.label} (${opt.count})`}
+											label={`All (${visibleSampleDatasets.length})`}
 											size="small"
-											onClick={() => setFormatFilter(opt.value)}
-											color={formatFilter === opt.value ? "primary" : "default"}
-											variant={formatFilter === opt.value ? "filled" : "outlined"}
+											onClick={() => setFormatFilter("all")}
+											color={formatFilter === "all" ? "primary" : "default"}
+											variant={formatFilter === "all" ? "filled" : "outlined"}
 										/>
-									))}
-								</Box>
+										{formatFilterOptions.map((opt) => (
+											<Chip
+												key={opt.value}
+												label={`${opt.label} (${opt.count})`}
+												size="small"
+												onClick={() => setFormatFilter(opt.value)}
+												color={formatFilter === opt.value ? "primary" : "default"}
+												variant={formatFilter === opt.value ? "filled" : "outlined"}
+											/>
+										))}
+									</Box>
+								)}
 
 								<Box
 									sx={{
@@ -1038,6 +1198,14 @@ const LocalDataSelector = () => {
 													{sample.name}
 												</Typography>
 												<Box sx={{ display: "flex", gap: 0.5, mb: 0.75, flexWrap: "wrap" }}>
+													{sample.dpQuery && (
+														<Chip
+															label={DP_QUERY_BADGE[sample.dpQuery].label}
+															size="small"
+															color={DP_QUERY_BADGE[sample.dpQuery].color}
+															sx={{ height: 18, fontSize: "0.68rem", fontWeight: 600 }}
+														/>
+													)}
 													<Chip
 														label={sample.domain}
 														size="small"
@@ -1067,7 +1235,7 @@ const LocalDataSelector = () => {
 								{selectedSampleId && (
 									<Alert severity="success" sx={{ mt: 2 }}>
 										<strong>
-											{VISIBLE_SAMPLE_DATASETS.find((s) => s.id === selectedSampleId)?.name}
+											{visibleSampleDatasets.find((s) => s.id === selectedSampleId)?.name}
 										</strong>{" "}
 										selected — Data URLs will be pre-filled on the next page.
 									</Alert>

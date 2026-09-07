@@ -62,7 +62,7 @@ const DatasetUploadProgress = ({
 							{status === "preparing"
 								? "Preparing secure upload…"
 								: status === "finalizing"
-								? "Verifying upload in the enclave…"
+								? "Verifying upload in the secure environment…"
 								: `Uploading chunk ${chunkIndex + 1} of ${totalChunks}`}
 						</Typography>
 						<Typography variant="caption" color="text.secondary">
@@ -88,7 +88,7 @@ const DatasetUploadProgress = ({
 
 			{status === "succeeded" && (
 				<Alert severity="success">
-					Dataset encrypted and uploaded to the enclave ({formatFileSize(totalBytes)} in{" "}
+					Dataset encrypted and uploaded to the secure environment ({formatFileSize(totalBytes)} in{" "}
 					{totalChunks} {totalChunks === 1 ? "chunk" : "chunks"}, verified).
 				</Alert>
 			)}

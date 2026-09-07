@@ -11,6 +11,8 @@ import {
 	RadioGroup,
 	Button,
 	IconButton,
+	Select,
+	MenuItem,
 } from "@mui/material";
 import { useMemo } from "react";
 import CloseIcon from "@mui/icons-material/Close";
@@ -18,10 +20,14 @@ import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
 import "./Masking.scss";
 
+export type RegexLength = number | "all";
+
 export type RegexPattern =
-	| { type: "before"; delimiter: string; masking_char?: string; length?: number }
-	| { type: "after"; delimiter: string; masking_char?: string; length?: number }
+	| { type: "before"; delimiter: string; masking_char?: string; length?: RegexLength }
+	| { type: "after"; delimiter: string; masking_char?: string; length?: RegexLength }
 	| { type: "in_between"; start: string; end: string; masking_char?: string };
+
+export type MaskingMode = "index" | "regex";
 
 const escapeRegex = (s: unknown) => String(s ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -35,12 +41,27 @@ export const patternToRegex = (p: RegexPattern): string => {
 	return "";
 };
 
+// Config allows length to be omitted (legacy derived-regex behaviour), the literal
+// "all", or a positive integer. Anything else is a PREPROCESS_CONFIG_INVALID on the
+// backend, so normalize/validate here to keep the UI from ever emitting it.
+export const normalizeRegexLength = (length: unknown): RegexLength | undefined => {
+	if (length === undefined || length === null) return undefined;
+	if (typeof length === "string" && length.trim().toLowerCase() === "all") return "all";
+	const n = typeof length === "number" ? length : Number(length);
+	return Number.isInteger(n) && n > 0 ? n : undefined;
+};
+
+export const isValidRegexLength = (length: unknown): length is RegexLength =>
+	length === "all" || (typeof length === "number" && Number.isInteger(length) && length > 0);
+
 interface CharacterSelectorProps {
 	column: string;
 	sampleValues: string[];
 	selectedIndices: number[];
 	maskingChar: string;
 	regexPatterns: RegexPattern[];
+	mode: MaskingMode;
+	onModeChange: (mode: MaskingMode) => void;
 	onIndicesChange: (indices: number[]) => void;
 	onMaskingCharChange: (char: string) => void;
 	onRegexPatternsChange: (patterns: RegexPattern[]) => void;
@@ -57,6 +78,8 @@ export const CharacterSelector = ({
 	selectedIndices,
 	maskingChar,
 	regexPatterns,
+	mode,
+	onModeChange,
 	onIndicesChange,
 	onMaskingCharChange,
 	onRegexPatternsChange,
@@ -111,30 +134,47 @@ export const CharacterSelector = ({
 					{column}
 				</Typography>
 
-				{sampleValues.length === 0 ? (
-					<Box className="masking-no-sample" sx={{ mb: 3, p: 1.5, border: "1px dashed #ccc", borderRadius: 1 }}>
-						<Typography variant="body2" color="text.secondary">
-							No sample data — character-index selection unavailable. Upload a dataset to enable it.
+				{displaySamples.length > 0 && (
+					<Box sx={{ mb: 2 }}>
+						<Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+							Sample values:
 						</Typography>
-					</Box>
-				) : (
-					<>
-						{displaySamples.length > 0 && (
-							<Box sx={{ mb: 3 }}>
-								<Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-									Sample values:
-								</Typography>
-								<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-									{displaySamples.map((sample, idx) => (
-										<Box key={idx} className="masking-sample-chip" sx={{ p: 1, border: "1px solid", borderColor: "divider", borderRadius: 1, bgcolor: "grey.100", fontFamily: "monospace" }}>
-											{sample}
-										</Box>
-									))}
+						<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+							{displaySamples.map((sample, idx) => (
+								<Box key={idx} className="masking-sample-chip" sx={{ p: 1, border: "1px solid", borderColor: "divider", borderRadius: 1, bgcolor: "grey.100", fontFamily: "monospace" }}>
+									{sample}
 								</Box>
-							</Box>
-						)}
+							))}
+						</Box>
+					</Box>
+				)}
 
-						{maxLength > 0 && (
+				<Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 3 }}>
+					<Button
+						size="small"
+						variant={mode === "index" ? "contained" : "outlined"}
+						onClick={() => onModeChange("index")}
+					>
+						Index-based
+					</Button>
+					<Button
+						size="small"
+						variant={mode === "regex" ? "contained" : "outlined"}
+						onClick={() => onModeChange("regex")}
+					>
+						Regex rule based
+					</Button>
+				</Box>
+
+				{mode === "index" && (
+					sampleValues.length === 0 ? (
+						<Box className="masking-no-sample" sx={{ mb: 3, p: 1.5, border: "1px dashed #ccc", borderRadius: 1 }}>
+							<Typography variant="body2" color="text.secondary">
+								No sample data — character-index selection unavailable. Upload a dataset to enable it.
+							</Typography>
+						</Box>
+					) : (
+						maxLength > 0 && (
 							<Box sx={{ mb: 3 }}>
 								<Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
 									Click characters to select positions to mask (index-based)
@@ -168,8 +208,8 @@ export const CharacterSelector = ({
 									</Typography>
 								)}
 							</Box>
-						)}
-					</>
+						)
+					)
 				)}
 
 				<Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: 3 }}>
@@ -181,9 +221,11 @@ export const CharacterSelector = ({
 						inputProps={{ maxLength: 1 }}
 						sx={{ width: "100px" }}
 						placeholder="*"
+						helperText="Optional — defaults to *"
 					/>
 				</Box>
 
+				{mode === "regex" && (
 				<Box sx={{ mb: 3 }}>
 					<Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 2 }}>
 						<Typography variant="subtitle2">Regex-based masking rules</Typography>
@@ -196,6 +238,12 @@ export const CharacterSelector = ({
 							Add regex rule
 						</Button>
 					</Box>
+
+					{regexPatterns.length === 0 && (
+						<Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+							No regex rules yet — click "Add regex rule" to define one.
+						</Typography>
+					)}
 
 					{regexPatterns.map((pattern, idx) => (
 						<Box
@@ -238,6 +286,8 @@ export const CharacterSelector = ({
 									size="small"
 									sx={{ width: 120 }}
 									placeholder="e.g. ."
+									error={!pattern.delimiter}
+									helperText={!pattern.delimiter ? "Required" : " "}
 								/>
 							)}
 							{pattern.type === "after" && (
@@ -248,6 +298,8 @@ export const CharacterSelector = ({
 									size="small"
 									sx={{ width: 120 }}
 									placeholder="e.g. @"
+									error={!pattern.delimiter}
+									helperText={!pattern.delimiter ? "Required" : " "}
 								/>
 							)}
 							{pattern.type === "in_between" && (
@@ -264,6 +316,8 @@ export const CharacterSelector = ({
 										size="small"
 										sx={{ width: 80 }}
 										placeholder="*"
+										error={!pattern.start}
+										helperText={!pattern.start ? "Required" : " "}
 									/>
 									<Typography variant="body2" color="text.secondary">and</Typography>
 									<TextField
@@ -278,6 +332,8 @@ export const CharacterSelector = ({
 										size="small"
 										sx={{ width: 80 }}
 										placeholder="@"
+										error={!pattern.end}
+										helperText={!pattern.end ? "Required" : " "}
 									/>
 								</Box>
 							)}
@@ -293,21 +349,58 @@ export const CharacterSelector = ({
 								inputProps={{ maxLength: 1 }}
 								sx={{ width: 80 }}
 								placeholder="*"
+								helperText="Optional"
 							/>
 
 							{(pattern.type === "before" || pattern.type === "after") && (
-								<TextField
-									label="Length"
-									type="number"
-									value={pattern.length}
-									onChange={(e) => {
-										const n = parseInt(e.target.value, 10);
-										updatePattern(idx, { ...pattern, length: isNaN(n) ? 1 : Math.max(1, n) });
-									}}
-									size="small"
-									inputProps={{ min: 1 }}
-									sx={{ width: 110 }}
-								/>
+								<Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
+									<Box sx={{ display: "flex", alignItems: "flex-end", gap: 1 }}>
+										<FormControl size="small" sx={{ width: 140 }}>
+											<FormLabel sx={{ fontSize: "0.75rem", mb: 0.5 }}>Length</FormLabel>
+											<Select
+												value={pattern.length === "all" ? "all" : "custom"}
+												onChange={(e) => {
+													if (e.target.value === "all") {
+														updatePattern(idx, { ...pattern, length: "all" });
+													} else {
+														updatePattern(idx, {
+															...pattern,
+															length: typeof pattern.length === "number" ? pattern.length : undefined,
+														});
+													}
+												}}
+											>
+												<MenuItem value="all">All characters</MenuItem>
+												<MenuItem value="custom">Custom…</MenuItem>
+											</Select>
+										</FormControl>
+										{pattern.length !== "all" && (
+											<TextField
+												label="Characters"
+												type="number"
+												value={pattern.length ?? ""}
+												onChange={(e) => {
+													const raw = e.target.value;
+													if (raw === "") {
+														updatePattern(idx, { ...pattern, length: undefined });
+														return;
+													}
+													const n = parseInt(raw, 10);
+													updatePattern(idx, { ...pattern, length: isNaN(n) || n < 1 ? 1 : n });
+												}}
+												size="small"
+												inputProps={{ min: 1 }}
+												sx={{ width: 110 }}
+												placeholder="e.g. 4"
+												helperText={pattern.length === undefined ? "Optional — omit for default" : " "}
+											/>
+										)}
+									</Box>
+									<Typography variant="caption" color="text.secondary" sx={{ maxWidth: 280 }}>
+										"All" masks everything on this side of the first delimiter only; a number masks
+										that many characters at every occurrence of the delimiter.
+									</Typography>
+								</Box>
 							)}
 
 							<IconButton
@@ -321,6 +414,7 @@ export const CharacterSelector = ({
 						</Box>
 					))}
 				</Box>
+				)}
 			</CardContent>
 		</Card>
 	);

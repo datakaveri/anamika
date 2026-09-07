@@ -99,20 +99,34 @@ const ColumnPill = ({
 
 	return (
 		<Box className="pa-column-pill-wrapper">
-			<Chip
-				label={column}
-				size="small"
-				color={TECHNIQUE_COLOR[technique] ?? "default"}
+			{/*
+			 * The click handler is on the wrapper, not the Chip.
+			 *
+			 * A Chip with onClick becomes MUI-"clickable", which darkens its fill on
+			 * hover — very loud on the filled red `error` chips the suppress group
+			 * uses, and it reads as a state change when all it does is expand a
+			 * detail panel. pointerEvents:none keeps the chip out of hit-testing
+			 * entirely, so no hover rule can apply and the click lands on the span.
+			 */}
+			<Box
+				component="span"
 				onClick={() => setExpanded((v) => !v)}
-				sx={{
-					cursor: "pointer",
-					fontWeight: 500,
-					...(isOverridden && {
-						outline: "2px solid",
-						outlineOffset: 1,
-					}),
-				}}
-			/>
+				sx={{ display: "inline-flex", cursor: "pointer" }}
+			>
+				<Chip
+					label={column}
+					size="small"
+					color={TECHNIQUE_COLOR[technique] ?? "default"}
+					sx={{
+						pointerEvents: "none",
+						fontWeight: 500,
+						...(isOverridden && {
+							outline: "2px solid",
+							outlineOffset: 1,
+						}),
+					}}
+				/>
+			</Box>
 			{isOverridden && (
 				<Chip label="overridden" size="small" variant="outlined" sx={{ fontSize: "0.65rem", height: 16 }} />
 			)}

@@ -140,7 +140,7 @@ const ImageOutput = () => {
 
 			<Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 2 }}>
 				Decrypted in your browser with a key generated for this run — the key was
-				wrapped to the attested enclave and never left this device.
+				wrapped to the attested secure environment and never left this device.
 			</Typography>
 
 			{decrypted.status === "loading" && (
@@ -266,7 +266,7 @@ const ImageOutput = () => {
 				after={{
 					label: "After — redacted",
 					src: objectUrl,
-					caption: "Decrypted in this browser from the enclave's output",
+					caption: "Decrypted in this browser from the secure environment's output",
 					placeholder:
 						decrypted.status === "loading"
 							? "Decrypting the redacted image…"
