@@ -7,7 +7,7 @@ the side motifs as an input/output pair.
 
 The source is generated art: 965x965, opaque on a flat off-white ground, and
 what should be two flat brand colours is really ~14k shades of them. Emits a
-mark (emblem only) and a lockup (emblem + wordmark + expansion), each in a
+mark (emblem only) and a lockup (emblem + wordmark), each in a
 light-background and a dark-background ink.
 
 WHAT THE EMBLEM SAYS NOW
@@ -120,7 +120,17 @@ ORANGE = np.array([237, 131, 40])         # #ED8328 — brand accent
 LIGHT_INK = np.array([226, 233, 245])     # #E2E9F5 — ink for the dark theme
 
 EMBLEM = (69, 590)                        # content bands, measured off the source
-LOCKUP_END = 870
+
+# The lockup stops at the wordmark, deliberately excluding the expansion.
+#
+# Below the emblem the source runs: wordmark 620..716, a divider rule 745..757,
+# then the two expansion lines 784..819 and 835..870. Cropping at 716 keeps
+# emblem + wordmark and drops the rule and both text lines.
+#
+# The expansion is not lost — the home page renders it as live text beside the
+# logo, with the acronym in the accent, so baking it into the image too printed
+# it twice. Raise this back to 870 only if that heading goes away.
+LOCKUP_END = 716
 
 CX, CY, R_OUT, R_IN = 476.0, 260.0, 262.5, 243.0     # the disc, in emblem coords
 SHIELD_TOP = 141                                      # below the apex node

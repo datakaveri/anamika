@@ -11,6 +11,15 @@
   --coral:  #ff7a59;
   --violet: #9d8cff;
   --amber:  #f2a93b;
+
+  /* Brand accent, taken from the Anamika logo artwork — ORANGE in
+   * tools/build-anamika-logo.py, the same hue the wordmark's counters are drawn
+   * in. `-ink` is the same hue darkened to 4.56:1 on the light chrome, because
+   * the accent is mostly small text and #ed8328 only reaches 2.48:1 there. Use
+   * --brand-orange for graphics and dark-theme text, --brand-orange-ink for
+   * text on a light ground. */
+  --brand-orange: #ed8328;
+  --brand-orange-ink: #b0590f;
   --rose:   #f472b6;
   --sky:    #38bdf8;
 }

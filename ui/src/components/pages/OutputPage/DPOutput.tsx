@@ -10,6 +10,7 @@ import {
 	Accordion,
 	AccordionDetails,
 	AccordionSummary,
+	Alert,
 	Box,
 	Paper,
 	Tab,
@@ -362,11 +363,34 @@ const DPOutput = () => {
 		) as any)?.result?.cumulative_epsilon_budget;
 
 	if (queryItems.length === 0) {
+		// A finished run that carries an output container but no query result is an
+		// inconsistent state rather than an expected one: the enclave preserves the
+		// application's result alongside outputs.direct, and omits outputs.direct
+		// entirely for a query-only run. Worth naming when it happens, because "no
+		// data" would suggest the user should re-run, and they shouldn't.
+		const isDirectWithoutQueryResult = Boolean(
+			(output as { outputs?: { direct?: unknown } })?.outputs?.direct
+		);
+
 		return (
 			<Box sx={{ p: 3 }}>
-				<Typography variant="body1" color="text.secondary">
-					No output data available.
-				</Typography>
+				{isDirectWithoutQueryResult ? (
+					<Alert severity="warning">
+						<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+							This run finished, but returned no query result
+						</Typography>
+						<Typography variant="body2">
+							The secure environment reported an encrypted output file instead of the
+							differentially private query result, so there is nothing to display.
+							Re-running is unlikely to change it — this needs looking at rather
+							than retrying.
+						</Typography>
+					</Alert>
+				) : (
+					<Typography variant="body1" color="text.secondary">
+						No output data available.
+					</Typography>
+				)}
 			</Box>
 		);
 	}

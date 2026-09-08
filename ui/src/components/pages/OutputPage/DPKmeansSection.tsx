@@ -1,9 +1,11 @@
+import { useState } from "react";
 import {
 	Accordion,
 	AccordionDetails,
 	AccordionSummary,
 	Alert,
 	Box,
+	Link,
 	Paper,
 	Table,
 	TableBody,
@@ -13,16 +15,17 @@ import {
 	Typography,
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import DPKmeansScatter from "@/components/ReusableComponents/Echarts/DPKmeansScatter";
+import BarChartIcon from "@mui/icons-material/BarChart";
 import DPKmeansPlotImage from "./DPKmeansPlotImage";
+import KmeansBenchmarkDialog from "./KmeansBenchmarkDialog";
 
 /**
  * Result view for a differentially private k-means query.
  *
  * Reading order is deliberate: warnings first, because a sparse-grid warning
  * means the centroids below it are mostly noise and the user needs to know that
- * before they read them, not after. Then the table (the answer), then the
- * charts, then the run parameters.
+ * before they read them, not after. Then the table (the answer), then the two
+ * diagnostic plots, then the run parameters.
  *
  * Cluster weights are shown as approximate throughout. They are noisy counts and
  * will not sum to rows_used, so presenting them as exact — or totalling them —
@@ -117,7 +120,7 @@ const DPKmeansSection = ({ result }: { result: KmeansResultPayload }) => {
 		: [];
 	const warnings = Array.isArray(result?.warnings) ? result.warnings : [];
 	const rowsDropped = Number(result?.rows_dropped ?? 0);
-	const hasClusterChart = centroids.length > 0 && attributes.length === 2;
+	const [benchmarkOpen, setBenchmarkOpen] = useState(false);
 
 	return (
 		<Box sx={{ p: 3 }}>
@@ -140,8 +143,8 @@ const DPKmeansSection = ({ result }: { result: KmeansResultPayload }) => {
 					<TableHead>
 						<TableRow>
 							<TableCell sx={{ fontWeight: 700 }}>Cluster</TableCell>
-							{attributes.map((attribute) => (
-								<TableCell key={attribute} sx={{ fontWeight: 700 }} align="right">
+							{attributes.map((attribute, axis) => (
+								<TableCell key={axis} sx={{ fontWeight: 700 }} align="right">
 									{attribute}
 								</TableCell>
 							))}
@@ -154,8 +157,8 @@ const DPKmeansSection = ({ result }: { result: KmeansResultPayload }) => {
 						{centroids.map((centroid, index) => (
 							<TableRow key={index}>
 								<TableCell>{index}</TableCell>
-								{attributes.map((attribute, axis) => (
-									<TableCell key={attribute} align="right">
+								{attributes.map((_, axis) => (
+									<TableCell key={axis} align="right">
 										{formatCoordinate(centroid?.[axis])}
 									</TableCell>
 								))}
@@ -171,30 +174,11 @@ const DPKmeansSection = ({ result }: { result: KmeansResultPayload }) => {
 				)}
 			</Paper>
 
-			{hasClusterChart && (
-				<Paper variant="outlined" sx={{ p: 2, mb: 3 }}>
-					<Typography variant="subtitle2" fontWeight="bold" gutterBottom>
-						Cluster positions
-					</Typography>
-					<DPKmeansScatter
-						attributes={attributes}
-						centroids={centroids}
-						clusterWeights={weights}
-						title=""
-					/>
-					<Typography variant="caption" color="text.secondary">
-						Marker area is proportional to the approximate number of records in the
-						cluster. Drawn from the table above — nothing is fetched for this chart.
-					</Typography>
-				</Paper>
-			)}
-
 			{/*
 			 * The two diagnostic plots the engine writes to blob storage, encrypted
 			 * the same way the main result is — see DPKmeansPlotImage. Both describe
-			 * how the run behaved rather than what it found, which is why they sit
-			 * apart from the cluster chart above: that one is the answer, these are
-			 * "should you trust the answer".
+			 * how the run behaved rather than what it found: the cluster profiles
+			 * table above is the answer, these are "should you trust the answer".
 			 */}
 			<Box
 				sx={{
@@ -226,6 +210,36 @@ const DPKmeansSection = ({ result }: { result: KmeansResultPayload }) => {
 					<DPKmeansPlotImage path={result?.plot_wcss} title="WCSS" />
 				</Paper>
 			</Box>
+
+			{/*
+			 * Provenance, not a claim about this run. The comparison is against
+			 * published benchmarks on synthetic data, which the dialog says plainly —
+			 * the two must not read as the same kind of number.
+			 */}
+			<Paper variant="outlined" sx={{ p: 1.5, mb: 3, display: "flex", gap: 1.5, alignItems: "flex-start" }}>
+				<BarChartIcon fontSize="small" color="action" sx={{ mt: 0.25 }} />
+				<Typography variant="body2" color="text.secondary">
+					Clustered with <strong>RUGNIK</strong>, our own grid-selection rule. On published
+					benchmarks it reaches a lower within-cluster spread than IBM's diffprivlib and
+					Google's coreset clustering in every setting tested, and beats EUGkM by the
+					widest margin where privacy is tightest —{" "}
+					<Link
+						component="button"
+						type="button"
+						underline="always"
+						onClick={() => setBenchmarkOpen(true)}
+						sx={{ verticalAlign: "baseline", font: "inherit", color: "primary.main" }}
+					>
+						see the comparison
+					</Link>
+					.
+				</Typography>
+			</Paper>
+
+			<KmeansBenchmarkDialog
+				open={benchmarkOpen}
+				onClose={() => setBenchmarkOpen(false)}
+			/>
 
 			<Accordion sx={{ mt: 1 }} defaultExpanded={false}>
 				<AccordionSummary expandIcon={<ExpandMoreIcon />}>

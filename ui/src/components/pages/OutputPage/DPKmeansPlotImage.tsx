@@ -1,5 +1,16 @@
 import { useEffect, useState } from "react";
-import { Alert, Box, CircularProgress, Typography } from "@mui/material";
+import {
+	Alert,
+	Box,
+	CircularProgress,
+	Dialog,
+	DialogContent,
+	DialogTitle,
+	IconButton,
+	Typography,
+} from "@mui/material";
+import CloseIcon from "@mui/icons-material/Close";
+import ZoomInIcon from "@mui/icons-material/ZoomIn";
 import { useDecryptedOutput } from "@/components/ReusableComponents/OutputDecrypt/useDecryptedOutput";
 
 /**
@@ -33,6 +44,7 @@ const DPKmeansPlotImage = ({ path, title }: DPKmeansPlotImageProps) => {
 	const blobUrl = trimmed && isAbsoluteUrl(trimmed) ? trimmed : undefined;
 	const decrypted = useDecryptedOutput(blobUrl);
 	const [objectUrl, setObjectUrl] = useState<string | null>(null);
+	const [zoomed, setZoomed] = useState(false);
 
 	useEffect(() => {
 		const blob = decrypted.output?.blob;
@@ -81,13 +93,76 @@ const DPKmeansPlotImage = ({ path, title }: DPKmeansPlotImageProps) => {
 		);
 	}
 
+	// These plots are dense — axis labels and per-iteration markers are unreadable
+	// at panel width, so the panel is a thumbnail and the real view is the dialog.
+	// It reuses the same object URL, so opening it decrypts and fetches nothing.
 	return (
-		<Box
-			component="img"
-			src={objectUrl}
-			alt={title}
-			sx={{ width: "100%", height: "auto", borderRadius: 1, display: "block" }}
-		/>
+		<>
+			<Box
+				sx={{
+					position: "relative",
+					cursor: "zoom-in",
+					borderRadius: 1,
+					overflow: "hidden",
+					"&:hover .plot-zoom-hint": { opacity: 1 },
+				}}
+				onClick={() => setZoomed(true)}
+			>
+				<Box
+					component="img"
+					src={objectUrl}
+					alt={title}
+					title={`${title} — click to enlarge`}
+					sx={{ width: "100%", height: "auto", display: "block" }}
+				/>
+				<Box
+					className="plot-zoom-hint"
+					sx={{
+						position: "absolute",
+						top: 6,
+						right: 6,
+						display: "flex",
+						alignItems: "center",
+						borderRadius: 1,
+						p: 0.35,
+						color: "#fff",
+						backgroundColor: "rgba(0,0,0,0.55)",
+						opacity: 0,
+						transition: "opacity 0.15s ease",
+						pointerEvents: "none",
+					}}
+				>
+					<ZoomInIcon fontSize="small" />
+				</Box>
+			</Box>
+
+			<Dialog
+				open={zoomed}
+				onClose={() => setZoomed(false)}
+				maxWidth="xl"
+				fullWidth
+				scroll="paper"
+			>
+				<DialogTitle sx={{ pr: 6 }}>
+					{title}
+					<IconButton
+						onClick={() => setZoomed(false)}
+						sx={{ position: "absolute", right: 8, top: 8 }}
+						aria-label="Close"
+					>
+						<CloseIcon />
+					</IconButton>
+				</DialogTitle>
+				<DialogContent dividers sx={{ display: "flex", justifyContent: "center" }}>
+					<Box
+						component="img"
+						src={objectUrl}
+						alt={title}
+						sx={{ maxWidth: "100%", height: "auto", display: "block" }}
+					/>
+				</DialogContent>
+			</Dialog>
+		</>
 	);
 };
 

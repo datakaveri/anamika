@@ -20,7 +20,15 @@ export type RunBlockerId =
 	| "image-config-invalid"
 	| "k-missing"
 	| "suppression-limit-missing"
-	| "dp-query-invalid";
+	/**
+	 * One per problem found, so the suffix carries the query index and the field.
+	 *
+	 * Every other id above is a singleton check that can fire at most once, which
+	 * made ids unique by construction — and callers rely on that, keying rendered
+	 * lists by id. A k-means query can fail several rules at once, so a bare
+	 * "dp-query-invalid" collided and React dropped rows.
+	 */
+	| `dp-query-invalid:${string}`;
 
 export interface RunBlocker {
 	id: RunBlockerId;
@@ -163,7 +171,9 @@ function getDpBlockers(
 		const label = queries.length > 1 ? `Query ${index + 1}: ` : "";
 		validateKmeansQuery(query, columnTypes).forEach((issue) => {
 			blockers.push({
-				id: "dp-query-invalid",
+				// issue.key is unique within one query (it names the control), and
+				// the query index separates the same field failing in two queries.
+				id: `dp-query-invalid:${index}:${issue.key}`,
 				field: `${label}${issue.field}`,
 				message: `${label}${issue.message}`,
 			});

@@ -158,3 +158,103 @@ describe("getRunBlockers", () => {
 		expect(getRunBlockers({ operations: ["SKALD"] })).toEqual([]); // no data_type yet
 	});
 });
+
+describe("getRunBlockers — differentially private k-means", () => {
+	const COLUMN_TYPES = { area: "int", value: "int", zone: "string" };
+
+	/** A k-means query missing several required things at once. */
+	const brokenRun = (extra: Record<string, unknown> = {}) => ({
+		operations: ["dp"],
+		data_type: "props",
+		props: {
+			level: "item",
+			queries: [
+				{
+					query: "kmeans",
+					attributes: ["area", "value"],
+					// No bounds, no n_public, K out of range — three separate failures.
+					bounds: {},
+					K: 99,
+					epsilon: 1.0,
+					...extra,
+				},
+			],
+		},
+	});
+
+	it("reports every problem, not just the first", () => {
+		const blockers = getRunBlockers(brokenRun(), undefined, COLUMN_TYPES);
+		expect(blockers.length).toBeGreaterThan(3);
+	});
+
+	/**
+	 * The regression this test exists for: every blocker used to carry the id
+	 * "dp-query-invalid", and Summary keys its rendered list by id — so React
+	 * warned about duplicate keys and dropped rows. Callers are entitled to treat
+	 * the id as unique within one result.
+	 */
+	it("gives every blocker a unique id", () => {
+		const blockers = getRunBlockers(brokenRun(), undefined, COLUMN_TYPES);
+		const seen = blockers.map((blocker) => blocker.id);
+		expect(new Set(seen).size).toBe(seen.length);
+	});
+
+	it("keeps ids unique across two queries failing the same way", () => {
+		const values = {
+			operations: ["dp"],
+			data_type: "props",
+			props: {
+				level: "item",
+				queries: [
+					{ query: "kmeans", attributes: ["area", "value"], bounds: {}, K: 4, epsilon: 1 },
+					{ query: "kmeans", attributes: ["area", "value"], bounds: {}, K: 4, epsilon: 1 },
+				],
+			},
+		};
+		const seen = getRunBlockers(values, undefined, COLUMN_TYPES).map((b) => b.id);
+		expect(seen.length).toBeGreaterThan(2);
+		expect(new Set(seen).size).toBe(seen.length);
+		// And each is attributed to its query for the reader.
+		expect(seen.some((id) => id.startsWith("dp-query-invalid:0:"))).toBe(true);
+		expect(seen.some((id) => id.startsWith("dp-query-invalid:1:"))).toBe(true);
+	});
+
+	it("blocks nothing once the query is complete", () => {
+		const values = {
+			operations: ["dp"],
+			data_type: "props",
+			props: {
+				level: "item",
+				queries: [
+					{
+						query: "kmeans",
+						attributes: ["area", "value"],
+						bounds: { area: { min: 0, max: 8000 }, value: { min: 0, max: 4000000 } },
+						K: 4,
+						epsilon: 1.0,
+						n_public: 50000,
+						grid_method: "rugnik",
+						n_init: 10,
+						max_iter: 30,
+						negative_weight_policy: "floor",
+					},
+				],
+			},
+		};
+		expect(getRunBlockers(values, undefined, COLUMN_TYPES)).toEqual([]);
+	});
+
+	// mean/histogram/count have their own required fields on their own controls;
+	// only k-means is checked here, so they must not be blocked by proxy.
+	it("leaves the other DP queries alone", () => {
+		const values = {
+			operations: ["dp"],
+			data_type: "props",
+			props: {
+				level: "item",
+				queries: [{ query: "mean", attribute: "area", epsilon: 1, min_value: 0, max_value: 1 }],
+			},
+		};
+		expect(getRunBlockers(values, undefined, COLUMN_TYPES)).toEqual([]);
+	});
+});

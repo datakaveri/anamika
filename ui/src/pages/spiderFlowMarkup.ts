@@ -41,7 +41,7 @@ export const SPIDER_FLOW_MARKUP = String.raw`
             <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
           </filter>
           <marker id="arr-a" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
-            <path d="M1 1l5 2.5-5 2.5z" fill="var(--amber)" opacity=".8"/>
+            <path d="M1 1l5 2.5-5 2.5z" fill="var(--brand-orange)" opacity=".8"/>
           </marker>
           <marker id="arr-c" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
             <path d="M1 1l5 2.5-5 2.5z" fill="var(--coral)" opacity=".8"/>
@@ -97,11 +97,11 @@ export const SPIDER_FLOW_MARKUP = String.raw`
 
         <!-- ───────── ANIMATED BALLS ───────── -->
         <circle id="b-user-browser" class="ball" r="5" fill="var(--teal)" filter="url(#glow)"><animateMotion dur="1s" repeatCount="indefinite" rotate="auto"><mpath href="#p-user-browser"/></animateMotion></circle>
-        <circle id="b-mw-attest" class="ball" r="5" fill="var(--amber)" filter="url(#glow)"><animateMotion dur="1.2s" repeatCount="indefinite" rotate="auto"><mpath href="#p-mw-attest"/></animateMotion></circle>
+        <circle id="b-mw-attest" class="ball" r="5" fill="var(--brand-orange)" filter="url(#glow)"><animateMotion dur="1.2s" repeatCount="indefinite" rotate="auto"><mpath href="#p-mw-attest"/></animateMotion></circle>
         <circle id="b-browser-mw" class="ball" r="5" fill="var(--coral)" filter="url(#glow)"><animateMotion dur="1.2s" repeatCount="indefinite" rotate="auto"><mpath href="#p-browser-mw"/></animateMotion></circle>
         <circle id="b-mw-buffer" class="ball" r="4.5" fill="var(--coral)" filter="url(#glow)"><animateMotion dur=".95s" repeatCount="indefinite" rotate="auto"><mpath href="#p-mw-buffer"/></animateMotion></circle>
         <circle id="b-mw-sched" class="ball" r="4.5" fill="var(--coral)" filter="url(#glow)"><animateMotion dur=".95s" repeatCount="indefinite" rotate="auto"><mpath href="#p-mw-sched"/></animateMotion></circle>
-        <circle id="b-mw-enc" class="ball" r="5" fill="var(--amber)" filter="url(#glow)"><animateMotion dur="1.15s" repeatCount="indefinite" rotate="auto"><mpath href="#p-mw-enc"/></animateMotion></circle>
+        <circle id="b-mw-enc" class="ball" r="5" fill="var(--brand-orange)" filter="url(#glow)"><animateMotion dur="1.15s" repeatCount="indefinite" rotate="auto"><mpath href="#p-mw-enc"/></animateMotion></circle>
         <circle id="b-enc-dec" class="ball" r="4.5" fill="var(--violet)" filter="url(#glow)"><animateMotion dur="1s" repeatCount="indefinite" rotate="auto"><mpath href="#p-enc-dec"/></animateMotion></circle>
         <circle id="b-enc-anon" class="ball" r="4.5" fill="var(--violet)" filter="url(#glow)"><animateMotion dur=".95s" repeatCount="indefinite" rotate="auto"><mpath href="#p-enc-anon"/></animateMotion></circle>
         <circle id="b-enc-out" class="ball" r="4.5" fill="var(--sky)" filter="url(#glow)"><animateMotion dur=".95s" repeatCount="indefinite" rotate="auto"><mpath href="#p-enc-out"/></animateMotion></circle>
@@ -282,7 +282,7 @@ export const SPIDER_FLOW_MARKUP = String.raw`
         <span><i style="background:var(--teal)"></i>You</span>
         <span><i style="background:var(--coral)"></i>buffer secure environment</span>
         <span><i style="background:var(--violet)"></i>Processing secure environment</span>
-        <span><i style="background:var(--amber)"></i>Attestation</span>
+        <span><i style="background:var(--brand-orange)"></i>Attestation</span>
         <span><i style="background:var(--rose)"></i>Result</span>
         <span style="color:rgba(157,140,255,.6);">▢ Sealed zone</span>
       </div>

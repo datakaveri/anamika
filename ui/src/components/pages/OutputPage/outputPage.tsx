@@ -218,8 +218,16 @@ const OutputPage = () => {
 	// outputs.direct exists. Stopping the moment status turns "success" catches
 	// that gap and leaves the page permanently showing "no output location",
 	// because nothing ever re-fetches. Keep polling until the block appears.
+	//
+	// Except for a DP run, which has no container to wait for: its answer is the
+	// query result in status.json, and the enclave deliberately omits
+	// outputs.direct for a query-only run rather than inventing an empty one. Left
+	// in, this polled for ~90s after the result was already on screen.
 	const awaitingDirectOutput =
-		isDirectFlow && output?.status === "success" && !output?.outputs?.direct;
+		isDirectFlow &&
+		!inferredDPFlow &&
+		output?.status === "success" &&
+		!output?.outputs?.direct;
 	const directWaitTicksRef = useRef(0);
 
 	useEffect(() => {
@@ -496,26 +504,31 @@ const OutputPage = () => {
 	};
 
 	const renderSuccessState = () => {
-		// Format first, transport second.
+		// What the result IS first, how it travelled second.
 		//
 		// Direct upload used to win outright, on the reasoning that its output is
 		// an encrypted blob only this browser can read. True, but it describes how
 		// the bytes arrive, not what they are — and now that direct upload accepts
 		// every format, a de-identified DICOM sent that way would land in the
 		// generic download view: no image, no tag diff, and a tabular preview that
-		// fails on a .dcm. Both specialised views resolve the direct output URL
-		// themselves and decrypt through the same worker, so they work either way.
+		// fails on a .dcm. These views resolve the direct output URL themselves and
+		// decrypt through the same worker, so they work either way.
+		//
+		// DP sits above the direct check for the same reason and one more: a DP
+		// query's result IS the JSON in status.json, not a file. There is nothing
+		// for the download view to offer, so it would be a dead end rather than
+		// merely a worse rendering.
 		if (isImageFlow) {
 			return <ImageOutput />;
 		}
 		if (isDicomFlow) {
 			return <DicomOutput />;
 		}
-		if (isDirectFlow) {
-			return <DirectOutput />;
-		}
 		if (inferredDPFlow) {
 			return <DPOutput />;
+		}
+		if (isDirectFlow) {
+			return <DirectOutput />;
 		}
 		return <KAnonOutput />;
 	};
