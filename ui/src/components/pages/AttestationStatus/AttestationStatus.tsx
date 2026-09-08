@@ -44,9 +44,43 @@ interface AttestationStatusProps {
  * is copyable — a fingerprint the reader cannot copy is a fingerprint they
  * cannot check against anything.
  */
-/** Placeholder tooltip copy — to be filled in per row once written. */
-const EvidenceInfo = () => (
-	<Tooltip placement="top-end" title="">
+/**
+ * Plain-language explanation for each evidence field, shown in the row's info
+ * icon. Keyed by the row label from buildAttestationEvidence (attestationEvidence.ts),
+ * with a couple of aliases so a later rename of a label still resolves.
+ *
+ * Written for a non-specialist reader deciding whether to trust the environment
+ * with their data — draft copy, refine as needed.
+ */
+const EVIDENCE_INFO: Record<string, string> = {
+	'Your data is encrypted to':
+		"The public key of this verified secure environment, taken from inside its signed attestation. Your dataset is encrypted so that only the machine that proves it holds the matching private key can open it — and that private key never leaves the sealed hardware.",
+	Hardware:
+		"The confidential-computing technology that produced this attestation. It keeps the machine's memory encrypted while it runs, so the host and the cloud operator cannot read what happens inside.",
+	'Confidential Compute type':
+		"The confidential-computing technology that produced this attestation. It keeps the machine's memory encrypted while it runs, so the host and the cloud operator cannot read what happens inside.",
+	Compliance:
+		"Confirms the environment meets the cloud's confidential-computing baseline. The configuration checks the platform runs before it will vouch for the machine.",
+	Debuggable:
+		"Whether a debugger can be attached to the running environment. 'No' is what you want: a debuggable environment could be inspected by its host, which would defeat the whole point of confidential computing.",
+	'Secure boot':
+		"Whether the machine booted a verified, untampered chain of firmware and operating system. When it is enabled, only signed boot components were allowed to run.",
+	Migration:
+		"Whether the platform is allowed to move this virtual machine to other hardware while it runs. 'Not allowed' is preferred — a migratable VM widens what the host could do to it.",
+	'Launch measurement':
+		"A cryptographic hash of exactly what was loaded into the environment when it started. Comparing it against a known-good reference value is what proves which code is actually running inside the vault.",
+	'Guest OS':
+		"The operating system image reported by the attested environment.",
+	'Attested by':
+		"The attestation service that signed this report. Its signature is checked against that service's published keys, so the evidence can be trusted to have come from it and not been forged.",
+	'Issued at':
+		"When this attestation report was produced. A fresh report is minted for each session, so an old one cannot be captured and replayed later.",
+	'Expires at':
+		"When this attestation report stops being valid. After this time a new report has to be produced before the environment is trusted again.",
+};
+
+const EvidenceInfo = ({ text }: { text?: string }) => (
+	<Tooltip placement="top-end" arrow title={text || ''} disableHoverListener={!text}>
 		<IconButton size="small" className="infoIconButton">
 			<InfoIcon fontSize="small" />
 		</IconButton>
@@ -95,7 +129,7 @@ const EvidenceLine = ({ row }: { row: EvidenceRow }) => {
 				)}
 			</Box>
 			<Box className="attestation-evidence__info">
-				<EvidenceInfo />
+				<EvidenceInfo text={EVIDENCE_INFO[row.label]} />
 			</Box>
 		</Box>
 	);
@@ -252,8 +286,8 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 									{formatTimestamp(verificationDetails?.issuedAt ?? null)}
 								</Typography>
 								<Box className="attestation-evidence__info">
-				<EvidenceInfo />
-			</Box>
+									<EvidenceInfo text={EVIDENCE_INFO['Issued at']} />
+								</Box>
 							</Box>
 							<Box className="attestation-evidence__row">
 								<Typography variant="body2" className="attestation-evidence__label">
@@ -263,8 +297,8 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 									{formatTimestamp(verificationDetails?.expiration ?? null)}
 								</Typography>
 								<Box className="attestation-evidence__info">
-				<EvidenceInfo />
-			</Box>
+									<EvidenceInfo text={EVIDENCE_INFO['Expires at']} />
+								</Box>
 							</Box>
 						</Box>
 
