@@ -515,6 +515,33 @@ const LocalDataSelector = () => {
 		() => buildFormatFilterOptions(visibleSampleDatasets),
 		[visibleSampleDatasets]
 	);
+
+	/**
+	 * The DP flow cannot use direct upload yet.
+	 *
+	 * A direct-upload run finishes through the enclave's _write_direct_status(),
+	 * which replaces status.json wholesale with {status, application, outputs:
+	 * {direct}} — discarding the DP application's query result, plots and all. The
+	 * UI half is broken to match: outputPage checks isDirectFlow BEFORE the DP
+	 * flow, so such a run renders DirectOutput (a download-your-file view) and
+	 * never reaches DPOutput. A DP query has no file to download, so the user
+	 * would land on an empty page having configured a whole query.
+	 *
+	 * Both halves need a pass before this can be offered. Until then the option is
+	 * hidden rather than left to produce a run with no visible result — cloud and
+	 * sample data both go through the blob path, which works.
+	 */
+	const dataSourceOptions = useMemo(
+		() => (isDPFlow ? DATA_SOURCE_OPTIONS.filter((o) => o.value !== "direct") : DATA_SOURCE_OPTIONS),
+		[isDPFlow]
+	);
+
+	// Belt and braces: if the flow changes under a chosen mode that is no longer
+	// offered, fall back to the cloud path rather than submitting a direct run.
+	useEffect(() => {
+		if (isDPFlow && dataSourceMode === "direct") setDataSourceMode("upload");
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [isDPFlow, dataSourceMode]);
 	const [directFileInfo, setDirectFileInfo] = useState<{
 		name: string;
 		size: number;
@@ -981,7 +1008,7 @@ const LocalDataSelector = () => {
 						value={dataSourceMode}
 						onChange={(e) => setDataSourceMode(e.target.value as DataSourceMode)}
 					>
-						{DATA_SOURCE_OPTIONS.map((option) => (
+						{dataSourceOptions.map((option) => (
 							<FormControlLabel
 								key={option.value}
 								value={option.value}

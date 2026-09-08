@@ -13,6 +13,7 @@ import {
 	IconButton,
 	Select,
 	MenuItem,
+	FormHelperText,
 } from "@mui/material";
 import { useMemo } from "react";
 import CloseIcon from "@mui/icons-material/Close";
@@ -67,9 +68,11 @@ interface CharacterSelectorProps {
 	onRegexPatternsChange: (patterns: RegexPattern[]) => void;
 }
 
-const createEmptyPattern = (type: RegexPattern["type"]): RegexPattern => {
-	if (type === "in_between") return { type: "in_between", start: "", end: "" };
-	return { type, delimiter: "" };
+const createEmptyPattern = (type: RegexPattern["type"], maskingChar: string): RegexPattern => {
+	// Persist the pre-filled mask char rather than only displaying it, so what the
+	// rule submits is what the user sees in the field.
+	if (type === "in_between") return { type: "in_between", start: "", end: "", masking_char: maskingChar };
+	return { type, delimiter: "", masking_char: maskingChar };
 };
 
 export const CharacterSelector = ({
@@ -109,7 +112,7 @@ export const CharacterSelector = ({
 	};
 
 	const addPattern = () => {
-		onRegexPatternsChange([...regexPatterns, createEmptyPattern("before")]);
+		onRegexPatternsChange([...regexPatterns, createEmptyPattern("before", defaultMaskingChar)]);
 	};
 
 	const removePattern = (index: number) => {
@@ -121,6 +124,8 @@ export const CharacterSelector = ({
 		nextPatterns[index] = next;
 		onRegexPatternsChange(nextPatterns);
 	};
+
+	const defaultMaskingChar = maskingChar || "*";
 
 	const displaySamples = useMemo(
 		() => Array.from(new Set(sampleValues.map((v) => String(v)))).slice(0, 5),
@@ -212,18 +217,21 @@ export const CharacterSelector = ({
 					)
 				)}
 
-				<Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: 3 }}>
-					<FormLabel sx={{ minWidth: "150px" }}>Default masking char:</FormLabel>
-					<TextField
-						value={maskingChar ?? ""}
-						onChange={handleMaskingCharChange}
-						type="text"
-						inputProps={{ maxLength: 1 }}
-						sx={{ width: "100px" }}
-						placeholder="*"
-						helperText="Optional — defaults to *"
-					/>
-				</Box>
+				{mode === "index" && (
+					<Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: 3 }}>
+						<FormLabel sx={{ minWidth: "150px" }}>Masking character:</FormLabel>
+						<TextField
+							value={maskingChar ?? ""}
+							onChange={handleMaskingCharChange}
+							type="text"
+							inputProps={{ maxLength: 1 }}
+							sx={{ width: "100px" }}
+							placeholder="*"
+							error={!maskingChar}
+							helperText={!maskingChar ? "Required" : " "}
+						/>
+					</Box>
+				)}
 
 				{mode === "regex" && (
 				<Box sx={{ mb: 3 }}>
@@ -269,7 +277,7 @@ export const CharacterSelector = ({
 									value={pattern.type}
 									onChange={(e) => {
 										const t = e.target.value as RegexPattern["type"];
-										updatePattern(idx, createEmptyPattern(t));
+										updatePattern(idx, createEmptyPattern(t, pattern.masking_char || defaultMaskingChar));
 									}}
 								>
 									<FormControlLabel value="before" control={<Radio />} label="Before delimiter" />
@@ -279,78 +287,92 @@ export const CharacterSelector = ({
 							</FormControl>
 
 							{pattern.type === "before" && (
-								<TextField
-									label="Delimiter"
-									value={pattern.delimiter}
-									onChange={(e) => updatePattern(idx, { ...pattern, delimiter: e.target.value })}
-									size="small"
-									sx={{ width: 120 }}
-									placeholder="e.g. ."
-									error={!pattern.delimiter}
-									helperText={!pattern.delimiter ? "Required" : " "}
-								/>
-							)}
-							{pattern.type === "after" && (
-								<TextField
-									label="Delimiter"
-									value={pattern.delimiter}
-									onChange={(e) => updatePattern(idx, { ...pattern, delimiter: e.target.value })}
-									size="small"
-									sx={{ width: 120 }}
-									placeholder="e.g. @"
-									error={!pattern.delimiter}
-									helperText={!pattern.delimiter ? "Required" : " "}
-								/>
-							)}
-							{pattern.type === "in_between" && (
-								<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+								<Box sx={{ display: "flex", flexDirection: "column", width: 120 }}>
+									<FormLabel sx={{ fontSize: "0.75rem", mb: 0.5 }}>Delimiter</FormLabel>
 									<TextField
-										label="Start"
-										value={pattern.start}
-										onChange={(e) =>
-											updatePattern(idx, {
-												...pattern,
-												start: e.target.value,
-											})
-										}
+										value={pattern.delimiter}
+										onChange={(e) => updatePattern(idx, { ...pattern, delimiter: e.target.value })}
 										size="small"
-										sx={{ width: 80 }}
-										placeholder="*"
-										error={!pattern.start}
-										helperText={!pattern.start ? "Required" : " "}
-									/>
-									<Typography variant="body2" color="text.secondary">and</Typography>
-									<TextField
-										label="End"
-										value={pattern.end}
-										onChange={(e) =>
-											updatePattern(idx, {
-												...pattern,
-												end: e.target.value,
-											})
-										}
-										size="small"
-										sx={{ width: 80 }}
-										placeholder="@"
-										error={!pattern.end}
-										helperText={!pattern.end ? "Required" : " "}
+										placeholder="e.g. ."
+										error={!pattern.delimiter}
+										helperText={!pattern.delimiter ? "Required" : " "}
 									/>
 								</Box>
 							)}
+							{pattern.type === "after" && (
+								<Box sx={{ display: "flex", flexDirection: "column", width: 120 }}>
+									<FormLabel sx={{ fontSize: "0.75rem", mb: 0.5 }}>Delimiter</FormLabel>
+									<TextField
+										value={pattern.delimiter}
+										onChange={(e) => updatePattern(idx, { ...pattern, delimiter: e.target.value })}
+										size="small"
+										placeholder="e.g. @"
+										error={!pattern.delimiter}
+										helperText={!pattern.delimiter ? "Required" : " "}
+									/>
+								</Box>
+							)}
+							{pattern.type === "in_between" && (
+								<Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
+									<Box sx={{ display: "flex", flexDirection: "column", width: 90 }}>
+										<FormLabel sx={{ fontSize: "0.75rem", mb: 0.5 }}>Start</FormLabel>
+										<TextField
+											value={pattern.start}
+											onChange={(e) =>
+												updatePattern(idx, {
+													...pattern,
+													start: e.target.value,
+												})
+											}
+											size="small"
+											placeholder="*"
+											error={!pattern.start}
+											helperText={!pattern.start ? "Required" : " "}
+										/>
+									</Box>
+									<Box sx={{ display: "flex", flexDirection: "column" }}>
+										{/* Hidden twin of the field labels, so "and" lines up with the inputs. */}
+										<FormLabel aria-hidden sx={{ fontSize: "0.75rem", mb: 0.5, visibility: "hidden" }}>
+											and
+										</FormLabel>
+										<Box sx={{ height: 40, display: "flex", alignItems: "center" }}>
+											<Typography variant="body2" color="text.secondary">and</Typography>
+										</Box>
+									</Box>
+									<Box sx={{ display: "flex", flexDirection: "column", width: 90 }}>
+										<FormLabel sx={{ fontSize: "0.75rem", mb: 0.5 }}>End</FormLabel>
+										<TextField
+											value={pattern.end}
+											onChange={(e) =>
+												updatePattern(idx, {
+													...pattern,
+													end: e.target.value,
+												})
+											}
+											size="small"
+											placeholder="@"
+											error={!pattern.end}
+											helperText={!pattern.end ? "Required" : " "}
+										/>
+									</Box>
+								</Box>
+							)}
 
-							<TextField
-								label="Mask char"
-								value={pattern.masking_char ?? maskingChar ?? "*"}
-								onChange={(e) => {
-									const v = e.target.value;
-									if (v.length <= 1) updatePattern(idx, { ...pattern, masking_char: v });
-								}}
-								size="small"
-								inputProps={{ maxLength: 1 }}
-								sx={{ width: 80 }}
-								placeholder="*"
-								helperText="Optional"
-							/>
+							<Box sx={{ display: "flex", flexDirection: "column", width: 110 }}>
+								<FormLabel sx={{ fontSize: "0.75rem", mb: 0.5 }}>Masking character</FormLabel>
+								<TextField
+									value={pattern.masking_char ?? defaultMaskingChar}
+									onChange={(e) => {
+										const v = e.target.value;
+										if (v.length <= 1) updatePattern(idx, { ...pattern, masking_char: v });
+									}}
+									size="small"
+									inputProps={{ maxLength: 1 }}
+									placeholder="*"
+									error={pattern.masking_char === ""}
+									helperText={pattern.masking_char === "" ? "Required" : " "}
+								/>
+							</Box>
 
 							{(pattern.type === "before" || pattern.type === "after") && (
 								<Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
@@ -373,33 +395,36 @@ export const CharacterSelector = ({
 												<MenuItem value="all">All characters</MenuItem>
 												<MenuItem value="custom">Custom…</MenuItem>
 											</Select>
+											{/* Spacer row so the select stays level with the
+											    character-count field, which carries helper text. */}
+											<FormHelperText> </FormHelperText>
 										</FormControl>
 										{pattern.length !== "all" && (
-											<TextField
-												label="Characters"
-												type="number"
-												value={pattern.length ?? ""}
-												onChange={(e) => {
-													const raw = e.target.value;
-													if (raw === "") {
-														updatePattern(idx, { ...pattern, length: undefined });
-														return;
-													}
-													const n = parseInt(raw, 10);
-													updatePattern(idx, { ...pattern, length: isNaN(n) || n < 1 ? 1 : n });
-												}}
-												size="small"
-												inputProps={{ min: 1 }}
-												sx={{ width: 110 }}
-												placeholder="e.g. 4"
-												helperText={pattern.length === undefined ? "Optional — omit for default" : " "}
-											/>
+											<Box sx={{ display: "flex", flexDirection: "column", width: 220 }}>
+												<FormLabel sx={{ fontSize: "0.75rem", mb: 0.5 }}>
+													Number of characters to mask
+												</FormLabel>
+												<TextField
+													type="number"
+													value={pattern.length ?? ""}
+													onChange={(e) => {
+														const raw = e.target.value;
+														if (raw === "") {
+															updatePattern(idx, { ...pattern, length: undefined });
+															return;
+														}
+														const n = parseInt(raw, 10);
+														updatePattern(idx, { ...pattern, length: isNaN(n) || n < 1 ? 1 : n });
+													}}
+													size="small"
+													inputProps={{ min: 1 }}
+													placeholder="e.g. 4"
+													error={!isValidRegexLength(pattern.length)}
+													helperText={!isValidRegexLength(pattern.length) ? "Required" : " "}
+												/>
+											</Box>
 										)}
 									</Box>
-									<Typography variant="caption" color="text.secondary" sx={{ maxWidth: 280 }}>
-										"All" masks everything on this side of the first delimiter only; a number masks
-										that many characters at every occurrence of the delimiter.
-									</Typography>
 								</Box>
 							)}
 

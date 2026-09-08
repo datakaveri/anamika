@@ -51,12 +51,15 @@ export interface KmeansResultPayload {
 	iterations?: number;
 	converged?: boolean;
 	wcss_noisy?: number;
+	wcss_by_iteration?: number[];
 	n_init?: number;
 	max_iter?: number;
 	negative_weight_policy?: string;
 	warnings?: string[];
-	plot?: string;
-	plot_grid?: string;
+	/** item_level_kmeans_convergence.png — how the algorithm settled, iteration by iteration. */
+	plot_convergence?: string;
+	/** item_level_kmeans_wcss.png — within-cluster sum of squares across iterations. */
+	plot_wcss?: string;
 	[k: string]: unknown;
 }
 
@@ -114,13 +117,7 @@ const DPKmeansSection = ({ result }: { result: KmeansResultPayload }) => {
 		: [];
 	const warnings = Array.isArray(result?.warnings) ? result.warnings : [];
 	const rowsDropped = Number(result?.rows_dropped ?? 0);
-	// The engine's own cluster plot draws the centroids over the noisy grid mass,
-	// which is data the response does not carry, so it is preferred whenever the
-	// result actually names a fetchable blob URL. The interactive scatter is the
-	// fallback — a legacy filesystem path, a failed decrypt, or a result that
-	// simply omits it still leaves the user something to look at.
-	const clusterPlotPath = typeof result?.plot === "string" ? result.plot : undefined;
-	const clusterPlotIsFetchable = /^https?:\/\//i.test((clusterPlotPath ?? "").trim());
+	const hasClusterChart = centroids.length > 0 && attributes.length === 2;
 
 	return (
 		<Box sx={{ p: 3 }}>
@@ -174,6 +171,31 @@ const DPKmeansSection = ({ result }: { result: KmeansResultPayload }) => {
 				)}
 			</Paper>
 
+			{hasClusterChart && (
+				<Paper variant="outlined" sx={{ p: 2, mb: 3 }}>
+					<Typography variant="subtitle2" fontWeight="bold" gutterBottom>
+						Cluster positions
+					</Typography>
+					<DPKmeansScatter
+						attributes={attributes}
+						centroids={centroids}
+						clusterWeights={weights}
+						title=""
+					/>
+					<Typography variant="caption" color="text.secondary">
+						Marker area is proportional to the approximate number of records in the
+						cluster. Drawn from the table above — nothing is fetched for this chart.
+					</Typography>
+				</Paper>
+			)}
+
+			{/*
+			 * The two diagnostic plots the engine writes to blob storage, encrypted
+			 * the same way the main result is — see DPKmeansPlotImage. Both describe
+			 * how the run behaved rather than what it found, which is why they sit
+			 * apart from the cluster chart above: that one is the answer, these are
+			 * "should you trust the answer".
+			 */}
 			<Box
 				sx={{
 					display: "grid",
@@ -185,38 +207,23 @@ const DPKmeansSection = ({ result }: { result: KmeansResultPayload }) => {
 			>
 				<Paper variant="outlined" sx={{ p: 2 }}>
 					<Typography variant="subtitle2" fontWeight="bold" gutterBottom>
-						Clusters
+						Convergence
 					</Typography>
-					{clusterPlotIsFetchable ? (
-						<DPKmeansPlotImage path={clusterPlotPath} title="Clusters" />
-					) : centroids.length > 0 && attributes.length === 2 ? (
-						<>
-							<DPKmeansScatter
-								attributes={attributes}
-								centroids={centroids}
-								clusterWeights={weights}
-								title=""
-							/>
-							<Typography variant="caption" color="text.secondary">
-								Marker area is proportional to the approximate number of records in
-								the cluster.
-							</Typography>
-						</>
-					) : (
-						<Typography variant="body2" color="text.secondary">
-							The cluster chart needs two attributes and at least one centroid.
-						</Typography>
-					)}
+					<Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+						How the algorithm's cluster assignments settled, iteration by iteration.
+					</Typography>
+					<DPKmeansPlotImage path={result?.plot_convergence} title="Convergence" />
 				</Paper>
 
 				<Paper variant="outlined" sx={{ p: 2 }}>
 					<Typography variant="subtitle2" fontWeight="bold" gutterBottom>
-						Grid bin counts
+						WCSS
 					</Typography>
 					<Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-						The privacy grid the result was computed on, with each bin's noisy count.
+						Within-cluster sum of squares across iterations — lower and flatter means the
+						clusters settled into a tighter fit.
 					</Typography>
-					<DPKmeansPlotImage path={result?.plot_grid} title="Grid bin counts" />
+					<DPKmeansPlotImage path={result?.plot_wcss} title="WCSS" />
 				</Paper>
 			</Box>
 

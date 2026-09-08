@@ -3,8 +3,8 @@ import { Alert, Box, CircularProgress, Typography } from "@mui/material";
 import { useDecryptedOutput } from "@/components/ReusableComponents/OutputDecrypt/useDecryptedOutput";
 
 /**
- * One of the two k-means plots (`plot` or `plot_grid`), fetched and decrypted
- * exactly like the DICOM and image outputs.
+ * One of the two k-means diagnostic plots (`plot_convergence` or `plot_wcss`),
+ * fetched and decrypted exactly like the DICOM and image outputs.
  *
  * The engine encrypts these PNGs to this run's output key and uploads them to
  * blob storage next to the main result — the same thing it does for a
@@ -13,12 +13,12 @@ import { useDecryptedOutput } from "@/components/ReusableComponents/OutputDecryp
  * existing machinery for that: it proxies the ciphertext through the
  * middleware's authenticated download route and decrypts it in a worker with
  * the per-run key already sitting in IndexedDB. Nothing new was needed here
- * beyond pointing that hook at a second field on the same result.
+ * beyond pointing that hook at a second (and third) field on the same result.
  *
- * A relative path (`"output/item_level_kmeans.png"`) is not that — it is what
- * the engine's own documentation shows for a file that never left its local
- * disk, and reaching it would need a different mechanism entirely. Shown as a
- * plain notice rather than attempted as a URL.
+ * A relative path (`"output/item_level_kmeans_wcss.png"`) is not that — it is
+ * what the engine's own documentation shows for a file that never left its
+ * local disk, and reaching it would need a different mechanism entirely. Shown
+ * as a plain notice rather than attempted as a URL.
  */
 
 const isAbsoluteUrl = (value: string) => /^https?:\/\//i.test(value.trim());
