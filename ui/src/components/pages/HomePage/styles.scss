@@ -74,9 +74,25 @@
  * mark is already full-colour, and masking it would flatten every stroke to navy
  * and drop an orange ellipse wherever the old lock happened to be.
  *
- * The mark ships in two inks (see anamika-mark-dark.png). Its navy is about
- * 1.2:1 against the dark theme's background, so on dark the mark would be
- * legible only by its orange padlock; Homepage picks the variant.
+ * The lockup ships in two inks, cut from one source by
+ * tools/retheme-anamika-logo.py: navy #0B264D for the light theme, #E2E9F5 for
+ * the dark one, with the orange padlock and hashed column keeping their hue in
+ * both. The navy is about 1.2:1 against the dark theme's background, so on dark
+ * that variant would be legible only by its padlock; Homepage picks the ink.
+ *
+ * Both files are transparent, which is what lets one image sit on two grounds —
+ * a gradient wash here, near-black under [data-theme="dark"]. They shipped
+ * opaque on a white plate for a while, which is also why there is no
+ * drop-shadow: the shadow was softening that plate's rectangle. Against real
+ * transparency it traces every stroke instead, and at this size line art this
+ * thin only looks smudged for it. Neither variant needs the help: the ink is
+ * 13:1 on the warmest point of the wash here and 15.9:1 on the dark ground.
+ *
+ * The accent is the one colour that does not carry across — #ED8328 is 7.3:1 on
+ * dark but only 2.3:1 on the wash. It stays orange in both anyway, because it
+ * is the padlock and the hashed column, and darkening the brand accent to pass
+ * a ratio that logos are exempt from would cost more than it buys. Do not reuse
+ * this reasoning for text; --brand-orange-ink exists for that.
  */
 .anamika-logo {
 	display: block;
@@ -85,7 +101,6 @@
 	margin-top: var(--spacing-sm);
 	margin-left: auto;
 	margin-right: auto;
-	filter: drop-shadow(0 4px 10px rgba(15, 23, 42, 0.2));
 }
 
 .section-badge {
