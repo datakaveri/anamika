@@ -25,6 +25,16 @@ export interface JobsState {
 	history: JobListEntry[];
 	historyStatus: "idle" | "loading" | "succeeded" | "failed";
 	historyError: string | null;
+	/**
+	 * The user accepted the attestation and asked for the run, on the
+	 * attestation step itself. One-shot: the encryption step consumes it to
+	 * start immediately instead of asking for a second confirmation.
+	 *
+	 * It exists so that arriving at the encryption step some OTHER way — the
+	 * Settings or Run History pages both restore the step they were opened
+	 * from — cannot silently submit a second job.
+	 */
+	runConsented: boolean;
 }
 
 const initialState: JobsState = {
@@ -39,6 +49,7 @@ const initialState: JobsState = {
 	history: [],
 	historyStatus: "idle",
 	historyError: null,
+	runConsented: false,
 };
 
 export const pollJob = createAsyncThunk<JobStatusResponse, string>(
@@ -123,6 +134,9 @@ export const jobsSlice = createSlice({
 			state.events = [];
 			sessionStorage.removeItem(JOB_ID_KEY);
 		},
+		setRunConsented(state, action: PayloadAction<boolean>) {
+			state.runConsented = action.payload;
+		},
 	},
 	extraReducers: (builder) => {
 		builder
@@ -167,9 +181,13 @@ export const {
 	setSubmitError,
 	setCurrentJob,
 	clearCurrentJob,
+	setRunConsented,
 } = jobsSlice.actions;
 
 export const selectJobIsTerminal = (state: { jobs: JobsState }) =>
 	isTerminalJobState(state.jobs.state);
+
+export const selectRunConsented = (state: { jobs: JobsState }) =>
+	state.jobs.runConsented;
 
 export default jobsSlice.reducer;

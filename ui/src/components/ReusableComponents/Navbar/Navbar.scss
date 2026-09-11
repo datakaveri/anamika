@@ -8,13 +8,37 @@
 }
 
 .navbarLogo {
-	height: 48px;
+	height: 60px;
 	padding-left: 0;
 	padding-right: 12px;
 	padding-top: 2px;
 	padding-bottom: 2px;
 	filter: drop-shadow(0 2px 8px rgba(15, 23, 42, 0.25));
 	transition: filter 0.2s ease;
+}
+
+/* The IISc seal and the MeitY lockup sit beside the CDPG mark. Shorter than
+ * it, so the wordmark stays the primary identity rather than competing with
+ * two others; the MeitY lockup is much wider than it is tall, so it gets a
+ * little more height to read at the same optical weight. */
+/* The IISc seal is nearly square, so at a shared height it reads far smaller
+ * than the two wordmarks beside it — it gets the most height of the three. */
+.navbarPartnerLogo {
+	height: 58px;
+	width: auto;
+	display: block;
+	opacity: 0.95;
+}
+
+.navbarPartnerLogo--wide {
+	height: 50px;
+}
+
+[data-theme="dark"] .navbarPartnerLogo {
+	/* Both marks are dark ink on transparent, which vanishes on the dark
+	   chrome — invert to keep them legible. */
+	filter: invert(1) brightness(1.6);
+	opacity: 0.85;
 }
 
 .dropDownLink {

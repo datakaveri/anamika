@@ -10,3 +10,12 @@
 .MapResetButton:hover {
 	background-color: white;
 }
+
+/* ── Dark theme ── see MapComponent/styles.scss for the same control. */
+[data-theme="dark"] {
+	.MapResetButton,
+	.MapResetButton:hover {
+		background-color: rgba(18, 25, 38, 0.94);
+		color: var(--paper);
+	}
+}

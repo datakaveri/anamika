@@ -6,6 +6,8 @@ import { RootState } from "@/store/store";
 import { FormValuesContext } from "@/components/pages";
 import { formatEpsilon } from "@/utils/epsTo3Decimals";
 import EpsilonSlider from "../EpsilonSlider/threeDecimalEps";
+import { useTheme } from "@mui/material/styles";
+import { chartInk } from "./chartTheme";
 
 interface EChartComponentProps {
 	anonymisedOutput: Record<string, any>;
@@ -37,7 +39,12 @@ const EChartComponentUpdated: React.FC<EChartComponentProps> = ({
 
 		noisyCounts.push(noiseVector[epsilon.toString()][attributes]);
 	});
+	const ink = chartInk(useTheme().palette.mode === "dark");
+
 	const option: echarts.EChartsOption = {
+		// Reaches every label echarts draws for itself; the axis titles in
+		// `graphic` below set it again because they are drawn, not themed.
+		textStyle: { color: ink },
 		toolbox: {
 			left: "right",
 			feature: {
@@ -97,7 +104,7 @@ const EChartComponentUpdated: React.FC<EChartComponentProps> = ({
 				left: "center",
 				top: "bottom",
 				style: {
-					fill: "#333",
+					fill: ink,
 					width: 220,
 					overflow: "break",
 					text: `${values.medical.differential_privacy.dp_aggregate_attribute}`,
@@ -111,7 +118,7 @@ const EChartComponentUpdated: React.FC<EChartComponentProps> = ({
 				left: "1%",
 				top: "middle",
 				style: {
-					fill: "#333",
+					fill: ink,
 					width: 220,
 					overflow: "break",
 					text: `${values.medical.differential_privacy.dp_query} of ${values.medical.differential_privacy.dp_output_attribute}`,

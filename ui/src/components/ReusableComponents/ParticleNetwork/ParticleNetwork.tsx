@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useTheme } from "@mui/material/styles";
 
 interface Particle {
   x: number;
@@ -10,6 +11,16 @@ interface Particle {
 
 const ParticleNetwork = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const theme = useTheme();
+  const isDark = theme.palette.mode === "dark";
+  // The light-blue palette below reads clearly against the app's dark
+  // surfaces but all but disappears on a near-white one (low luminance
+  // contrast), so light mode gets its own deeper, more saturated tone
+  // instead of reusing the same rgba values at a higher alpha.
+  const edgeColor = isDark ? "180, 190, 255" : "46, 62, 138";
+  const dotColor = isDark ? "200, 210, 255" : "46, 62, 138";
+  const edgeAlphaScale = isDark ? 0.3 : 0.4;
+  const dotAlpha = isDark ? 0.65 : 0.55;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -54,8 +65,8 @@ const ParticleNetwork = () => {
           const dy = particles[i].y - particles[j].y;
           const d  = Math.sqrt(dx * dx + dy * dy);
           if (d < MAX_DIST) {
-            const alpha = (1 - d / MAX_DIST) * 0.30;
-            ctx.strokeStyle = `rgba(180, 190, 255, ${alpha})`;
+            const alpha = (1 - d / MAX_DIST) * edgeAlphaScale;
+            ctx.strokeStyle = `rgba(${edgeColor}, ${alpha})`;
             ctx.lineWidth = 0.7;
             ctx.beginPath();
             ctx.moveTo(particles[i].x, particles[i].y);
@@ -67,7 +78,7 @@ const ParticleNetwork = () => {
       for (const p of particles) {
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(200, 210, 255, 0.65)";
+        ctx.fillStyle = `rgba(${dotColor}, ${dotAlpha})`;
         ctx.fill();
       }
       raf = requestAnimationFrame(draw);
@@ -78,7 +89,7 @@ const ParticleNetwork = () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, []);
+  }, [edgeColor, dotColor, edgeAlphaScale, dotAlpha]);
 
   return (
     <canvas

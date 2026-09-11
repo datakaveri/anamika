@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { ReactElement, ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTheme } from "@mui/material/styles";
 import { useDispatch, useSelector } from "react-redux";
 import {
@@ -9,15 +9,28 @@ import {
 	CardHeader,
 	Chip,
 	Container,
-	FormControlLabel,
-	Radio,
-	RadioGroup,
 	Skeleton,
 	TextField,
 	Typography,
 } from "@mui/material";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import CloudQueueIcon from "@mui/icons-material/CloudQueue";
+import InsertDriveFileOutlinedIcon from "@mui/icons-material/InsertDriveFileOutlined";
+import DatasetOutlinedIcon from "@mui/icons-material/DatasetOutlined";
+import TableRowsOutlinedIcon from "@mui/icons-material/TableRowsOutlined";
+import GridOnOutlinedIcon from "@mui/icons-material/GridOnOutlined";
+import DataObjectIcon from "@mui/icons-material/DataObject";
+import MonitorHeartOutlinedIcon from "@mui/icons-material/MonitorHeartOutlined";
+import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
+import LocalHospitalOutlinedIcon from "@mui/icons-material/LocalHospitalOutlined";
+import LocalGroceryStoreOutlinedIcon from "@mui/icons-material/LocalGroceryStoreOutlined";
+import SupportAgentOutlinedIcon from "@mui/icons-material/SupportAgentOutlined";
+import AccountBalanceOutlinedIcon from "@mui/icons-material/AccountBalanceOutlined";
+import DirectionsCarOutlinedIcon from "@mui/icons-material/DirectionsCarOutlined";
+import ScienceOutlinedIcon from "@mui/icons-material/ScienceOutlined";
+import ShoppingCartOutlinedIcon from "@mui/icons-material/ShoppingCartOutlined";
+import ApartmentOutlinedIcon from "@mui/icons-material/ApartmentOutlined";
+import FolderOutlinedIcon from "@mui/icons-material/FolderOutlined";
 import { FormControlContext, FormValuesContext } from "@/components/pages";
 import FileUploader from "@/components/ReusableComponents/FileUploader/FileUploader";
 import DatasetPreview from "@/components/ReusableComponents/DatasetPreview/DatasetPreview";
@@ -76,6 +89,49 @@ const FORMAT_LABEL: Record<string, string> = {
 	image: "Image",
 };
 
+/**
+ * A mark and a colour per input type.
+ *
+ * In a list of twelve rows the format is the thing being compared most often —
+ * "which of these is the Excel one" — and an outlined chip reading EXCEL among
+ * outlined chips reading CSV, JSON and DICOM has to be read word by word. A
+ * shape and a hue are recognised before the word is.
+ */
+const FORMAT_META: Record<string, { icon: ReactNode; color: string }> = {
+	csv: { icon: <TableRowsOutlinedIcon />, color: "#2563eb" },
+	excel: { icon: <GridOnOutlinedIcon />, color: "#15803d" },
+	json: { icon: <DataObjectIcon />, color: "#7c3aed" },
+	dicom: { icon: <MonitorHeartOutlinedIcon />, color: "#dc2626" },
+	image: { icon: <ImageOutlinedIcon />, color: "#ea580c" },
+};
+
+const formatMeta = (format?: string) =>
+	FORMAT_META[format ?? "csv"] ?? { icon: <InsertDriveFileOutlinedIcon />, color: "#64748b" };
+
+/**
+ * A mark and a colour per domain, for the list's group headings.
+ *
+ * Four or five headings of identical grey capitals are a list you have to read
+ * from the top every time; an icon and a hue make each run findable at a
+ * glance, and the row's left edge inherits the same colour so a row is still
+ * placed once it has scrolled away from its heading.
+ */
+const DOMAIN_META: Record<string, { icon: ReactNode; color: string }> = {
+	// Cyan rather than the obvious clinical red: healthcare holds all three DICOM
+	// samples, and a red heading directly above red DICOM chips read as one thing.
+	Healthcare: { icon: <LocalHospitalOutlinedIcon />, color: "#0891b2" },
+	"Public Distribution": { icon: <LocalGroceryStoreOutlinedIcon />, color: "#ca8a04" },
+	"Citizen Services": { icon: <SupportAgentOutlinedIcon />, color: "#be123c" },
+	Banking: { icon: <AccountBalanceOutlinedIcon />, color: "#1d4ed8" },
+	Mobility: { icon: <DirectionsCarOutlinedIcon />, color: "#7c3aed" },
+	Research: { icon: <ScienceOutlinedIcon />, color: "#4338ca" },
+	Ecommerce: { icon: <ShoppingCartOutlinedIcon />, color: "#c2410c" },
+	Municipal: { icon: <ApartmentOutlinedIcon />, color: "#15803d" },
+};
+
+const domainMeta = (domain: string) =>
+	DOMAIN_META[domain] ?? { icon: <FolderOutlinedIcon />, color: "#64748b" };
+
 const PREVIEW_ROWS_COUNT = 10;
 
 const OUTPUT_CONTAINER_URL = "https://anondata2.blob.core.windows.net/output-data/";
@@ -110,26 +166,29 @@ const DP_QUERY_BADGE: Record<
 
 const SAMPLE_DATASETS: SampleDataset[] = [
 	{
-		id: "healthcare_standard",
-		name: "Healthcare — Standard",
-		description: "Patient records with correctly named columns. Baseline: correct names, correct data.",
-		domain: "Healthcare",
-		csvPath: "/samples/healthcare_standard.csv",
-		inputBlobUrl: "https://anondata2.blob.core.windows.net/encrypted-data/healthcare_standard.csv.enc",
+    id: "healthcare_standard",
+    name: "Patient Records",
+    description: "Healthcare dataset containing patient information, clinical details, and treatment records for anonymization and privacy-preserving analytics demonstrations.",
+    domain: "Healthcare",
+    csvPath: "/samples/healthcare_standard.csv",
+    inputBlobUrl: "https://anondata2.blob.core.windows.net/encrypted-data/healthcare_standard.csv.enc",
 	},
 	{
-		id: "healthcare_mismatch",
-		name: "Healthcare — Column Mismatch",
-		description: "Columns named SSN/ZIP but containing Aadhaar/Indian pincodes. Tests: value-vs-name mismatch.",
-		domain: "Healthcare",
-		csvPath: "/samples/healthcare_mismatch.csv",
-		inputBlobUrl: "https://anondata2.blob.core.windows.net/encrypted-data/healthcare_mismatch.csv.enc",
+    id: "healthcare_mismatch",
+    name: "Administrative Records",
+    description: "Healthcare dataset containing patient information with inconsistencies between column labels and stored values, designed to evaluate data profiling and privacy detection capabilities.",
+    domain: "Healthcare",
+    csvPath: "/samples/healthcare_mismatch.csv",
+    inputBlobUrl: "https://anondata2.blob.core.windows.net/encrypted-data/healthcare_mismatch.csv.enc",
 	},
 	{
 		id: "telangana_ration",
-		name: "Telangana — Ration Card Data",
-		description: "Synthetic ration card records with Aadhaar UIDs, caste, and location. Tests: DPDPA 2023 compliance.",
-		domain: "Telangana",
+		// Filed under what the data is, not where it came from: a state is not a
+		// domain, and "Telangana" told a reader nothing about what the file holds.
+		// The provenance moves into the description, where it belongs.
+		name: "Public Distribution — Ration Cards",
+		description: "Synthetic ration card records from Telangana, carrying Aadhaar UIDs, caste and location. Tests: DPDPA 2023 compliance.",
+		domain: "Public Distribution",
 		csvPath: "/samples/telangana_ration.csv",
 		inputBlobUrl: "https://anondata2.blob.core.windows.net/encrypted-data/telangana_ration.csv.enc",
 	},
@@ -143,7 +202,7 @@ const SAMPLE_DATASETS: SampleDataset[] = [
 	},
 	{
 		id: "healthcare_records_json",
-		name: "Healthcare — Records (JSON)",
+		name: "Patient Records in JSON (JSON)",
 		description: "Patient records as a JSON array (Aadhaar, contact, clinical fields). Tests: JSON input.",
 		domain: "Healthcare",
 		csvPath: "/samples/healthcare_records.json",
@@ -153,7 +212,7 @@ const SAMPLE_DATASETS: SampleDataset[] = [
 	},
 	{
 		id: "healthcare_multi_xlsx",
-		name: "Healthcare — Multi-sheet (Excel)",
+		name: "Patient Records in Excel (Excel)",
 		description: "Workbook with Patients / Visits / Billing sheets. Tests: multi-sheet Excel input.",
 		domain: "Healthcare",
 		csvPath: "/samples/healthcare_multi.xlsx",
@@ -213,9 +272,11 @@ const SAMPLE_DATASETS: SampleDataset[] = [
 	},
 	{
 		id: "haryana_grievance",
-		name: "Haryana — Citizen Grievances (Jansamvaad)",
-		description: "Citizen grievance records with a free-text complaint field containing embedded names and addresses. Tests: Free Text Anonymization.",
-		domain: "Haryana",
+		// Same correction as the ration sample above — the state moves into the
+		// description and the domain says what the records are.
+		name: "Citizen Services — Grievances (Jansamvaad)",
+		description: "Citizen grievance records from Haryana's Jansamvaad portal, with a free-text complaint field containing embedded names and addresses. Tests: Free Text Anonymization.",
+		domain: "Citizen Services",
 		csvPath: "/samples/haryana_grievance.csv",
 		inputBlobUrl: "https://anondata2.blob.core.windows.net/encrypted-data/haryana_grievance.csv.enc",
 	},
@@ -418,7 +479,7 @@ type DataSourceMode = "upload" | "existing" | "direct";
 const DATA_SOURCE_OPTIONS: { value: DataSourceMode; label: string; helper: string }[] = [
 	{
 		value: "direct",
-		label: "I have data in my local",
+		label: "I have data in my local machine",
 		helper:
 			"Your file is encrypted in this browser and sent straight to the secure envvironment. Nothing is stored in the cloud, and the result comes back only to this tab.",
 	},
@@ -430,11 +491,136 @@ const DATA_SOURCE_OPTIONS: { value: DataSourceMode; label: string; helper: strin
 	},
 	{
 		value: "existing",
-		label: "I want to explore the platform, I do not have data",
+		label: "Explore the platform with sample data",
 		helper:
 			"Start from one of our pre-configured sample datasets. Nothing of yours is uploaded.",
 	},
 ];
+
+const SOURCE_BOX_ICON: Record<DataSourceMode, ReactNode> = {
+	direct: <InsertDriveFileOutlinedIcon />,
+	upload: <CloudQueueIcon />,
+	existing: <DatasetOutlinedIcon />,
+};
+
+const SOURCE_BOX_ACCENT: Record<DataSourceMode, string> = {
+	direct: "#4f46e5",
+	upload: "#0b7f66",
+	existing: "#b0590f",
+};
+
+// One card per DATA_SOURCE_OPTIONS entry, styled like the OptionPage's
+// two-big-boxes chooser so the "where is your data" step reads as the same
+// kind of decision rather than a plain settings form.
+/**
+ * Deliberately the same recipe as the technique chooser's cards (see
+ * OptionPage/optionPage.styles.ts choiceBoxSx) — radius, padding, corner glow
+ * and hover lift. Both pages ask the same shape of question, so they should
+ * not look like two different products.
+ *
+ * Basis 0 rather than a wide one: sized from a 320px starting point, the
+ * browser's "does this fit on one line" check overflowed once the wizard
+ * sidebar took its share and the third card wrapped to its own row.
+ */
+const sourceBoxSx = (isDark: boolean, active: boolean, accent: string) =>
+	({
+		position: "relative",
+		overflow: "hidden",
+		flex: "1 1 0",
+		minWidth: 280,
+		maxWidth: 520,
+		display: "flex",
+		flexDirection: "column",
+		borderRadius: "20px",
+		padding: "40px 36px",
+		background: isDark
+			? "linear-gradient(160deg, #121926, #0e1420)"
+			: "rgba(255, 255, 255, 0.92)",
+		// Every card carries its own accent border, not just the selected one —
+		// with it on the selected card alone, the other two read as disabled
+		// rather than as the equal choices they are.
+		border: `${active ? 2 : 1.5}px solid ${active ? accent : `${accent}66`}`,
+		boxShadow: active
+			? `0 8px 24px ${accent}33`
+			: isDark
+				? "0 12px 30px rgba(0,0,0,0.4)"
+				: "0 12px 30px rgba(15, 23, 42, 0.10)",
+		transition: "transform 0.25s ease, box-shadow 0.25s ease, border-color 0.18s ease",
+		"&::before": {
+			content: '""',
+			position: "absolute",
+			top: -70,
+			right: -70,
+			width: 200,
+			height: 200,
+			borderRadius: "50%",
+			background: accent,
+			opacity: isDark ? 0.22 : 0.14,
+			filter: "blur(48px)",
+			zIndex: -1,
+			pointerEvents: "none",
+		},
+		"&:hover": {
+			transform: "translateY(-4px)",
+			boxShadow: isDark
+				? "0 0 26px rgba(45,212,167,0.16)"
+				: "0 16px 36px rgba(15, 23, 42, 0.16)",
+		},
+	}) as const;
+
+const sourceIconWrapSx = (accent: string) =>
+	({
+		width: 64,
+		height: 64,
+		borderRadius: "16px",
+		display: "flex",
+		alignItems: "center",
+		justifyContent: "center",
+		background: `${accent}1a`,
+		color: accent,
+		marginBottom: "20px",
+		"& svg": { fontSize: 32 },
+	}) as const;
+
+/**
+ * One row in the sample list.
+ *
+ * The gallery used to be twelve of these as cards in a four-wide grid, each
+ * carrying a name, three chips and a full sentence — a wall the reader had to
+ * work through before the preview, which sat below all of it. As rows in a
+ * narrow column beside the preview, the whole set is scannable and choosing one
+ * shows it immediately to the right.
+ */
+const sampleRowSx = (isDark: boolean, selected: boolean, domainColor: string) =>
+	({
+		cursor: "pointer",
+		px: 1.25,
+		py: 0.9,
+		borderRadius: "10px",
+		/*
+		 * The leading edge carries the domain's colour rather than a full border,
+		 * so a list of twelve does not read as twelve boxes — and a row that has
+		 * scrolled away from its heading is still placed by it. Selection deepens
+		 * that edge instead of replacing it, which would have cost the row its
+		 * only remaining tie to its group at the moment it is being looked at.
+		 */
+		borderLeft: `3px solid ${selected ? domainColor : `${domainColor}40`}`,
+		background: selected
+			? isDark
+				? "rgba(45,212,167,0.10)"
+				: "#eef2ff"
+			: "transparent",
+		transition: "background-color 0.15s ease, border-color 0.15s ease",
+		"&:hover": {
+			background: selected
+				? isDark
+					? "rgba(45,212,167,0.14)"
+					: "#e0e7ff"
+				: isDark
+					? "rgba(255,255,255,0.04)"
+					: "#f1f5f9",
+		},
+	}) as const;
 
 // Every input the blob flow accepts, the direct flow accepts too.
 //
@@ -458,15 +644,6 @@ const DIRECT_ACCEPT = DIRECT_FORMATS.map((f) => DIRECT_EXTENSIONS[f]).join(",");
 
 const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp"];
 
-// The biggest file the local option can take, across all formats. Two separate
-// limits apply and the smaller wins: the per-format cap, and the transport's
-// chunkSize x maxChunks. Quote whichever actually binds rather than the headline
-// transport number, which no format can reach.
-const LARGEST_DIRECT_UPLOAD = Math.min(
-	Math.max(...DIRECT_FORMATS.map((f) => direct_upload.maxBytesByFormat[f] ?? 0)),
-	direct_upload.chunkSize * direct_upload.maxChunks
-);
-
 function detectFormat(fileName: string): LocalDatasetFormat | null {
 	const ext = fileName.toLowerCase().split(".").pop() ?? "";
 	if (ext === "csv") return "csv";
@@ -477,15 +654,24 @@ function detectFormat(fileName: string): LocalDatasetFormat | null {
 	return null;
 }
 
-const DOMAIN_COLOR: Record<string, "primary" | "success" | "warning" | "info" | "secondary"> = {
-	Healthcare: "primary",
-	Telangana: "success",
-	Banking: "warning",
-	Research: "info",
-	Ecommerce: "secondary",
-	Mobility: "info",
-	Haryana: "warning",
-	Municipal: "success",
+/**
+ * The sample's name with what the row already says stripped off it.
+ *
+ * Every name reads "Healthcare — Records (JSON)": exactly right in a flat grid,
+ * and pure repetition in a row that sits under a HEALTHCARE heading next to a
+ * JSON chip. Both affixes are removed only when they actually match this
+ * sample's domain and format, so a name that carries neither is left alone.
+ */
+const sampleShortName = (sample: SampleDataset) => {
+	const [prefix, ...rest] = sample.name.split(" — ");
+	const withoutDomain =
+		rest.length && prefix.trim() === sample.domain ? rest.join(" — ") : sample.name;
+
+	const formatLabel = FORMAT_LABEL[sample.format ?? "csv"];
+	const suffix = ` (${formatLabel})`;
+	return withoutDomain.toLowerCase().endsWith(suffix.toLowerCase())
+		? withoutDomain.slice(0, -suffix.length)
+		: withoutDomain;
 };
 
 const LocalDataSelector = () => {
@@ -497,6 +683,16 @@ const LocalDataSelector = () => {
 	const [dataSourceMode, setDataSourceMode] = useState<DataSourceMode>(
 		CURATED_SAMPLES_ONLY ? "existing" : "upload"
 	);
+	/**
+	 * Two views behind one wizard step.
+	 *
+	 * "choose" asks where the data is; "browse" is the dataset page — the
+	 * sample gallery when exploring, and the preview of whatever ended up
+	 * selected in every mode. Splitting them keeps the chooser to three
+	 * comparable cards instead of one card that silently grows a gallery and a
+	 * preview table inside it.
+	 */
+	const [stage, setStage] = useState<"choose" | "browse">("choose");
 	const [isSampleLoading, setIsSampleLoading] = useState(false);
 	const [selectedSampleId, setSelectedSampleId] = useState<string | null>(null);
 	const [formatFilter, setFormatFilter] = useState<"all" | LocalDatasetFormat>("all");
@@ -620,6 +816,8 @@ const LocalDataSelector = () => {
 		sheets?: { name: string; rows: any[] }[]
 	) => {
 		localFileRef.file = file;
+		// Picking a file is what moves the user on to the dataset page.
+		setStage("browse");
 
 		if (format === "excel" && sheets && sheets.length > 0) {
 			// Mirror the sample-selection excel branch: never join sheets in the
@@ -778,6 +976,39 @@ const LocalDataSelector = () => {
 	};
 
 	/**
+	 * Bring the preview to the reader after a pick.
+	 *
+	 * Only needed for a file the user brought, where the preview renders below
+	 * the card that loaded it. In the sample gallery the preview sits in the pane
+	 * beside the list and is already on screen, so scrolling to it would only
+	 * shove the list's own heading out of view.
+	 */
+	const previewRef = useRef<HTMLDivElement | null>(null);
+	useEffect(() => {
+		if (dataSourceMode === "existing") return;
+		if (!isDataLoaded || !previewRef.current) return;
+		previewRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+	}, [dataSourceMode, isDataLoaded, datasetName]);
+
+	/*
+	 * The stage is advanced by the file-pick handlers, never derived from
+	 * `isDataLoaded`.
+	 *
+	 * Deriving it meant that arriving here with a dataset still in the store —
+	 * which is exactly what coming back from a later step looks like — skipped
+	 * the chooser entirely and dropped the user straight on the dataset page,
+	 * with no sign the three cards existed.
+	 */
+
+	// Backs out of a selected sample to the browsing carousel — without this,
+	// selecting a sample would be a one-way door with no way back except
+	// re-running the whole step from the wizard's own Previous button.
+	const handleChangeSample = () => {
+		setSelectedSampleId(null);
+		dispatch(clearLocalDataset());
+	};
+
+	/**
 	 * Direct upload: the whole file goes to the enclave, encrypted in the browser.
 	 *
 	 * We only take the File handle and a head-slice preview here — the file is NOT
@@ -837,6 +1068,10 @@ const LocalDataSelector = () => {
 			);
 			return;
 		}
+
+		// Past validation, so this pick will produce a dataset — move on to the
+		// page that previews it.
+		setStage("browse");
 
 		setIsSampleLoading(true);
 		try {
@@ -928,7 +1163,12 @@ const LocalDataSelector = () => {
 		dispatch(clearLocalDataset());
 		setSelectedSampleId(null);
 		setDirectFileInfo(null);
-		dispatch(resetDirectUpload());
+		// Only when leaving direct upload. Resetting it on the way IN raced the
+		// file picker: handleDirectFileSelect enables direct upload, and this
+		// effect — running a render later, once `dataSourceMode` had caught up —
+		// switched it straight back off. The encryption step then saw a blob run
+		// with no blob URLs and offered neither the upload nor a way to start it.
+		if (dataSourceMode !== "direct") dispatch(resetDirectUpload());
 		if (dataSourceMode === "existing" && visibleSampleDatasets.length > 0) {
 			handleSelectSample(visibleSampleDatasets[0]);
 		} else if (dataSourceMode !== "existing") {
@@ -972,279 +1212,496 @@ const LocalDataSelector = () => {
 			? visibleSampleDatasets
 			: visibleSampleDatasets.filter((s) => (s.format ?? "csv") === formatFilter);
 
+	/**
+	 * Samples bucketed under their domain, in the order the domains first appear.
+	 *
+	 * Twelve flat rows is a list you read; four short labelled runs is a list you
+	 * scan — and the domain is the first thing anyone picking a demo dataset is
+	 * choosing by.
+	 */
+	const samplesByDomain = filteredSampleDatasets.reduce<
+		Array<{ domain: string; items: SampleDataset[] }>
+	>((groups, sample) => {
+		const group = groups.find((g) => g.domain === sample.domain);
+		if (group) group.items.push(sample);
+		else groups.push({ domain: sample.domain, items: [sample] });
+		return groups;
+	}, []);
+
+	/**
+	 * The preview itself, without the box it sits in.
+	 *
+	 * Two layouts need it: beside the list when browsing samples, and below the
+	 * card when the user brought their own file. Sharing one definition keeps the
+	 * Excel join-key picker from existing in only one of them.
+	 */
+	const previewPane =
+		isDataLoaded && previewRows.length > 0 && datasetFormat !== "dicom" ? (
+			<>
+				<Typography variant="h6" sx={{ mb: 2 }}>
+					Dataset Preview: {datasetName}
+				</Typography>
+				{datasetFormat === "image" ? (
+					// An image has no rows to tabulate — show the picture itself.
+					<ImagePreview caption="Selected image — rendered locally, never uploaded from the browser" />
+				) : (
+					<DatasetPreview format={datasetFormat} rows={previewRows} sheets={datasetSheets} />
+				)}
+
+				{isMultiSheetExcel && (
+					<Box sx={{ mt: 2, maxWidth: 480 }}>
+						<Autocomplete
+							multiple
+							size="small"
+							options={joinKeyOptions}
+							value={joinKeys}
+							onChange={(_e, value) => handleJoinKeysChange(value)}
+							renderInput={(params) => (
+								<TextField
+									{...params}
+									label="Join key(s) across sheets"
+									placeholder="Select column(s)"
+									helperText="These sheets will be joined by the backend on the selected column(s). Leave empty to let the backend auto-detect a key."
+								/>
+							)}
+							renderTags={(value, getTagProps) =>
+								value.map((option, index) => (
+									<Chip size="small" label={option} {...getTagProps({ index })} />
+								))
+							}
+						/>
+					</Box>
+				)}
+			</>
+		) : null;
+
 	return (
 		<>
 			<CardHeader title="Where is your data?" />
 
-			<div className="formComponent">
-				<Box sx={{ mb: 2 }}>
-					<RadioGroup
-						value={dataSourceMode}
-						onChange={(e) => setDataSourceMode(e.target.value as DataSourceMode)}
-					>
-						{DATA_SOURCE_OPTIONS.map((option) => (
-							<FormControlLabel
-								key={option.value}
-								value={option.value}
-								control={<Radio />}
-								sx={{ alignItems: "flex-start", mb: 0.75, "& .MuiRadio-root": { pt: 0.5 } }}
-								label={
-									<Box sx={{ py: 0.25 }}>
-										<Typography variant="body2" component="span" fontWeight={600}>
-											{option.label}
-										</Typography>
-										<Typography
-											variant="caption"
-											color="text.secondary"
-											sx={{ display: "block", lineHeight: 1.35 }}
-										>
-											{option.helper}
-										</Typography>
-									</Box>
-								}
-							/>
-						))}
-					</RadioGroup>
-					<Alert severity="info" icon={<CloudQueueIcon fontSize="inherit" />} sx={{ mt: 1.5 }}>
-						<strong>For very large datasets use the cloud option.</strong> A local upload is
-						encrypted and chunked in this browser, so it is capped at{" "}
-						{formatFileSize(LARGEST_DIRECT_UPLOAD)} — and less for some formats. Data already
-						in cloud storage is read by the secure environment itself and has no such limit.
-					</Alert>
-				</Box>
-
-				{dataSourceMode === "upload" && (
-					<FileUploader onFileLoad={handleFileLoad} onError={handleError} />
-				)}
-
-				{dataSourceMode === "direct" && (
-					<Box>
-						<Box
-							sx={{
-								border: "1.5px dashed",
-								borderColor: isDark ? "rgba(45,212,167,0.45)" : "#c7d2fe",
-								borderRadius: 2,
-								p: 3,
-								textAlign: "center",
-								background: isDark ? "rgba(14,20,32,0.55)" : "#f8faff",
-							}}
-						>
-							<Button
-								variant="contained"
-								component="label"
-								startIcon={<CloudUploadIcon />}
-								disabled={isSampleLoading}
-							>
-								{isSampleLoading ? "Reading…" : "Choose dataset file"}
-								<input
-									type="file"
-									hidden
-									accept={DIRECT_ACCEPT}
-									onChange={(e) => {
-										const file = e.target.files?.[0];
-										// Reset so re-picking the same file fires onChange again.
-										e.target.value = "";
-										if (file) void handleDirectFileSelect(file);
-									}}
-								/>
-							</Button>
-							<Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.5 }}>
-								{DIRECT_FORMATS.map(
-									(f) =>
-										`${FORMAT_LABEL[f] ?? f.toUpperCase()} ${formatFileSize(
-											direct_upload.maxBytesByFormat[f]
-										)}`
-								).join(" · ")}
-							</Typography>
-						</Box>
-
-						{directFileInfo && (
-							<Alert severity="success" sx={{ mt: 2 }}>
-								<strong>{directFileInfo.name}</strong> ({formatFileSize(directFileInfo.size)})
-								{directFileInfo.estimatedRows !== null && (
-									<>
-										{" · "}
-										{formatEstimatedRows(directFileInfo.estimatedRows, directFileInfo.exactRows)} rows
-									</>
-								)}
-								<Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
-									{/* Only CSV and JSON preview from a head slice. Excel is a zip
-									    container and DICOM/image have a single header to parse, so
-									    those are read whole — claiming otherwise would be false. */}
-									{datasetFormat === "csv" || datasetFormat === "json"
-										? `Only the first ${formatFileSize(
-												direct_upload.previewBytes
-										  )} was read for this preview. `
-										: ""}
-									The file is encrypted and uploaded at the Encryption step, once the
-									secure environment has been attested.
-								</Typography>
-							</Alert>
-						)}
-
-						<Alert severity="info" sx={{ mt: 2 }}>
-							The anonymised result is encrypted with a key that never leaves this browser and
-							is kept only long enough for you to download it.{" "}
-							<strong>Download it before closing this tab</strong> — it cannot be recovered
-							afterwards.
-						</Alert>
-					</Box>
-				)}
-
-				{dataSourceMode === "existing" && (
-					<Box>
-						{isSampleLoading ? (
+			{/* Not `.formComponent` — that class caps its content at 860px and
+			    centers it, which was fine for a column of text fields but
+			    squeezes and re-centers the wide 3-box chooser below. */}
+			<div>
+				<Box sx={{ mb: 3 }}>
+					{stage === "browse" ? (
+						<Box>
 							<Box
 								sx={{
-									display: "grid",
-									gridTemplateColumns: "repeat(3, 1fr)",
-									gap: 1.5,
-									"@media (max-width: 700px)": { gridTemplateColumns: "repeat(2, 1fr)" },
-									"@media (max-width: 440px)": { gridTemplateColumns: "1fr" },
+									display: "flex",
+									alignItems: "center",
+									justifyContent: "space-between",
+									flexWrap: "wrap",
+									gap: 2,
+									mb: 3,
 								}}
 							>
-								{Array.from({ length: 6 }).map((_, i) => (
-									<Box
-										key={i}
-										sx={{ border: "1.5px solid #e0e0e0", borderRadius: 2, p: 1.5 }}
-									>
-										<Skeleton variant="text" width="65%" height={18} sx={{ mb: 0.5 }} />
-										<Skeleton variant="rounded" width={58} height={18} sx={{ mb: 0.75, borderRadius: 10 }} />
-										<Skeleton variant="text" width="92%" height={13} />
-										<Skeleton variant="text" width="70%" height={13} />
-									</Box>
-								))}
-							</Box>
-						) : (
-							<>
-								<Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-									{isDPFlow
-										? "Select a dataset — each one comes pre-configured to demonstrate one differentially private query."
-										: "Select a dataset — the Data URLs page will be pre-filled automatically."}
-								</Typography>
-								{/* One format means one chip plus "All", which says nothing. */}
-								{formatFilterOptions.length > 1 && (
-									<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mb: 2 }}>
-										<Chip
-											label={`All (${visibleSampleDatasets.length})`}
-											size="small"
-											onClick={() => setFormatFilter("all")}
-											color={formatFilter === "all" ? "primary" : "default"}
-											variant={formatFilter === "all" ? "filled" : "outlined"}
-										/>
-										{formatFilterOptions.map((opt) => (
-											<Chip
-												key={opt.value}
-												label={`${opt.label} (${opt.count})`}
-												size="small"
-												onClick={() => setFormatFilter(opt.value)}
-												color={formatFilter === opt.value ? "primary" : "default"}
-												variant={formatFilter === opt.value ? "filled" : "outlined"}
-											/>
-										))}
-									</Box>
-								)}
-
-								<Box
-									sx={{
-										display: "grid",
-										gridTemplateColumns: "repeat(3, 1fr)",
-										gap: 1.5,
-										"@media (max-width: 700px)": { gridTemplateColumns: "repeat(2, 1fr)" },
-										"@media (max-width: 440px)": { gridTemplateColumns: "1fr" },
+								<Box>
+									<Typography variant="h6" fontWeight={700}>
+										{dataSourceMode === "existing" ? "Sample datasets" : "Your dataset"}
+									</Typography>
+									<Typography variant="body2" color="text.secondary">
+										{dataSourceMode === "existing"
+											? isDPFlow
+												? "Each one is pre-configured to demonstrate one differentially private query. Pick one to preview it."
+												: "Pick one to preview it — the Data URLs page is then pre-filled automatically."
+											: "Check the columns below, then continue."}
+									</Typography>
+								</Box>
+								<CustomButton
+									startIcon={<ArrowBackIcon />}
+									onClick={() => {
+										setStage("choose");
+										if (dataSourceMode === "existing") handleChangeSample();
 									}}
 								>
-									{filteredSampleDatasets.map((sample) => {
-										const selected = selectedSampleId === sample.id;
-										return (
+									Choose a different source
+								</CustomButton>
+							</Box>
+
+							{dataSourceMode === "existing" && (
+								<Box
+									sx={{
+										display: "flex",
+										flexDirection: { xs: "column", md: "row" },
+										alignItems: "flex-start",
+										gap: 3,
+									}}
+								>
+									{/* Left: the list. Fixed width and its own scroll, so twelve
+									    samples never push the preview off the screen. */}
+									<Box
+										sx={{
+											flex: { md: "0 0 290px" },
+											width: { xs: "100%", md: 290 },
+											border: "1px solid",
+											borderColor: isDark ? "rgba(28,42,62,0.8)" : "#e2e8f0",
+											borderRadius: "14px",
+											background: isDark ? "rgba(14,20,32,0.55)" : "#fff",
+											p: 1,
+										}}
+									>
+										{formatFilterOptions.length > 1 && (
 											<Box
-												key={sample.id}
-												onClick={() => handleSelectSample(sample)}
 												sx={{
-													border: selected
-														? `2px solid ${isDark ? "#2dd4a7" : "#4f46e5"}`
-														: `1.5px solid ${isDark ? "rgba(28,42,62,0.8)" : "#e0e0e0"}`,
-													borderRadius: 2,
-													p: 1.5,
-													cursor: "pointer",
-													background: selected
-														? (isDark ? "rgba(45,212,167,0.10)" : "#eef2ff")
-														: (isDark ? "rgba(14,20,32,0.55)" : "#fff"),
-													boxShadow: selected
-														? (isDark ? "0 2px 14px rgba(45,212,167,0.2)" : "0 2px 14px rgba(79,70,229,0.2)")
-														: (isDark ? "0 1px 3px rgba(0,0,0,0.2)" : "0 1px 3px rgba(0,0,0,0.08)"),
-													transform: selected ? "translateY(-2px)" : "translateY(0)",
-													transition: "border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease",
-													willChange: "border-color, background-color, box-shadow, transform",
-													"&:hover": {
-														borderColor: isDark ? "#2dd4a7" : "#4f46e5",
-														background: selected
-															? (isDark ? "rgba(45,212,167,0.12)" : "#e0e7ff")
-															: (isDark ? "rgba(45,212,167,0.05)" : "#f8faff"),
-														boxShadow: selected
-															? (isDark ? "0 2px 14px rgba(45,212,167,0.22)" : "0 2px 14px rgba(79,70,229,0.22)")
-															: (isDark ? "0 2px 10px rgba(45,212,167,0.12)" : "0 2px 10px rgba(79,70,229,0.12)"),
-														transform: "translateY(-2px)",
-													},
-													"&:active": {
-														transform: "translateY(0)",
-													},
+													display: "flex",
+													flexWrap: "wrap",
+													gap: 0.5,
+													p: 0.75,
+													mb: 0.5,
+													borderBottom: "1px solid",
+													borderColor: isDark ? "rgba(28,42,62,0.8)" : "#eef2f6",
 												}}
 											>
-												<Typography
-													variant="subtitle2"
-													fontWeight={600}
-													sx={{ fontSize: "0.82rem", mb: 0.5 }}
-												>
-													{sample.name}
-												</Typography>
-												<Box sx={{ display: "flex", gap: 0.5, mb: 0.75, flexWrap: "wrap" }}>
-													{sample.dpQuery && (
-														<Chip
-															label={DP_QUERY_BADGE[sample.dpQuery].label}
-															size="small"
-															color={DP_QUERY_BADGE[sample.dpQuery].color}
-															sx={{ height: 18, fontSize: "0.68rem", fontWeight: 600 }}
-														/>
-													)}
+												<Chip
+													label={`All (${visibleSampleDatasets.length})`}
+													size="small"
+													onClick={() => setFormatFilter("all")}
+													color={formatFilter === "all" ? "primary" : "default"}
+													variant={formatFilter === "all" ? "filled" : "outlined"}
+													sx={{ height: 22, fontSize: "0.7rem" }}
+												/>
+												{formatFilterOptions.map((opt) => (
 													<Chip
-														label={sample.domain}
+														key={opt.value}
+														icon={formatMeta(opt.value).icon as ReactElement}
+														label={`${opt.label} (${opt.count})`}
 														size="small"
-														color={DOMAIN_COLOR[sample.domain] ?? "default"}
-														sx={{ height: 18, fontSize: "0.68rem" }}
+														onClick={() => setFormatFilter(opt.value)}
+														variant={formatFilter === opt.value ? "filled" : "outlined"}
+														/* Same hue as the format's chip on every row it filters
+														   to, filled when active so the control still reads as
+														   pressed rather than merely coloured. */
+														sx={{
+															height: 22,
+															fontSize: "0.7rem",
+															fontWeight: 600,
+															...(formatFilter === opt.value
+																? {
+																		background: formatMeta(opt.value).color,
+																		color: "#fff",
+																		"&:hover": { background: formatMeta(opt.value).color },
+																  }
+																: {
+																		color: formatMeta(opt.value).color,
+																		borderColor: `${formatMeta(opt.value).color}59`,
+																  }),
+															"& .MuiChip-icon": { fontSize: 13, color: "inherit" },
+														}}
 													/>
-													<Chip
-														label={FORMAT_LABEL[sample.format ?? "csv"]}
-														size="small"
-														variant="outlined"
-														sx={{ height: 18, fontSize: "0.68rem" }}
-													/>
-												</Box>
-												<Typography
-													variant="caption"
-													color="text.secondary"
-													display="block"
-													sx={{ lineHeight: 1.35 }}
-												>
-													{sample.description}
-												</Typography>
+												))}
 											</Box>
-										);
-									})}
-								</Box>
+										)}
+										<Box sx={{ maxHeight: 520, overflowY: "auto", pr: 0.5 }}>
+											{isSampleLoading
+												? Array.from({ length: 8 }).map((_, i) => (
+													<Box key={i} sx={{ px: 1.25, py: 1 }}>
+														<Skeleton variant="text" width="70%" height={16} />
+														<Skeleton variant="text" width="90%" height={12} />
+													</Box>
+												  ))
+												: samplesByDomain.map((group) => (
+													<Box key={group.domain} sx={{ mb: 1 }}>
+														{/* Sticky so the heading of the run you are scrolling
+														    through stays named, and in the domain's own colour so
+														    the runs are told apart before they are read. */}
+														<Box
+															sx={{
+																position: "sticky",
+																top: 0,
+																zIndex: 1,
+																display: "flex",
+																alignItems: "center",
+																gap: 0.6,
+																px: 1.25,
+																py: 0.4,
+																color: domainMeta(group.domain).color,
+																background: isDark ? "rgba(14,20,32,0.97)" : "#fff",
+																"& svg": { fontSize: 15 },
+															}}
+														>
+															{domainMeta(group.domain).icon}
+															<Typography
+																variant="overline"
+																sx={{
+																	fontSize: "0.65rem",
+																	fontWeight: 700,
+																	letterSpacing: "0.08em",
+																	lineHeight: 1.6,
+																	color: "inherit",
+																}}
+															>
+																{group.domain} ({group.items.length})
+															</Typography>
+															{/* Hairline in the same hue, so the group reads as a band. */}
+															<Box
+																sx={{
+																	flex: 1,
+																	height: "1px",
+																	background: `${domainMeta(group.domain).color}33`,
+																}}
+															/>
+														</Box>
+														{group.items.map((sample) => (
+															<Box
+																key={sample.id}
+																onClick={() => void handleSelectSample(sample)}
+																sx={sampleRowSx(
+																	isDark,
+																	selectedSampleId === sample.id,
+																	domainMeta(group.domain).color
+																)}
+															>
+																<Box
+																	sx={{
+																		display: "flex",
+																		alignItems: "center",
+																		gap: 0.75,
+																	}}
+																>
+																	<Typography
+																		variant="subtitle2"
+																		fontWeight={600}
+																		sx={{
+																			fontSize: "0.82rem",
+																			flex: 1,
+																			minWidth: 0,
+																			overflow: "hidden",
+																			textOverflow: "ellipsis",
+																			whiteSpace: "nowrap",
+																		}}
+																	>
+																		{sampleShortName(sample)}
+																	</Typography>
+																	<Chip
+																		icon={formatMeta(sample.format).icon as ReactElement}
+																		label={FORMAT_LABEL[sample.format ?? "csv"]}
+																		size="small"
+																		variant="outlined"
+																		sx={{
+																			height: 19,
+																			fontSize: "0.62rem",
+																			fontWeight: 600,
+																			flexShrink: 0,
+																			color: formatMeta(sample.format).color,
+																			borderColor: `${formatMeta(sample.format).color}59`,
+																			background: `${formatMeta(sample.format).color}14`,
+																			"& .MuiChip-icon": {
+																				fontSize: 12,
+																				ml: 0.5,
+																				mr: -0.25,
+																				color: "inherit",
+																			},
+																		}}
+																	/>
+																</Box>
+																{sample.dpQuery && (
+																	<Chip
+																		label={DP_QUERY_BADGE[sample.dpQuery].label}
+																		size="small"
+																		color={DP_QUERY_BADGE[sample.dpQuery].color}
+																		sx={{ height: 17, fontSize: "0.62rem", fontWeight: 600, mt: 0.4 }}
+																	/>
+																)}
+																{/* Two lines at most: the full sentence is in the
+																    preview pane beside it. */}
+																<Typography
+																	variant="caption"
+																	color="text.secondary"
+																	sx={{
+																		display: "-webkit-box",
+																		WebkitLineClamp: 2,
+																		WebkitBoxOrient: "vertical",
+																		overflow: "hidden",
+																		lineHeight: 1.3,
+																	}}
+																>
+																	{sample.description}
+																</Typography>
+															</Box>
+														))}
+													</Box>
+												  ))}
+										</Box>
+									</Box>
 
-								{selectedSampleId && (
-									<Alert severity="success" sx={{ mt: 2 }}>
-										<strong>
-											{visibleSampleDatasets.find((s) => s.id === selectedSampleId)?.name}
-										</strong>{" "}
-										selected — Data URLs will be pre-filled on the next page.
+									{/* Right: whatever the selected row is. */}
+									<Box sx={{ flex: 1, minWidth: 0, width: "100%" }} ref={previewRef}>
+										{previewPane ??
+											(isSampleLoading ? (
+												<Box>
+													<Skeleton variant="text" width="40%" height={28} sx={{ mb: 2 }} />
+													<Skeleton variant="rounded" height={320} />
+												</Box>
+											) : datasetFormat === "dicom" && selectedSampleId ? (
+												<Alert severity="info">
+													DICOM tags are shown with the image itself on the next step,
+													where they can be read alongside the pixel data they describe.
+												</Alert>
+											) : (
+												<Alert severity="info">
+													Pick a dataset on the left to preview it here.
+												</Alert>
+											))}
+									</Box>
+								</Box>
+							)}
+						</Box>
+					) : (
+						<>
+						<Box
+							sx={{
+								display: "flex",
+								flexWrap: "wrap",
+								justifyContent: "flex-start",
+								gap: 2.5,
+								mt: 4,
+								mb: 2,
+							}}
+						>
+							{/* Box 1 — local file straight to the enclave */}
+							<Box sx={sourceBoxSx(isDark, dataSourceMode === "direct", SOURCE_BOX_ACCENT.direct)}>
+								<Box sx={sourceIconWrapSx(SOURCE_BOX_ACCENT.direct)}>
+									{SOURCE_BOX_ICON.direct}
+								</Box>
+								<Typography variant="subtitle1" fontWeight={700} sx={{ mb: 0.5 }}>
+									{DATA_SOURCE_OPTIONS[0].label}
+								</Typography>
+								<Typography variant="body2" color="text.secondary" sx={{ mb: 2, flexGrow: 1 }}>
+									{DATA_SOURCE_OPTIONS[0].helper}
+								</Typography>
+
+								{dataSourceMode === "direct" && directFileInfo && (
+									<Alert severity="success" sx={{ mb: 2 }}>
+										<strong>{directFileInfo.name}</strong> ({formatFileSize(directFileInfo.size)})
+										{directFileInfo.estimatedRows !== null && (
+											<>
+												{" · "}
+												{formatEstimatedRows(directFileInfo.estimatedRows, directFileInfo.exactRows)} rows
+											</>
+										)}
+										<Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
+											{datasetFormat === "csv" || datasetFormat === "json"
+												? `Only the first ${formatFileSize(direct_upload.previewBytes)} was read for this preview. `
+												: ""}
+											The file is encrypted and uploaded at the Encryption step, once the
+											secure environment has been attested.
+										</Typography>
 									</Alert>
 								)}
-							</>
-						)}
-					</Box>
-				)}
+								{dataSourceMode === "direct" && (
+									<Alert severity="info" sx={{ mb: 2 }}>
+										The anonymised result is encrypted with a key that never leaves this
+										browser and is kept only long enough for you to download it.{" "}
+										<strong>Download it before closing this tab</strong> — it cannot be
+										recovered afterwards.
+									</Alert>
+								)}
+
+								{/* Caption above, button last — the three cards only line their
+								    buttons up on one row if nothing follows them. */}
+								<Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.5 }}>
+									{DIRECT_FORMATS.map(
+										(f) =>
+											`${FORMAT_LABEL[f] ?? f.toUpperCase()} ${formatFileSize(
+												direct_upload.maxBytesByFormat[f]
+											)}`
+									).join(" · ")}
+								</Typography>
+								<Button
+									variant="contained"
+									component="label"
+									className="wizard-cta-btn"
+									startIcon={<CloudUploadIcon />}
+									disabled={isSampleLoading}
+									/*
+									 * The mode is set HERE, on the click that opens the OS dialog —
+									 * not in onChange alongside the file. Switching mode runs the
+									 * reset effect, which would otherwise land AFTER
+									 * handleDirectFileSelect had enabled direct upload and wipe it.
+									 */
+									onClick={() => setDataSourceMode("direct")}
+								>
+									{isSampleLoading && dataSourceMode === "direct" ? "Reading…" : "Upload file"}
+									<input
+										type="file"
+										hidden
+										accept={DIRECT_ACCEPT}
+										onChange={(e) => {
+											const file = e.target.files?.[0];
+											// Reset so re-picking the same file fires onChange again.
+											e.target.value = "";
+											if (file) void handleDirectFileSelect(file);
+										}}
+									/>
+								</Button>
+							</Box>
+
+							{/* Box 2 — sample read for columns only, real data stays in cloud */}
+							<Box sx={sourceBoxSx(isDark, dataSourceMode === "upload", SOURCE_BOX_ACCENT.upload)}>
+								<Box sx={sourceIconWrapSx(SOURCE_BOX_ACCENT.upload)}>
+									{SOURCE_BOX_ICON.upload}
+								</Box>
+								<Typography variant="subtitle1" fontWeight={700} sx={{ mb: 0.5 }}>
+									{DATA_SOURCE_OPTIONS[1].label}
+								</Typography>
+								<Typography variant="body2" color="text.secondary" sx={{ mb: 1, flexGrow: 1 }}>
+									{DATA_SOURCE_OPTIONS[1].helper}
+								</Typography>
+								{/* The size caveat, on the card it steers you to. It used to be a
+								    paragraph of an alert under all three boxes, explaining the
+								    browser's chunked-encryption cap to a reader who has no reason
+								    to care why — only which box to pick. */}
+								<Typography
+									variant="caption"
+									fontWeight={700}
+									display="block"
+									sx={{ mb: 1.5, color: "#dc2626" }}
+								>
+									Suggested in case of huge data
+								</Typography>
+								{/* Same single-click shape as the local-file card: the button opens
+								    the picker and marks this card as the chosen source. */}
+								<FileUploader
+									variant="button"
+									onPick={() => setDataSourceMode("upload")}
+									onFileLoad={handleFileLoad}
+									onError={handleError}
+								/>
+							</Box>
+
+							{/* Box 3 — the gallery lives on its own page; this card only offers
+							    the way into it, so all three read as one kind of choice. */}
+							<Box sx={sourceBoxSx(isDark, dataSourceMode === "existing", SOURCE_BOX_ACCENT.existing)}>
+								<Box sx={sourceIconWrapSx(SOURCE_BOX_ACCENT.existing)}>
+									{SOURCE_BOX_ICON.existing}
+								</Box>
+								<Typography variant="subtitle1" fontWeight={700} sx={{ mb: 0.5 }}>
+									{DATA_SOURCE_OPTIONS[2].label}
+								</Typography>
+								<Typography variant="body2" color="text.secondary" sx={{ mb: 2, flexGrow: 1 }}>
+									{DATA_SOURCE_OPTIONS[2].helper}
+								</Typography>
+								<Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.5 }}>
+									{visibleSampleDatasets.length} datasets · browse and preview before choosing
+								</Typography>
+								<Button
+									variant="contained"
+									className="wizard-cta-btn"
+									startIcon={<DatasetOutlinedIcon />}
+									onClick={() => {
+										setDataSourceMode("existing");
+										setStage("browse");
+									}}
+								>
+									Explore datasets
+								</Button>
+							</Box>
+						</Box>
+
+						</>
+					)}
+				</Box>
 
 				{error && (
 					<Alert severity="error" sx={{ mt: 2 }}>
@@ -1253,56 +1710,18 @@ const LocalDataSelector = () => {
 				)}
 
 				{/*
+				 * Only for a file the user brought: the sample gallery shows its
+				 * preview in the pane beside the list instead.
+				 *
 				 * DICOM is excluded on purpose. Its "preview rows" are a single row of
 				 * ~30 tag keywords, which renders as one very wide, one-row table that
 				 * has to be scrolled sideways to read and tells the user nothing they
 				 * are being asked to decide here. The tags get a proper viewer on the
 				 * config step — image alongside values — which is where they matter.
 				 */}
-				{isDataLoaded && previewRows.length > 0 && datasetFormat !== "dicom" && (
-					<Container maxWidth="xl" sx={{ mt: 4 }}>
-						<Typography variant="h6" sx={{ mb: 2 }}>
-							Dataset Preview: {datasetName}
-						</Typography>
-						{datasetFormat === "image" ? (
-							// An image has no rows to tabulate — show the picture itself.
-							<ImagePreview caption="Selected image — rendered locally, never uploaded from the browser" />
-						) : (
-							<DatasetPreview
-								format={datasetFormat}
-								rows={previewRows}
-								sheets={datasetSheets}
-							/>
-						)}
-
-						{isMultiSheetExcel && (
-							<Box sx={{ mt: 2, maxWidth: 480 }}>
-								<Autocomplete
-									multiple
-									size="small"
-									options={joinKeyOptions}
-									value={joinKeys}
-									onChange={(_e, value) => handleJoinKeysChange(value)}
-									renderInput={(params) => (
-										<TextField
-											{...params}
-											label="Join key(s) across sheets"
-											placeholder="Select column(s)"
-											helperText="These sheets will be joined by the backend on the selected column(s). Leave empty to let the backend auto-detect a key."
-										/>
-									)}
-									renderTags={(value, getTagProps) =>
-										value.map((option, index) => (
-											<Chip
-												size="small"
-												label={option}
-												{...getTagProps({ index })}
-											/>
-										))
-									}
-								/>
-							</Box>
-						)}
+				{stage === "browse" && dataSourceMode !== "existing" && previewPane && (
+					<Container maxWidth="xl" sx={{ mt: 4 }} ref={previewRef}>
+						{previewPane}
 					</Container>
 				)}
 

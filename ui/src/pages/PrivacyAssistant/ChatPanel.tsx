@@ -19,6 +19,7 @@ import {
 	applyUpdate,
 	dismissUpdates,
 	getAssistantPhase,
+	getChatOpenRequest,
 	getChatFollowups,
 	getChatHistory,
 	getChatError,
@@ -45,6 +46,7 @@ const ANALYSING_PHASES = new Set(["scanning", "suggesting", "phase1_review"]);
 const ChatPanel = ({ open = true, zIndex = 1400 }: ChatPanelProps) => {
 	const dispatch = useDispatch();
 	const assistantPhase = useSelector(getAssistantPhase);
+	const chatOpenRequest = useSelector(getChatOpenRequest);
 	const sessionId = useSelector(getSessionId);
 	const chatHistory = useSelector(getChatHistory);
 	const chatFollowups = useSelector(getChatFollowups);
@@ -62,10 +64,22 @@ const ChatPanel = ({ open = true, zIndex = 1400 }: ChatPanelProps) => {
 	const fallbackSessionId = useMemo(() => generateUUID(), []);
 	const effectiveSessionId = sessionId ?? fallbackSessionId;
 
-	// Auto-expand when scan completes
+	/*
+	 * No auto-expand when the scan completes.
+	 *
+	 * The panel is a fixed drawer on the right, and the results it would open
+	 * over are the assistant dialog — including the derived-column warnings and
+	 * notes that sit in that dialog's right-hand column. Every route into the
+	 * chat now asks for it explicitly ("Ask assistant", the per-column chips),
+	 * so opening it unbidden only cost the user the results they just waited for.
+	 */
+
+	// "Ask assistant", from wherever it is pressed. The panel is mounted once
+	// at the router, so the request arrives through the store rather than as a
+	// prop from whichever view holds the button.
 	useEffect(() => {
-		if (hasScanSession) setMinimized(false);
-	}, [hasScanSession]);
+		if (chatOpenRequest > 0) setMinimized(false);
+	}, [chatOpenRequest]);
 
 	useEffect(() => {
 		bottomRef.current?.scrollIntoView({ behavior: "smooth" });

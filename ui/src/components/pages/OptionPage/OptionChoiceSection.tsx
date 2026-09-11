@@ -1,14 +1,56 @@
 import { Box, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
-import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
+import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import NoAccountsIcon from "@mui/icons-material/NoAccounts";
-import { choiceArrowsSvgStyle, choiceSectionSx } from "./optionPage.styles";
+import QueryStatsIcon from "@mui/icons-material/QueryStats";
+import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
+import {
+	choiceBoxSx,
+	choiceBulletListSx,
+	choiceGridSx,
+	choiceIconWrapSx,
+} from "./optionPage.styles";
 
 type OptionChoiceSectionProps = {
 	onAnonymisation: () => void;
 	onDifferentialPrivacy: () => void;
 };
+
+const ACCENT_ANONYMISATION = "#2563eb";
+const ACCENT_DP = "#0b7f66";
+
+const CHOICES = [
+	{
+		id: "anonymisation",
+		icon: <NoAccountsIcon />,
+		accent: ACCENT_ANONYMISATION,
+		title: "Anonymise Raw Datasets",
+		description:
+			"De-identify sensitive datasets record by record — mask, hash, suppress or generalise identifying fields while keeping the data usable for analysis.",
+		bullets: [
+			"Masking, hashing & pseudonymisation of identifiers",
+			"K-anonymisation & format-preserving encryption",
+			"Runs inside an attested secure enclave",
+			"Best for sharing usable, row-level datasets",
+		],
+		buttonLabel: "Proceed with Anonymisation",
+	},
+	{
+		id: "differential-privacy",
+		icon: <QueryStatsIcon />,
+		accent: ACCENT_DP,
+		title: "Anonymise Dataset Statistics",
+		description:
+			"Release safe aggregate insights — counts, means, histograms — by adding calibrated statistical noise, so no single record can ever be identified from the output.",
+		bullets: [
+			"Noised counts, means & histograms per query",
+			"Epsilon-controlled privacy budget",
+			"Runs inside an attested secure enclave",
+			"Best for safe aggregate statistics & analytics",
+		],
+		buttonLabel: "Proceed with Differential Privacy",
+	},
+] as const;
 
 const OptionChoiceSection = ({
 	onAnonymisation,
@@ -16,71 +58,87 @@ const OptionChoiceSection = ({
 }: OptionChoiceSectionProps) => {
 	const theme = useTheme();
 	const isDark = theme.palette.mode === "dark";
+
+	const handlers: Record<(typeof CHOICES)[number]["id"], () => void> = {
+		anonymisation: onAnonymisation,
+		"differential-privacy": onDifferentialPrivacy,
+	};
+
 	return (
 		<>
-			<Box textAlign="center" mb={4}>
-				<Typography variant="h5" fontWeight="bold" sx={{ color: isDark ? "text.primary" : "#1e3a8a" }}>
-					Choose a{" "}
-					<Box component="span" sx={{ color: "#f59e0b" }}>
-						De-identification{" "}
-					</Box>
-					Technique
+			<Box mb={5}>
+				<Typography
+					variant="h4"
+					fontWeight="bold"
+					sx={{ color: isDark ? "text.primary" : "#1e3a8a" }}
+				>
+					How do you want to protect your data?
 				</Typography>
 			</Box>
 
-			<Box sx={choiceSectionSx}>
-				<svg
-					style={choiceArrowsSvgStyle}
-					viewBox="0 0 1260 70"
-					preserveAspectRatio="none"
-				>
-					<defs>
-						<marker
-							id="headingArrow"
-							markerWidth="10"
-							markerHeight="10"
-							refX="6"
-							refY="3"
-							orient="auto"
-							markerUnits="strokeWidth"
+			<Box sx={choiceGridSx}>
+				{CHOICES.map((choice) => (
+					<Box key={choice.id} sx={choiceBoxSx(isDark, choice.accent)}>
+						<Box sx={choiceIconWrapSx(choice.accent)}>
+							{choice.icon}
+						</Box>
+						<Typography
+							variant="h5"
+							fontWeight={700}
+							sx={{ color: isDark ? "text.primary" : "#0f172a" }}
 						>
-							<path d="M0,0 L0,6 L9,3 z" fill="#64748b" />
-						</marker>
-					</defs>
-					<line x1="630" y1="27" x2="630" y2="46" stroke="#64748b" strokeWidth="2.2" />
-					<polyline
-						points="630,46 409,46 409,70"
-						fill="none"
-						stroke="#64748b"
-						strokeWidth="2.2"
-						markerEnd="url(#headingArrow)"
-					/>
-					<polyline
-						points="630,46 890,46 890,70"
-						fill="none"
-						stroke="#64748b"
-						strokeWidth="2.2"
-						markerEnd="url(#headingArrow)"
-					/>
-				</svg>
-				<CustomButton
-					className="arch-choice-btn"
-					startIcon={<NoAccountsIcon />}
-					onClick={onAnonymisation}
-				>
-					Anonymisation
-				</CustomButton>
-				<CustomButton
-					className="arch-choice-btn"
-					startIcon={<AdminPanelSettingsIcon />}
-					onClick={onDifferentialPrivacy}
-				>
-					Differential Privacy
-				</CustomButton>
+							{choice.title}
+						</Typography>
+						<Typography
+							sx={{
+								mt: 1.5,
+								color: isDark ? "text.secondary" : "#475569",
+								lineHeight: 1.6,
+							}}
+						>
+							{choice.description}
+						</Typography>
+						<Box component="ul" sx={choiceBulletListSx}>
+							{choice.bullets.map((bullet) => (
+								<Box
+									component="li"
+									key={bullet}
+									sx={{
+										display: "flex",
+										alignItems: "flex-start",
+										gap: "10px",
+										color: isDark
+											? "text.secondary"
+											: "#334155",
+									}}
+								>
+									<CheckCircleOutlineIcon
+										sx={{
+											fontSize: 20,
+											mt: "1px",
+											color: choice.accent,
+										}}
+									/>
+									<Typography component="span">
+										{bullet}
+									</Typography>
+								</Box>
+							))}
+						</Box>
+						<Box mt={4} textAlign="center">
+							<CustomButton
+								className="wizard-cta-btn"
+								onClick={handlers[choice.id]}
+								color={choice.accent}
+							>
+								{choice.buttonLabel}
+							</CustomButton>
+						</Box>
+					</Box>
+				))}
 			</Box>
 		</>
 	);
 };
 
 export default OptionChoiceSection;
-

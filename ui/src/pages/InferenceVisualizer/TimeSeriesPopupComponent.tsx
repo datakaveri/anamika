@@ -2,6 +2,8 @@
 //
 
 import ReactEcharts from "echarts-for-react";
+import { useTheme } from "@mui/material/styles";
+import { chartInk } from "@/components/ReusableComponents/Echarts/chartTheme";
 
 interface Props {
 	data: object;
@@ -21,7 +23,12 @@ const TimeSeriesPopupComponent = ({ data }: Props) => {
 		}
 	});
 
+	const ink = chartInk(useTheme().palette.mode === "dark");
+
 	const option: echarts.EChartsOption = {
+		// Reaches every label echarts draws for itself; the axis titles in
+		// `graphic` below set it again because they are drawn, not themed.
+		textStyle: { color: ink },
 		xAxis: {
 			splitLine: {
 				show: false,
@@ -58,7 +65,7 @@ const TimeSeriesPopupComponent = ({ data }: Props) => {
 				left: "center",
 				top: "bottom",
 				style: {
-					fill: "#333",
+					fill: ink,
 					overflow: "break",
 					text: "Epsilon",
 					font: "12px Microsoft YaHei",
@@ -70,7 +77,7 @@ const TimeSeriesPopupComponent = ({ data }: Props) => {
 				left: "left",
 				top: "center",
 				style: {
-					fill: "#333",
+					fill: ink,
 					overflow: "break",
 					text: "Mean Absolute Error",
 					font: "12px Microsoft YaHei",

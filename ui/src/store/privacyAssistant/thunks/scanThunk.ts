@@ -25,7 +25,7 @@ const withSampleNote = (result: Phase1Result, sample: CsvScanSample): Phase1Resu
 		...result,
 		notes: [
 			...(result.notes ?? []),
-			`This dataset was too large to send in full, so the analysis is based on the first ${rows} rows of ${total}. Columns whose values only vary later in the file may be judged on an incomplete picture.`,
+			`Only a preview sample is sent to keep the scan fast, so the analysis is based on the first ${rows} rows of ${total}. Columns whose values only vary later in the file may be judged on an incomplete picture.`,
 		],
 	};
 };
@@ -38,8 +38,8 @@ export const scanCsvApi = async (file: File): Promise<Phase1Result> => {
 		return { ...base, session_id: `${prefix}-${Date.now()}` };
 	}
 
-	// The enclave rejects a /privacy/scan body over 40 MB, so a larger dataset is
-	// cut to a head sample first. The caps live in environments.privacy_scan; the
+	// Every scan is cut to a small head sample first, regardless of file size, to
+	// keep the round trip fast. The caps live in environments.privacy_scan; the
 	// cut itself is in utils/headPreview and never parses the whole file.
 	const sample = await buildCsvScanSample(
 		file,

@@ -28,6 +28,14 @@ html[data-theme="dark"] {
   -webkit-backdrop-filter: blur(18px) saturate(1.2) !important;
 }
 
+/* The sticky Back/Next footer. It is on every step of the wizard, pinned to the
+   bottom of the viewport, and its light fill is near-white at 85% — which made
+   it the brightest thing on screen in dark mode on every page at once. */
+[data-theme="dark"] .buttons {
+  background: rgba(9, 13, 22, 0.85) !important;
+  border-top-color: var(--line) !important;
+}
+
 /* Form cards */
 [data-theme="dark"] .formComponent {
   background: var(--panel) !important;
@@ -67,6 +75,42 @@ html[data-theme="dark"] {
   border-color: var(--line) !important;
 }
 
+/* The rules above set only `color`; Navbar.scss also gives the icon button a
+   translucent-WHITE fill, which reads as a lit pill around the theme toggle —
+   the one control guaranteed to be looked at in dark mode. Same for the four
+   hover fills. */
+[data-theme="dark"] .navbar-icon-button {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  border-color: var(--line) !important;
+}
+
+[data-theme="dark"] .navbar-icon-button:hover,
+[data-theme="dark"] .navbar-nav-button:hover,
+[data-theme="dark"] .navbar-reset-button:hover,
+[data-theme="dark"] .navbar-login-button:hover {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-theme="dark"] .navbar-reset-button:hover,
+[data-theme="dark"] .navbar-login-button:hover {
+  border-color: var(--fog) !important;
+}
+
+/* Navbar.scss writes the disabled state as `.navbar-nav-button.Mui-disabled`,
+   which is one class more specific than the plain `.navbar-nav-button` rule
+   above — so the dark colour above loses to it and the disabled "Downloads"
+   item lands at 1.04:1. Matching its specificity is what fixes it; the
+   `.Mui-disabled` here is doing arithmetic, not selecting anything new. */
+[data-theme="dark"] .navbar-nav-button.Mui-disabled {
+  color: rgba(221, 230, 240, 0.38) !important;
+}
+
+/* Same shape of problem, one level deeper: the scrolled navbar's own disabled
+   rule outranks even that. */
+[data-theme="dark"] .navbar-root--scrolled .navbar-nav-button.Mui-disabled {
+  color: rgba(221, 230, 240, 0.38) !important;
+}
+
 /* Homepage */
 [data-theme="dark"] .homepage-container {
   background: linear-gradient(
@@ -76,6 +120,10 @@ html[data-theme="dark"] {
     #0d1e38 80%,
     #0f2550 100%
   ) !important;
+  /* The light rule sets an inherited ink here as well as the gradient. Every
+     text child below overrides it today, but leaving near-black as the page's
+     inherited colour is a trap for the next one that doesn't. */
+  color: var(--paper) !important;
 }
 
 [data-theme="dark"] .section-title,
@@ -114,6 +162,18 @@ html[data-theme="dark"] {
 [data-theme="dark"] .secondary-cta {
   color: var(--paper) !important;
   border-color: var(--line) !important;
+}
+
+[data-theme="dark"] .secondary-cta:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* The hero keyword pills: a 40% white fill with near-black ink, which survives
+   the theme flip as a row of pale lozenges at 3.06:1. */
+[data-theme="dark"] .keyword-chip {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border-color: var(--line) !important;
+  color: var(--paper) !important;
 }
 
 /* MUI form inputs */

@@ -39,7 +39,7 @@ describe("attestation evidence", () => {
 			fingerprint: "9db23ef9514556cc",
 			codeIdentityVerified: false,
 		});
-		const row = evidence.rows.find((r) => r.label === "Your data is encrypted to");
+		const row = evidence.rows.find((r) => r.label === "Hash of Secure Environment");
 		expect(row?.value).toBe("sha256:9db23ef9514556cc");
 		expect(row?.mono).toBe(true);
 	});

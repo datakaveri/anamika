@@ -11,14 +11,31 @@
 }
 
 .attestation-status__header {
-	margin-bottom: 24px;
+	margin-bottom: 16px;
 	text-align: center;
 }
 
+.attestation-status__lede {
+	text-align: center;
+	color: #475569;
+	max-width: 640px;
+	margin: 0 auto;
+}
 
+[data-theme="dark"] .attestation-status__lede {
+	color: #94a3b8;
+}
+
+
+/* Matches every other page heading — see the MuiCardHeader override in
+ * app/MaterialTheme.tsx. This page writes its heading as plain Typography
+ * rather than a CardHeader, so it has to opt in by hand. */
 .attestation-status__title {
-	color: black;
-	font-weight: 600;
+	color: #1e3a8a;
+}
+
+[data-theme="dark"] .attestation-status__title {
+	color: #dde6f0;
 }
 
 .attestation-status__divider {
@@ -203,4 +220,39 @@
 	overflow: auto;
 	white-space: pre-wrap;
 	word-break: break-all;
+}
+
+/* ── Dark theme ──────────────────────────────────────────────────────────────
+   The light rules above lean on translucent black — rgba(0,0,0,0.02) to lift a
+   panel off the page, rgba(0,0,0,0.12) for a divider, rgba(0,0,0,0.6) for a
+   label. Every one of those inverts on a dark ground: the panels sink instead
+   of lifting, the dividers disappear, and the label column drops to 1.13:1
+   against the card. Translucent white does the same job the right way round.
+
+   This is a verification screen, so the label column matters more here than it
+   would elsewhere — it is the half of each row that says which fingerprint you
+   are looking at. */
+
+[data-theme="dark"] {
+	.attestation-status__status-section,
+	.attestation-status__claim-item,
+	.attestation-evidence__row:nth-of-type(odd) {
+		background-color: rgba(255, 255, 255, 0.03);
+	}
+
+	.attestation-status__claims-section {
+		border-top-color: var(--line);
+	}
+
+	.attestation-evidence__grid {
+		border-color: var(--line);
+	}
+
+	.attestation-evidence__label {
+		color: var(--mist);
+	}
+
+	.attestation-evidence__raw {
+		background-color: rgba(255, 255, 255, 0.04);
+	}
 }

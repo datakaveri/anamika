@@ -84,21 +84,33 @@ const removePending = (userId: string, datasetId: string) => {
 const MODE_CONFIG = {
 	no_bounds: {
 		icon: BoltIcon,
-		label: "I am a privacy expert — I can fill the parameters myself",
+		// Phrased as what each mode does, not as what it implies about the
+		// reader. "I need help" told a user choosing the recommended option
+		// that they were the one who needed it.
+		label: "Use my own parameters",
 		sub: "Runs in one pass with the k and suppression limit you set below",
 		selectedBg: "#eef2ff",
 		selectedBorder: "#5b6ef5",
 		selectedIcon: "#4f46e5",
 		selectedText: "#312e81",
+		// One of the two modes is always selected, so without a dark pair there
+		// is always a white card here. Indigo at low alpha over the panel reads
+		// as the same "this one is chosen" tint the light card gives.
+		selectedBgDark: "rgba(99, 102, 241, 0.16)",
+		selectedIconDark: "#a5b4fc",
+		selectedTextDark: "#c7d2fe",
 	},
 	two_pass: {
 		icon: ManageSearchIcon,
-		label: "I need help in filling privacy parameters",
-		sub: "Searches the parameter grid first and suggests k-optimal, then you generalise with it",
+		label: "Suggest parameters for me",
+		sub: "Searches the parameter grid first and suggests a k-optimal setting, then generalises with it",
 		selectedBg: "#eff6ff",
 		selectedBorder: "#3b82f6",
 		selectedIcon: "#1d4ed8",
 		selectedText: "#1e3a8a",
+		selectedBgDark: "rgba(59, 130, 246, 0.16)",
+		selectedIconDark: "#93c5fd",
+		selectedTextDark: "#bfdbfe",
 	},
 } as const;
 
@@ -137,6 +149,24 @@ const SKALD = () => {
 		}
 		dispatch(setSelectedCell({ k: pass1Result.k_optimal, suppression_limit: pass1Result.suppression_limit }));
 	}, [pass1Result]);
+
+	/**
+	 * Write the selected mode into the form, including the default one.
+	 *
+	 * The mode's default lives in redux but `pass` is what both the pipeline and
+	 * getRunBlockers read, and it was only ever written by a click on the mode
+	 * cards. So a user who accepted the default two-pass mode got the worst of
+	 * both: the k and suppression-limit inputs hidden (pass 1 is what chooses
+	 * them) while the Run button still refused to proceed without them.
+	 *
+	 * Only fills an absent value — a restored session or a pass-1 result may
+	 * already have put "pass2" here, and that must win.
+	 */
+	useEffect(() => {
+		if (!dataType || values?.[dataType]?.pass) return;
+		form.change(`${dataType}.pass`, passMode === "two_pass" ? "pass1" : "no_bounds");
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [dataType, passMode]);
 
 	const handlePassModeChange = (newMode: PassMode) => {
 		dispatch(setPassMode(newMode));
@@ -228,7 +258,7 @@ const SKALD = () => {
 											: isDark ? "2px solid rgba(28,42,62,0.8)" : "2px solid #e2e8f0",
 										borderRadius: 2,
 										backgroundColor: selected
-											? cfg.selectedBg
+											? isDark ? cfg.selectedBgDark : cfg.selectedBg
 											: isDark ? "rgba(18,25,38,0.7)" : "#fff",
 										transition: "border-color 0.18s, background-color 0.18s, box-shadow 0.18s",
 										boxShadow: selected ? "0 2px 12px rgba(79,70,229,0.10)" : "none",
@@ -242,7 +272,9 @@ const SKALD = () => {
 													sx={{
 														fontSize: 22,
 														flexShrink: 0,
-														color: selected ? cfg.selectedIcon : "#94a3b8",
+														color: selected
+															? isDark ? cfg.selectedIconDark : cfg.selectedIcon
+															: isDark ? "#64748b" : "#94a3b8",
 														transition: "color 0.18s",
 													}}
 												/>
@@ -250,7 +282,9 @@ const SKALD = () => {
 													variant="subtitle2"
 													sx={{
 														fontWeight: 700,
-														color: selected ? cfg.selectedText : "text.primary",
+														color: selected
+															? isDark ? cfg.selectedTextDark : cfg.selectedText
+															: "text.primary",
 														fontSize: "0.875rem",
 														lineHeight: 1.35,
 													}}
@@ -259,13 +293,25 @@ const SKALD = () => {
 												</Typography>
 												{selected && (
 													<CheckCircleIcon
-														sx={{ fontSize: 16, flexShrink: 0, color: cfg.selectedIcon, ml: "auto", mt: 0.25 }}
+														sx={{
+															fontSize: 16,
+															flexShrink: 0,
+															color: isDark ? cfg.selectedIconDark : cfg.selectedIcon,
+															ml: "auto",
+															mt: 0.25,
+														}}
 													/>
 												)}
 											</Box>
 											<Typography
 												variant="caption"
-												sx={{ color: selected ? cfg.selectedText : "text.secondary", opacity: selected ? 0.8 : 1, lineHeight: 1.4 }}
+												sx={{
+													color: selected
+														? isDark ? cfg.selectedTextDark : cfg.selectedText
+														: "text.secondary",
+													opacity: selected ? 0.8 : 1,
+													lineHeight: 1.4,
+												}}
 											>
 												{cfg.sub}
 											</Typography>

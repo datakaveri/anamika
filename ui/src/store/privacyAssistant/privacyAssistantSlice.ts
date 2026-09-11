@@ -120,6 +120,12 @@ interface PrivacyAssistantState {
 	chatLoading: boolean;
 	error: string | undefined;
 	autoOpenModal: boolean;
+	/**
+	 * Bumped to ask the globally-mounted ChatPanel to expand. A counter rather
+	 * than a boolean: the panel can be minimised again by the user, so the same
+	 * request has to be able to re-open it without a reset in between.
+	 */
+	chatOpenRequest: number;
 }
 
 const initialState: PrivacyAssistantState = {
@@ -141,6 +147,7 @@ const initialState: PrivacyAssistantState = {
 	allHierarchiesLoading: false,
 	loading: "idle",
 	autoOpenModal: false,
+	chatOpenRequest: 0,
 	chatLoading: false,
 	error: undefined,
 };
@@ -261,6 +268,9 @@ export const privacyAssistantSlice = createSlice({
 		},
 		clearAutoOpen(state) {
 			state.autoOpenModal = false;
+		},
+		requestChatOpen(state) {
+			state.chatOpenRequest += 1;
 		},
 		restoreSession(state, action: PayloadAction<SavedSession>) {
 			const s = action.payload;
@@ -440,10 +450,12 @@ export const {
 	updateHierarchy,
 	requestAutoOpen,
 	clearAutoOpen,
+	requestChatOpen,
 	restoreSession,
 	resetAssistant,
 } = privacyAssistantSlice.actions;
 
+export const getChatOpenRequest = (state: RootState) => state.privacyAssistant.chatOpenRequest;
 export const getAssistantPhase = (state: RootState) => state.privacyAssistant.assistantPhase;
 export const getSessionId = (state: RootState) => state.privacyAssistant.sessionId;
 export const getFilename = (state: RootState) => state.privacyAssistant.filename;

@@ -46,6 +46,14 @@ function App() {
 						MuiInputLabel: {
 							styleOverrides: { root: { color: "#8090a8" } },
 						},
+						// The light theme's navy heading disappears on the dark
+						// chrome; the rest of the heading treatment carries over.
+						MuiCardHeader: {
+							styleOverrides: {
+								title: { color: "#dde6f0" },
+								subheader: { color: "#8090a8" },
+							},
+						},
 					},
 				} : {}),
 			}),

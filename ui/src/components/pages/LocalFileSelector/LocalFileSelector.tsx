@@ -30,7 +30,13 @@ import {
 } from "@/store/snackbar/snackbarSlice";
 import { AppDispatch, RootState } from "@/store/store";
 import { submitJob } from "@/store/jobs/thunks/submitJob";
-import { setCurrentJob, setSubmitting, setSubmitError } from "@/store/jobs/jobsSlice";
+import {
+	setCurrentJob,
+	setSubmitting,
+	setSubmitError,
+	setRunConsented,
+	selectRunConsented,
+} from "@/store/jobs/jobsSlice";
 import { fetchAttestation } from "@/store/fleet/fleetSlice";
 import { JOB_APPLICATION, type JobApplication } from "@/types/jobTypes";
 import { setUseGeneratedConfig, setValidationError } from "@/store/fileSelection/fileSelectionSlice";
@@ -94,6 +100,7 @@ const LocalFileSelector = () => {
 	const isDPFlow = values?.operations?.includes("dp");
 	const submitError = useSelector((state: RootState) => state.jobs.submitError);
 	const isSubmitting = useSelector((state: RootState) => state.jobs.submitting);
+	const runConsented = useSelector(selectRunConsented);
 	const fleet = useSelector((state: RootState) => state.fleet);
 	const fleetStatus = fleet.status;
 	const accessToken = useSelector(selectAccessToken);
@@ -125,6 +132,10 @@ const LocalFileSelector = () => {
 	const uploadStartedAtRef = useRef<number>(0);
 	const [elapsedMs, setElapsedMs] = useState(0);
 	const [resumeRecord, setResumeRecord] = useState<PendingUploadRecord | null>(null);
+	// Auto-run must not start a fresh job while an interrupted upload is still
+	// resumable, and the scan for one is async — so it waits on this rather than
+	// racing the IndexedDB read.
+	const [resumeScanDone, setResumeScanDone] = useState(false);
 	const [resumeNotice, setResumeNotice] = useState<string | null>(null);
 	const resumeInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -257,6 +268,9 @@ const LocalFileSelector = () => {
 	 */
 	useEffect(() => {
 		if (!isDirectUpload || directUpload.status !== "idle") {
+			// Blob mode has no chunked upload to resume, so there is nothing for
+			// auto-run to wait on.
+			if (!isDirectUpload) setResumeScanDone(true);
 			return;
 		}
 		let cancelled = false;
@@ -308,7 +322,9 @@ const LocalFileSelector = () => {
 			} catch {
 				/* middleware unreachable — just don't offer a resume */
 			}
-		})();
+		})().finally(() => {
+			if (!cancelled) setResumeScanDone(true);
+		});
 
 		return () => {
 			cancelled = true;
@@ -826,6 +842,148 @@ const LocalFileSelector = () => {
 
 	const allInputsReady = Boolean(configReady && urlsReady);
 
+	/**
+	 * Start the run the user already consented to on the attestation step.
+	 *
+	 * The consent flag is one-shot and cleared before the submit is called, and
+	 * the ref guards against a second pass (StrictMode mounts every effect
+	 * twice in development) — submitting twice would create two jobs and burn a
+	 * second enclave run. Everything else here is the same gate the manual
+	 * button carries, so a state that would have left that button disabled
+	 * falls through to it instead of failing silently.
+	 */
+	const autoRunFiredRef = useRef(false);
+	// The ref is the double-fire guard; this mirrors it into render so the
+	// manual button never flashes up in the gap between consent being consumed
+	// and the upload reporting a status.
+	const [autoRunStarted, setAutoRunStarted] = useState(false);
+
+	/**
+	 * Whether to show progress instead of the full page.
+	 *
+	 * The consent flag alone is not enough. Everything the auto-run effect below
+	 * requires can be missing — a resumable upload from an interrupted run, an
+	 * attestation that has not landed, a config that is not ready — and in each
+	 * of those cases the run does NOT start. Keying the progress screen off
+	 * consent alone left the user watching a spinner with nothing behind it, and
+	 * hid the very controls that fix it: the resume offer and the submit button
+	 * both live on the full page.
+	 *
+	 * So: show progress once it has actually started, or while it is still
+	 * settling, or when it is ready to fire — and hand the page back the moment
+	 * it is blocked, cancelled or failed.
+	 */
+	const uploadInFlight =
+		directUpload.status === "preparing" ||
+		directUpload.status === "uploading" ||
+		directUpload.status === "finalizing";
+	const autoRunBlocked =
+		!allInputsReady || !fleet.middleware || Boolean(resumeRecord);
+	const autoRunSettling = fleetStatus === "loading" || !resumeScanDone;
+	const autoRunFailed =
+		Boolean(submitError) ||
+		Boolean(directUpload.error) ||
+		directUpload.status === "cancelled";
+
+	const isAutoRunning =
+		!autoRunFailed &&
+		(autoRunStarted || (runConsented && (autoRunSettling || !autoRunBlocked)));
+	useEffect(() => {
+		if (
+			!runConsented ||
+			autoRunFiredRef.current ||
+			!allInputsReady ||
+			isSubmitting ||
+			!fleet.middleware ||
+			fleetStatus === "loading" ||
+			// An interrupted upload is offered for resume instead; starting a
+			// fresh job here would strand it.
+			!resumeScanDone ||
+			resumeRecord ||
+			directUpload.status !== "idle"
+		) {
+			return;
+		}
+		autoRunFiredRef.current = true;
+		setAutoRunStarted(true);
+		dispatch(setRunConsented(false));
+		void handleSubmitJob();
+		// handleSubmitJob is recreated every render; the ref above is what makes
+		// this fire once, so it is deliberately not a dependency.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [
+		runConsented,
+		allInputsReady,
+		isSubmitting,
+		fleet.middleware,
+		fleetStatus,
+		resumeScanDone,
+		resumeRecord,
+		directUpload.status,
+		dispatch,
+	]);
+
+	/*
+	 * Auto-run shows progress, not the configuration form.
+	 *
+	 * The user consented on the attestation step; this step then creates the
+	 * job and starts streaming, and jumps to the output page as soon as it
+	 * has. Rendering the full form in the meantime made the whole page flash
+	 * past — a screen offering choices nobody was being asked to make.
+	 */
+	if (isAutoRunning) {
+		return (
+			<div className="formComponent local-file-selector__wrapper">
+				<Container maxWidth="md" sx={{ py: 6 }}>
+					<CardHeader
+						title={isDirectUpload ? "Encrypting and uploading" : "Starting your run"}
+						subheader="Your data is encrypted in this browser before it leaves it."
+					/>
+					{isDirectUpload ? (
+						<DatasetUploadProgress
+							status={directUpload.status}
+							sentBytes={directUpload.sentBytes}
+							totalBytes={directUpload.totalBytes}
+							chunkIndex={directUpload.chunkIndex}
+							totalChunks={directUpload.totalChunks}
+							error={directUpload.error}
+							elapsedMs={elapsedMs}
+							onCancel={handleCancelUpload}
+							onRetry={handleRetryUpload}
+						/>
+					) : (
+						<Box sx={{ display: "flex", alignItems: "center", gap: 2, py: 4 }}>
+							<CircularProgress size={22} />
+							<Typography variant="body2" color="text.secondary">
+								Sealing the configuration to the attested secure environment…
+							</Typography>
+						</Box>
+					)}
+					{submitError && (
+						<Alert severity="error" sx={{ mt: 2 }}>
+							{submitError}
+						</Alert>
+					)}
+
+					{/* A way back, but only while nothing is mid-flight: leaving
+					    during the stream would orphan the worker and strand a
+					    half-fed job. Cancel is the exit while it is running, and
+					    DatasetUploadProgress already offers that. */}
+					{!uploadInFlight && (
+						<Box sx={{ mt: 3 }}>
+							<CustomButton
+								startIcon={<ArrowBackIcon />}
+								onClick={() => dispatch(decrement())}
+							>
+								Previous
+							</CustomButton>
+						</Box>
+					)}
+				</Container>
+			</div>
+		);
+	}
+
 	return (
 		<div className="formComponent local-file-selector__wrapper">
 			<Container maxWidth="lg" className="local-file-selector__container">
@@ -1049,7 +1207,13 @@ const LocalFileSelector = () => {
 							</Paper>
 						)}
 
-						{allInputsReady && (
+						{/*
+						 * Hidden once an upload is in flight. `isSubmitting` goes false
+						 * again as soon as the job is created — the chunk streaming that
+						 * follows is not "submitting" — so without this the button came
+						 * back mid-upload and a second click would create a second job.
+						 */}
+						{allInputsReady && directUpload.status === "idle" && !isAutoRunning && (
 							<Box className="local-file-selector__encrypt-section">
 								{fleet.middleware ? (
 									<Alert severity="info" className="local-file-selector__attestation-warning">

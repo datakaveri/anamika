@@ -56,7 +56,14 @@ const DatasetPreview = ({ format, rows, sheets }: DatasetPreviewProps) => {
 					borderRadius: "12px",
 					border: "1px solid",
 					borderColor: "divider",
-					bgcolor: "grey.50",
+					/*
+					 * `grey.50` is a fixed #fafafa in both modes, not a themed
+					 * surface — and since the text here is inherited (text.primary,
+					 * which is near-white in dark mode) that made the JSON preview
+					 * white-on-white. `action.hover` is mode-aware and gives the
+					 * same slight lift off the card in either theme.
+					 */
+					bgcolor: "action.hover",
 					fontSize: "0.8125rem",
 					fontFamily: "monospace",
 					whiteSpace: "pre",

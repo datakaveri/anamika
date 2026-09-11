@@ -4,6 +4,8 @@ import { RootState } from "@/store/store";
 import { formatEpsilon } from "@/utils/epsTo2Decimals";
 import { useSelector } from "react-redux";
 import EpsilonSlider from "../EpsilonSlider/oneDecimalEps";
+import { useTheme } from "@mui/material/styles";
+import { chartInk } from "./chartTheme";
 
 interface LaplacianGraphProps {
 	meanSpeed?: number; // only used for mode "meanSpeed"
@@ -55,7 +57,12 @@ const LaplacianGraph = ({
 	const laplacianData = generateLaplacianData();
 
 	// Echarts configuration
+	const ink = chartInk(useTheme().palette.mode === "dark");
+
 	const option: echarts.EChartsOption = {
+		// Reaches every label echarts draws for itself; the axis titles in
+		// `graphic` below set it again because they are drawn, not themed.
+		textStyle: { color: ink },
 		xAxis: { splitLine: { show: false } },
 		yAxis: {
 			splitLine: { show: false },
@@ -103,7 +110,7 @@ const LaplacianGraph = ({
 				left: "center",
 				top: "bottom",
 				style: {
-					fill: "#333",
+					fill: ink,
 					text: "X",
 					font: "12px Microsoft YaHei",
 				},
@@ -114,7 +121,7 @@ const LaplacianGraph = ({
 				left: "left",
 				top: "center",
 				style: {
-					fill: "#333",
+					fill: ink,
 					text: "Probability Density",
 					font: "12px Microsoft YaHei",
 				},

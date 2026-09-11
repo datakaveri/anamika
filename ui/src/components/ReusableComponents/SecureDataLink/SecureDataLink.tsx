@@ -14,6 +14,8 @@ import GppGoodOutlinedIcon from "@mui/icons-material/GppGoodOutlined";
 import SpiderFlow from "@/pages/SpiderFlow";
 
 interface SecureDataLinkProps {
+	/** Overrides the default link text. */
+	label?: string;
 	/** Overrides the default reassurance under the link. */
 	note?: string;
 	sx?: SxProps<Theme>;
@@ -36,6 +38,7 @@ interface SecureDataLinkProps {
  * intercepted.
  */
 export const SecureDataLink = ({
+	label = "Know more about how your data is kept secure",
 	note = "Opens here — your run keeps going behind it.",
 	sx,
 }: SecureDataLinkProps) => {
@@ -75,7 +78,7 @@ export const SecureDataLink = ({
 					}}
 				>
 					<GppGoodOutlinedIcon sx={{ fontSize: 18 }} />
-					Know more about how your data is kept secure
+					{label}
 				</Link>
 				{note && (
 					<Typography variant="caption" sx={{ color: "text.secondary" }}>

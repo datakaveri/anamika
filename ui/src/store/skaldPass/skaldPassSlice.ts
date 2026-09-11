@@ -16,6 +16,10 @@ interface SkaldPassState {
 }
 
 const initialState: SkaldPassState = {
+	// Setting the parameters by hand is the default for now: the grid search
+	// costs a whole extra enclave pass before anything is generalised, so the
+	// mode that runs once and does what it was asked is the safer landing
+	// place. "Suggest parameters for me" stays one click away.
 	passMode: "no_bounds",
 	pass1Result: null,
 	selectedCell: null,

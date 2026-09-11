@@ -378,7 +378,7 @@ export const CharacterSelector = ({
 								<Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
 									<Box sx={{ display: "flex", alignItems: "flex-end", gap: 1 }}>
 										<FormControl size="small" sx={{ width: 140 }}>
-											<FormLabel sx={{ fontSize: "0.75rem", mb: 0.5 }}>Length</FormLabel>
+											<FormLabel sx={{ fontSize: "0.75rem", mb: 0.5 }}>Number of characters to mask</FormLabel>
 											<Select
 												value={pattern.length === "all" ? "all" : "custom"}
 												onChange={(e) => {
@@ -401,9 +401,6 @@ export const CharacterSelector = ({
 										</FormControl>
 										{pattern.length !== "all" && (
 											<Box sx={{ display: "flex", flexDirection: "column", width: 220 }}>
-												<FormLabel sx={{ fontSize: "0.75rem", mb: 0.5 }}>
-													Number of characters to mask
-												</FormLabel>
 												<TextField
 													type="number"
 													value={pattern.length ?? ""}

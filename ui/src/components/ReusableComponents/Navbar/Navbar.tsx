@@ -39,6 +39,8 @@ import {
 import JWTManagement from "@/components/ReusableComponents/JWTManagement/JWTManagement";
 import ReportIssueDialog from "@/components/ReusableComponents/ReportIssue/ReportIssueDialog";
 import cdpgLogo from "@/assets/images/CDPG.png";
+import iiscLogo from "@/assets/images/iisc-logo.png";
+import meityLogo from "@/assets/images/meity-logo.png";
 import { RootState } from "@/store/store";
 import { clearOutput } from "@/store/output/outputSlice";
 
@@ -221,15 +223,37 @@ const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
 			>
 				<Container maxWidth={false} disableGutters className="navbar-container">
 					<Toolbar disableGutters className="navbar-toolbar">
-						<Link to="/">
-							<img
-								style={{ cursor: "pointer" }}
-								onClick={handleClick}
-								className="navbarLogo"
-								src={cdpgLogo}
-								alt="CDPG_logo"
-							/>
-						</Link>
+						<Box sx={{ display: "flex", alignItems: "center", gap: { xs: 1, md: 2 } }}>
+							<Link to="/">
+								<img
+									style={{ cursor: "pointer" }}
+									onClick={handleClick}
+									className="navbarLogo"
+									src={cdpgLogo}
+									alt="CDPG_logo"
+								/>
+							</Link>
+
+							{/* The institution and the ministry behind CDPG. Hidden on
+							    phones, where three lockups leave no room for the nav. */}
+							<Box
+								sx={{
+									display: { xs: "none", md: "flex" },
+									alignItems: "center",
+									gap: 2,
+									pl: 2,
+									borderLeft: "1px solid",
+									borderColor: "divider",
+								}}
+							>
+								<img className="navbarPartnerLogo" src={iiscLogo} alt="Indian Institute of Science" />
+								<img
+									className="navbarPartnerLogo navbarPartnerLogo--wide"
+									src={meityLogo}
+									alt="Ministry of Electronics and Information Technology"
+								/>
+							</Box>
+						</Box>
 
 						<Box
 							sx={{

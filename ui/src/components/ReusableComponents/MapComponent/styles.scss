@@ -33,3 +33,22 @@ MapResetButton {
 .MapResetButton:hover {
 	background-color: white;
 }
+
+/* ── Dark theme ──────────────────────────────────────────────────────────────
+   The legend and the reset control float over the map as solid-white panels
+   with a black outline. Both are chrome, not map data, so they follow the app
+   rather than the basemap. */
+
+[data-theme="dark"] {
+	.kMapboxLegendComponent {
+		background-color: rgba(18, 25, 38, 0.94);
+		outline-color: var(--line);
+		color: var(--paper);
+	}
+
+	.MapResetButton,
+	.MapResetButton:hover {
+		background-color: rgba(18, 25, 38, 0.94);
+		color: var(--paper);
+	}
+}

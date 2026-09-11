@@ -8,6 +8,7 @@ import {
 	TableCell,
 	Alert,
 	Tooltip,
+	useTheme,
 } from "@mui/material";
 import StarIcon from "@mui/icons-material/Star";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
@@ -28,6 +29,7 @@ const ParameterGrid = ({
 	selectedCell,
 	onCellClick,
 }: ParameterGridProps) => {
+	const isDark = useTheme().palette.mode === "dark";
 	const { parameter_grid, k_optimal } = pass1Result;
 
 	const getCell = (k: number, sl: number): ParameterGridCell | undefined =>
@@ -41,12 +43,22 @@ const ParameterGrid = ({
 	const maxDm = Math.max(...dmStarValues);
 
 	const getCellBg = (cell: ParameterGridCell | undefined): string => {
-		if (!cell || !cell.feasible) return "#f0f0f0";
-		if (dmStarValues.length <= 1) return "#7f99e6";
+		if (!cell || !cell.feasible) return isDark ? "rgba(255,255,255,0.04)" : "#f0f0f0";
+		if (dmStarValues.length <= 1) return isDark ? "#2f4d86" : "#7f99e6";
 		// Lower dm_star = darker page-blue (better). Higher = lighter page-blue.
 		// Matches page gradient: #7f99e6 → #cfd7f3
+		//
+		// Dark mode runs the ramp the other way — from a deep blue up toward the
+		// page blue — so "better" stays the more saturated end while the whole
+		// grid sits below the panel it is on rather than glowing off it.
 		const ratio =
 			maxDm === minDm ? 0.5 : (cell.dm_star - minDm) / (maxDm - minDm);
+		if (isDark) {
+			const dr = Math.round(47 - ratio * 24);   // 47 → 23
+			const dg = Math.round(77 - ratio * 38);   // 77 → 39
+			const db = Math.round(134 - ratio * 60);  // 134 → 74
+			return `rgb(${dr}, ${dg}, ${db})`;
+		}
 		const r = Math.round(127 + ratio * 80);  // 127 → 207
 		const g = Math.round(153 + ratio * 62);  // 153 → 215
 		const b = Math.round(230 + ratio * 13);  // 230 → 243
@@ -102,7 +114,9 @@ const ParameterGrid = ({
 											borderLeft: isOptimalRow
 												? "4px solid #f59e0b"
 												: "4px solid transparent",
-											color: isOptimalRow ? "#b45309" : "inherit",
+											color: isOptimalRow
+												? isDark ? "#fbbf24" : "#b45309"
+												: "inherit",
 											pr: 1,
 										}}
 									>
@@ -145,7 +159,11 @@ const ParameterGrid = ({
 															: "default",
 														border: "2px solid transparent",
 														borderRadius: 1,
-														color: selected ? "#fff" : cell?.feasible ? "#1a237e" : "#bdbdbd",
+														color: selected
+															? "#fff"
+															: cell?.feasible
+																? isDark ? "#dbeafe" : "#1a237e"
+																: isDark ? "#4a5e72" : "#bdbdbd",
 														transition: "background-color 0.15s",
 														"&:hover": cell?.feasible && !selected ? { opacity: 0.82 } : {},
 														minWidth: 110,
@@ -155,7 +173,7 @@ const ParameterGrid = ({
 													{!cell || !cell.feasible ? (
 														<Typography
 															variant="caption"
-															sx={{ color: "#bdbdbd" }}
+															sx={{ color: isDark ? "#4a5e72" : "#bdbdbd" }}
 														>
 															—
 														</Typography>

@@ -2,6 +2,7 @@ import { useEffect, useContext, useMemo, useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { FormValuesContext } from '@/components/pages';
 import { incrementByAmount, decrement } from '@/store/counter/counterSlice';
+import { setRunConsented } from '@/store/jobs/jobsSlice';
 import {
 	Box,
 	Paper,
@@ -53,7 +54,7 @@ interface AttestationStatusProps {
  * with their data — draft copy, refine as needed.
  */
 const EVIDENCE_INFO: Record<string, string> = {
-	'Your data is encrypted to':
+	'Hash of Secure Environment':
 		"The public key of this verified secure environment, taken from inside its signed attestation. Your dataset is encrypted so that only the machine that proves it holds the matching private key can open it — and that private key never leaves the sealed hardware.",
 	Hardware:
 		"The confidential-computing technology that produced this attestation. It keeps the machine's memory encrypted while it runs, so the host and the cloud operator cannot read what happens inside.",
@@ -140,6 +141,7 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 	const values = useContext(FormValuesContext);
 	const isDPFlow = values?.operations?.includes('dp');
 	const [showRaw, setShowRaw] = useState(false);
+	const [showClaims, setShowClaims] = useState(false);
 
 	const fleetStatus = useSelector((state: RootState) => state.fleet.status);
 	const fleetError = useSelector((state: RootState) => state.fleet.error);
@@ -224,7 +226,18 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 		}
 	}, [isVerified, onVerificationSuccess]);
 
+	/**
+	 * This button is the run consent, not just navigation.
+	 *
+	 * Accepting the attestation and starting the run used to be two separate
+	 * screens, and the second one asked for a decision the user had already
+	 * made here. The encryption step still does the work — it creates the job,
+	 * keeps the output key and streams the dataset — but it now starts on this
+	 * click instead of asking again, so it reads as progress rather than a
+	 * second gate.
+	 */
 	const handleProceed = () => {
+		dispatch(setRunConsented(true));
 		dispatch(incrementByAmount(isDPFlow ? 9 : 8));
 	};
 
@@ -235,24 +248,52 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 	return (
 		<Box className="attestation-status__container">
 			<Paper elevation={3} className="attestation-status__paper">
+				{/*
+				  * One line, stating where the verification got to. The spinner sits
+				  * on it rather than in an alert of its own — two elements saying
+				  * "we are checking" is one too many when the point of this page is
+				  * a single yes or no.
+				  */}
 				<Box className="attestation-status__header">
-					<Typography variant="h4" component="h1" className="attestation-status__title">
-						Verify Secure Environment
-					</Typography>
+					<Box display="flex" alignItems="center" gap={1.5}>
+						{isVerifying && <CircularProgress size={22} />}
+						{/* fontWeight here rather than in the stylesheet: MUI's own h4
+						    class sets 400 and is injected after it, so a plain class
+						    selector of equal specificity loses. */}
+						<Typography
+							variant="h4"
+							component="h1"
+							fontWeight={700}
+							className="attestation-status__title"
+						>
+							{isVerified
+								? 'Secure environment verified'
+								: attestationError
+								? 'Secure environment could not be verified'
+								: 'Verifying secure environment'}
+						</Typography>
+					</Box>
 				</Box>
 
-				<Divider className="attestation-status__divider" />
+				{/*
+				  * The claim, then the way to check it, then the evidence.
+				  *
+				  * "Verified" on its own says a check passed without saying what was
+				  * checked; the walkthrough link used to sit under the fold at the
+				  * foot of the page, which is the wrong place for the one thing a
+				  * reader wants before consenting to the run.
+				  */}
+				<Typography variant="body1" className="attestation-status__lede">
+					We secure your data using the highest grade hardware protection mechanisms.
+				</Typography>
 
-				{isVerifying && (
-					<Alert severity="info" className="attestation-status__info-alert">
-						<Box display="flex" alignItems="center" gap={1.5}>
-							<CircularProgress size={18} />
-							<Typography variant="body2">
-								Fetching the attestation token and verifying its signature…
-							</Typography>
-						</Box>
-					</Alert>
-				)}
+				<SecureDataLink
+					sx={{ mt: 1.5, mb: 1 }}
+					label="Know how your data is kept with you"
+					note="Opens here — close it and carry on from this step."
+				/>
+
+				<Divider className="attestation-status__divider" />
 
 				{attestationError && (
 					<Alert severity="error" icon={<ErrorIcon />} className="attestation-status__error-alert">
@@ -272,8 +313,27 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 					</Alert>
 				)}
 
+				{/*
+				  * Everything the verification produced lives behind one control.
+				  * The page's job is to say whether the environment checked out —
+				  * the evidence grid answers a question most readers never ask, and
+				  * leading with it buried the one line that matters.
+				  */}
 				{isVerified && evidence && (
 					<>
+						<Box className="attestation-evidence__raw-toggle">
+							<CustomButton
+								endIcon={
+									<ExpandMoreIcon
+										sx={{ transform: showClaims ? 'rotate(180deg)' : 'none', transition: '0.2s' }}
+									/>
+								}
+								onClick={() => setShowClaims((v) => !v)}
+							>
+								{showClaims ? 'Hide configuration' : 'View configuration of secure environment'}
+							</CustomButton>
+						</Box>
+						<Collapse in={showClaims}>
 						<Box className="attestation-evidence__grid">
 							{evidence.rows.map((row) => (
 								<EvidenceLine key={row.label} row={row} />
@@ -302,41 +362,38 @@ export const AttestationStatus = ({ onVerificationSuccess }: AttestationStatusPr
 							</Box>
 						</Box>
 
-						<Box className="attestation-evidence__raw-toggle">
-							<CustomButton
-								endIcon={
-									<ExpandMoreIcon
-										sx={{ transform: showRaw ? 'rotate(180deg)' : 'none', transition: '0.2s' }}
-									/>
-								}
-								onClick={() => setShowRaw((v) => !v)}
-							>
-								{showRaw ? 'Hide raw claims' : 'View raw claims'}
-							</CustomButton>
-						</Box>
-						<Collapse in={showRaw}>
-							<Box component="pre" className="attestation-evidence__raw">
-								{JSON.stringify(claims ?? {}, null, 2)}
+							{/* Raw JSON nests one level deeper again: inside the claims
+							    section, for the reader who wants the token itself. */}
+							<Box className="attestation-evidence__raw-toggle">
+								<CustomButton
+									endIcon={
+										<ExpandMoreIcon
+											sx={{ transform: showRaw ? 'rotate(180deg)' : 'none', transition: '0.2s' }}
+										/>
+									}
+									onClick={() => setShowRaw((v) => !v)}
+								>
+									{showRaw ? 'Hide details' : 'View technical details'}
+								</CustomButton>
 							</Box>
+							<Collapse in={showRaw}>
+								<Box component="pre" className="attestation-evidence__raw">
+									{JSON.stringify(claims ?? {}, null, 2)}
+								</Box>
+							</Collapse>
 						</Collapse>
 					</>
 				)}
 
-				{/*
-				  * Sits above the nav buttons rather than inside the verified
-				  * branch: someone stuck on a failed attestation is exactly the
-				  * reader most likely to want to know what is being verified
-				  * and why it gates the upload.
-				  */}
-				<SecureDataLink sx={{ mt: 3 }} note="Opens here — close it and carry on from this step." />
-
-				<Box sx={{ mt: 2, display: 'flex', justifyContent: 'center', gap: 2 }}>
+				<Box sx={{ mt: 4, display: 'flex', justifyContent: 'center', gap: 2 }}>
 					<CustomButton startIcon={<ArrowBackIcon />} onClick={handlePrevious}>
 						Previous
 					</CustomButton>
 					{canProceed && (
 						<CustomButton endIcon={<ArrowForwardIcon />} onClick={handleProceed} color="#009e5f">
-							Proceed to Encryption
+							{isDPFlow
+								? "I'm OK with the security — run the application"
+								: "I'm OK with the security — anonymise the data"}
 						</CustomButton>
 					)}
 				</Box>

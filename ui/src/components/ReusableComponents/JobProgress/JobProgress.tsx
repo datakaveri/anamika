@@ -1,5 +1,12 @@
+import { ReactNode } from "react";
 import { Box, Typography, Chip, LinearProgress, Button } from "@mui/material";
 import CancelIcon from "@mui/icons-material/Cancel";
+import CloudUploadIcon from "@mui/icons-material/CloudUpload";
+import HourglassEmptyIcon from "@mui/icons-material/HourglassEmpty";
+import VpnKeyIcon from "@mui/icons-material/VpnKey";
+import SendIcon from "@mui/icons-material/Send";
+import MemoryIcon from "@mui/icons-material/Memory";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import type { JobEvent, JobState } from "@/types/jobTypes";
 import { isTerminalJobState } from "@/types/jobTypes";
 
@@ -31,6 +38,17 @@ const LABELS: Record<string, string> = {
 	COMPLETED: "Completed",
 	FAILED: "Failed",
 	CANCELLED: "Cancelled",
+};
+
+// One glyph per state, so the timeline can be read at a glance rather than by
+// comparing five similar sentences.
+const STEP_ICONS: Record<string, ReactNode> = {
+	UPLOADING: <CloudUploadIcon fontSize="small" />,
+	QUEUED: <HourglassEmptyIcon fontSize="small" />,
+	KEYED: <VpnKeyIcon fontSize="small" />,
+	DISPATCHING: <SendIcon fontSize="small" />,
+	RUNNING: <MemoryIcon fontSize="small" />,
+	COMPLETED: <CheckCircleIcon fontSize="small" />,
 };
 
 function formatTime(at: string): string {
@@ -125,6 +143,7 @@ const JobProgress = ({
 					display: "flex",
 					gap: 1,
 					flexWrap: "wrap",
+					justifyContent: "center",
 					// Wide timelines scroll inside themselves rather than stretching the page.
 					overflowX: "auto",
 				}}
@@ -146,10 +165,29 @@ const JobProgress = ({
 								opacity: done || current ? 1 : 0.45,
 							}}
 						>
-							<Typography variant="caption" display="block" fontWeight={current ? 700 : 500}>
-								{LABELS[step]}
-							</Typography>
-							<Typography variant="caption" color="text.secondary">
+							<Box
+								sx={{
+									display: "flex",
+									alignItems: "center",
+									justifyContent: "center",
+									gap: 0.75,
+									color: current ? "info.main" : done ? "success.main" : "text.disabled",
+								}}
+							>
+								{STEP_ICONS[step]}
+								<Typography
+									variant="caption"
+									fontWeight={current ? 700 : 500}
+									sx={{ color: "text.primary" }}
+								>
+									{LABELS[step]}
+								</Typography>
+							</Box>
+							<Typography
+								variant="caption"
+								color="text.secondary"
+								sx={{ display: "block", textAlign: "center" }}
+							>
 								{at ? formatTime(at) : "—"}
 							</Typography>
 						</Box>

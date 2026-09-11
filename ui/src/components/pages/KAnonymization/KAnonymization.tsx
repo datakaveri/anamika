@@ -5,7 +5,7 @@ import Masking from "./Masking/Masking";
 import Tokenization from "./Tokenization/Tokenization";
 import Charcloak from "./Charcloak/Charcloak";
 import FreeTextAnonymization from "./FreeTextAnonymization/FreeTextAnonymization";
-import { Alert, Box, CardHeader, Chip, IconButton, Tooltip, Typography } from "@mui/material";
+import { Alert, Box, CardHeader, Chip, IconButton, Tooltip, Typography, useTheme } from "@mui/material";
 import { FormControlContext, FormValuesContext } from "@/components/pages";
 import { useContext, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
@@ -16,6 +16,7 @@ import SKALD from "./SKALD/SKALD";
 import SkaldImage from "./SkaldImage/SkaldImage";
 import DicomDeidentify from "./DicomDeidentify/DicomDeidentify";
 import ConfigEntryButtons from "./ConfigEntryButtons";
+import { tierAccent, tierBg, type TierKey } from "./sensitivityTiers";
 import { TECHNIQUE_INFO } from "./techniqueInfo";
 import { planChatOverrides } from "@/utils/applyChatOverrides";
 import {
@@ -42,6 +43,10 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { SuggestConfigResponse } from "@/types/suggestConfigTypes";
+import { getRunBlockers, type RunBlocker } from "@/utils/runValidation";
+import { getIncompleteMaskingColumns } from "@/utils/maskingValidation";
+import { getDatasetColumnTypes } from "@/store/datasetColumnTypes/datasetColumnTypesSlice";
+import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { Phase2Result } from "@/types/privacyAssistantTypes";
 import TechniquePreview from "./TechniquePreview";
 import PrivacyAssistantModal from "@/pages/PrivacyAssistant/PrivacyAssistantModal";
@@ -128,6 +133,7 @@ const KAnonymization = () => {
 	const [assistantOpen, setAssistantOpen] = useState(false);
 	const [manualConfigOpen, setManualConfigOpen] = useState(false);
 	const dispatch = useDispatch();
+	const isDark = useTheme().palette.mode === "dark";
 	const overrides = useSelector(getOverrides);
 	const liveOverrides = useSelector(getLiveOverrides);
 	const autoOpenModal = useSelector(getAutoOpenModal);
@@ -140,6 +146,17 @@ const KAnonymization = () => {
 	const isDicom = datasetFormat === "dicom";
 	const isImage = datasetFormat === "image";
 	const [dicomInputImage, setDicomInputImage] = useState<string | null>(null);
+	// Opens on the most sensitive tier rather than on nothing: the page's first
+	// job is to show what is being removed, and an all-collapsed page reads as
+	// though the configuration is empty.
+	const [activeSensitivityTier, setActiveSensitivityTier] = useState<TierKey | null>("high");
+
+	/** Whether a tier's panels belong on the page — null means "show them all". */
+	const showTier = (key: TierKey) =>
+		activeSensitivityTier === null || activeSensitivityTier === key;
+
+	/** Whether the user actually clicked this tier, as opposed to no filter at all. */
+	const tierPicked = (key: TierKey) => activeSensitivityTier === key;
 
 	// DICOM has no per-column config; just re-render the uploaded image for review.
 	useEffect(() => {
@@ -161,6 +178,114 @@ const KAnonymization = () => {
 	const isSKALDSelected = values.operations?.includes("SKALD");
 	const isARXSelected = values.operations?.includes("k_anonymize");
 	const dataType = values?.data_type;
+
+	// Sensitivity tiers for the review page's 3-box summary: same red/orange/
+	// yellow gradient the Privacy Assistant uses for its own suggestions
+	// (see Phase2View's TECHNIQUE_COLOR), applied here to the columns each
+	// technique actually ended up with rather than to the assistant's raw
+	// confidence score.
+	const suppressColumns: string[] = values?.[dataType]?.suppress ?? [];
+	const hashingColumns: string[] = values?.[dataType]?.hashing_with_salt ?? [];
+	const encryptColumns: string[] = values?.[dataType]?.encrypt ?? [];
+	const maskingColumns: string[] = values?.[dataType]?.masking ?? [];
+	const moderateSensitivityColumns = [
+		...hashingColumns,
+		...encryptColumns,
+		...maskingColumns,
+	];
+	const quasiIdentifierColumns: string[] = values?.[dataType]?.quasi_identifiers ?? [];
+
+	// Everything the configuration never names is passed through untouched, and
+	// that is worth stating: a column missing from every technique reads as an
+	// oversight until you can see it was a decision.
+	const tokenizationColumns: string[] = values?.[dataType]?.tokenization ?? [];
+	const charcloakColumns: string[] = values?.[dataType]?.charcloak ?? [];
+	const freeTextColumns: string[] = values?.[dataType]?.free_text_anonymization ?? [];
+	const touchedColumns = new Set<string>([
+		...suppressColumns,
+		...moderateSensitivityColumns,
+		...quasiIdentifierColumns,
+		...tokenizationColumns,
+		...charcloakColumns,
+		...freeTextColumns,
+	]);
+	const untouchedColumns = datasetColumns.filter((col) => !touchedColumns.has(col));
+
+	/**
+	 * The same checks the Run button enforces, attributed to the card that owns
+	 * the field.
+	 *
+	 * Summary lists these at the bottom of the page, which tells the user what
+	 * is wrong but not where to fix it — the k and suppression-limit inputs are
+	 * three collapsed sections away. Reusing `getRunBlockers` rather than
+	 * re-deriving the rules keeps the badge and the button from ever disagreeing.
+	 */
+	const columnTypes = useSelector(getDatasetColumnTypes);
+	const runBlockers = getRunBlockers(values, datasetFormat, columnTypes);
+	const incompleteMaskingColumns = getIncompleteMaskingColumns(values, dataType);
+
+	const tierIssues: Record<string, string[]> = { high: [], moderate: [], indirect: [] };
+	runBlockers.forEach((blocker: RunBlocker) => {
+		// K and the suppression limit are the K-anonymity parameters, which live
+		// in the quasi-identifier panel.
+		if (blocker.id === "k-missing" || blocker.id === "suppression-limit-missing") {
+			tierIssues.indirect.push(blocker.message);
+		}
+	});
+	if (incompleteMaskingColumns.length > 0) {
+		tierIssues.moderate.push(
+			incompleteMaskingColumns.length === 1
+				? `"${incompleteMaskingColumns[0]}" is set to be masked but has no characters or regex rule selected, so nothing would be masked.`
+				: `${incompleteMaskingColumns.length} columns are set to be masked but have no characters or regex rule selected: ${incompleteMaskingColumns.join(", ")}.`
+		);
+	}
+
+	const SENSITIVITY_TIERS = [
+		{
+			key: "high" as const,
+			issues: tierIssues.high,
+			label: "Highly Sensitive Columns",
+			description: "Detected for removal from the dataset",
+			color: tierAccent("high", isDark),
+			background: tierBg("high", isDark),
+			columns: suppressColumns,
+			hasTechnique: Boolean(values.operations?.includes("suppress")),
+		},
+		{
+			key: "moderate" as const,
+			issues: tierIssues.moderate,
+			label: "Moderately Sensitive Columns",
+			description: "Detected for hashing, encryption & masking",
+			color: tierAccent("moderate", isDark),
+			background: tierBg("moderate", isDark),
+			columns: moderateSensitivityColumns,
+			hasTechnique: Boolean(
+				values.operations?.includes("hashing_with_salt") ||
+					values.operations?.includes("encrypt") ||
+					values.operations?.includes("masking")
+			),
+		},
+		{
+			key: "indirect" as const,
+			issues: tierIssues.indirect,
+			label: "Indirect Sensitive Columns",
+			description: "Quasi-identifiers, generalised for K-anonymisation",
+			color: tierAccent("indirect", isDark),
+			background: tierBg("indirect", isDark),
+			columns: quasiIdentifierColumns,
+			hasTechnique: Boolean(isSKALDSelected),
+		},
+		{
+			key: "insensitive" as const,
+			issues: [] as string[],
+			label: "Insensitive Columns",
+			description: "Released unchanged — no technique applies",
+			color: tierAccent("insensitive", isDark),
+			background: tierBg("insensitive", isDark),
+			columns: untouchedColumns,
+			hasTechnique: false,
+		},
+	];
 
 	// DICOM tag assignment, read back out of the same live-form fields the
 	// technique panels write to — so the profile chips describe what is actually
@@ -749,7 +874,9 @@ const toArray = (value: unknown): string[] => {
 				</div>
 
 				{configStage === "choose" && (
-				<div className="formComponent">
+				/* Plain div rather than `.formComponent`, so the 860px cap does not
+				   squeeze the two wide choice cards. */
+				<div>
 					<ConfigEntryButtons
 						onOpenAssistant={() => setAssistantOpen(true)}
 						onOpenManual={() => setManualConfigOpen(true)}
@@ -902,7 +1029,7 @@ const toArray = (value: unknown): string[] => {
 	return (
 		<>
 			<CardHeader
-				title={"K-Anonymization"}
+				title={"Anonymization"}
 				subheader={
 					configStage === "choose"
 						? "Choose how to configure this dataset"
@@ -911,7 +1038,10 @@ const toArray = (value: unknown): string[] => {
 			/>
 
 			{configStage === "choose" && (
-				<div className="formComponent">
+				/* Not `.formComponent` — it caps content at 860px and centres it, which
+				   would squeeze the two wide choice cards. Same reason the sensitivity
+				   boxes below sit in a plain div. */
+				<div>
 					<ConfigEntryButtons
 						onOpenAssistant={() => setAssistantOpen(true)}
 						onOpenManual={() => setManualConfigOpen(true)}
@@ -949,29 +1079,9 @@ const toArray = (value: unknown): string[] => {
 				}}
 			/>
 
-			{configStage === "choose" && (
-				<Box sx={{ mx: 2, my: 3 }}>
-					<Alert severity="info" icon={<AutoFixHighIcon />}>
-						<Typography variant="body2">
-							{PRIVACY_ASSISTANT_ENABLED ? (
-								<>
-									<strong>Privacy Assistant</strong> scans your dataset and picks the
-									appropriate technique for each column automatically.{" "}
-									<strong>Manual Config</strong> lets you assign them yourself. Either way
-									you land on the next page, where every technique can be adjusted before
-									the run.
-								</>
-							) : (
-								<>
-									Click <strong>Manual Config</strong> to assign a technique to each column.
-									You then land on the next page, where every technique can be adjusted
-									before the run.
-								</>
-							)}
-						</Typography>
-					</Alert>
-				</Box>
-			)}
+			{/* The explainer alert that used to sit here is gone: each choice card
+			    now carries its own description and bullets, so the alert repeated
+			    what was already on screen. */}
 
 			{/*
 			 * Reachable only by deleting every technique on the review page — the
@@ -994,20 +1104,161 @@ const toArray = (value: unknown): string[] => {
 			{configStage === "review" && (
 				<>
 					<br />
-					{values.operations?.includes("suppress") && (
-						<TechniqueSection operation="suppress" onDelete={handleDeleteTechnique}><Suppression /></TechniqueSection>
+
+					{/*
+					 * Sensitivity summary, same red/orange/yellow gradient the Privacy
+					 * Assistant uses for its own suggestions. Clicking a box swaps in
+					 * that tier's technique panel(s) below instead of showing every
+					 * technique stacked at once.
+					 *
+					 * Not `.formComponent` — it caps content at 860px and centers it,
+					 * which is right for the narrow technique panels below but would
+					 * squeeze and re-center these three wide boxes.
+					 */}
+					<div>
+						<Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
+							{SENSITIVITY_TIERS.map((tier) => {
+								const isActive = activeSensitivityTier === tier.key;
+								return (
+									<Box
+										key={tier.key}
+										onClick={() =>
+											setActiveSensitivityTier(isActive ? null : tier.key)
+										}
+										sx={{
+											// Basis 0 rather than a wide one: four boxes sized from a
+										// 260px starting point overflow the row and wrap, where
+										// growing from zero lets them share it evenly.
+										flex: "1 1 0",
+										minWidth: 220,
+											cursor: "pointer",
+											borderRadius: "18px",
+											/*
+											 * Count and tier, centred, and nothing else.
+											 *
+											 * The description and the first five column chips made each
+											 * box a paragraph tall, so the four of them pushed the
+											 * technique panels — the part of this page the user came to
+											 * edit — off the first screen. What the boxes are for is
+											 * picking a tier, and the number plus the name is all that
+											 * takes.
+											 */
+											px: 2,
+											py: 1.75,
+											textAlign: "center",
+											background: tier.background,
+											border: `2px solid ${isActive ? tier.color : `${tier.color}40`}`,
+											boxShadow: isActive ? `0 6px 18px ${tier.color}33` : "none",
+											transition: "transform 0.15s ease, box-shadow 0.15s ease",
+											"&:hover": { transform: "translateY(-2px)" },
+										}}
+									>
+										<Box
+											sx={{
+												display: "flex",
+												alignItems: "center",
+												justifyContent: "center",
+												gap: 0.75,
+											}}
+										>
+											<Typography
+												sx={{
+													fontSize: "2rem",
+													fontWeight: 800,
+													lineHeight: 1.1,
+													color: tier.color,
+												}}
+											>
+												{tier.columns.length}
+											</Typography>
+											{/* Names the card the run is blocked on, right next to the
+											    count, so the field to fix is findable without reading the
+											    summary at the foot of the page first. */}
+											{tier.issues.length > 0 && (
+												<Tooltip title={tier.issues.join(" ")}>
+													<WarningAmberIcon
+														fontSize="small"
+														sx={{ color: isDark ? "#fbbf24" : "#b45309" }}
+														aria-label="Needs attention"
+													/>
+												</Tooltip>
+											)}
+										</Box>
+										<Typography
+											variant="subtitle1"
+											fontWeight={700}
+											sx={{ color: tier.color }}
+										>
+											{tier.label}
+										</Typography>
+									</Box>
+								);
+							})}
+						</Box>
+					</div>
+
+					{/*
+					 * No box selected means no filter: every configured technique is
+					 * on the page at once.
+					 *
+					 * Deselecting used to leave the page empty below the boxes, which
+					 * read as "your configuration is gone" rather than "nothing is
+					 * filtered". The "nothing assigned here yet" notes stay tied to an
+					 * explicit selection — with the filter off they would stack up as
+					 * four messages about techniques the user never chose.
+					 */}
+					{showTier("high") &&
+						(values.operations?.includes("suppress") ? (
+							<TechniqueSection operation="suppress" onDelete={handleDeleteTechnique}><Suppression /></TechniqueSection>
+						) : (
+							tierPicked("high") && (
+								<Alert severity="info" sx={{ mx: 2, my: 2 }}>
+									No columns are assigned to suppression yet.
+								</Alert>
+							)
+						))}
+
+					{showTier("moderate") && (
+						<>
+							{values.operations?.includes("hashing_with_salt") && (
+								<TechniqueSection operation="hashing_with_salt" onDelete={handleDeleteTechnique}><HashingWithSalt /></TechniqueSection>
+							)}
+							{values.operations?.includes("encrypt") && (
+								<TechniqueSection operation="encrypt" onDelete={handleDeleteTechnique}><Encryption /></TechniqueSection>
+							)}
+							{values.operations?.includes("masking") && (
+								<TechniqueSection operation="masking" onDelete={handleDeleteTechnique}><Masking /></TechniqueSection>
+							)}
+							{tierPicked("moderate") &&
+								!values.operations?.includes("hashing_with_salt") &&
+								!values.operations?.includes("encrypt") &&
+								!values.operations?.includes("masking") && (
+									<Alert severity="info" sx={{ mx: 2, my: 2 }}>
+										No columns are assigned to hashing, encryption or masking yet.
+									</Alert>
+								)}
+						</>
 					)}
 
-					{values.operations?.includes("encrypt") && (
-						<TechniqueSection operation="encrypt" onDelete={handleDeleteTechnique}><Encryption /></TechniqueSection>
-					)}
+					{showTier("indirect") &&
+						(isSKALDSelected ? (
+							<TechniqueSection operation="SKALD" onDelete={handleDeleteTechnique}><SKALD /></TechniqueSection>
+						) : (
+							tierPicked("indirect") && (
+								<Alert severity="info" sx={{ mx: 2, my: 2 }}>
+									No quasi-identifiers are configured yet.
+								</Alert>
+							)
+						))}
 
-					{values.operations?.includes("hashing_with_salt") && (
-						<TechniqueSection operation="hashing_with_salt" onDelete={handleDeleteTechnique}><HashingWithSalt /></TechniqueSection>
-					)}
-
-					{values.operations?.includes("masking") && (
-						<TechniqueSection operation="masking" onDelete={handleDeleteTechnique}><Masking /></TechniqueSection>
+					{/* Nothing to configure, so this one is only worth the space when
+					    the user asked for it by clicking the box. */}
+					{tierPicked("insensitive") && (
+						<Alert severity="info" sx={{ mx: 2, my: 2 }}>
+							{untouchedColumns.length
+								? `These ${untouchedColumns.length} columns carry no technique and are released exactly as they arrived: ${untouchedColumns.join(", ")}.`
+								: "Every column in this dataset has a technique assigned — nothing is released unchanged."}
+						</Alert>
 					)}
 
 					{values.operations?.includes("tokenization") && (
@@ -1023,10 +1274,6 @@ const toArray = (value: unknown): string[] => {
 					)}
 
 					{isARXSelected && <ARX />}
-
-					{isSKALDSelected && (
-						<TechniqueSection operation="SKALD" onDelete={handleDeleteTechnique}><SKALD /></TechniqueSection>
-					)}
 
 					{/* Previous returns to the chooser, so the assistant or Manual Config
 					    can be re-run without leaving the step. */}

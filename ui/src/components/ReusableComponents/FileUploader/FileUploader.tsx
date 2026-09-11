@@ -1,7 +1,8 @@
 import { useRef, useState, DragEvent, ChangeEvent } from "react";
-import { Alert, Box, Chip, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
+import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import InsertDriveFileIcon from "@mui/icons-material/InsertDriveFile";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
@@ -39,6 +40,16 @@ interface FileUploaderProps {
 	onError?: (msg: string) => void;
 	/** Restrict which formats can be uploaded. Defaults to all four. */
 	allowedFormats?: FileType[];
+	/**
+	 * "dropzone" (default) is the standalone drag & drop panel. "button" is the
+	 * compact form for a card that already carries the explanation — it matches
+	 * the local-file card's own Upload button so the two choices read as the
+	 * same kind of action rather than one panel and one button.
+	 */
+	variant?: "dropzone" | "button";
+	/** Fired when the picker is opened, before the OS dialog — lets a caller
+	 *  mark its card as the selected source on the same single click. */
+	onPick?: () => void;
 }
 
 const ALL_FORMATS: FileType[] = ["csv", "excel", "json", "dicom", "image"];
@@ -111,6 +122,8 @@ const FileUploader = ({
 	onFileLoad,
 	onError,
 	allowedFormats = ALL_FORMATS,
+	variant = "dropzone",
+	onPick,
 }: FileUploaderProps) => {
 	const theme = useTheme();
 	const isDark = theme.palette.mode === "dark";
@@ -273,6 +286,63 @@ const FileUploader = ({
 	const borderColor = dragOver
 		? isDark ? "#2dd4a7" : "#4f46e5"
 		: isDark ? "rgba(45,212,167,0.35)" : "#ccc";
+
+	if (variant === "button") {
+		// Button last, everything else above it: the caller lines this card's
+		// button up with its neighbours' on one row, which only holds if
+		// nothing is rendered underneath it.
+		return (
+			<Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+				{loadedFile && (
+					<Alert severity="success">
+						<Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+							<Typography variant="body2" fontWeight={500}>
+								{loadedFile.name}
+							</Typography>
+							<Chip
+								label={LABEL[loadedFile.type]}
+								size="small"
+								color={COLOR[loadedFile.type]}
+								sx={{ height: 18, fontSize: "0.65rem" }}
+							/>
+						</Box>
+						<Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
+							Only the column names were read. Your real data stays in cloud storage.
+						</Typography>
+					</Alert>
+				)}
+
+				{sheetCount > 1 && (
+					<Typography variant="caption" color="text.secondary">
+						{sheetCount} sheets found — all loaded; browse each in the preview below.
+					</Typography>
+				)}
+
+				{error && <Alert severity="error">{error}</Alert>}
+
+				<Typography variant="caption" color="text.secondary">
+					{describeFormats(allowedFormats)}
+				</Typography>
+
+				<Button
+					variant="contained"
+					component="label"
+					className="wizard-cta-btn"
+					startIcon={<CloudUploadIcon />}
+					onClick={onPick}
+				>
+					Upload sample
+					<input
+						ref={inputRef}
+						type="file"
+						accept={accepted}
+						hidden
+						onChange={onInputChange}
+					/>
+				</Button>
+			</Box>
+		);
+	}
 
 	return (
 		<Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>

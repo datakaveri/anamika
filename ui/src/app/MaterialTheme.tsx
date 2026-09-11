@@ -2,13 +2,33 @@ import { createTheme } from "@mui/material";
 
 export const theme = createTheme({
 	components: {
+		/*
+		 * Page headings, everywhere.
+		 *
+		 * These used to render as a full-width dark gradient banner, which made
+		 * every CardHeader page look like a different product from the ones that
+		 * write their heading as plain text (the technique chooser, say). One
+		 * heading style for the whole wizard instead: the chooser's.
+		 */
 		MuiCardHeader: {
 			styleOverrides: {
 				root: {
-					background:
-						"linear-gradient(90deg, rgba(30,41,59,0.98) 0%, rgba(67,56,202,0.95) 100%)",
-					color: "#f8fafc",
-					padding: 10,
+					background: "transparent",
+					color: "inherit",
+					padding: "0 0 12px",
+				},
+				title: {
+					fontFamily: '"Epilogue","DM Sans","Segoe UI",sans-serif',
+					fontSize: "2.125rem",
+					lineHeight: 1.235,
+					fontWeight: 700,
+					color: "#1e3a8a",
+				},
+				subheader: {
+					fontFamily: '"Epilogue","DM Sans","Segoe UI",sans-serif',
+					fontSize: "1rem",
+					color: "#475569",
+					marginTop: 4,
 				},
 			},
 		},

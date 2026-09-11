@@ -76,7 +76,7 @@ export function buildAttestationEvidence(
 
 	if (opts.fingerprint) {
 		rows.push({
-			label: "Your data is encrypted to",
+			label: "Hash of Secure Environment",
 			value: `sha256:${opts.fingerprint}`,
 			mono: true,
 			hint:

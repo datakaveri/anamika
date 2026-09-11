@@ -8,7 +8,6 @@ import {
 	DialogActions,
 	DialogContent,
 	DialogTitle,
-	Divider,
 	IconButton,
 	Typography,
 } from "@mui/material";
@@ -16,7 +15,6 @@ import CloseIcon from "@mui/icons-material/Close";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import InsertDriveFileIcon from "@mui/icons-material/InsertDriveFile";
 import ClearIcon from "@mui/icons-material/Clear";
-import HistoryIcon from "@mui/icons-material/History";
 import { useDispatch, useSelector } from "react-redux";
 import {
 	getAssistantError,
@@ -26,12 +24,10 @@ import {
 	getPhase2Result,
 	getSessionId,
 	resetAssistant,
-	restoreSession,
 	runScan,
-	runScanFromUrl,
 	runSuggest,
 	getSessionSnapshot,
-	SavedSession,
+	requestChatOpen,
 } from "@/store/privacyAssistant/privacyAssistantSlice";
 import Papa from "papaparse";
 import { localFileRef } from "@/store/localDataset/localFileRef";
@@ -49,15 +45,12 @@ import type { RootState } from "@/store/store";
 import {
 	datasetKeyFor,
 	deleteSessionFor,
-	loadSessionFor,
-	migrateLegacySession,
 	pruneSessions,
 	saveSessionFor,
 	userKeyFor,
 } from "@/store/privacyAssistant/sessionStore";
-import { Phase2Result, SampleDataset } from "@/types/privacyAssistantTypes";
+import { Phase2Result } from "@/types/privacyAssistantTypes";
 import Phase2View from "./Phase2View";
-import SampleDatasetPicker from "./SampleDatasetPicker";
 import "./PrivacyAssistant.scss";
 
 const LOADING_MESSAGES: Record<string, string> = {
@@ -122,29 +115,17 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 		getSessionSnapshot(localDatasetMetadata ?? null)(s),
 	);
 
-	const [selectedSample, setSelectedSample] = useState<SampleDataset | null>(null);
 	const [localFile, setLocalFile] = useState<File | null>(null);
-	const [savedSession, setSavedSession] = useState<SavedSession | null>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 
-	// On modal open: sync local file, and look for a saved scan of THIS dataset by
-	// THIS user. Never resets the session already in progress.
+	// On modal open: sync the dataset the wizard already holds. Saved scans are
+	// no longer offered for resume — the assistant is opened to analyse what is
+	// in front of it, and a "previous session found" prompt asked the user to
+	// adjudicate a cache before they had seen a single result.
 	useEffect(() => {
 		if (!open) return;
 		setLocalFile(localFileRef.file);
-		if (assistantPhase !== "idle") return;
-
-		let cancelled = false;
-		(async () => {
-			const existing = await loadSessionFor(userKey, datasetKey);
-			const record =
-				existing ?? (await migrateLegacySession(userKey, datasetKey, datasetLabel));
-			if (!cancelled) setSavedSession(record?.session ?? null);
-			void pruneSessions(userKey);
-		})();
-		return () => {
-			cancelled = true;
-		};
+		void pruneSessions(userKey);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [open, userKey, datasetKey]);
 
@@ -157,20 +138,9 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [sessionSnapshot, userKey, datasetKey]);
 
-	const handleSelectSample = (sample: SampleDataset) => {
-		setSelectedSample(sample);
-		setLocalFile(null);
-	};
-
-	const handleClearSample = () => {
-		setSelectedSample(null);
-		setLocalFile(localFileRef.file);
-	};
-
 	const handleFileChange = (file: File | null) => {
 		if (!file) return;
 		setLocalFile(file);
-		setSelectedSample(null);
 		localFileRef.file = file;
 	};
 
@@ -199,7 +169,6 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 	};
 
 	const handleAnalyse = () => {
-		setSavedSession(null);
 		if (isDicom) {
 			// Tags and their values, as a one-row CSV — see utils/dicomTagsForAssistant.
 			// The preview rows are already populated (the Data step parsed them), so
@@ -207,40 +176,13 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 			dispatch(runScan(buildTagsCsvFile(tagRow, datasetName || "dicom")) as any);
 			return;
 		}
-		if (selectedSample) {
-			dispatch(runScanFromUrl({ url: selectedSample.url, name: selectedSample.name }) as any);
-			// Sample blobs are encrypted — use the bundled preview CSV instead
-			fetch(`/samples/${selectedSample.id}.csv`, { cache: "no-store" })
-				.then((r) => (r.ok ? r.text() : Promise.reject()))
-				.then((text) => capturePreviewRows(text, `${selectedSample.id}.csv`))
-				.catch(() => {});
-		} else if (localFile) {
+		if (localFile) {
 			dispatch(runScan(localFile) as any);
 			localFile
 				.text()
 				.then((text) => capturePreviewRows(text, localFile.name))
 				.catch(() => {});
 		}
-	};
-
-	const handleResumeSession = () => {
-		if (savedSession) {
-			dispatch(restoreSession(savedSession));
-			// Restore the dataset preview rows too — masking sample values and the
-			// technique previews depend on them
-			if (savedSession.localDataset?.previewRows?.length) {
-				dispatch(setLocalDatasetMetadata(savedSession.localDataset));
-			}
-			setSavedSession(null);
-		}
-	};
-
-	const handleNewScan = () => {
-		dispatch(resetAssistant());
-		setSavedSession(null);
-		// resetAssistant cannot do this — the reducer knows neither the user nor
-		// the dataset the record is filed under.
-		void deleteSessionFor(userKey, datasetKey);
 	};
 
 	// Auto-proceed: skip Phase 1 review, go straight to suggest
@@ -272,7 +214,38 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 	// phase1_review is a transient state (auto-suggest fires immediately) — show spinner
 	const isLoading = loading === "pending" || (assistantPhase === "phase1_review" && loading !== "failed");
 	const isIdle = assistantPhase === "idle" && !isLoading;
-	const canAnalyse = isDicom ? dicomTags.length > 0 : Boolean(selectedSample || localFile);
+	const canAnalyse = isDicom ? dicomTags.length > 0 : Boolean(localFile);
+
+	/**
+	 * Opening the assistant IS the request to analyse — there is nothing to ask
+	 * for first, since the dataset was chosen two steps ago. The ref keeps a
+	 * re-render (or StrictMode's second effect pass) from firing a second scan,
+	 * and resets on close so re-opening can scan again.
+	 */
+	const autoScanFiredRef = useRef(false);
+	useEffect(() => {
+		if (!open) {
+			autoScanFiredRef.current = false;
+			return;
+		}
+		if (autoScanFiredRef.current || !isIdle || !canAnalyse || loading === "failed") return;
+		autoScanFiredRef.current = true;
+		handleAnalyse();
+		// handleAnalyse closes over this render's file/tags; the ref is what makes
+		// it fire once, so it is deliberately not a dependency.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [open, isIdle, canAnalyse, loading]);
+
+	// Re-arms the auto-scan: resetting to idle is what lets the effect above run
+	// again, so "New scan" starts one rather than dropping the user on an empty
+	// screen with no way to trigger it.
+	const handleNewScan = () => {
+		dispatch(resetAssistant());
+		autoScanFiredRef.current = false;
+		// resetAssistant cannot do this — the reducer knows neither the user nor
+		// the dataset the record is filed under.
+		void deleteSessionFor(userKey, datasetKey);
+	};
 
 	return (
 		<>
@@ -344,32 +317,6 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 
 					{isIdle && (
 						<Box>
-							{/* Resume saved session banner */}
-							{savedSession && (
-								<Alert
-									severity="info"
-									icon={<HistoryIcon />}
-									sx={{ mb: 2 }}
-									action={
-										<Box sx={{ display: "flex", gap: 1 }}>
-											<Button size="small" variant="contained" onClick={handleResumeSession}>
-												Resume
-											</Button>
-											<Button size="small" onClick={handleNewScan}>
-												New scan
-											</Button>
-										</Box>
-									}
-								>
-									<Typography variant="body2" fontWeight={600}>
-										Previous session found: {savedSession.filename ?? "Unknown dataset"}
-									</Typography>
-									<Typography variant="caption" color="text.secondary">
-										Phase {savedSession.assistantPhase === "phase2_review" ? "2 (Techniques)" : "1 (Identifiers)"} · {savedSession.chatHistory.length} chat messages · {new Date(savedSession.savedAt).toLocaleString()}
-									</Typography>
-								</Alert>
-							)}
-
 							{isDicom ? (
 								<Box>
 									<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
@@ -429,20 +376,15 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 									)}
 								</Box>
 							) : (
-								<SampleDatasetPicker
-									selectedId={selectedSample?.id ?? null}
-									onSelect={handleSelectSample}
-									onClear={handleClearSample}
-									disabled={Boolean(localFile)}
-								/>
-							)}
-
-							{!isDicom && (
-							<Divider sx={{ my: 2 }}>
-								<Typography variant="caption" color="text.secondary">
-									or
-								</Typography>
-							</Divider>
+								/*
+								 * Only reachable when the wizard has no dataset to hand —
+								 * normally the scan has already started by the time this
+								 * renders. Kept as the way out of that dead end rather than
+								 * as a choice being offered.
+								 */
+								<Alert severity="info" sx={{ mb: 2 }}>
+									No dataset was carried into the assistant. Pick a CSV to analyse.
+								</Alert>
 							)}
 
 							{!isDicom && (
@@ -500,21 +442,18 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 					)}
 
 					{!isLoading && assistantPhase === "phase2_review" && (
-						<Phase2View onOpenChat={() => {}} />
+						<Phase2View onOpenChat={() => dispatch(requestChatOpen())} />
 					)}
 				</DialogContent>
 
+				{/*
+				 * No Analyse button: the scan starts on open. This only carries the
+				 * way out for the no-dataset case above.
+				 */}
 				{isIdle && (
 					<DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
 						<Button onClick={handleClose} variant="outlined">
 							Cancel
-						</Button>
-						<Button
-							onClick={handleAnalyse}
-							variant="contained"
-							disabled={!canAnalyse}
-						>
-							{isDicom ? "Analyse tags" : "Analyse"}
 						</Button>
 					</DialogActions>
 				)}

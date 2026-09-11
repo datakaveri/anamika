@@ -127,3 +127,28 @@
 		padding: 0.62rem 1.4rem !important;
 	}
 }
+
+/* ── Dark theme ──────────────────────────────────────────────────────────────
+   The description sits at rgba(0,0,0,0.6), which is 1.10:1 on the dark shell,
+   and the selected-files panel is a translucent black that darkens rather than
+   lifts. */
+
+[data-theme="dark"] {
+	.local-file-selector {
+		&__description {
+			color: var(--mist);
+		}
+
+		&__selected-files-paper {
+			background-color: rgba(255, 255, 255, 0.03);
+		}
+
+		&__config-paper {
+			background-color: rgba(56, 189, 248, 0.08);
+		}
+
+		&__navigation {
+			border-top-color: var(--line);
+		}
+	}
+}

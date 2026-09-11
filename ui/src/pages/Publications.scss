@@ -84,3 +84,34 @@
 .publication-link-button:hover {
 	background-color: #4338ca !important;
 }
+
+/* ── Dark theme ──────────────────────────────────────────────────────────────
+   The page is otherwise MUI-token-driven, but the three colours written by hand
+   here are all tuned for a white ground: the indigo titles land at 1.22:1 on
+   the dark shell and the slate chip text at 2.56:1. */
+
+[data-theme="dark"] {
+	.publications-title,
+	.publication-title {
+		color: var(--paper);
+	}
+
+	.publication-icon {
+		color: var(--violet);
+	}
+
+	.publication-card {
+		border-color: var(--line);
+		background-color: var(--panel);
+	}
+
+	.publication-card:hover {
+		border-color: rgba(157, 140, 255, 0.55);
+		box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+	}
+
+	.publication-chip {
+		border-color: var(--line) !important;
+		color: var(--mist) !important;
+	}
+}

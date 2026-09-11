@@ -34,14 +34,14 @@ describe("buildCsvScanSample", () => {
 		expect(sample.file.size).toBeLessThanOrEqual(maxBytes);
 	});
 
-	it("ignores maxRows for a file that already fits", async () => {
-		// maxRows is not a truncation budget for files under the limit: those rows
-		// cost nothing against the server cap, so the agent gets all of them.
+	it("applies maxRows even when the file already fits under maxBytes", async () => {
+		// The row cap is unconditional: a small file still gets cut down to keep
+		// every scan's payload small and fast, not just oversized ones.
 		const file = asFile(makeCsv(20_000));
 		const sample = await buildCsvScanSample(file, 8 * 1024 * 1024, 10, PROBE);
 
-		expect(sample.sampled).toBe(false);
-		expect(sample.file).toBe(file);
+		expect(sample.sampled).toBe(true);
+		expect(sample.sampledRows).toBeLessThanOrEqual(11);
 	});
 
 	it("cuts to roughly maxRows when the row cap binds", async () => {

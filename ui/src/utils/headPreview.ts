@@ -85,24 +85,23 @@ function countDataRows(text: string): number {
 }
 
 /**
- * Cut a CSV down to a head slice that fits the /privacy/scan body limit.
+ * Cut a CSV down to a head slice of at most `maxRows` rows and `maxBytes`
+ * bytes, whichever binds first — applied unconditionally, even to a file that
+ * would already fit under `maxBytes` on its own. The goal is a small,
+ * predictably-sized upload on every scan, not just a fallback for oversized
+ * files, so this trades hierarchy/distinct-value coverage for a fast, fixed
+ * round trip — see the privacy_scan comment in environments.ts.
  *
- * A file already under `maxBytes` is returned untouched — no decode, no
- * re-encode, and the agent gets every row. `maxRows` deliberately does NOT
- * apply to that case: those rows cost nothing against the server limit, and
- * more distinct values is strictly better for the hierarchies the agent builds.
- * `maxRows` exists to bound the slice taken from a file that is over the limit,
- * so an oversized dataset ships ~20k rows rather than blindly filling 32 MB.
- *
- * Only a file over the limit is cut, and it is cut by slicing bytes rather than
- * by parsing: a full Papa.parse of a 100 MB CSV is the exact allocation this
- * module exists to avoid.
+ * It is cut by slicing bytes rather than by parsing: a full Papa.parse of a
+ * 100 MB CSV is the exact allocation this module exists to avoid.
  *
  * Sizing is two-pass. A small probe gives bytes-per-row, which sets the real
- * slice so it carries roughly `maxRows` rather than however many rows happen to
- * fit in `maxBytes`. `maxBytes` is still a hard clamp — it is the cap the server
+ * slice so it carries roughly `maxRows` rows rather than however many happen
+ * to fit in `maxBytes`. `maxBytes` is still a hard clamp — the cap the server
  * enforces with a 413 — while `maxRows` is advisory, since an exact row count
- * needs the full parse we are refusing to do.
+ * needs the full parse we are refusing to do. If the resulting slice would
+ * cover the whole file anyway (a file with fewer than `maxRows` rows), it is
+ * returned untouched — no decode, no re-encode.
  *
  * Known limit: the trailing partial record is dropped at the last newline, which
  * lands inside the field if that newline is inside a quoted value. That corrupts
@@ -122,10 +121,6 @@ export async function buildCsvScanSample(
 	maxRows: number,
 	probeBytes: number
 ): Promise<CsvScanSample> {
-	if (file.size <= maxBytes) {
-		return { file, sampled: false, sampledRows: null, estimatedTotalRows: null };
-	}
-
 	// Bytes per row, measured against the probe's BYTE length rather than the
 	// decoded string length — the two differ for any non-ASCII data, and only
 	// the byte figure can be compared against maxBytes.
@@ -135,7 +130,11 @@ export async function buildCsvScanSample(
 
 	const bytesForMaxRows =
 		bytesPerRow > 0 ? Math.ceil(bytesPerRow * (maxRows + 1)) : maxBytes;
-	const sliceBytes = Math.min(maxBytes, Math.max(bytesForMaxRows, probeSize));
+	const sliceBytes = Math.min(maxBytes, bytesForMaxRows);
+
+	if (sliceBytes >= file.size) {
+		return { file, sampled: false, sampledRows: null, estimatedTotalRows: null };
+	}
 
 	const text = await readHeadText(file, sliceBytes);
 	// The slice lands mid-record; drop the partial final line.

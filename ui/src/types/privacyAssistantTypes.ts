@@ -215,15 +215,15 @@ export const SAMPLE_DATASETS: SampleDataset[] = [
 ];
 
 export const TECHNIQUE_LABELS: Record<string, string> = {
-	suppress: "Remove from dataset",
-	hashing_with_salt: "Pseudonymise (hash)",
-	encrypt: "Encrypt (format-preserving)",
-	encrypt_standard: "Encrypt (standard)",
-	masking: "Mask (partial hide)",
-	tokenization: "Tokenise (replace with token)",
+	suppress: "Removed from dataset",
+	hashing_with_salt: "Pseudonymised (hashed)",
+	encrypt: "Encrypted (format-preserving)",
+	encrypt_standard: "Encrypted (standard)",
+	masking: "Masked (partial hide)",
+	tokenization: "Tokenised (replace with token)",
 	charcloak: "Character masking",
-	quasi_categorical: "Generalise (categorical)",
-	quasi_numerical: "Generalise (numerical range)",
+	quasi_categorical: "Generalised (categorical)",
+	quasi_numerical: "Generalised (numerical range)",
 	sensitive: "⚠ Sensitive — exclude from sharing",
 	data_minimisation: "⛔ Data minimisation required",
 };

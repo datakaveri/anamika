@@ -370,7 +370,7 @@ const Summary = ({ onPrevious }: SummaryProps = {}) => {
 					color="#009e5f"
 					disabled={cannotRun}
 				>
-					Run the Application
+					Continue
 				</CustomButton>
 			</div>
 		</div>

@@ -94,7 +94,7 @@ const SkaldImage = () => {
 									onClick={() => toggleClass(cls)}
 									color={selected ? "primary" : "default"}
 									variant={selected ? "filled" : "outlined"}
-									sx={{ fontFamily: "monospace", fontSize: "0.78rem" }}
+									sx={{ fontSize: "0.78rem" }}
 								/>
 							);
 						})}
@@ -131,7 +131,7 @@ const SkaldImage = () => {
 							>
 								<Typography
 									variant="body2"
-									sx={{ fontFamily: "monospace", minWidth: 170, fontSize: "0.82rem" }}
+									sx={{ minWidth: 170, fontSize: "0.82rem" }}
 								>
 									{cls}
 								</Typography>
@@ -145,7 +145,7 @@ const SkaldImage = () => {
 											control={<Radio size="small" />}
 											disabled
 											label={
-												<Typography variant="body2" sx={{ fontFamily: "monospace" }}>
+												<Typography variant="body2">
 													{fixed}
 												</Typography>
 											}
@@ -164,7 +164,7 @@ const SkaldImage = () => {
 												control={<Radio size="small" />}
 												label={
 													<Box>
-														<Typography variant="body2" sx={{ fontFamily: "monospace" }}>
+														<Typography variant="body2">
 															{m.label}
 														</Typography>
 														{m.helper && (
@@ -192,7 +192,7 @@ const SkaldImage = () => {
 							value="strip_all"
 							control={<Radio size="small" />}
 							label={
-								<Typography variant="body2" sx={{ fontFamily: "monospace" }}>
+								<Typography variant="body2">
 									strip_all
 								</Typography>
 							}
@@ -202,7 +202,7 @@ const SkaldImage = () => {
 							control={<Radio size="small" />}
 							label={
 								<Box>
-									<Typography variant="body2" sx={{ fontFamily: "monospace" }}>
+									<Typography variant="body2">
 										preserve_geo
 									</Typography>
 									<Typography variant="caption" color="warning.main">
@@ -224,7 +224,7 @@ const SkaldImage = () => {
 							value="preserve"
 							control={<Radio size="small" />}
 							label={
-								<Typography variant="body2" sx={{ fontFamily: "monospace" }}>
+								<Typography variant="body2">
 									preserve
 								</Typography>
 							}
@@ -234,7 +234,7 @@ const SkaldImage = () => {
 							control={<Radio size="small" />}
 							label={
 								<Box>
-									<Typography variant="body2" sx={{ fontFamily: "monospace" }}>
+									<Typography variant="body2">
 										normalise
 									</Typography>
 									<Typography variant="caption" color="text.secondary">

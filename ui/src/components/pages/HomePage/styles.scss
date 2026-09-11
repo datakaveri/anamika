@@ -20,19 +20,23 @@
 	--font-family-body: "Epilogue", "DM Sans", "Segoe UI", sans-serif;
 }
 
+.homepage-overview-section {
+	width: 100%;
+}
+
 .homepage-container {
-    background: linear-gradient(
-        190deg,
-        #ffffff 0%,
-        #e6eafc 50%,
-        #8097e5 80%,
-        #2f4fc5 100%
-    );
-    background-attachment: fixed;
-    background-size: cover;
+    /* A real, visible hero moment — three brand accents (orange, violet,
+     * teal) burning brightest above the fold and fading to the app's usual
+     * near-white by the time the page reaches the overview section, rather
+     * than either a heavy full-page wash or an all-but-invisible tint. */
+    background:
+        radial-gradient(60% 50% at 50% -8%, rgba(237, 131, 40, 0.5), transparent 60%),
+        radial-gradient(50% 45% at 88% 12%, rgba(157, 140, 255, 0.4), transparent 65%),
+        radial-gradient(45% 40% at 6% 30%, rgba(45, 212, 167, 0.28), transparent 65%),
+        #fafbfc;
     min-height: 100vh;
     padding-top: 150px;
-    color: #f8fafc;
+    color: #0f172a;
     font-family: var(--font-family-body);
     overflow: hidden;
 }
@@ -116,6 +120,26 @@
 	font-size: 1.04rem !important;
 	line-height: 1.6 !important;
 	color: #0f172a;
+}
+
+.hero-keywords {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--spacing-sm);
+	margin-top: var(--spacing-md);
+}
+
+.keyword-chip {
+	display: inline-flex;
+	align-items: center;
+	padding: var(--spacing-xs) var(--spacing-md);
+	border-radius: var(--radius-full);
+	border: 1px solid rgba(46, 62, 138, 0.3);
+	background: rgba(255, 255, 255, 0.4);
+	font-family: var(--font-family-body);
+	font-size: 0.85rem;
+	font-weight: 600;
+	color: #1e293b;
 }
 
 .hero-actions {
