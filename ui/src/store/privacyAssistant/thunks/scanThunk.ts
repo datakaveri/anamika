@@ -1,7 +1,9 @@
 import axios from "axios";
-import { tee_url, PRIVACY_MOCK, privacy_scan } from "@/environments/environments";
+import { tee_url, PRIVACY_MOCK, privacy_scan, direct_upload } from "@/environments/environments";
 import { Phase1Result } from "@/types/privacyAssistantTypes";
 import { buildCsvScanSample, CsvScanSample } from "@/utils/headPreview";
+import { toCsvFile } from "@/utils/scanSample";
+import type { LocalDatasetFormat } from "@/store/localDataset/localDatasetSlice";
 import { MOCK_PHASE1, MOCK_PHASE1_STANDARD } from "../mockData";
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -30,7 +32,10 @@ const withSampleNote = (result: Phase1Result, sample: CsvScanSample): Phase1Resu
 	};
 };
 
-export const scanCsvApi = async (file: File): Promise<Phase1Result> => {
+export const scanCsvApi = async (
+	file: File,
+	format?: LocalDatasetFormat
+): Promise<Phase1Result> => {
 	if (PRIVACY_MOCK) {
 		await delay(1400);
 		const base = isStandardDataset(file.name) ? MOCK_PHASE1_STANDARD : MOCK_PHASE1;
@@ -38,11 +43,16 @@ export const scanCsvApi = async (file: File): Promise<Phase1Result> => {
 		return { ...base, session_id: `${prefix}-${Date.now()}` };
 	}
 
+	// /privacy/scan only understands CSV, so a JSON or Excel dataset is converted
+	// client-side first — no enclave change needed. CSV (and anything else) is
+	// passed through untouched. See utils/scanSample.ts.
+	const csvFile = await toCsvFile(file, format, direct_upload.previewBytes, privacy_scan.maxRows);
+
 	// Every scan is cut to a small head sample first, regardless of file size, to
 	// keep the round trip fast. The caps live in environments.privacy_scan; the
 	// cut itself is in utils/headPreview and never parses the whole file.
 	const sample = await buildCsvScanSample(
-		file,
+		csvFile,
 		privacy_scan.maxBytes,
 		privacy_scan.maxRows,
 		privacy_scan.probeBytes

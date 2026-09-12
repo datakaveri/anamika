@@ -173,15 +173,19 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 			// Tags and their values, as a one-row CSV — see utils/dicomTagsForAssistant.
 			// The preview rows are already populated (the Data step parsed them), so
 			// there is no capturePreviewRows call to make here.
-			dispatch(runScan(buildTagsCsvFile(tagRow, datasetName || "dicom")) as any);
+			dispatch(runScan({ file: buildTagsCsvFile(tagRow, datasetName || "dicom") }) as any);
 			return;
 		}
 		if (localFile) {
-			dispatch(runScan(localFile) as any);
-			localFile
-				.text()
-				.then((text) => capturePreviewRows(text, localFile.name))
-				.catch(() => {});
+			// JSON/Excel are converted to CSV inside scanCsvApi (see utils/scanSample)
+			// before /privacy/scan ever sees them — it only understands CSV.
+			dispatch(runScan({ file: localFile, format: datasetFormat }) as any);
+			if (!datasetFormat || datasetFormat === "csv") {
+				localFile
+					.text()
+					.then((text) => capturePreviewRows(text, localFile.name))
+					.catch(() => {});
+			}
 		}
 	};
 
@@ -376,15 +380,17 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 									)}
 								</Box>
 							) : (
-								/*
-								 * Only reachable when the wizard has no dataset to hand —
-								 * normally the scan has already started by the time this
-								 * renders. Kept as the way out of that dead end rather than
-								 * as a choice being offered.
-								 */
-								<Alert severity="info" sx={{ mb: 2 }}>
-									No dataset was carried into the assistant. Pick a CSV to analyse.
-								</Alert>
+								!localFile && (
+									/*
+									 * Only reachable when the wizard has no dataset to hand —
+									 * normally the scan has already started by the time this
+									 * renders. Kept as the way out of that dead end rather than
+									 * as a choice being offered.
+									 */
+									<Alert severity="info" sx={{ mb: 2 }}>
+										No dataset was carried into the assistant. Pick a CSV to analyse.
+									</Alert>
+								)
 							)}
 
 							{!isDicom && (

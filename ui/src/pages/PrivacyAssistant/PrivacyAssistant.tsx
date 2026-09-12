@@ -74,7 +74,7 @@ const PrivacyAssistant = () => {
 	const [chatOpen, setChatOpen] = useState(false);
 
 	const handleFile = (file: File) => {
-		dispatch(runScan(file) as any);
+		dispatch(runScan({ file }) as any);
 	};
 
 	const handleReset = () => {

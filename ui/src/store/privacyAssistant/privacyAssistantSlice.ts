@@ -15,6 +15,7 @@ import {
 	Phase2Result,
 } from "@/types/privacyAssistantTypes";
 import { buildHierarchyApi } from "./thunks/buildHierarchyThunk";
+import type { LocalDatasetFormat } from "@/store/localDataset/localDatasetSlice";
 
 export interface SavedLocalDataset {
 	fileName: string;
@@ -154,8 +155,8 @@ const initialState: PrivacyAssistantState = {
 
 export const runScan = createAsyncThunk(
 	"privacyAssistant/runScan",
-	async (file: File) => {
-		const result = await scanCsvApi(file);
+	async ({ file, format }: { file: File; format?: LocalDatasetFormat }) => {
+		const result = await scanCsvApi(file, format);
 		return { result, filename: file.name };
 	}
 );
