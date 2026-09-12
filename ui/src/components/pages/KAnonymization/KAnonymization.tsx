@@ -188,25 +188,25 @@ const KAnonymization = () => {
 	const hashingColumns: string[] = values?.[dataType]?.hashing_with_salt ?? [];
 	const encryptColumns: string[] = values?.[dataType]?.encrypt ?? [];
 	const maskingColumns: string[] = values?.[dataType]?.masking ?? [];
+	const tokenizationColumns: string[] = values?.[dataType]?.tokenization ?? [];
+	const charcloakColumns: string[] = values?.[dataType]?.charcloak ?? [];
 	const moderateSensitivityColumns = [
 		...hashingColumns,
 		...encryptColumns,
 		...maskingColumns,
+		...tokenizationColumns,
+		...charcloakColumns,
 	];
 	const quasiIdentifierColumns: string[] = values?.[dataType]?.quasi_identifiers ?? [];
 
 	// Everything the configuration never names is passed through untouched, and
 	// that is worth stating: a column missing from every technique reads as an
 	// oversight until you can see it was a decision.
-	const tokenizationColumns: string[] = values?.[dataType]?.tokenization ?? [];
-	const charcloakColumns: string[] = values?.[dataType]?.charcloak ?? [];
 	const freeTextColumns: string[] = values?.[dataType]?.free_text_anonymization ?? [];
 	const touchedColumns = new Set<string>([
 		...suppressColumns,
 		...moderateSensitivityColumns,
 		...quasiIdentifierColumns,
-		...tokenizationColumns,
-		...charcloakColumns,
 		...freeTextColumns,
 	]);
 	const untouchedColumns = datasetColumns.filter((col) => !touchedColumns.has(col));
@@ -255,20 +255,22 @@ const KAnonymization = () => {
 			key: "moderate" as const,
 			issues: tierIssues.moderate,
 			label: "Moderately Sensitive Columns",
-			description: "Detected for hashing, encryption & masking",
+			description: "Detected for hashing, encryption, masking & tokenisation",
 			color: tierAccent("moderate", isDark),
 			background: tierBg("moderate", isDark),
 			columns: moderateSensitivityColumns,
 			hasTechnique: Boolean(
 				values.operations?.includes("hashing_with_salt") ||
 					values.operations?.includes("encrypt") ||
-					values.operations?.includes("masking")
+					values.operations?.includes("masking") ||
+					values.operations?.includes("tokenization") ||
+					values.operations?.includes("charcloak")
 			),
 		},
 		{
 			key: "indirect" as const,
 			issues: tierIssues.indirect,
-			label: "Indirect Sensitive Columns",
+			label: "Indirectly Sensitive Columns",
 			description: "Quasi-identifiers, generalised for K-anonymisation",
 			color: tierAccent("indirect", isDark),
 			background: tierBg("indirect", isDark),
@@ -1229,12 +1231,21 @@ const toArray = (value: unknown): string[] => {
 							{values.operations?.includes("masking") && (
 								<TechniqueSection operation="masking" onDelete={handleDeleteTechnique}><Masking /></TechniqueSection>
 							)}
+							{values.operations?.includes("tokenization") && (
+								<TechniqueSection operation="tokenization" onDelete={handleDeleteTechnique}><Tokenization /></TechniqueSection>
+							)}
+							{values.operations?.includes("charcloak") && (
+								<TechniqueSection operation="charcloak" onDelete={handleDeleteTechnique}><Charcloak /></TechniqueSection>
+							)}
 							{tierPicked("moderate") &&
 								!values.operations?.includes("hashing_with_salt") &&
 								!values.operations?.includes("encrypt") &&
-								!values.operations?.includes("masking") && (
+								!values.operations?.includes("masking") &&
+								!values.operations?.includes("tokenization") &&
+								!values.operations?.includes("charcloak") && (
 									<Alert severity="info" sx={{ mx: 2, my: 2 }}>
-										No columns are assigned to hashing, encryption or masking yet.
+										No columns are assigned to hashing, encryption, masking or
+										tokenisation yet.
 									</Alert>
 								)}
 						</>
@@ -1259,14 +1270,6 @@ const toArray = (value: unknown): string[] => {
 								? `These ${untouchedColumns.length} columns carry no technique and are released exactly as they arrived: ${untouchedColumns.join(", ")}.`
 								: "Every column in this dataset has a technique assigned — nothing is released unchanged."}
 						</Alert>
-					)}
-
-					{values.operations?.includes("tokenization") && (
-						<TechniqueSection operation="tokenization" onDelete={handleDeleteTechnique}><Tokenization /></TechniqueSection>
-					)}
-
-					{values.operations?.includes("charcloak") && (
-						<TechniqueSection operation="charcloak" onDelete={handleDeleteTechnique}><Charcloak /></TechniqueSection>
 					)}
 
 					{values.operations?.includes("free_text_anonymization") && (

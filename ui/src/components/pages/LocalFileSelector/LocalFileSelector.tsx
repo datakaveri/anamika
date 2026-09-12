@@ -8,13 +8,9 @@ import {
 	Alert,
 	Box,
 	Paper,
-	Switch,
-	FormControlLabel,
 	Button,
-	Divider,
 	CircularProgress,
 } from "@mui/material";
-import FileSelector from "@/components/ReusableComponents/FileSelector/FileSelector";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import DownloadIcon from "@mui/icons-material/Download";
@@ -39,7 +35,7 @@ import {
 } from "@/store/jobs/jobsSlice";
 import { fetchAttestation } from "@/store/fleet/fleetSlice";
 import { JOB_APPLICATION, type JobApplication } from "@/types/jobTypes";
-import { setUseGeneratedConfig, setValidationError } from "@/store/fileSelection/fileSelectionSlice";
+import { setValidationError } from "@/store/fileSelection/fileSelectionSlice";
 import type { FileMetadata } from "@/types/fileTypes";
 import { formatFileSize, downloadFile, getErrorMessage, validateUrl } from "@/utils/fileUtils";
 import { buildSkaldImageConfig, readSkaldImageState } from "@/utils/skaldImageConfig";
@@ -118,7 +114,7 @@ const LocalFileSelector = () => {
 		}
 	}, [dispatch, fleetStatus]);
 
-	const [configMetadata, setConfigMetadata] = useState<FileMetadata | null>(null);
+	const [configMetadata] = useState<FileMetadata | null>(null);
 	const blobUrl = useSelector(getInputBlobUrl);
 	const keyVaultUrl = useSelector(getKeyVaultUrl);
 	const outputContainerUrl = useSelector(getOutputContainerUrl);
@@ -599,49 +595,6 @@ const LocalFileSelector = () => {
 		dispatch(restartDirectUpload());
 	};
 
-	const handleConfigLoad = async (
-		arrayBuffer: ArrayBuffer,
-		fileName: string
-	) => {
-		try {
-			const decoder = new TextDecoder();
-			const jsonString = decoder.decode(arrayBuffer);
-			JSON.parse(jsonString);
-
-			configBufferRef.current = arrayBuffer;
-
-			setConfigMetadata({
-				fileName,
-				fileSize: arrayBuffer.byteLength,
-				arrayBuffer,
-			});
-			dispatch(setValidationError(null));
-		} catch (err) {
-			dispatch(setValidationError(`Failed to parse config file: ${getErrorMessage(err) || "Invalid JSON"}`));
-		}
-	};
-
-	const handleDownloadConfig = () => {
-		if (!formValues) {
-			dispatch(setValidationError("No config available to download"));
-			return;
-		}
-
-		try {
-			const configJson = JSON.stringify(formValues, null, 2);
-			downloadFile(configJson, `pipeline-config-${Date.now()}.json`);
-		} catch (err) {
-			dispatch(setValidationError(`Failed to download config: ${getErrorMessage(err)}`));
-		}
-	};
-
-	const handleConfigSourceToggle = (
-		event: React.ChangeEvent<HTMLInputElement>
-	) => {
-		dispatch(setUseGeneratedConfig(event.target.checked));
-		dispatch(setValidationError(null));
-	};
-
 
 
 	// Blob mode points the enclave at real Azure URLs. Direct mode has none: the
@@ -993,88 +946,6 @@ const LocalFileSelector = () => {
 						<Typography variant="body1" className="local-file-selector__description">
 							Provide the required URLs and configuration for secure encryption.
 						</Typography>
-
-						<Divider className="local-file-selector__divider" />
-
-						<Box className="local-file-selector__config-section">
-							<Typography variant="h6" className="local-file-selector__config-title">
-								Pipeline Configuration
-							</Typography>
-
-							{isImage ? (
-								<Alert severity="info" className="local-file-selector__config-alert">
-									pipeline_config.json is generated from the Image De-identification panel.
-									Paths, OCR and model settings are fixed by the secure environment and are not
-									configurable.
-								</Alert>
-							) : isDicom ? (
-								<Alert
-									severity={dicomConfig.error ? "error" : "info"}
-									className="local-file-selector__config-alert"
-								>
-									{dicomConfig.error ?? (
-										<>
-											dicom-config.json is generated from the DICOM De-identification panel.
-											Paths and the UID-crosswalk / recognised-text switches are fixed by the
-											secure environment and are not configurable.
-										</>
-									)}
-								</Alert>
-							) : (
-							<Paper elevation={1} className="local-file-selector__config-paper">
-								<Box className="local-file-selector__config-header">
-									<Typography variant="subtitle1">
-										Configuration Source
-									</Typography>
-									<FormControlLabel
-										control={
-											<Switch
-												checked={fileSelectionState.useGeneratedConfig}
-												onChange={handleConfigSourceToggle}
-											/>
-										}
-										label={
-											fileSelectionState.useGeneratedConfig
-												? "Use Generated Config"
-												: "Use Uploaded Config"
-										}
-									/>
-								</Box>
-
-								{fileSelectionState.useGeneratedConfig ? (
-									<Box>
-										<Typography variant="body2" color="text.secondary" className="local-file-selector__config-description">
-											Using the configuration generated from your pipeline settings
-											in the Summary step.
-										</Typography>
-										<Button
-											variant="outlined"
-											startIcon={<DownloadIcon />}
-											onClick={handleDownloadConfig}
-											fullWidth
-											className="local-file-selector__download-config-button"
-										>
-											Download Generated Config
-										</Button>
-									</Box>
-								) : (
-									<FileSelector
-										label="Upload Custom Config"
-										description="Upload a custom pipeline configuration JSON file"
-										accept=".json"
-										onFileLoad={handleConfigLoad}
-										required
-									/>
-								)}
-							</Paper>
-							)}
-
-							{!fileSelectionState.useGeneratedConfig && configMetadata && (
-								<Alert severity="success" className="local-file-selector__config-alert">
-									Config file loaded: {configMetadata.fileName} ({formatFileSize(configMetadata.fileSize)})
-								</Alert>
-							)}
-						</Box>
 
 						{isDirectUpload && (
 							<Box sx={{ mt: 2 }}>

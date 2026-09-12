@@ -101,8 +101,8 @@ export function formatReport(
 	const stepName = context.step != null ? STEP_NAMES[context.step] : undefined;
 
 	const lines = [
-		"SPIDEr issue report",
-		"===================",
+		"ANAMIKA issue report",
+		"====================",
 		"",
 		`Category: ${category}`,
 		"",

@@ -80,7 +80,6 @@ const SkaldImage = () => {
 
 	return (
 		<div className="formComponent">
-			<Typography variant="h5">Image De-identification (SKALD)</Typography>
 
 			<Box sx={{ mt: 2 }}>
 				<Section title="PII Redaction" helper="select classes to redact">
@@ -94,7 +93,6 @@ const SkaldImage = () => {
 									onClick={() => toggleClass(cls)}
 									color={selected ? "primary" : "default"}
 									variant={selected ? "filled" : "outlined"}
-									sx={{ fontSize: "0.78rem" }}
 								/>
 							);
 						})}
@@ -131,7 +129,7 @@ const SkaldImage = () => {
 							>
 								<Typography
 									variant="body2"
-									sx={{ minWidth: 170, fontSize: "0.82rem" }}
+									sx={{ minWidth: 170 }}
 								>
 									{cls}
 								</Typography>

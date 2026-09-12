@@ -64,7 +64,7 @@ const ReportIssueDialog = ({ open, onClose, defaultCategory }: Props) => {
 	);
 
 	const report = formatReport(description, category, context);
-	const subject = `SPIDEr issue — ${category}${context.jobId ? ` (job ${context.jobId})` : ""}`;
+	const subject = `ANAMIKA issue — ${category}${context.jobId ? ` (job ${context.jobId})` : ""}`;
 	const tooLongToMail = report.length > issue_report.maxMailtoBodyChars;
 
 	const handleCopy = async () => {
@@ -83,7 +83,7 @@ const ReportIssueDialog = ({ open, onClose, defaultCategory }: Props) => {
 
 	const openMailClient = () => {
 		const body = tooLongToMail
-			? `${report.slice(0, issue_report.maxMailtoBodyChars)}\n\n[report truncated — use "Copy report" in SPIDEr for the full text]`
+			? `${report.slice(0, issue_report.maxMailtoBodyChars)}\n\n[report truncated — use "Copy report" in ANAMIKA for the full text]`
 			: report;
 		const href = `mailto:${encodeURIComponent(issue_report.email)}?subject=${encodeURIComponent(
 			subject

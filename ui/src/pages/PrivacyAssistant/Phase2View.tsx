@@ -95,7 +95,7 @@ const TIER_META: Array<{ key: TierKey; label: string; description: string }> = [
 	},
 	{
 		key: "indirect",
-		label: "Indirect Sensitive",
+		label: "Indirectly Sensitive",
 		description: "Quasi-identifiers, generalised for K-anonymisation",
 	},
 	{

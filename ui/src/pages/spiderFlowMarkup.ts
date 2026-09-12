@@ -230,7 +230,7 @@ export const SPIDER_FLOW_MARKUP = String.raw`
                 <circle cx="22.5" cy="21.5" r="4.5" fill="rgba(237,131,40,.9)"/>
                 <path d="M20.6 21.6l1.4 1.4 2.4-2.6" stroke="var(--ink)" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
               </svg></div>
-              <div class="nt">Attestation report</div><div class="ns">signed by the hardware</div>
+              <div class="nt">Attestation report</div><div class="ns">signed by the Microsoft Attestation Service</div>
             </div>
           </foreignObject>
         </g>
@@ -310,7 +310,7 @@ export const SPIDER_FLOW_MARKUP = String.raw`
       data-shell="env" data-trust="1">
       <p class="num">Step 04</p>
       <h2>Sealed by the hardware itself</h2>
-      <p>The environment runs on <strong>confidential computing hardware — Intel TDX or AMD SEV</strong>. Memory is encrypted by the processor, so the protection does not depend on us behaving well.</p>
+      <p>The environment runs on <strong>confidential computing hardware</strong>. Memory is encrypted by the processor, so the protection does not depend on us behaving well.</p>
       <p>Before you trust it with anything, you can <strong>ask it for a report</strong> attesting to its configuration.</p>
     </section>
 
@@ -319,75 +319,40 @@ export const SPIDER_FLOW_MARKUP = String.raw`
       data-shell="env" data-att-x="468" data-att-y="196" data-trust="1">
       <p class="num">Step 05</p>
       <h2>The environment proves what it is</h2>
-      <p>The secure environment sends a <strong>report attesting its state</strong> back to your browser. The report is signed by the hardware, so nobody — including us — can alter what it says.</p>
-      <span class="chip lock">signed by the hardware</span>
+      <p>The secure environment sends a <strong>report attesting its state</strong> back to your browser. The report is signed by the Microsoft Attestation Service, so nobody — including us — can alter what it says.</p>
+      <span class="chip lock">signed by the Microsoft Attestation Service</span>
     </section>
 
     <section class="step" data-step="6"
-      data-nodes="n-report" data-shell="env" data-trust="1">
-      <p class="num">Step 06</p>
-      <h2>What to look for in the report</h2>
-      <p>The report is not meant to be taken on faith. These are the fields that carry the guarantee:</p>
-      <div class="report-card">
-        <div class="rc-head">
-          <span>attestation report</span>
-          <span class="rc-sig">✓ signature verified</span>
-        </div>
-        <dl>
-          <div class="rc-row">
-            <dt>x-ms-attestation-type</dt>
-            <dd class="rc-val">sevsnpvm</dd>
-            <dd class="rc-why">It really is confidential-computing hardware, not an ordinary server claiming to be one.</dd>
-          </div>
-          <div class="rc-row">
-            <dt>x-ms-compliance-status</dt>
-            <dd class="rc-val">azure-compliant-cvm</dd>
-            <dd class="rc-why">The environment matches the confidential-computing baseline it is supposed to.</dd>
-          </div>
-          <div class="rc-row">
-            <dt>x-ms-sevsnpvm-is-debuggable</dt>
-            <dd class="rc-val">false</dd>
-            <dd class="rc-why">Debugging is off. This is the one to check — with it on, the host could attach and read memory, and everything else in the report would be worthless.</dd>
-          </div>
-          <div class="rc-row">
-            <dt>public key</dt>
-            <dd class="rc-val">the key you encrypt to</dd>
-            <dd class="rc-why">Carried inside the signed report, so the key is bound to the environment that proved itself — and your data can only be opened there.</dd>
-          </div>
-        </dl>
-      </div>
-    </section>
-
-    <section class="step" data-step="7"
       data-nodes="n-browser" data-gear="1">
-      <p class="num">Step 07</p>
+      <p class="num">Step 06</p>
       <h2>Locked before it leaves you</h2>
       <p>Your browser encrypts the data using <strong>the key supplied in the report</strong>. From this moment it can only be opened inside that one environment.</p>
       <p>Not by us. Not by the cloud administrators. Not by anyone who intercepts it on the way.</p>
       <span class="chip lock">encrypted on your device</span>
     </section>
 
-    <section class="step" data-step="8"
+    <section class="step" data-step="7"
       data-nodes="n-browser n-env" data-paths="p-browser-data" data-balls="b-browser-data"
       data-shell="env" data-trust="1">
-      <p class="num">Step 08</p>
+      <p class="num">Step 07</p>
       <h2>The locked data is sent</h2>
       <p>Only ciphertext crosses the gap. What travels is <strong>useless to everyone</strong> except the environment that holds the matching key inside sealed memory.</p>
     </section>
 
-    <section class="step" data-step="9"
+    <section class="step" data-step="8"
       data-nodes="n-env n-deid n-out" data-paths="p-env-deid p-deid-out p-out-up"
       data-balls="b-env-deid b-deid-out b-out-up" data-shell="env" data-trust="1">
-      <p class="num">Step 09</p>
+      <p class="num">Step 08</p>
       <h2>De-identified inside, and sent back</h2>
-      <p>Within the sealed environment your data is decrypted and <strong>de-identified</strong> — k-anonymity, differential privacy, masking and redaction, whichever you chose.</p>
+      <p>Within the sealed environment your data is decrypted and <strong>de-identified</strong> —anonymisation, differential privacy whichever you chose.</p>
       <p>The result is re-encrypted <strong>with the same key</strong> and returned to your browser. The identifiable original never leaves the boundary.</p>
       <span class="chip">plaintext never leaves</span>
     </section>
 
-    <section class="step" data-step="10"
+    <section class="step" data-step="9"
       data-nodes="n-user n-browser" data-paths="p-user-browser" data-balls="b-user-browser">
-      <p class="num">Step 10</p>
+      <p class="num">Step 09</p>
       <h2>That's it — it comes back to you</h2>
       <p>Your browser decrypts the result with the key it has held all along. You get your de-identified data back, and <strong>nobody except you has seen any part of it.</strong></p>
     </section>
@@ -401,8 +366,8 @@ export const SPIDER_FLOW_MARKUP = String.raw`
   <p class="sub">Encrypted in your browser before it leaves you, opened only inside an environment that proved what it was first, and returned locked with the same key — never readable by the people running the machines.</p>
   <div class="grid">
     <div class="card"><p class="k">You see it first</p><p>Your browser is where the data is readable. Only a 10-row sample ever goes anywhere else, and only if you let it.</p></div>
-    <div class="card"><p class="k">It proves itself</p><p>The environment attests its configuration, signed by the hardware, before you send anything at all.</p></div>
-    <div class="card"><p class="k">Sealed by hardware</p><p>Intel TDX and AMD SEV encrypt memory in the processor, putting operators and cloud administrators alike out of reach.</p></div>
+    <div class="card"><p class="k">It proves itself</p><p>The environment attests its configuration, signed by the Microsoft Attestation Service, before you send anything at all.</p></div>
+    <div class="card"><p class="k">Sealed by hardware</p><p>Confidential computing hardware encrypt memory in the processor, putting operators and cloud administrators alike out of reach.</p></div>
     <div class="card"><p class="k">Back under your key</p><p>The de-identified result returns encrypted with the same key, and it is your browser that opens it.</p></div>
   </div>
   <p class="footer-note">anamika · confidential anonymisation</p>

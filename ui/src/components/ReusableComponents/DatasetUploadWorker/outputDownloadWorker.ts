@@ -137,7 +137,7 @@ async function run(req: OutputDownloadRequest) {
 	const magic = new TextDecoder().decode(await buf.read(8));
 	if (magic !== MAGIC) {
 		throw new Error(
-			"The downloaded file is not a SPIDEr encrypted output container. " +
+			"The downloaded file is not an ANAMIKA encrypted output container. " +
 				"The enclave may have written it in an older format."
 		);
 	}
