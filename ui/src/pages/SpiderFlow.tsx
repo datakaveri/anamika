@@ -33,7 +33,7 @@ interface SpiderFlowProps {
 }
 
 /**
- * Walks the SPIDEr data flow: a pinned tiered diagram on the left, and step
+ * Walks the ANAMIKA data flow: a pinned diagram on the left, and step
  * copy on the right that lights up the nodes, paths and packets belonging to
  * whichever step the reader has scrolled to.
  *
@@ -79,8 +79,10 @@ export const SpiderFlow = ({ embedded = false, children }: SpiderFlowProps) => {
 		const trustLbl = byId<SVGElement>("trustLbl");
 		const stepCtr = byId<HTMLElement>("stepCtr");
 		const attLbl = byId<SVGTextElement>("lbl-att");
-		const mwShell = byId<SVGElement>("mwShellG");
-		const encShell = byId<SVGElement>("encShellG");
+		// One sealed zone, so one shell — see the header of spiderFlowMarkup.ts
+		// for why the two-enclave topology is not what the reader is shown.
+		const envShell = byId<SVGElement>("envShellG");
+		const gear = byId<SVGElement>("gearG");
 
 		const clearAll = () => {
 			steps.forEach((s) => s.classList.remove("is-active"));
@@ -92,8 +94,8 @@ export const SpiderFlow = ({ embedded = false, children }: SpiderFlowProps) => {
 			balls.forEach((b) => b.classList.remove("show"));
 			attLbl?.classList.add("svg-hidden");
 			attLbl?.classList.remove("lit");
-			mwShell?.classList.remove("lit");
-			encShell?.classList.remove("lit");
+			envShell?.classList.remove("lit");
+			gear?.classList.remove("show");
 			trustZone?.classList.remove("glow");
 			trustLbl?.classList.remove("glow");
 		};
@@ -121,9 +123,11 @@ export const SpiderFlow = ({ embedded = false, children }: SpiderFlowProps) => {
 				byId<SVGElement>(id)?.classList.add("show");
 			});
 
-			const shells = ids(step.dataset.shell);
-			if (shells.includes("mw")) mwShell?.classList.add("lit");
-			if (shells.includes("enc")) encShell?.classList.add("lit");
+			if (ids(step.dataset.shell).includes("env")) {
+				envShell?.classList.add("lit");
+			}
+
+			if (step.dataset.gear) gear?.classList.add("show");
 
 			if (attLbl && step.dataset.attX && step.dataset.attY) {
 				attLbl.setAttribute("x", step.dataset.attX);

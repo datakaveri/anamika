@@ -1,5 +1,5 @@
 /**
- * Markup for the SPIDEr confidential-data-flow scrollytelling page.
+ * Markup for the ANAMIKA confidential-data-flow scrollytelling page.
  *
  * Kept as a raw HTML string rather than JSX for one reason: the diagram is a
  * ~200-line hand-tuned SVG whose value is in the exact coordinates and the
@@ -8,33 +8,50 @@
  * so React never needs to reconcile it.
  *
  * The step choreography (`data-nodes`, `data-paths`, `data-balls`,
- * `data-shell`, `data-att-x/y`, `data-trust`) is read back by SpiderOverview,
- * which drives the highlighting from an IntersectionObserver. Colours come
- * from `--sf-*` custom properties defined in SpiderOverview.scss, so the page
- * follows the app's light/dark mode.
+ * `data-shell`, `data-gear`, `data-att-x/y`, `data-trust`) is read back by
+ * SpiderFlow, which drives the highlighting from an IntersectionObserver.
+ * Colours come from `--sf-*` custom properties defined in SpiderOverview.scss,
+ * so the page follows the app's light/dark mode.
+ *
+ * ── ONE SEALED ZONE, ON PURPOSE ──
+ * An earlier revision drew the real deployment topology: a buffer confidential
+ * VM in one tier, a processing enclave in another, with an enclave-to-enclave
+ * attestation handshake between them. That is accurate, and it is the wrong
+ * thing to put in front of a reader who is here to answer one question — can
+ * anyone see my data. The two-tier version spends five of its ten steps on
+ * machinery internal to us, and the handshake step in particular asks the
+ * reader to hold two enclaves and a key re-wrap in their head before they have
+ * been told why any of it matters.
+ *
+ * So the story collapses to a single sealed environment. Nothing here is false
+ * — the trust boundary genuinely does wrap the whole thing, and every claim
+ * below holds for the zone as a whole — it is just told at the altitude the
+ * question is asked at. If the internal tiering ever becomes something a reader
+ * must know (it would have to become externally observable first), reintroduce
+ * it as a disclosure *inside* step 08, not as its own beat.
  */
 export const SPIDER_FLOW_MARKUP = String.raw`
 
 <header class="hero">
   <p class="eyebrow">Confidential anonymisation</p>
-  <h1>Your data is anonymised in a secure environment <em>no one can see into.</em></h1>
-  <p class="lede">You bring a dataset to be anonymised. SPIDEr transforms it inside sealed hardware where <strong>no operator, and not even the cloud provider,</strong> can read what you sent. Here is the whole journey.</p>
+  <h1>Your data is anonymised somewhere <em>no one can see into.</em></h1>
+  <p class="lede">You bring a dataset to be anonymised. ANAMIKA transforms it inside a secured environment where the hardware itself guarantees that <strong>no operator — not us, and not even the cloud administrators</strong> — can reach what you sent. This is what the journey looks like.</p>
   <p class="scrollcue">Scroll to follow your data <span>↓</span></p>
 </header>
 
 <main class="scrolly" id="scrolly">
 
-  <!-- ── LEFT: PINNED TIERED FLOW ── -->
+  <!-- ── LEFT: PINNED FLOW ── -->
   <div class="sticky-col">
     <div class="diagram-wrap">
       <div class="frame-bar">
-        <span class="lbl">spider · confidential data flow</span>
+        <span class="lbl">anamika · confidential data flow</span>
         <span class="ctr" id="stepCtr">01 / 10</span>
         <span class="dots"><i></i><i></i><i></i></span>
       </div>
 
       <svg id="flowsvg" viewBox="0 0 760 720" xmlns="http://www.w3.org/2000/svg" role="img"
-        aria-label="Four-tier data flow. Tier 1: You and your Browser. Tier 2: the buffer confidential secure environment holding an encrypted buffer and a scheduler. Tier 3: the Processing enclave that decrypts, anonymises and re-encrypts your data. Tier 4: the anonymised result you download and open.">
+        aria-label="Data flow diagram. At the top: you, your browser, and a privacy assistant that sees only a ten-row sample. Below, inside a single sealed trust boundary: the secure environment, the confidential hardware it runs on, the attestation report it signs, and the de-identify and re-encrypt steps. The de-identified result returns to the browser.">
         <defs>
           <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
             <feGaussianBlur stdDeviation="3.5" result="blur"/>
@@ -49,70 +66,68 @@ export const SPIDER_FLOW_MARKUP = String.raw`
           <marker id="arr-r" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
             <path d="M1 1l5 2.5-5 2.5z" fill="var(--rose)" opacity=".8"/>
           </marker>
+          <marker id="arr-t" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+            <path d="M1 1l5 2.5-5 2.5z" fill="var(--teal)" opacity=".8"/>
+          </marker>
+          <marker id="arr-s" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+            <path d="M1 1l5 2.5-5 2.5z" fill="var(--sky)" opacity=".8"/>
+          </marker>
         </defs>
 
-        <!-- TRUST ZONE (wraps both secure environments) -->
-        <rect id="trustZone" class="trust-zone" x="24" y="150" width="712" height="452" rx="18"/>
-        <text id="trustLbl" class="trust-lbl" x="52" y="142">trust boundary · confidential VMs (SEV-SNP)</text>
+        <!-- THE SEALED ZONE — one boundary, see file header -->
+        <rect id="trustZone" class="trust-zone" x="40" y="210" width="680" height="400" rx="20"/>
+        <text id="trustLbl" class="trust-lbl" x="56" y="202">sealed · confidential computing</text>
 
         <!-- TIER LABELS -->
-        <text class="tier-lbl" x="38" y="30">Tier 1 · You</text>
-        <text class="tier-lbl tier-mw-lbl" x="60" y="167">Tier 2 · buffer secure environment</text>
-        <text class="tier-lbl tier-enc-lbl" x="60" y="377">Tier 3 · Processing secure environment</text>
-        <text class="tier-lbl" x="40" y="627">Tier 4 · Your result</text>
+        <text class="tier-lbl" x="40" y="28">Your device</text>
+        <text class="tier-lbl tier-enc-lbl" x="286" y="650">No operator can see inside this boundary</text>
 
-        <!-- buffer SHELL -->
-        <g id="mwShellG">
-          <rect class="mw-shell-fill" x="40" y="180" width="680" height="164" rx="20"/>
-          <rect class="mw-shell-outline" x="40" y="180" width="680" height="164" rx="20"/>
-        </g>
-        <!-- PROCESSING ENCLAVE SHELL -->
-        <g id="encShellG">
-          <rect class="enc-shell-fill" x="40" y="390" width="680" height="200" rx="20"/>
-          <rect class="enc-shell-outline" x="40" y="390" width="680" height="200" rx="20"/>
+        <!-- ENVIRONMENT SHELL -->
+        <g id="envShellG">
+          <rect class="enc-shell-fill" x="56" y="226" width="648" height="368" rx="16"/>
+          <rect class="enc-shell-outline" x="56" y="226" width="648" height="368" rx="16"/>
         </g>
 
         <!-- ───────── PATHS ───────── -->
-        <!-- Tier 1: You -> Browser -->
-        <path id="p-user-browser" class="fp teal dim" d="M184,82 H326"/>
-        <!-- buffer attests the Browser -->
-        <path id="p-mw-attest" class="fp amber dim" marker-end="url(#arr-a)" d="M452,192 C520,158 494,120 452,120"/>
-        <!-- Browser uploads encrypted data into the buffer -->
-        <path id="p-browser-mw" class="fp coral dim" marker-end="url(#arr-c)" d="M392,120 C356,148 372,168 396,190"/>
-        <!-- buffer internal: hub -> buffer, hub -> scheduler -->
-        <path id="p-mw-buffer" class="fp coral dim" d="M406,244 C318,258 214,262 162,266"/>
-        <path id="p-mw-sched"  class="fp coral dim" d="M406,244 C500,258 566,262 614,266"/>
-        <!-- secure environment-to-secure environment: buffer attests + hands the key to the enclave -->
-        <path id="p-mw-enc" class="fp amber dim" marker-end="url(#arr-a)" d="M406,282 C448,326 366,356 406,398"/>
-        <!-- Enclave internal: hub -> decrypt, anonymise, encrypt-output -->
-        <path id="p-enc-dec"  class="fp violet dim" d="M406,446 C298,476 172,494 122,506"/>
-        <path id="p-enc-anon" class="fp violet dim" d="M406,446 C356,474 300,492 284,506"/>
-        <path id="p-enc-out"  class="fp sky dim"    d="M406,446 C452,474 452,492 436,506"/>
-        <!-- Cleanup + return to you -->
-        <path id="p-out-clean" class="fp rose dim" d="M494,543 H540"/>
-        <path id="p-out-dl" class="fp rose dim" marker-end="url(#arr-r)" d="M436,580 C436,606 420,624 406,638"/>
+        <!-- You -> Browser -->
+        <path id="p-user-browser" class="fp teal dim" marker-end="url(#arr-t)" d="M160,83 H292"/>
+        <!-- Browser -> privacy assistant (a 10-row sample) -->
+        <path id="p-browser-assist" class="fp sky dim" marker-end="url(#arr-s)" d="M472,83 H596"/>
+        <!-- Browser opens a secure channel into the environment -->
+        <path id="p-browser-env" class="fp teal dim" marker-end="url(#arr-t)" d="M330,126 C330,170 336,198 344,224"/>
+        <!-- The environment's report travels back up to the browser -->
+        <path id="p-env-report" class="fp amber dim" marker-end="url(#arr-a)" d="M610,330 C650,240 560,140 478,104"/>
+        <!-- Encrypted data goes down -->
+        <path id="p-browser-data" class="fp coral dim" marker-end="url(#arr-c)" d="M400,126 C400,170 396,198 392,224"/>
+        <!-- Inside: the environment rests on hardware and signs a report -->
+        <path id="p-env-hw"  class="fp amber dim" d="M368,322 C310,330 250,348 234,362"/>
+        <path id="p-env-rep" class="fp amber dim" d="M368,322 C440,330 500,348 526,362"/>
+        <!-- Inside: de-identify, then re-encrypt -->
+        <path id="p-env-deid" class="fp violet dim" d="M368,322 C368,392 300,432 286,454"/>
+        <path id="p-deid-out" class="fp violet dim" d="M365,497 H391"/>
+        <!-- The result returns to the browser -->
+        <path id="p-out-up" class="fp rose dim" marker-end="url(#arr-r)" d="M477,458 C510,380 500,230 458,130"/>
 
-        <!-- attestation label (shared, repositioned per step) -->
+        <!-- attestation label (repositioned per step) -->
         <text id="lbl-att" class="att-lbl svg-hidden" x="0" y="0">attestation</text>
 
         <!-- ───────── ANIMATED BALLS ───────── -->
         <circle id="b-user-browser" class="ball" r="5" fill="var(--teal)" filter="url(#glow)"><animateMotion dur="1s" repeatCount="indefinite" rotate="auto"><mpath href="#p-user-browser"/></animateMotion></circle>
-        <circle id="b-mw-attest" class="ball" r="5" fill="var(--brand-orange)" filter="url(#glow)"><animateMotion dur="1.2s" repeatCount="indefinite" rotate="auto"><mpath href="#p-mw-attest"/></animateMotion></circle>
-        <circle id="b-browser-mw" class="ball" r="5" fill="var(--coral)" filter="url(#glow)"><animateMotion dur="1.2s" repeatCount="indefinite" rotate="auto"><mpath href="#p-browser-mw"/></animateMotion></circle>
-        <circle id="b-mw-buffer" class="ball" r="4.5" fill="var(--coral)" filter="url(#glow)"><animateMotion dur=".95s" repeatCount="indefinite" rotate="auto"><mpath href="#p-mw-buffer"/></animateMotion></circle>
-        <circle id="b-mw-sched" class="ball" r="4.5" fill="var(--coral)" filter="url(#glow)"><animateMotion dur=".95s" repeatCount="indefinite" rotate="auto"><mpath href="#p-mw-sched"/></animateMotion></circle>
-        <circle id="b-mw-enc" class="ball" r="5" fill="var(--brand-orange)" filter="url(#glow)"><animateMotion dur="1.15s" repeatCount="indefinite" rotate="auto"><mpath href="#p-mw-enc"/></animateMotion></circle>
-        <circle id="b-enc-dec" class="ball" r="4.5" fill="var(--violet)" filter="url(#glow)"><animateMotion dur="1s" repeatCount="indefinite" rotate="auto"><mpath href="#p-enc-dec"/></animateMotion></circle>
-        <circle id="b-enc-anon" class="ball" r="4.5" fill="var(--violet)" filter="url(#glow)"><animateMotion dur=".95s" repeatCount="indefinite" rotate="auto"><mpath href="#p-enc-anon"/></animateMotion></circle>
-        <circle id="b-enc-out" class="ball" r="4.5" fill="var(--sky)" filter="url(#glow)"><animateMotion dur=".95s" repeatCount="indefinite" rotate="auto"><mpath href="#p-enc-out"/></animateMotion></circle>
-        <circle id="b-out-clean" class="ball" r="4.5" fill="var(--rose)" filter="url(#glow)"><animateMotion dur=".9s" repeatCount="indefinite" rotate="auto"><mpath href="#p-out-clean"/></animateMotion></circle>
-        <circle id="b-out-dl" class="ball" r="5" fill="var(--rose)" filter="url(#glow)"><animateMotion dur="1.1s" repeatCount="indefinite" rotate="auto"><mpath href="#p-out-dl"/></animateMotion></circle>
+        <circle id="b-browser-assist" class="ball" r="4.5" fill="var(--sky)" filter="url(#glow)"><animateMotion dur="1.1s" repeatCount="indefinite" rotate="auto"><mpath href="#p-browser-assist"/></animateMotion></circle>
+        <circle id="b-browser-env" class="ball" r="5" fill="var(--teal)" filter="url(#glow)"><animateMotion dur="1.2s" repeatCount="indefinite" rotate="auto"><mpath href="#p-browser-env"/></animateMotion></circle>
+        <circle id="b-env-report" class="ball" r="5" fill="var(--brand-orange)" filter="url(#glow)"><animateMotion dur="1.4s" repeatCount="indefinite" rotate="auto"><mpath href="#p-env-report"/></animateMotion></circle>
+        <circle id="b-browser-data" class="ball" r="5" fill="var(--coral)" filter="url(#glow)"><animateMotion dur="1.2s" repeatCount="indefinite" rotate="auto"><mpath href="#p-browser-data"/></animateMotion></circle>
+        <circle id="b-env-hw" class="ball" r="4.5" fill="var(--brand-orange)" filter="url(#glow)"><animateMotion dur="1s" repeatCount="indefinite" rotate="auto"><mpath href="#p-env-hw"/></animateMotion></circle>
+        <circle id="b-env-rep" class="ball" r="4.5" fill="var(--brand-orange)" filter="url(#glow)"><animateMotion dur="1s" repeatCount="indefinite" rotate="auto"><mpath href="#p-env-rep"/></animateMotion></circle>
+        <circle id="b-env-deid" class="ball" r="4.5" fill="var(--violet)" filter="url(#glow)"><animateMotion dur="1.05s" repeatCount="indefinite" rotate="auto"><mpath href="#p-env-deid"/></animateMotion></circle>
+        <circle id="b-deid-out" class="ball" r="4.5" fill="var(--violet)" filter="url(#glow)"><animateMotion dur=".8s" repeatCount="indefinite" rotate="auto"><mpath href="#p-deid-out"/></animateMotion></circle>
+        <circle id="b-out-up" class="ball" r="5" fill="var(--rose)" filter="url(#glow)"><animateMotion dur="1.5s" repeatCount="indefinite" rotate="auto"><mpath href="#p-out-up"/></animateMotion></circle>
 
-        <!-- ───────── TIER 1 NODES ───────── -->
+        <!-- ───────── YOUR DEVICE ───────── -->
         <g id="n-user" class="fo-node" data-col="teal">
-          <foreignObject x="60" y="44" width="124" height="76">
+          <foreignObject x="40" y="44" width="120" height="76">
             <div xmlns="http://www.w3.org/1999/xhtml" class="nc">
-              <div class="ico"><svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+              <div class="ico"><svg width="32" height="32" viewBox="0 0 36 36" fill="none">
                 <circle cx="18" cy="12" r="7" fill="rgba(45,212,167,.18)" stroke="rgba(45,212,167,.7)" stroke-width="1.4"/>
                 <circle cx="18" cy="12" r="3.5" fill="rgba(45,212,167,.5)"/>
                 <path d="M5 32c0-7 5.4-12 13-12s13 5 13 12" fill="rgba(45,212,167,.15)" stroke="rgba(45,212,167,.6)" stroke-width="1.4" stroke-linecap="round"/>
@@ -123,7 +138,7 @@ export const SPIDER_FLOW_MARKUP = String.raw`
         </g>
 
         <g id="n-browser" class="fo-node" data-col="teal">
-          <foreignObject x="326" y="44" width="180" height="76">
+          <foreignObject x="292" y="40" width="180" height="86">
             <div xmlns="http://www.w3.org/1999/xhtml" class="nc">
               <div class="ico"><svg width="34" height="34" viewBox="0 0 36 36" fill="none">
                 <rect x="3" y="7" width="30" height="20" rx="3" fill="rgba(45,212,167,.12)" stroke="rgba(45,212,167,.65)" stroke-width="1.4"/>
@@ -132,90 +147,96 @@ export const SPIDER_FLOW_MARKUP = String.raw`
                 <circle cx="18" cy="16.8" r="1" fill="var(--teal)"/>
                 <path d="M1 27h34l-3 5H4z" fill="rgba(45,212,167,.2)" stroke="rgba(45,212,167,.4)" stroke-width="1.1"/>
               </svg></div>
-              <div class="nt">Your Browser</div><div class="ns">encrypts before sending</div>
+              <div class="nt">Your browser</div><div class="ns">the only place it is readable</div>
             </div>
           </foreignObject>
         </g>
 
-        <!-- ───────── buffer secure environment NODES ───────── -->
-        <g id="n-mw" class="fo-node" data-col="coral">
-          <foreignObject x="316" y="192" width="180" height="88">
-            <div xmlns="http://www.w3.org/1999/xhtml" class="nc" style="border-radius:16px;padding:9px 10px 8px;">
-              <div class="ico"><svg width="42" height="42" viewBox="0 0 38 38" fill="none">
-                <rect x="3" y="3" width="32" height="32" rx="6" fill="rgba(255,122,89,.12)" stroke="rgba(255,122,89,.6)" stroke-width="1.5"/>
-                <circle cx="19" cy="19" r="9" fill="rgba(255,122,89,.1)" stroke="rgba(255,122,89,.5)" stroke-width="1.2"/>
-                <rect x="14" y="18" width="10" height="8" rx="1.6" fill="rgba(255,122,89,.35)" stroke="rgba(255,122,89,.8)" stroke-width="1"/>
-                <path d="M16 18v-2.2a3 3 0 0 1 6 0V18" stroke="rgba(255,122,89,.85)" stroke-width="1.2" fill="none" stroke-linecap="round"/>
-                <circle cx="19" cy="22" r="1.4" fill="var(--coral)"/>
-              </svg></div>
-              <div class="nt" style="font-size:12.5px;">Buffer secure environment</div>
-              <div class="ns" style="font-size:7.6px;">holds only ciphertext</div>
-            </div>
-          </foreignObject>
-        </g>
-        <circle id="mwHub" cx="406" cy="244" r="3" fill="var(--coral)" opacity="0"/>
-
-        <g id="n-buffer" class="fo-node" data-col="coral">
-          <foreignObject x="92" y="266" width="124" height="72">
+        <g id="n-assist" class="fo-node" data-col="sky">
+          <foreignObject x="596" y="44" width="140" height="76">
             <div xmlns="http://www.w3.org/1999/xhtml" class="nc">
-              <div class="ico"><svg width="28" height="28" viewBox="0 0 30 30" fill="none">
-                <rect x="3" y="6" width="24" height="18" rx="2.5" fill="rgba(255,122,89,.1)" stroke="rgba(255,122,89,.55)" stroke-width="1.3"/>
-                <path d="M3 11h24M3 16h24M3 21h24" stroke="rgba(255,122,89,.5)" stroke-width="1" stroke-linecap="round"/>
-                <circle cx="7" cy="8.5" r="1" fill="var(--coral)"/>
+              <div class="ico"><svg width="30" height="30" viewBox="0 0 30 30" fill="none">
+                <rect x="4" y="7" width="22" height="17" rx="4" fill="rgba(56,189,248,.1)" stroke="rgba(56,189,248,.55)" stroke-width="1.3"/>
+                <circle cx="11" cy="15" r="1.7" fill="var(--sky)"/>
+                <circle cx="19" cy="15" r="1.7" fill="var(--sky)"/>
+                <path d="M15 7V3" stroke="rgba(56,189,248,.7)" stroke-width="1.2" stroke-linecap="round"/>
+                <circle cx="15" cy="2.6" r="1.4" fill="rgba(56,189,248,.75)"/>
               </svg></div>
-              <div class="nt">Encrypted buffer</div><div class="ns">unreadable at rest</div>
+              <div class="nt">Privacy assistant</div><div class="ns">sees 10 rows · optional</div>
             </div>
           </foreignObject>
         </g>
 
-        <g id="n-sched" class="fo-node" data-col="coral">
-          <foreignObject x="548" y="266" width="140" height="72">
-            <div xmlns="http://www.w3.org/1999/xhtml" class="nc">
-              <div class="ico"><svg width="28" height="28" viewBox="0 0 30 30" fill="none">
-                <rect x="2" y="2" width="26" height="26" rx="5" fill="rgba(255,122,89,.1)" stroke="rgba(255,122,89,.55)" stroke-width="1.3"/>
-                <circle cx="15" cy="15" r="8" fill="none" stroke="rgba(255,122,89,.6)" stroke-width="1.2"/>
-                <path d="M15 9v6l4 3" stroke="var(--coral)" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg></div>
-              <div class="nt">Scheduler</div><div class="ns">picks a free secure environment</div>
-            </div>
-          </foreignObject>
+        <!-- encrypting indicator, shown on the "locked in your browser" step -->
+        <g id="gearG" class="gear">
+          <!-- Caption ABOVE the gear: below it, y~207 collides with the trust
+               boundary label at y=202, which starts at x=56 and runs past x=230. -->
+          <text class="gear-lbl" x="222" y="134" text-anchor="middle">encrypting</text>
+          <g transform="translate(222,170)">
+            <g class="gear-spin">
+              <circle r="17" fill="rgba(45,212,167,.07)" stroke="rgba(45,212,167,.4)" stroke-width="1.1"/>
+              <g fill="none" stroke="var(--teal)" stroke-width="2" stroke-linecap="round">
+                <path d="M0,-17 V-23"/><path d="M0,17 V23"/>
+                <path d="M-17,0 H-23"/><path d="M17,0 H23"/>
+                <path d="M12,-12 L16.3,-16.3"/><path d="M-12,12 L-16.3,16.3"/>
+                <path d="M12,12 L16.3,16.3"/><path d="M-12,-12 L-16.3,-16.3"/>
+              </g>
+              <circle r="6" fill="none" stroke="rgba(45,212,167,.85)" stroke-width="1.5"/>
+            </g>
+          </g>
         </g>
 
-        <!-- ───────── PROCESSING ENCLAVE NODES ───────── -->
-        <g id="n-enc" class="fo-node" data-col="violet">
-          <foreignObject x="316" y="398" width="180" height="88">
+        <!-- ───────── INSIDE THE SEALED ZONE ───────── -->
+        <g id="n-env" class="fo-node" data-col="violet">
+          <foreignObject x="270" y="228" width="196" height="84">
             <div xmlns="http://www.w3.org/1999/xhtml" class="nc" style="border-radius:16px;padding:9px 10px 8px;">
-              <div class="ico"><svg width="42" height="42" viewBox="0 0 38 38" fill="none">
+              <div class="ico"><svg width="40" height="40" viewBox="0 0 38 38" fill="none">
                 <rect x="3" y="3" width="32" height="32" rx="6" fill="rgba(157,140,255,.12)" stroke="rgba(157,140,255,.6)" stroke-width="1.5"/>
                 <circle cx="19" cy="19" r="9" fill="rgba(157,140,255,.1)" stroke="rgba(157,140,255,.5)" stroke-width="1.2"/>
-                <circle cx="19" cy="19" r="5" fill="rgba(157,140,255,.25)" stroke="rgba(157,140,255,.65)" stroke-width="1.1"/>
-                <circle cx="19" cy="19" r="2" fill="var(--violet)"/>
-                <circle cx="7" cy="9" r="1.2" fill="rgba(157,140,255,.5)"/>
-                <circle cx="31" cy="9" r="1.2" fill="rgba(157,140,255,.5)"/>
+                <rect x="14" y="18" width="10" height="8" rx="1.6" fill="rgba(157,140,255,.35)" stroke="rgba(157,140,255,.8)" stroke-width="1"/>
+                <path d="M16 18v-2.2a3 3 0 0 1 6 0V18" stroke="rgba(157,140,255,.85)" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+                <circle cx="19" cy="22" r="1.4" fill="var(--violet)"/>
               </svg></div>
-              <div class="nt" style="font-size:12.5px;">Processing secure environment</div>
-              <div class="ns" style="font-size:7.6px;">where the work happens</div>
+              <div class="nt" style="font-size:12.5px;">Secure environment</div>
+              <div class="ns" style="font-size:7.6px;">no one can see inside</div>
             </div>
           </foreignObject>
         </g>
-        <circle id="encHub" cx="406" cy="446" r="3" fill="var(--violet)" opacity="0"/>
+        <circle id="envHub" cx="368" cy="322" r="3" fill="var(--violet)" opacity="0"/>
 
-        <g id="n-dec" class="fo-node" data-col="violet">
-          <foreignObject x="56" y="506" width="120" height="72">
+        <g id="n-hw" class="fo-node" data-col="amber">
+          <foreignObject x="72" y="330" width="162" height="72">
             <div xmlns="http://www.w3.org/1999/xhtml" class="nc">
               <div class="ico"><svg width="28" height="28" viewBox="0 0 30 30" fill="none">
-                <rect x="2" y="2" width="26" height="26" rx="5" fill="rgba(157,140,255,.1)" stroke="rgba(157,140,255,.5)" stroke-width="1.2"/>
-                <rect x="8" y="14" width="14" height="10" rx="2.5" fill="rgba(157,140,255,.32)" stroke="rgba(157,140,255,.7)" stroke-width="1"/>
-                <path d="M11 14v-3.5a4 4 0 0 1 8 0V13" stroke="rgba(157,140,255,.75)" stroke-width="1.3" fill="none" stroke-linecap="round"/>
-                <circle cx="15" cy="19.5" r="1.7" fill="var(--violet)"/>
+                <rect x="7" y="7" width="16" height="16" rx="2.5" fill="rgba(237,131,40,.12)" stroke="rgba(237,131,40,.6)" stroke-width="1.3"/>
+                <rect x="11.5" y="11.5" width="7" height="7" rx="1" fill="rgba(237,131,40,.45)"/>
+                <g stroke="rgba(237,131,40,.65)" stroke-width="1.2" stroke-linecap="round">
+                  <path d="M11 7V3.5M15 7V3.5M19 7V3.5M11 23v3.5M15 23v3.5M19 23v3.5"/>
+                  <path d="M7 11H3.5M7 15H3.5M7 19H3.5M23 11h3.5M23 15h3.5M23 19h3.5"/>
+                </g>
               </svg></div>
-              <div class="nt">Decrypt</div><div class="ns">inside only</div>
+              <div class="nt">Confidential hardware</div><div class="ns">Intel TDX · AMD SEV</div>
             </div>
           </foreignObject>
         </g>
 
-        <g id="n-anon" class="fo-node" data-col="violet">
-          <foreignObject x="210" y="506" width="148" height="72">
+        <g id="n-report" class="fo-node" data-col="amber">
+          <foreignObject x="526" y="330" width="162" height="72">
+            <div xmlns="http://www.w3.org/1999/xhtml" class="nc">
+              <div class="ico"><svg width="28" height="28" viewBox="0 0 30 30" fill="none">
+                <path d="M7 3.5h11l5 5v18H7z" fill="rgba(237,131,40,.1)" stroke="rgba(237,131,40,.6)" stroke-width="1.3" stroke-linejoin="round"/>
+                <path d="M18 3.5v5h5" fill="none" stroke="rgba(237,131,40,.6)" stroke-width="1.3" stroke-linejoin="round"/>
+                <path d="M11 14h8M11 18h8M11 22h5" stroke="rgba(237,131,40,.7)" stroke-width="1.2" stroke-linecap="round"/>
+                <circle cx="22.5" cy="21.5" r="4.5" fill="rgba(237,131,40,.9)"/>
+                <path d="M20.6 21.6l1.4 1.4 2.4-2.6" stroke="var(--ink)" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg></div>
+              <div class="nt">Attestation report</div><div class="ns">signed by the hardware</div>
+            </div>
+          </foreignObject>
+        </g>
+
+        <g id="n-deid" class="fo-node" data-col="violet">
+          <foreignObject x="200" y="454" width="165" height="78">
             <div xmlns="http://www.w3.org/1999/xhtml" class="nc">
               <div class="ico"><svg width="28" height="28" viewBox="0 0 30 30" fill="none">
                 <rect x="2" y="2" width="26" height="26" rx="5" fill="rgba(157,140,255,.1)" stroke="rgba(157,140,255,.5)" stroke-width="1.2"/>
@@ -225,53 +246,21 @@ export const SPIDER_FLOW_MARKUP = String.raw`
                 <path d="M6 18h18M6 21.5h12" stroke="rgba(157,140,255,.5)" stroke-width="1.4" stroke-linecap="round"/>
                 <path d="M7.5 10l5 3" stroke="var(--violet)" stroke-width="1.2" stroke-linecap="round"/>
               </svg></div>
-              <div class="nt">Anonymise</div><div class="ns">k-anon · DP · redact</div>
+              <div class="nt">De-identify</div><div class="ns">k-anon · DP · masking</div>
             </div>
           </foreignObject>
         </g>
 
-        <g id="n-out" class="fo-node" data-col="sky">
-          <foreignObject x="372" y="506" width="122" height="72">
+        <g id="n-out" class="fo-node" data-col="rose">
+          <foreignObject x="391" y="454" width="165" height="78">
             <div xmlns="http://www.w3.org/1999/xhtml" class="nc">
               <div class="ico"><svg width="28" height="28" viewBox="0 0 30 30" fill="none">
-                <rect x="2" y="2" width="26" height="26" rx="5" fill="rgba(56,189,248,.1)" stroke="rgba(56,189,248,.5)" stroke-width="1.2"/>
-                <rect x="8" y="14" width="14" height="10" rx="2.5" fill="rgba(56,189,248,.32)" stroke="rgba(56,189,248,.7)" stroke-width="1"/>
-                <path d="M11 14v-3.5a4 4 0 0 1 8 0V14" stroke="rgba(56,189,248,.75)" stroke-width="1.3" fill="none" stroke-linecap="round"/>
-                <circle cx="15" cy="19.5" r="1.7" fill="var(--sky)"/>
+                <rect x="2" y="2" width="26" height="26" rx="5" fill="rgba(244,114,182,.1)" stroke="rgba(244,114,182,.5)" stroke-width="1.2"/>
+                <rect x="8" y="14" width="14" height="10" rx="2.5" fill="rgba(244,114,182,.32)" stroke="rgba(244,114,182,.7)" stroke-width="1"/>
+                <path d="M11 14v-3.5a4 4 0 0 1 8 0V14" stroke="rgba(244,114,182,.75)" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+                <circle cx="15" cy="19.5" r="1.7" fill="var(--rose)"/>
               </svg></div>
-              <div class="nt">Re-encrypt</div><div class="ns">locked to you</div>
-            </div>
-          </foreignObject>
-        </g>
-
-        <g id="n-clean" class="fo-node" data-col="rose">
-          <foreignObject x="540" y="506" width="150" height="72">
-            <div xmlns="http://www.w3.org/1999/xhtml" class="nc">
-              <div class="ico"><svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-                <rect x="2" y="2" width="24" height="24" rx="5" fill="rgba(244,114,182,.1)" stroke="rgba(244,114,182,.5)" stroke-width="1.2"/>
-                <path d="M8 10h12" stroke="rgba(244,114,182,.8)" stroke-width="1.3" stroke-linecap="round"/>
-                <path d="M10 10l1 12h6l1-12" fill="rgba(244,114,182,.18)" stroke="rgba(244,114,182,.65)" stroke-width="1" stroke-linejoin="round"/>
-                <path d="M11 7h6l1 3h-8z" fill="rgba(244,114,182,.28)" stroke="rgba(244,114,182,.65)" stroke-width="1" stroke-linejoin="round"/>
-                <path d="M12 14v5M16 14v5" stroke="var(--rose)" stroke-width="1.1" stroke-linecap="round"/>
-              </svg></div>
-              <div class="nt">secure environment wiped</div><div class="ns">keys &amp; data gone</div>
-            </div>
-          </foreignObject>
-        </g>
-
-        <!-- ───────── TIER 4 NODE ───────── -->
-        <g id="n-download" class="fo-node" data-col="rose">
-          <foreignObject x="316" y="638" width="180" height="58">
-            <div xmlns="http://www.w3.org/1999/xhtml" class="nc" style="flex-direction:row;gap:10px;padding:8px 14px;border-radius:14px;">
-              <div class="ico"><svg width="30" height="30" viewBox="0 0 30 30" fill="none">
-                <path d="M15 4v13" stroke="rgba(244,114,182,.9)" stroke-width="1.6" stroke-linecap="round"/>
-                <path d="M9 12l6 6 6-6" stroke="var(--rose)" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M5 22h20" stroke="rgba(244,114,182,.55)" stroke-width="1.6" stroke-linecap="round"/>
-              </svg></div>
-              <div style="text-align:center;">
-                <div class="nt">You download &amp; open</div>
-                <div class="ns">decrypted on your device</div>
-              </div>
+              <div class="nt">Re-encrypted</div><div class="ns">the same key, back to you</div>
             </div>
           </foreignObject>
         </g>
@@ -279,11 +268,11 @@ export const SPIDER_FLOW_MARKUP = String.raw`
       </svg>
 
       <div class="legend">
-        <span><i style="background:var(--teal)"></i>You</span>
-        <span><i style="background:var(--coral)"></i>buffer secure environment</span>
-        <span><i style="background:var(--violet)"></i>Processing secure environment</span>
+        <span><i style="background:var(--teal)"></i>You &amp; your browser</span>
+        <span><i style="background:var(--sky)"></i>Assistant (optional)</span>
+        <span><i style="background:var(--violet)"></i>Secure environment</span>
         <span><i style="background:var(--brand-orange)"></i>Attestation</span>
-        <span><i style="background:var(--rose)"></i>Result</span>
+        <span><i style="background:var(--rose)"></i>Your result</span>
         <span style="color:rgba(157,140,255,.6);">▢ Sealed zone</span>
       </div>
     </div>
@@ -295,86 +284,112 @@ export const SPIDER_FLOW_MARKUP = String.raw`
     <section class="step" data-step="1"
       data-nodes="n-user n-browser" data-paths="p-user-browser" data-balls="b-user-browser">
       <p class="num">Step 01</p>
-      <h2>You sign in</h2>
-      <p>You log in and reach <strong>your Browser</strong> — the only place your data is ever readable, and the tool that locks it before it goes anywhere.</p>
+      <h2>You sign in and submit</h2>
+      <p>You use the browser to log in and hand over your dataset. It is loaded into <strong>your browser</strong> — and for now that is the only place it is readable.</p>
     </section>
 
     <section class="step" data-step="2"
-      data-nodes="n-mw" data-paths="p-mw-attest" data-balls="b-mw-attest"
-      data-shell="mw" data-att-x="474" data-att-y="140" data-trust="1">
+      data-nodes="n-browser n-assist" data-paths="p-browser-assist" data-balls="b-browser-assist">
       <p class="num">Step 02</p>
-      <h2>The secure environment proves it is real</h2>
-      <p>Before anything moves, the <strong>buffer secure environment</strong> sends an attestation report. Your Browser checks it and confirms the secure environment is genuine, sealed hardware that hasn't been tampered with.</p>
-      <span class="chip lock">checked and approved</span>
+      <h2>Choosing how to anonymise</h2>
+      <p>A sample of your data — <strong>the first 10 rows</strong> — goes to a privacy assistant, which suggests which technique suits each column. It never sees the rest of the file.</p>
+      <p>This step is entirely optional: <strong>configure the options yourself</strong> and nothing is sampled at all.</p>
+      <span class="chip">optional · first 10 rows</span>
     </section>
 
     <section class="step" data-step="3"
-      data-nodes="n-browser n-mw" data-paths="p-browser-mw" data-balls="b-browser-mw"
-      data-shell="mw" data-trust="1">
+      data-nodes="n-browser n-env" data-paths="p-browser-env" data-balls="b-browser-env"
+      data-shell="env" data-trust="1">
       <p class="num">Step 03</p>
-      <h2>Your data goes in, locked</h2>
-      <p>Your Browser encrypts the dataset and seals the key so that <strong>only that verified secure environment</strong> can open it. The unlocked key never leaves your device — what travels is useless to anyone who intercepts it.</p>
+      <h2>A secure channel opens</h2>
+      <p>Your browser establishes a <strong>secure channel</strong> to our secure environment — the sealed space where the anonymisation will actually happen.</p>
     </section>
 
     <section class="step" data-step="4"
-      data-nodes="n-mw n-buffer" data-paths="p-mw-buffer" data-balls="b-mw-buffer"
-      data-shell="mw" data-trust="1">
+      data-nodes="n-env n-hw" data-paths="p-env-hw" data-balls="b-env-hw"
+      data-shell="env" data-trust="1">
       <p class="num">Step 04</p>
-      <h2>Held as ciphertext only</h2>
-      <p>The buffer keeps just <strong>encrypted chunks</strong> and a key it can open solely inside its own sealed memory. It is a buffer that can carry your data but never read it — so you can close the tab and walk away.</p>
-      <span class="chip">buffered, never readable</span>
+      <h2>Sealed by the hardware itself</h2>
+      <p>The environment runs on <strong>confidential computing hardware — Intel TDX or AMD SEV</strong>. Memory is encrypted by the processor, so the protection does not depend on us behaving well.</p>
+      <p>Before you trust it with anything, you can <strong>ask it for a report</strong> attesting to its configuration.</p>
     </section>
 
     <section class="step" data-step="5"
-      data-nodes="n-mw n-sched" data-paths="p-mw-sched" data-balls="b-mw-sched"
-      data-shell="mw" data-trust="1">
+      data-nodes="n-env n-report n-browser" data-paths="p-env-rep p-env-report" data-balls="b-env-rep b-env-report"
+      data-shell="env" data-att-x="468" data-att-y="196" data-trust="1">
       <p class="num">Step 05</p>
-      <h2>Queued for a private secure environment</h2>
-      <p>A <strong>scheduler</strong> hands your job to a processing secure environment from a fleet of confidential machines. One is always kept warm and ready, so your data moves on without waiting for a machine to boot.</p>
+      <h2>The environment proves what it is</h2>
+      <p>The secure environment sends a <strong>report attesting its state</strong> back to your browser. The report is signed by the hardware, so nobody — including us — can alter what it says.</p>
+      <span class="chip lock">signed by the hardware</span>
     </section>
 
     <section class="step" data-step="6"
-      data-nodes="n-mw n-enc" data-paths="p-mw-enc" data-balls="b-mw-enc"
-      data-shell="mw enc" data-att-x="430" data-att-y="352" data-trust="1">
+      data-nodes="n-report" data-shell="env" data-trust="1">
       <p class="num">Step 06</p>
-      <h2>secure environment-to-secure environment handshake</h2>
-      <p>The buffer verifies the <strong>Processing secure environment</strong> over a sealed channel — the same attestation check, machine to machine — then passes the key across, <strong>re-locked to that one secure environment alone</strong>. The key is exposed for only a fraction of a second, then erased.</p>
-      <span class="chip lock">attested, then handed over</span>
+      <h2>What to look for in the report</h2>
+      <p>The report is not meant to be taken on faith. These are the fields that carry the guarantee:</p>
+      <div class="report-card">
+        <div class="rc-head">
+          <span>attestation report</span>
+          <span class="rc-sig">✓ signature verified</span>
+        </div>
+        <dl>
+          <div class="rc-row">
+            <dt>x-ms-attestation-type</dt>
+            <dd class="rc-val">sevsnpvm</dd>
+            <dd class="rc-why">It really is confidential-computing hardware, not an ordinary server claiming to be one.</dd>
+          </div>
+          <div class="rc-row">
+            <dt>x-ms-compliance-status</dt>
+            <dd class="rc-val">azure-compliant-cvm</dd>
+            <dd class="rc-why">The environment matches the confidential-computing baseline it is supposed to.</dd>
+          </div>
+          <div class="rc-row">
+            <dt>x-ms-sevsnpvm-is-debuggable</dt>
+            <dd class="rc-val">false</dd>
+            <dd class="rc-why">Debugging is off. This is the one to check — with it on, the host could attach and read memory, and everything else in the report would be worthless.</dd>
+          </div>
+          <div class="rc-row">
+            <dt>public key</dt>
+            <dd class="rc-val">the key you encrypt to</dd>
+            <dd class="rc-why">Carried inside the signed report, so the key is bound to the environment that proved itself — and your data can only be opened there.</dd>
+          </div>
+        </dl>
+      </div>
     </section>
 
     <section class="step" data-step="7"
-      data-nodes="n-enc n-dec" data-paths="p-enc-dec" data-balls="b-enc-dec"
-      data-shell="enc" data-trust="1">
+      data-nodes="n-browser" data-gear="1">
       <p class="num">Step 07</p>
-      <h2>Opened only inside</h2>
-      <p>Your data is decrypted <strong>inside sealed memory</strong>. The operators running the servers can't see it. Even the cloud provider hosting the hardware can't see it. It exists in the clear only in a place no one can look into.</p>
-      <span class="chip lock">invisible to the host</span>
+      <h2>Locked before it leaves you</h2>
+      <p>Your browser encrypts the data using <strong>the key supplied in the report</strong>. From this moment it can only be opened inside that one environment.</p>
+      <p>Not by us. Not by the cloud administrators. Not by anyone who intercepts it on the way.</p>
+      <span class="chip lock">encrypted on your device</span>
     </section>
 
     <section class="step" data-step="8"
-      data-nodes="n-enc n-anon" data-paths="p-enc-anon" data-balls="b-enc-anon"
-      data-shell="enc" data-trust="1">
+      data-nodes="n-browser n-env" data-paths="p-browser-data" data-balls="b-browser-data"
+      data-shell="env" data-trust="1">
       <p class="num">Step 08</p>
-      <h2>Anonymised in private</h2>
-      <p>The privacy engine transforms your data — <strong>k-anonymity, differential privacy, or de-identification</strong> for records, images and scans — entirely inside the secure environment. The original, identifiable data never leaves it.</p>
-      <span class="chip">plaintext never leaves</span>
+      <h2>The locked data is sent</h2>
+      <p>Only ciphertext crosses the gap. What travels is <strong>useless to everyone</strong> except the environment that holds the matching key inside sealed memory.</p>
     </section>
 
     <section class="step" data-step="9"
-      data-nodes="n-enc n-out n-download" data-paths="p-enc-out p-out-dl" data-balls="b-enc-out b-out-dl"
-      data-shell="enc">
+      data-nodes="n-env n-deid n-out" data-paths="p-env-deid p-deid-out p-out-up"
+      data-balls="b-env-deid b-deid-out b-out-up" data-shell="env" data-trust="1">
       <p class="num">Step 09</p>
-      <h2>Locked to you, opened by you</h2>
-      <p>The anonymised result is encrypted to a key <strong>only your Browser holds</strong>, then handed back out. You download it and decrypt it on your own device — every step in between only ever moved ciphertext.</p>
+      <h2>De-identified inside, and sent back</h2>
+      <p>Within the sealed environment your data is decrypted and <strong>de-identified</strong> — k-anonymity, differential privacy, masking and redaction, whichever you chose.</p>
+      <p>The result is re-encrypted <strong>with the same key</strong> and returned to your browser. The identifiable original never leaves the boundary.</p>
+      <span class="chip">plaintext never leaves</span>
     </section>
 
     <section class="step" data-step="10"
-      data-nodes="n-enc n-clean" data-paths="p-out-clean" data-balls="b-out-clean"
-      data-shell="enc" data-trust="1">
+      data-nodes="n-user n-browser" data-paths="p-user-browser" data-balls="b-user-browser">
       <p class="num">Step 10</p>
-      <h2>The secure environment is wiped</h2>
-      <p>When the job finishes, the processing secure environment is <strong>torn down</strong>. The one-time keys, the decrypted data, and every temporary buffer are gone — nothing survives that could be used to recover what you sent.</p>
-      <span class="chip lock">runtime cleared</span>
+      <h2>That's it — it comes back to you</h2>
+      <p>Your browser decrypts the result with the key it has held all along. You get your de-identified data back, and <strong>nobody except you has seen any part of it.</strong></p>
     </section>
 
   </div>
@@ -383,14 +398,14 @@ export const SPIDER_FLOW_MARKUP = String.raw`
 <!-- OUTRO -->
 <section class="outro">
   <h2>Start to finish, your data stays <em>yours.</em></h2>
-  <p class="sub">Encrypted before it leaves you, carried by a buffer that can't read it, opened only inside secure environments that proved they're genuine, and returned locked to a key only you hold — never seen by the people running the machines.</p>
+  <p class="sub">Encrypted in your browser before it leaves you, opened only inside an environment that proved what it was first, and returned locked with the same key — never readable by the people running the machines.</p>
   <div class="grid">
-    <div class="card"><p class="k">Encrypted on the way in</p><p>Locked in your Browser before it leaves you, unreadable in transit and at rest.</p></div>
-    <div class="card"><p class="k">secure environments prove themselves</p><p>Every secure environment attests it is genuine, sealed hardware before it is trusted with a key — twice, in a chain.</p></div>
-    <div class="card"><p class="k">Opened only inside</p><p>Decrypted and anonymised inside confidential memory, out of reach of operators and the cloud alike.</p></div>
-    <div class="card"><p class="k">Keys only you hold</p><p>The result comes back locked to your Browser, and the secure environment that did the work is wiped.</p></div>
+    <div class="card"><p class="k">You see it first</p><p>Your browser is where the data is readable. Only a 10-row sample ever goes anywhere else, and only if you let it.</p></div>
+    <div class="card"><p class="k">It proves itself</p><p>The environment attests its configuration, signed by the hardware, before you send anything at all.</p></div>
+    <div class="card"><p class="k">Sealed by hardware</p><p>Intel TDX and AMD SEV encrypt memory in the processor, putting operators and cloud administrators alike out of reach.</p></div>
+    <div class="card"><p class="k">Back under your key</p><p>The de-identified result returns encrypted with the same key, and it is your browser that opens it.</p></div>
   </div>
-  <p class="footer-note">spider · confidential anonymisation</p>
+  <p class="footer-note">anamika · confidential anonymisation</p>
 </section>
 
 `;

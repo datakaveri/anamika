@@ -1,7 +1,5 @@
-@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap");
-
 /*
- * SPIDEr confidential-data-flow page.
+ * ANAMIKA confidential-data-flow page.
  *
  * Two palettes are in play here, deliberately:
  *
@@ -15,6 +13,21 @@
  *   --mist   they wash out completely. So the diagram renders as a dark
  *            instrument panel on a light page — which reads as intentional,
  *            and keeps the flow colours legible either way.
+ *
+ * TYPE, AND WHY IT IS THE HOMEPAGE'S
+ * This page is scrolled into directly from the homepage hero — the "ANAMIKA
+ * Overview" button does nothing but scroll — so it is not a separate page to
+ * the reader, and anything it does differently reads as a different site
+ * rather than as a different section. It used to set its own three faces
+ * (Newsreader for headings, Space Grotesk for body, Space Mono for labels),
+ * pulled from Google Fonts, over a #f4f7fb ground. All of that is gone: the
+ * ground is the homepage's #fafbfc, the hero carries the homepage's own
+ * three-accent wash, and everything is set in Epilogue, which the app already
+ * ships locally — so this also drops three network font requests.
+ *
+ * Mono survives in exactly two places, both of which earn it: the labels
+ * inside the diagram panel, and the claim names in the attestation report —
+ * the latter genuinely is code. It is a system stack now, not a web font.
  */
 
 .spider-flow {
@@ -25,14 +38,26 @@
 	 * measures the window. Every full-height rule below reads this, never vh. */
 	--sf-vh: 100vh;
 
-	/* ── Light chrome (default) ── */
-	--sf-bg: #f4f7fb;
-	--sf-bg2: #eaeff6;
+	/* Type. Both are declared with their own fallback stacks rather than read
+	 * straight from --font-family-*, so the page still renders correctly if it
+	 * is ever mounted without HomePage's stylesheet in the bundle. Mono is kept
+	 * only where the content really is code — claim names in the attestation
+	 * report, and the labels inside the diagram instrument panel. */
+	--sf-sans: var(--font-family-body, "Epilogue", "DM Sans", "Segoe UI", sans-serif);
+	--sf-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+	/* ── Light chrome (default) ──
+	 * These track the homepage deliberately: --sf-bg is the #fafbfc used by
+	 * .homepage-container and .app-shell, and --sf-text is .section-title's
+	 * ink. The page is scrolled into directly from the homepage hero, so any
+	 * daylight between the two grounds reads as a different site. */
+	--sf-bg: #fafbfc;
+	--sf-bg2: #f1f5f9;
 	--sf-card: #ffffff;
-	--sf-line: #d5dfea;
-	--sf-fog: #6b7c91;
-	--sf-mist: #4a5b70;
-	--sf-text: #0d1626;
+	--sf-line: #cbd5e1;
+	--sf-fog: #64748b;
+	--sf-mist: #475569;
+	--sf-text: #0f172a;
 	--sf-accent: var(--brand-orange-ink);
 	--sf-accent-soft: rgba(237, 131, 40, 0.09);
 	--sf-step-glow: rgba(237, 131, 40, 0.05);
@@ -40,15 +65,21 @@
 	--sf-chip: #0b7f66;
 	--sf-chip-soft: rgba(11, 127, 102, 0.09);
 	--sf-chip-line: rgba(11, 127, 102, 0.26);
-	--sf-hero-glow-a: rgba(237, 131, 40, 0.16);
-	--sf-hero-glow-b: rgba(45, 212, 167, 0.12);
+	/* The homepage hero's three accents, at the homepage's strengths. */
+	--sf-hero-glow-a: rgba(237, 131, 40, 0.34);
+	--sf-hero-glow-b: rgba(157, 140, 255, 0.28);
+	--sf-hero-glow-c: rgba(45, 212, 167, 0.2);
 	--sf-stage-shadow: 0 18px 48px rgba(13, 22, 38, 0.16);
+	--sf-card-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+	--sf-card-shadow-hover: 0 0.75rem 1.5rem rgba(0, 0, 0, 0.12);
+	/* Light needs no join: both grounds are #fafbfc already. */
+	--sf-hero-bg: none;
 
 	min-height: var(--sf-vh);
 	padding-top: var(--sf-nav);
 	background: var(--sf-bg);
 	color: var(--sf-text);
-	font-family: "Space Grotesk", "Epilogue", system-ui, sans-serif;
+	font-family: var(--sf-sans);
 	-webkit-font-smoothing: antialiased;
 
 	* {
@@ -72,9 +103,16 @@
 	--sf-chip: var(--teal);
 	--sf-chip-soft: rgba(45, 212, 167, 0.08);
 	--sf-chip-line: rgba(45, 212, 167, 0.25);
-	--sf-hero-glow-a: rgba(237, 131, 40, 0.08);
-	--sf-hero-glow-b: rgba(45, 212, 167, 0.06);
+	--sf-hero-glow-a: rgba(237, 131, 40, 0.1);
+	--sf-hero-glow-b: rgba(157, 140, 255, 0.09);
+	--sf-hero-glow-c: rgba(45, 212, 167, 0.06);
 	--sf-stage-shadow: none;
+	--sf-card-shadow: none;
+	--sf-card-shadow-hover: 0 0.75rem 1.5rem rgba(0, 0, 0, 0.35);
+	/* #0f2550 is the exact colour the homepage's 190deg gradient ends on, so
+	 * the two sections meet with no visible edge and this hero resolves back
+	 * to --ink before the steps begin. Standalone it just reads as a gradient. */
+	--sf-hero-bg: linear-gradient(180deg, #0f2550 0%, #0b1525 40%, var(--ink) 82%);
 }
 
 /* ── Embedded in a dialog ──
@@ -107,9 +145,10 @@
 	background: var(--sf-card);
 	color: var(--sf-text);
 	box-shadow: 0 6px 20px rgba(13, 22, 38, 0.14);
-	font-family: "Space Mono", monospace;
-	font-size: 11px;
-	letter-spacing: 0.1em;
+	font-family: var(--sf-sans);
+	font-size: 0.72rem;
+	font-weight: 600;
+	letter-spacing: 0.08em;
 	text-transform: uppercase;
 	cursor: pointer;
 	transition: border-color 0.2s, color 0.2s, transform 0.2s;
@@ -135,20 +174,27 @@
 		border-bottom: 1px solid var(--sf-line);
 	}
 
+	/* Picks up where the homepage's dark gradient stops; see note below. */
+	.hero {
+		background: var(--sf-hero-bg);
+	}
+
 	.hero::before {
 		content: "";
 		position: absolute;
 		inset: 0;
 		background:
-			radial-gradient(50% 40% at 70% 20%, var(--sf-hero-glow-a), transparent 70%),
-			radial-gradient(40% 30% at 20% 80%, var(--sf-hero-glow-b), transparent 70%);
+			radial-gradient(58% 46% at 50% 26%, var(--sf-hero-glow-a), transparent 62%),
+			radial-gradient(48% 42% at 88% 46%, var(--sf-hero-glow-b), transparent 66%),
+			radial-gradient(44% 38% at 8% 64%, var(--sf-hero-glow-c), transparent 66%);
 		pointer-events: none;
 	}
 
 	.eyebrow {
-		font-family: "Space Mono", monospace;
-		font-size: 12px;
-		letter-spacing: 0.32em;
+		font-family: var(--sf-sans);
+		font-size: 0.78rem;
+		font-weight: 600;
+		letter-spacing: 0.22em;
 		text-transform: uppercase;
 		color: var(--sf-accent);
 		margin-bottom: 1.4rem;
@@ -166,13 +212,13 @@
 	}
 
 	.hero h1 {
-		font-family: "Newsreader", serif;
-		font-weight: 500;
-		font-size: clamp(2.6rem, 5.5vw, 5rem);
-		line-height: 1.04;
+		font-family: var(--sf-sans);
+		font-weight: 600;
+		font-size: clamp(2rem, 3.6vw, 3.1rem);
+		line-height: 1.2;
 		letter-spacing: -0.02em;
 		margin-bottom: 1.4rem;
-		max-width: 20ch;
+		max-width: 26ch;
 
 		em {
 			font-style: italic;
@@ -194,9 +240,10 @@
 	}
 
 	.scrollcue {
-		font-family: "Space Mono", monospace;
-		font-size: 11px;
-		letter-spacing: 0.24em;
+		font-family: var(--sf-sans);
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.18em;
 		text-transform: uppercase;
 		color: var(--sf-fog);
 		display: flex;
@@ -258,7 +305,7 @@
 		margin-bottom: 12px;
 
 		.lbl {
-			font-family: "Space Mono", monospace;
+			font-family: var(--sf-mono);
 			font-size: 9px;
 			letter-spacing: 0.2em;
 			text-transform: uppercase;
@@ -266,7 +313,7 @@
 		}
 
 		.ctr {
-			font-family: "Space Mono", monospace;
+			font-family: var(--sf-mono);
 			font-size: 9px;
 			color: var(--sf-accent);
 		}
@@ -326,7 +373,7 @@
 
 	/* attestation label */
 	.att-lbl {
-		font-family: "Space Mono", monospace;
+		font-family: var(--sf-mono);
 		font-size: 7.5px;
 		letter-spacing: 0.1em;
 		fill: rgba(237, 131, 40, 0.45);
@@ -339,36 +386,51 @@
 	}
 	.svg-hidden { display: none; }
 
-	/* TEE shells */
-	.mw-shell-fill,
+	/* The sealed-environment shell. One zone, so one shell — the earlier
+	 * revision drew a second, coral one for the buffer tier. */
 	.enc-shell-fill {
 		stroke: none;
+		fill: rgba(157, 140, 255, 0.045);
 		transition: fill 0.4s, filter 0.4s;
 	}
-	.mw-shell-fill { fill: rgba(255, 122, 89, 0.045); }
-	.enc-shell-fill { fill: rgba(157, 140, 255, 0.045); }
 
-	.mw-shell-outline,
 	.enc-shell-outline {
 		fill: none;
+		stroke: rgba(157, 140, 255, 0.4);
 		stroke-width: 1.4;
 		stroke-linecap: round;
 		stroke-linejoin: round;
 		transition: stroke 0.4s, filter 0.4s;
 	}
-	.mw-shell-outline { stroke: rgba(255, 122, 89, 0.4); }
-	.enc-shell-outline { stroke: rgba(157, 140, 255, 0.4); }
 
-	#mwShellG.lit .mw-shell-outline {
-		stroke: rgba(255, 122, 89, 0.85);
-		filter: drop-shadow(0 0 15px rgba(255, 122, 89, 0.22));
-	}
-	#mwShellG.lit .mw-shell-fill { fill: rgba(255, 122, 89, 0.08); }
-	#encShellG.lit .enc-shell-outline {
+	#envShellG.lit .enc-shell-outline {
 		stroke: rgba(157, 140, 255, 0.85);
 		filter: drop-shadow(0 0 15px rgba(157, 140, 255, 0.22));
 	}
-	#encShellG.lit .enc-shell-fill { fill: rgba(157, 140, 255, 0.08); }
+	#envShellG.lit .enc-shell-fill { fill: rgba(157, 140, 255, 0.08); }
+
+	/* Encrypting indicator, shown while the browser locks the data. */
+	.gear {
+		opacity: 0;
+		transition: opacity 0.3s;
+	}
+	.gear.show { opacity: 1; }
+
+	.gear-spin {
+		/* fill-box so the origin is the gear's own centre; the shapes are drawn
+		 * around a local 0,0 that a parent transform has already placed. */
+		transform-box: fill-box;
+		transform-origin: center;
+		animation: sf-spin 2.6s linear infinite;
+	}
+
+	.gear-lbl {
+		font-family: var(--sf-mono);
+		font-size: 8px;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		fill: var(--teal);
+	}
 
 	/* node cards (foreignObject content) */
 	.nc {
@@ -394,7 +456,7 @@
 		}
 
 		.nt {
-			font-family: "Space Grotesk", sans-serif;
+			font-family: var(--sf-sans);
 			font-size: 10.5px;
 			font-weight: 600;
 			color: var(--mist);
@@ -405,7 +467,7 @@
 		}
 
 		.ns {
-			font-family: "Space Mono", monospace;
+			font-family: var(--sf-mono);
 			font-size: 7.2px;
 			letter-spacing: 0.05em;
 			color: rgba(128, 144, 168, 0.82);
@@ -449,7 +511,7 @@
 		fill: rgba(157, 140, 255, 0.04);
 	}
 	.trust-lbl {
-		font-family: "Space Mono", monospace;
+		font-family: var(--sf-mono);
 		font-size: 8px;
 		letter-spacing: 0.16em;
 		text-transform: uppercase;
@@ -460,13 +522,12 @@
 
 	/* tier labels */
 	.tier-lbl {
-		font-family: "Space Mono", monospace;
+		font-family: var(--sf-mono);
 		font-size: 8px;
 		letter-spacing: 0.2em;
 		text-transform: uppercase;
 		fill: rgba(144, 160, 185, 0.95);
 	}
-	.tier-mw-lbl { fill: rgba(255, 212, 196, 0.96); }
 	.tier-enc-lbl { fill: rgba(220, 216, 255, 0.96); }
 
 	/* legend */
@@ -479,7 +540,7 @@
 		margin-top: 12px;
 		padding-top: 8px;
 		border-top: 1px solid var(--line);
-		font-family: "Space Mono", monospace;
+		font-family: var(--sf-mono);
 		font-size: 8px;
 		letter-spacing: 0.06em;
 		color: var(--fog);
@@ -518,9 +579,11 @@
 		}
 
 		.num {
-			font-family: "Space Mono", monospace;
-			font-size: 10px;
-			letter-spacing: 0.3em;
+			font-family: var(--sf-sans);
+			font-size: 0.7rem;
+			font-weight: 600;
+			letter-spacing: 0.2em;
+			text-transform: uppercase;
 			color: var(--sf-accent);
 			margin-bottom: 0.9rem;
 			display: flex;
@@ -537,10 +600,10 @@
 		}
 
 		h2 {
-			font-family: "Newsreader", serif;
-			font-weight: 500;
-			font-size: clamp(1.6rem, 2.6vw, 2.3rem);
-			line-height: 1.12;
+			font-family: var(--sf-sans);
+			font-weight: 600;
+			font-size: clamp(1.5rem, 2.4vw, 2.1rem);
+			line-height: 1.25;
 			letter-spacing: -0.01em;
 			margin-bottom: 0.8rem;
 			color: var(--sf-text);
@@ -563,9 +626,10 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.4rem;
-		font-family: "Space Mono", monospace;
-		font-size: 9px;
-		letter-spacing: 0.07em;
+		font-family: var(--sf-sans);
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.02em;
 		color: var(--sf-chip);
 		background: var(--sf-chip-soft);
 		border: 1px solid var(--sf-chip-line);
@@ -586,6 +650,81 @@
 		}
 	}
 
+	/* ── ANNOTATED ATTESTATION REPORT (step 06) ──
+	 * Both source sketches asked for the report to be shown with its fields
+	 * explained rather than merely asserted, which is the whole point: a reader
+	 * who is told "it proves itself" has learnt nothing they can check. */
+	.report-card {
+		margin: 1.1rem 0 0.6rem;
+		border: 1px solid var(--sf-line);
+		border-radius: 12px;
+		background: var(--sf-card);
+		overflow: hidden;
+
+		dl {
+			margin: 0;
+		}
+	}
+
+	.rc-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0.55rem 0.9rem;
+		border-bottom: 1px solid var(--sf-line);
+		background: var(--sf-bg2);
+		font-family: var(--sf-mono);
+		font-size: 9px;
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+		color: var(--sf-fog);
+	}
+
+	.rc-sig {
+		color: var(--sf-chip);
+		letter-spacing: 0.1em;
+		white-space: nowrap;
+	}
+
+	.rc-row {
+		padding: 0.7rem 0.9rem;
+		border-top: 1px solid var(--sf-line);
+
+		&:first-child {
+			border-top: 0;
+		}
+
+		dt {
+			font-family: var(--sf-mono);
+			font-size: 10px;
+			line-height: 1.4;
+			color: var(--sf-accent);
+			/* claim names are long and unbreakable at narrow widths */
+			overflow-wrap: anywhere;
+		}
+
+		dd {
+			margin: 0;
+		}
+	}
+
+	.rc-val {
+		font-family: var(--sf-mono);
+		font-size: 11.5px;
+		line-height: 1.4;
+		color: var(--sf-text);
+		margin-top: 0.2rem;
+		overflow-wrap: anywhere;
+	}
+
+	.rc-why {
+		font-size: 0.82rem;
+		line-height: 1.5;
+		color: var(--sf-mist);
+		margin-top: 0.32rem;
+	}
+
 	/* ── OUTRO ── */
 	.outro {
 		padding: 7rem 7vw 6rem;
@@ -593,10 +732,10 @@
 		background: linear-gradient(180deg, var(--sf-bg), var(--sf-bg2));
 
 		h2 {
-			font-family: "Newsreader", serif;
-			font-weight: 500;
-			font-size: clamp(1.8rem, 3.8vw, 2.9rem);
-			line-height: 1.08;
+			font-family: var(--sf-sans);
+			font-weight: 600;
+			font-size: clamp(1.7rem, 3vw, 2.35rem);
+			line-height: 1.2;
 			letter-spacing: -0.02em;
 			margin-bottom: 1.1rem;
 			color: var(--sf-text);
@@ -618,7 +757,7 @@
 
 	.grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+		grid-template-columns: repeat(4, minmax(0, 1fr));
 		gap: 1rem;
 	}
 
@@ -626,12 +765,20 @@
 		background: var(--sf-card);
 		border: 1px solid var(--sf-line);
 		border-radius: 12px;
-		padding: 1.3rem;
+		padding: 1.5rem;
+		box-shadow: var(--sf-card-shadow);
+		transition: box-shadow 0.2s ease, transform 0.2s ease;
+
+		&:hover {
+			box-shadow: var(--sf-card-shadow-hover);
+			transform: translateY(-2px);
+		}
 
 		.k {
-			font-family: "Space Mono", monospace;
-			font-size: 9px;
-			letter-spacing: 0.2em;
+			font-family: var(--sf-sans);
+			font-size: 0.72rem;
+			font-weight: 600;
+			letter-spacing: 0.14em;
 			text-transform: uppercase;
 			color: var(--sf-accent);
 			margin-bottom: 0.65rem;
@@ -645,8 +792,8 @@
 	}
 
 	.footer-note {
-		font-family: "Space Mono", monospace;
-		font-size: 10px;
+		font-family: var(--sf-sans);
+		font-size: 0.75rem;
 		color: var(--sf-fog);
 		margin-top: 2.8rem;
 		padding-top: 1.1rem;
@@ -660,8 +807,19 @@
 	50% { transform: translateY(6px); }
 }
 
+@keyframes sf-spin {
+	to { transform: rotate(360deg); }
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.spider-flow .scrollcue span { animation: none; }
+	/* The gear still appears, it just stops turning — it marks WHICH step is
+	 * encrypting, so hiding it would drop information, not just motion. */
+	.spider-flow .gear-spin { animation: none; }
+}
+
+@media (max-width: 1100px) {
+	.spider-flow .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 880px) {
@@ -682,4 +840,8 @@
 
 		.step { min-height: auto; padding: calc(var(--sf-vh) * 0.14) 0 calc(var(--sf-vh) * 0.14) 1.2rem; }
 	}
+}
+
+@media (max-width: 700px) {
+	.spider-flow .grid { grid-template-columns: 1fr; }
 }
