@@ -356,6 +356,15 @@ const Phase2View = ({ onOpenChat }: Phase2ViewProps) => {
 	phase1Result?.individual_candidates.forEach((c) => {
 		phase1Map[c.column] = { reason: c.reason, confidence: c.confidence };
 	});
+	// Phase 2 explains its own choices for the confirmed identifiers. Used only
+	// where Phase 1 said nothing, so the "why" on a pill stays the earlier,
+	// column-level reason when there is one.
+	Object.entries(phase2Result.key_identifier_techniques ?? {}).forEach(([col, entries]) => {
+		const reason = entries?.[0]?.reason;
+		if (reason && !phase1Map[col]?.reason) {
+			phase1Map[col] = { ...phase1Map[col], reason };
+		}
+	});
 
 	const handleSendChat = (msg: string) => {
 		onOpenChat();
@@ -367,12 +376,24 @@ const Phase2View = ({ onOpenChat }: Phase2ViewProps) => {
 
 	// Build a flat column → technique map and apply overrides so the UI reflects them
 	const colTechniqueMap: Record<string, string> = {};
+	/*
+	 * key_identifier_techniques first, so a top-level bucket overwrites it.
+	 * The two agree for every column they both name; where they disagree the
+	 * buckets are what the rest of the response is built from, and where only
+	 * this map names a column it is the only record we have of its technique —
+	 * dropping it would leave the column looking unclassified.
+	 */
+	Object.entries(phase2Result.key_identifier_techniques ?? {}).forEach(([col, entries]) => {
+		const technique = entries?.[0]?.technique;
+		if (technique) colTechniqueMap[col] = technique;
+	});
 	phase2Result.suppress.forEach((col) => { colTechniqueMap[col] = "suppress"; });
 	phase2Result.hashing_with_salt.forEach((col) => { colTechniqueMap[col] = "hashing_with_salt"; });
 	phase2Result.encrypt.flatMap((e) => Object.keys(e)).forEach((col) => { colTechniqueMap[col] = "encrypt"; });
 	phase2Result.masking.forEach((m) => { colTechniqueMap[m.column] = "masking"; });
 	phase2Result.tokenization.forEach((t) => { colTechniqueMap[t.column] = "tokenization"; });
 	phase2Result.charcloak.forEach((col) => { colTechniqueMap[col] = "charcloak"; });
+	(phase2Result.free_text_anonymization ?? []).forEach((col) => { colTechniqueMap[col] = "free_text_anonymization"; });
 	phase2Result.quasi_identifiers.categorical.forEach((q) => { colTechniqueMap[q.column] = "quasi_categorical"; });
 	phase2Result.quasi_identifiers.numerical.forEach((q) => { colTechniqueMap[q.column] = "quasi_numerical"; });
 	phase2Result.sensitive.forEach((col) => { colTechniqueMap[col] = "sensitive"; });
@@ -423,6 +444,7 @@ const Phase2View = ({ onOpenChat }: Phase2ViewProps) => {
 			masking: getEffectiveCols("masking"),
 			tokenization: getEffectiveCols("tokenization"),
 			charcloak: getEffectiveCols("charcloak"),
+			free_text_anonymization: getEffectiveCols("free_text_anonymization"),
 			quasi_identifiers: {
 				categorical: getEffectiveCols("quasi_categorical").map((col) => ({ column: col })),
 				numerical: getEffectiveCols("quasi_numerical").map((col) => ({ column: col, type: "range" })),
@@ -590,6 +612,14 @@ const Phase2View = ({ onOpenChat }: Phase2ViewProps) => {
 					label={TECHNIQUE_LABELS.charcloak}
 					technique="charcloak"
 					columns={visibleCols("charcloak")}
+					overriddenColumns={overriddenColumns}
+					phase1Map={phase1Map}
+					onSendChat={handleSendChat}
+				/>
+				<TechniqueGroup
+					label={TECHNIQUE_LABELS.free_text_anonymization}
+					technique="free_text_anonymization"
+					columns={visibleCols("free_text_anonymization")}
 					overriddenColumns={overriddenColumns}
 					phase1Map={phase1Map}
 					onSendChat={handleSendChat}

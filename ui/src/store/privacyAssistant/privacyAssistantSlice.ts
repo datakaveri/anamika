@@ -239,6 +239,7 @@ export const privacyAssistantSlice = createSlice({
 					else if (p2.masking.some((m) => m.column === update.column)) originalAction = "masking";
 					else if (p2.tokenization.some((t) => t.column === update.column)) originalAction = "tokenization";
 					else if (p2.charcloak.includes(update.column)) originalAction = "charcloak";
+					else if ((p2.free_text_anonymization ?? []).includes(update.column)) originalAction = "free_text_anonymization";
 					else if (p2.quasi_identifiers.categorical.some((q) => q.column === update.column)) originalAction = "quasi_categorical";
 					else if (p2.quasi_identifiers.numerical.some((q) => q.column === update.column)) originalAction = "quasi_numerical";
 					else if (p2.sensitive.includes(update.column)) originalAction = "sensitive";

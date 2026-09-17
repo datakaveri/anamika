@@ -61,23 +61,33 @@ const ColumnCard = ({
 	return (
 		<Box className={`pa-column-card ${confirmed ? "pa-column-card--confirmed" : ""}`}>
 			<Box className="pa-column-card-header">
+				{/*
+				 * Every chip here is conditional: a rule-engine candidate carries a
+				 * reason and suggested_techniques and none of category, confidence or
+				 * action, so rendering them unguarded threw on `.replace` of
+				 * undefined and took the whole review screen down with it.
+				 */}
 				<Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
 					<Typography variant="subtitle1" fontWeight={600}>
 						{candidate.column}
 					</Typography>
-					<Chip
-						label={candidate.category.replace(/_/g, " ")}
-						size="small"
-						color={CONFIDENCE_COLOR[candidate.confidence] ?? "default"}
-						variant="outlined"
-					/>
-					<Chip
-						label={`${candidate.confidence} confidence`}
-						size="small"
-						variant="filled"
-						color={CONFIDENCE_COLOR[candidate.confidence] ?? "default"}
-						sx={{ opacity: 0.8 }}
-					/>
+					{candidate.category && (
+						<Chip
+							label={candidate.category.replace(/_/g, " ")}
+							size="small"
+							color={CONFIDENCE_COLOR[candidate.confidence] ?? "default"}
+							variant="outlined"
+						/>
+					)}
+					{candidate.confidence && (
+						<Chip
+							label={`${candidate.confidence} confidence`}
+							size="small"
+							variant="filled"
+							color={CONFIDENCE_COLOR[candidate.confidence] ?? "default"}
+							sx={{ opacity: 0.8 }}
+						/>
+					)}
 				</Box>
 				<Box sx={{ display: "flex", gap: 1 }}>
 					<Button
@@ -103,8 +113,37 @@ const ColumnCard = ({
 			</Box>
 
 			<Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 1 }}>
-				Suggested: <strong>{candidate.action.replace(/_/g, " ")}</strong> — {candidate.reason}
+				{candidate.action && (
+					<>
+						Suggested: <strong>{candidate.action.replace(/_/g, " ")}</strong> —{" "}
+					</>
+				)}
+				{candidate.reason}
 			</Typography>
+
+			{/*
+			 * The service's own technique recommendation, shown verbatim.
+			 *
+			 * It is the only place a candidate says what should be DONE to the
+			 * column before the user confirms — the rule engine sends no `action`,
+			 * so without this a free-text column read as "flagged, for something
+			 * unspecified". Printed as given rather than parsed into a technique
+			 * name: the string is prose ("free_text_anonymization (NER-based
+			 * in-text redaction)") and Phase 2 is what actually assigns the field.
+			 */}
+			{candidate.suggested_techniques?.length > 0 && (
+				<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, mb: 1 }}>
+					{candidate.suggested_techniques.map((technique) => (
+						<Chip
+							key={technique}
+							label={technique}
+							size="small"
+							variant="outlined"
+							color="primary"
+						/>
+					))}
+				</Box>
+			)}
 
 			<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
 				{chips.map((chip) => (

@@ -262,6 +262,7 @@ Four of those are not what the UI form calls its fields, and two have no UI equi
 | `encrypt_fpe` | `encrypt` + `format_preserving: true` |
 | `encrypt_standard` | `encrypt` + `format_preserving: false` |
 | `ignore`, `not_anonymized` | *(means: leave the column alone)* |
+| `free_text_anonymization` | `free_text_anonymization` — same name both sides, **no params** |
 
 Ask the chatbox to "move Name to hashing" and it correctly returns
 `{"column": "Name", "new_action": "hash"}` — for which the UI had no field. It removed
@@ -615,3 +616,53 @@ nothing" rather than guessing.
 (`dataset_profile.columns.<col>.samples` non-empty) — see AGENT side, "params on
 <updates> for masking positions", for how positions are computed and the open question
 about whether `dataset_profile` carries samples on real middleware calls.
+
+---
+
+### `free_text_anonymization` — added service-side in ee3a149 (2026-09-03), documented here 2026-09-17
+
+Retro-documented: the bucket shipped without a contract update, so the UI never heard about
+it and columns carrying it were dropped. Recorded now so neither side removes it by accident.
+
+It is a **whole-column label** like `suppress` or `hashing_with_salt`. It takes **no
+parameters** — no character positions, no regex, nothing to configure — and it is **not
+masking**; the engine runs NER-based in-text redaction, masking names, phone numbers, emails
+and addresses inside the prose and leaving the surrounding narrative intact. Coercing it into
+`masking` would need character positions that do not exist for narrative text.
+
+It appears in three places, all now consumed by the UI:
+
+```jsonc
+// 1. POST /suggest-config, phase 1 — individual_candidates[]
+{ "column": "Complaint",
+  "reason": "Rule engine: free-text narrative field — PII may be embedded within prose",
+  "source": "rule_engine",
+  "suggested_techniques": ["free_text_anonymization (NER-based in-text redaction)"] }
+
+// 2. POST /suggest-config, phase 2 (with confirmed_identifiers) — two places
+"free_text_anonymization": ["Complaint"],              // top-level bucket, alongside
+                                                       // suppress / hashing_with_salt / masking
+"key_identifier_techniques": {
+  "Complaint": [{ "technique": "free_text_anonymization", "reason": "..." }]
+}
+
+// 3. POST /chat — updates[]
+{ "column": "Complaint", "new_action": "free_text_anonymization",
+  "reason": "Free-text field with embedded PII; redact PII in place." }
+```
+
+UI side, for checking: the form field is `<data_type>.free_text_anonymization` (a flat array
+of column names) with `free_text_anonymization` in `operations`; the panel is
+`FreeTextAnonymization.tsx`. `suggested_techniques` is rendered **verbatim** on the Phase 1
+card — it is prose, not vocabulary, so nothing parses the leading token out of it. Where a
+column appears in both the top-level bucket and `key_identifier_techniques`, **the bucket
+wins**; `key_identifier_techniques` is read for columns the buckets do not name, and its
+`reason` is shown on the column pill when Phase 1 gave none.
+
+Also note `source: "rule_engine"` candidates carry **no `action`, `confidence` or
+`category`** — a shape the UI had assumed was always present, and which used to crash the
+review screen. Those three are now optional on `IndividualCandidate`. If the rule engine is
+meant to send them, say so here and we will treat their absence as a service bug instead.
+
+→ **AGENT: no action required**, unless the shapes above are wrong — in which case correct
+them here rather than in code, because the UI now matches this section exactly.

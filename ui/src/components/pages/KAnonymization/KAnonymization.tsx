@@ -761,12 +761,20 @@ const toArray = (value: unknown): string[] => {
 	const handleApplyPhase2 = (phase2: Phase2Result) => {
 		// Build effective column→technique map with chatbox overrides applied
 		const colMap: Record<string, string> = {};
+		// key_identifier_techniques first: the top-level buckets below overwrite it
+		// where both name a column, and it is the only record of a technique for a
+		// column the buckets miss. See Phase2View, which builds the same map.
+		Object.entries(phase2.key_identifier_techniques ?? {}).forEach(([col, entries]) => {
+			const technique = entries?.[0]?.technique;
+			if (technique) colMap[col] = technique;
+		});
 		phase2.suppress.forEach((c) => { colMap[c] = "suppress"; });
 		phase2.hashing_with_salt.forEach((c) => { colMap[c] = "hashing_with_salt"; });
 		phase2.encrypt.flatMap((e) => Object.keys(e)).forEach((c) => { colMap[c] = "encrypt"; });
 		phase2.masking.forEach((m) => { colMap[m.column] = "masking"; });
 		phase2.tokenization.forEach((t) => { colMap[t.column] = "tokenization"; });
 		phase2.charcloak.forEach((c) => { colMap[c] = "charcloak"; });
+		(phase2.free_text_anonymization ?? []).forEach((c) => { colMap[c] = "free_text_anonymization"; });
 		phase2.quasi_identifiers.categorical.forEach((q) => { colMap[q.column] = "quasi_categorical"; });
 		phase2.quasi_identifiers.numerical.forEach((q) => { colMap[q.column] = "quasi_numerical"; });
 		overrides.forEach((o) => { colMap[o.column] = o.new_action; });
@@ -790,6 +798,10 @@ const toArray = (value: unknown): string[] => {
 				return phase2.tokenization.find((t) => t.column === col) ?? { column: col, prefix: "TKN", digits: 8 };
 			}),
 			charcloak: getCols("charcloak"),
+			// A whole-column label with no parameters, so the column list is the
+			// whole of it — applySuggestions drops this one for DICOM, which has no
+			// free-text redaction to run.
+			free_text_anonymization: getCols("free_text_anonymization"),
 			quasi_identifiers: {
 				categorical: getCols("quasi_categorical").map((col) => ({ column: col })),
 				numerical: getCols("quasi_numerical").map((col) => {

@@ -6,12 +6,30 @@ export type AssistantPhase =
 	| "phase2_review"
 	| "done";
 
+/**
+ * A Phase 1 candidate.
+ *
+ * Only `column` and `reason` are guaranteed. The rule engine emits a different
+ * subset from the LLM — a `source: "rule_engine"` candidate carries
+ * `suggested_techniques` and no `action`/`confidence`/`category` at all — so
+ * every field but those two is optional and every reader has to cope with it
+ * missing rather than calling `.replace` on undefined.
+ */
 export interface IndividualCandidate {
 	column: string;
-	action: string;
 	reason: string;
-	confidence: "high" | "medium" | "low";
-	category: string;
+	action?: string;
+	confidence?: "high" | "medium" | "low";
+	category?: string;
+	/** "rule_engine" | "llm" — which half of the service classified the column. */
+	source?: string;
+	/**
+	 * Human-readable technique recommendations, e.g.
+	 * `["free_text_anonymization (NER-based in-text redaction)"]`. Prose, not a
+	 * vocabulary: the action name is the leading token, the parenthetical is an
+	 * explanation, and neither is safe to parse into a field name.
+	 */
+	suggested_techniques?: string[];
 }
 
 export interface CompositeCandidate {
@@ -94,6 +112,21 @@ export interface Phase2Result {
 	}>;
 	tokenization: Array<{ column: string; prefix: string; digits: number }>;
 	charcloak: string[];
+	/**
+	 * Columns whose PII is redacted inside the prose, the narrative left intact.
+	 *
+	 * A whole-column label like `suppress`: no parameters, nothing to configure.
+	 * It went into the service in ee3a149 (2026-09-03) without a contract update,
+	 * so it is optional here — a result from before that build has no such key,
+	 * and reading it as `[]` is right for those.
+	 */
+	free_text_anonymization?: string[];
+	/**
+	 * Per-column techniques for the confirmed identifiers, carrying the service's
+	 * reason for each. Duplicates the top-level buckets for the columns both
+	 * name; the buckets win, and this is read for the ones they miss.
+	 */
+	key_identifier_techniques?: Record<string, Array<{ technique: string; reason?: string }>>;
 	quasi_identifiers: QuasiIdentifiers;
 	sensitive: string[];
 	conflict_warnings: string[];
@@ -222,6 +255,7 @@ export const TECHNIQUE_LABELS: Record<string, string> = {
 	masking: "Masked (partial hide)",
 	tokenization: "Tokenised (replace with token)",
 	charcloak: "Character masking",
+	free_text_anonymization: "Redacted in place (free text)",
 	quasi_categorical: "Generalised (categorical)",
 	quasi_numerical: "Generalised (numerical range)",
 	sensitive: "⚠ Sensitive — exclude from sharing",

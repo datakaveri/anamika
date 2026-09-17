@@ -229,6 +229,32 @@ describe("real payloads captured from the live service (2026-09-03)", () => {
 		expect(plan.seededMasking).toEqual([]);
 		expect(plan.nextOperations).toEqual(["masking"]);
 	});
+
+	it('"free_text_anonymization" on a grievance narrative — the bucket added in ee3a149', () => {
+		// The service started emitting this action without a contract update, so
+		// it is here to pin the name: it is already one of ours, needs no alias,
+		// and must not be folded into `masking` — masking wants character
+		// positions, and there are none to give for a prose field.
+		const live = [
+			{
+				column: "Complaint",
+				new_action: "free_text_anonymization",
+				reason: "Free-text field with embedded PII; redact PII in place.",
+			},
+		];
+		const plan = planChatOverrides({ suppress: ["Complaint"] }, ["suppress"], live, {
+			Complaint: "Rang Ramesh on 98450 12345 about the ration card, no reply.",
+		});
+		expect(plan.fieldChanges.free_text_anonymization).toEqual(["Complaint"]);
+		expect(plan.fieldChanges.suppress).toEqual([]);
+		expect(plan.nextOperations).toEqual(["free_text_anonymization"]);
+		// The two failure modes this replaces: dropped as an unknown action, or
+		// coerced into masking and given invented positions.
+		expect(plan.unknownActions).toEqual([]);
+		expect(plan.seededMasking).toEqual([]);
+		expect(plan.fieldChanges.masking).toBeUndefined();
+		expect(plan.fieldChanges.masking_params).toBeUndefined();
+	});
 });
 
 describe("normaliseUpdate — the privacy service speaks a different vocabulary", () => {
