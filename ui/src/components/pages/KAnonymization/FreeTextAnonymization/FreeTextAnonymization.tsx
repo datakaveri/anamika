@@ -1,4 +1,4 @@
-import { Alert, Box, Chip, MenuItem, Typography } from "@mui/material";
+import { Box, Chip, MenuItem, Typography } from "@mui/material";
 import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "@/components/pages/index";
@@ -29,11 +29,6 @@ export const FreeTextAnonymization = () => {
 	return (
 		<div className="formComponent">
 			<Typography variant="h5">Free Text Anonymization</Typography>
-			<Alert severity="info" sx={{ mb: 2 }}>
-				Use this for anonymising free-text columns like remarks, descriptions or
-				narratives — where identifying details (names, addresses, etc.) can appear
-				anywhere inside a sentence rather than as a whole-column value.
-			</Alert>
 			<InfoIconContainer
 				label="Free text attributes"
 				tooltipText={TECHNIQUE_INFO.free_text_anonymization}

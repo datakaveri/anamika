@@ -761,13 +761,9 @@ const toArray = (value: unknown): string[] => {
 	const handleApplyPhase2 = (phase2: Phase2Result) => {
 		// Build effective column→technique map with chatbox overrides applied
 		const colMap: Record<string, string> = {};
-		// key_identifier_techniques first: the top-level buckets below overwrite it
-		// where both name a column, and it is the only record of a technique for a
-		// column the buckets miss. See Phase2View, which builds the same map.
-		Object.entries(phase2.key_identifier_techniques ?? {}).forEach(([col, entries]) => {
-			const technique = entries?.[0]?.technique;
-			if (technique) colMap[col] = technique;
-		});
+		// key_identifier_techniques is an options menu, not an assignment — see
+		// Phase2View for why reading it here applied techniques to columns the
+		// service had listed as not_anonymized. The buckets below are the decision.
 		phase2.suppress.forEach((c) => { colMap[c] = "suppress"; });
 		phase2.hashing_with_salt.forEach((c) => { colMap[c] = "hashing_with_salt"; });
 		phase2.encrypt.flatMap((e) => Object.keys(e)).forEach((c) => { colMap[c] = "encrypt"; });
@@ -1278,16 +1274,24 @@ const toArray = (value: unknown): string[] => {
 					 * explicit selection — with the filter off they would stack up as
 					 * four messages about techniques the user never chose.
 					 */}
-					{showTier("high") &&
-						(values.operations?.includes("suppress") ? (
-							<TechniqueSection operation="suppress" onDelete={handleDeleteTechnique}><Suppression /></TechniqueSection>
-						) : (
-							tierPicked("high") && (
-								<Alert severity="info" sx={{ mx: 2, my: 2 }}>
-									No columns are assigned to suppression yet.
-								</Alert>
-							)
-						))}
+					{showTier("high") && (
+						<>
+							{values.operations?.includes("suppress") && (
+								<TechniqueSection operation="suppress" onDelete={handleDeleteTechnique}><Suppression /></TechniqueSection>
+							)}
+							{values.operations?.includes("free_text_anonymization") && (
+								<TechniqueSection operation="free_text_anonymization" onDelete={handleDeleteTechnique}><FreeTextAnonymization /></TechniqueSection>
+							)}
+							{tierPicked("high") &&
+								!values.operations?.includes("suppress") &&
+								!values.operations?.includes("free_text_anonymization") && (
+									<Alert severity="info" sx={{ mx: 2, my: 2 }}>
+										No columns are assigned to suppression or free-text
+										redaction yet.
+									</Alert>
+								)}
+						</>
+					)}
 
 					{showTier("moderate") && (
 						<>
@@ -1339,10 +1343,6 @@ const toArray = (value: unknown): string[] => {
 								? `These ${untouchedColumns.length} columns carry no technique and are released exactly as they arrived: ${untouchedColumns.join(", ")}.`
 								: "Every column in this dataset has a technique assigned — nothing is released unchanged."}
 						</Alert>
-					)}
-
-					{values.operations?.includes("free_text_anonymization") && (
-						<TechniqueSection operation="free_text_anonymization" onDelete={handleDeleteTechnique}><FreeTextAnonymization /></TechniqueSection>
 					)}
 
 					{isARXSelected && <ARX />}

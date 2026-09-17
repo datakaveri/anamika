@@ -2,6 +2,7 @@ import axios from "axios";
 import { tee_url, PRIVACY_MOCK } from "@/environments/environments";
 import { Phase2Result } from "@/types/privacyAssistantTypes";
 import { MOCK_PHASE2, MOCK_PHASE2_STANDARD } from "../mockData";
+import { normalisePhase2Result } from "@/utils/normalisePrivacyResult";
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -20,5 +21,8 @@ export const suggestPrivacyApi = async (
 		headers: { "content-type": "application/json" },
 		data: { session_id: sessionId, confirmed_identifiers: confirmedIdentifiers },
 	});
-	return res.data;
+	// The service omits every empty bucket, so this is not the full shape — see
+	// normalisePhase2Result. Filling it here means no reducer, selector or view
+	// has to know that.
+	return normalisePhase2Result(res.data, sessionId);
 };

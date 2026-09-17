@@ -14,6 +14,7 @@ import {
 	Phase1Result,
 	Phase2Result,
 } from "@/types/privacyAssistantTypes";
+import { normalisePhase2Result } from "@/utils/normalisePrivacyResult";
 import { buildHierarchyApi } from "./thunks/buildHierarchyThunk";
 import type { LocalDatasetFormat } from "@/store/localDataset/localDatasetSlice";
 
@@ -284,7 +285,9 @@ export const privacyAssistantSlice = createSlice({
 			state.filename = s.filename;
 			state.blobUrl = s.blobUrl ?? null;
 			state.phase1Result = s.phase1Result;
-			state.phase2Result = s.phase2Result;
+			// A session saved before the buckets were normalised holds whatever the
+			// service sent that day, so it gets the same treatment as a fresh one.
+			state.phase2Result = s.phase2Result ? normalisePhase2Result(s.phase2Result) : null;
 			state.confirmedIdentifiers = s.confirmedIdentifiers;
 			state.overrides = s.overrides;
 			state.chatHistory = s.chatHistory;

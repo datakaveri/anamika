@@ -33,7 +33,7 @@ export const TECHNIQUE_INFO: Record<string, string> = {
 		"Charcloak replaces sensitive data with character-level obfuscation. Selected columns will be processed using the charcloak algorithm.",
 
 	free_text_anonymization:
-		"Scans the selected columns for identifying information embedded within free-flowing text and redacts it, while leaving the surrounding text intact.",
+		"Scans the selected columns for identifying information embedded within free-flowing text and redacts it, while leaving the surrounding text intact. Use this for free-text columns like remarks, descriptions or narratives — where identifying details (names, addresses, etc.) can appear anywhere inside a sentence rather than as a whole-column value.",
 
 	quasi_identifiers:
 		"Quasi-identifiers are pieces of information that are not of themselves unique identifiers, but are sufficiently well correlated with an entity that they can be combined with other quasi-identifiers to create a unique identifier. So we generalize them as part of K-anonymization.",

@@ -5,6 +5,7 @@ import { buildCsvScanSample, CsvScanSample } from "@/utils/headPreview";
 import { toCsvFile } from "@/utils/scanSample";
 import type { LocalDatasetFormat } from "@/store/localDataset/localDatasetSlice";
 import { MOCK_PHASE1, MOCK_PHASE1_STANDARD } from "../mockData";
+import { normalisePhase1Result } from "@/utils/normalisePrivacyResult";
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -66,7 +67,11 @@ export const scanCsvApi = async (
 		headers: { "content-type": "multipart/form-data" },
 		data: formData,
 	});
-	return sample.sampled ? withSampleNote(res.data, sample) : res.data;
+	// The service omits empty buckets — see normalisePhase1Result. Normalise
+	// before the sample note, so the note appends to a `notes` array that
+	// definitely exists.
+	const result = normalisePhase1Result(res.data);
+	return sample.sampled ? withSampleNote(result, sample) : result;
 };
 
 export const scanUrlApi = async (datasetUrl: string): Promise<Phase1Result> => {
@@ -84,5 +89,5 @@ export const scanUrlApi = async (datasetUrl: string): Promise<Phase1Result> => {
 		headers: { "content-type": "application/json" },
 		data: { dataset_url: datasetUrl },
 	});
-	return res.data;
+	return normalisePhase1Result(res.data);
 };

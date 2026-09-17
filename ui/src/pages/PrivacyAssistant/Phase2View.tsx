@@ -377,16 +377,15 @@ const Phase2View = ({ onOpenChat }: Phase2ViewProps) => {
 	// Build a flat column → technique map and apply overrides so the UI reflects them
 	const colTechniqueMap: Record<string, string> = {};
 	/*
-	 * key_identifier_techniques first, so a top-level bucket overwrites it.
-	 * The two agree for every column they both name; where they disagree the
-	 * buckets are what the rest of the response is built from, and where only
-	 * this map names a column it is the only record we have of its technique —
-	 * dropping it would leave the column looking unclassified.
+	 * `key_identifier_techniques` is deliberately NOT read as an assignment. It is
+	 * a menu of options per column — the live grievance response offers
+	 * `Name -> [suppress, hash, charcloak]` — so taking entry [0] picks one of
+	 * three alternatives at random and calls it a decision. Worse, it lists
+	 * `District` and `S.No`, both of which that same response puts in
+	 * `not_anonymized`; seeding from it tokenised two columns the service
+	 * explicitly said to leave alone. The top-level buckets are the assignment.
+	 * Its `reason` text is still used below, for display only.
 	 */
-	Object.entries(phase2Result.key_identifier_techniques ?? {}).forEach(([col, entries]) => {
-		const technique = entries?.[0]?.technique;
-		if (technique) colTechniqueMap[col] = technique;
-	});
 	phase2Result.suppress.forEach((col) => { colTechniqueMap[col] = "suppress"; });
 	phase2Result.hashing_with_salt.forEach((col) => { colTechniqueMap[col] = "hashing_with_salt"; });
 	phase2Result.encrypt.flatMap((e) => Object.keys(e)).forEach((col) => { colTechniqueMap[col] = "encrypt"; });

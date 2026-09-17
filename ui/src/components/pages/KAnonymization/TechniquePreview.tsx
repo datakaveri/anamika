@@ -118,9 +118,9 @@ function cloakFn(v: string): string {
 
 function redactFn(v: string): string {
 	return v
-		.replace(/\b(Dr|Mr|Mrs|Ms)\.?\s+[A-Z][a-z]+(\s+[A-Z][a-z]+)?/g, "[PERSON]")
-		.replace(/\b[A-Z][a-z]+\s+[A-Z][a-z]+\b/g, "[NAME]")
-		.replace(/\b\d+[,\s]+[A-Z][a-zA-Z\s]*(Road|Street|Nagar|Colony|Marg)\b/gi, "[ADDRESS]");
+		.replace(/\b(Dr|Mr|Mrs|Ms)\.?\s+[A-Z][a-z]+(\s+[A-Z][a-z]+)?/g, "*")
+		.replace(/\b[A-Z][a-z]+\s+[A-Z][a-z]+\b/g, "*")
+		.replace(/\b\d+[,\s]+[A-Z][a-zA-Z\s]*(Road|Street|Nagar|Colony|Marg)\b/gi, "*");
 }
 
 // Infer a semantic key from the column name so mask/fpe/generalize pick the right shape
