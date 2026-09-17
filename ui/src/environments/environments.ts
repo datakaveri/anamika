@@ -208,10 +208,10 @@ export const issuer = {
 /**
  * Where "Report an issue" sends.
  *
- * There is no feedback endpoint on the middleware, so a report is composed
- * client-side and handed to the user's own mail client — which also means the
- * user sees exactly what they are sending before it leaves, rather than the app
- * posting their session details somewhere on their behalf.
+ * The middleware's feedback endpoint exists but has no mail transport yet, so a
+ * report is still composed client-side and handed to the user's own mail client
+ * — which also means the user sees exactly what they are sending before it
+ * leaves, rather than the app posting their session details on their behalf.
  *
  * Override with VITE_ISSUE_REPORT_EMAIL in .env.local, or change it here when
  * the destination becomes a shared inbox or a ticket queue.
@@ -231,10 +231,13 @@ export const issue_report = {
 	 * The middleware already holds far more sensitive material and already
 	 * authenticates every call, so it costs nothing to add.
 	 *
-	 * `/feedback` DOES NOT EXIST YET — see docs/feedback-endpoint.md for the ~30
-	 * lines it needs. Until it does, ReportIssueDialog falls back to the mail
-	 * client automatically, so the button works either way and starts sending
-	 * directly the moment the route is deployed.
+	 * `/feedback` is deployed (routes/feedback.py on the middleware). It stores
+	 * every report durably, but it answers 404 until a mail transport is
+	 * configured there — FEEDBACK_TO plus FEEDBACK_SMTP_HOST — because a 202 with
+	 * nowhere to deliver would tell the user "sent" while the report sat in a
+	 * table nobody watches. So ReportIssueDialog still falls back to the mail
+	 * client today, and starts posting directly the moment SMTP is set, with no
+	 * change on either side. See docs/feedback-endpoint.md.
 	 *
 	 * Point VITE_ISSUE_REPORT_URL at something else (a serverless function, a
 	 * form relay) to change the destination without a code change. Anything off

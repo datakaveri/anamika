@@ -274,7 +274,11 @@ const OutputPage = () => {
 			formSnapshot = values || null;
 		}
 		const entry = {
-			id: `${now.getTime()}-${Math.random().toString(16).slice(2, 8)}`,
+			// Keyed by the server's job id, because that is what Run History looks
+			// this entry up by. A synthetic id here could never match a job_id, so
+			// every row's "View Output" button was disabled no matter what ran.
+			// The random fallback is only for flows that produce no job.
+			id: jobId || `${now.getTime()}-${Math.random().toString(16).slice(2, 8)}`,
 			ranAt: now.toISOString(),
 			flow: isDPFlow ? "Differential Privacy" : "K-Anonymization",
 			status: "success",
@@ -294,7 +298,7 @@ const OutputPage = () => {
 			/* quota or private mode — the cache is best-effort */
 		}
 		hasRecordedSuccessRef.current = true;
-	}, [isDPFlow, isHistoryOutputMode, output, output?.status, values]);
+	}, [isDPFlow, isHistoryOutputMode, jobId, output, output?.status, values]);
 
 	/**
 	 * What the job is actually doing, in the user's terms.

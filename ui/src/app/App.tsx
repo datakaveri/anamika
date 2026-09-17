@@ -8,6 +8,9 @@ import { useEffect, useMemo, useState } from "react";
 import { bindThemeModeEvents, getInitialThemeMode, ThemeMode } from "./themeMode";
 import "./App.scss";
 import "./dark-theme.scss";
+// Last, so its max-width:899px rules win ties without !important. Every rule
+// in it is inside a mobile media query — desktop rendering is unaffected.
+import "./mobile.scss";
 
 function App() {
 	const [mode, setMode] = useState<ThemeMode>(getInitialThemeMode);

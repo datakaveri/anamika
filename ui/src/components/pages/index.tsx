@@ -58,12 +58,36 @@ export const FormComponent = () => {
 				onSubmit={onSubmit}
 				render={({ handleSubmit, form, values }) => (
 					<form onSubmit={handleSubmit}>
-						<Box sx={{ display: "flex", alignItems: "flex-start", gap: 2.5 }}>
+						{/* Column below md so the mobile progress bar stacks above
+						    the step content instead of trying to sit beside it in
+						    a 360px row. Unchanged at md and up. */}
+						<Box
+							sx={{
+								display: "flex",
+								flexDirection: { xs: "column", md: "row" },
+								// Must stretch in column mode: with flex-start the
+								// cross axis is horizontal, so the content column
+								// would shrink-wrap to its widest word instead of
+								// filling the screen.
+								alignItems: { xs: "stretch", md: "flex-start" },
+								gap: 2.5,
+							}}
+						>
 							<WizardStepper
 								count={count}
 								isDPFlow={Boolean(values?.operations?.includes("dp"))}
 							/>
-							<Box sx={{ flex: 1, minWidth: 0 }}>
+							{/* `flex: 1` is `1 1 0%`, which on the column axis would give
+							    this a zero height basis. Auto basis below md so the
+							    content keeps its intrinsic height, full width so it
+							    fills the stacked column. */}
+							<Box
+								sx={{
+									flex: { xs: "1 1 auto", md: 1 },
+									width: { xs: "100%", md: "auto" },
+									minWidth: 0,
+								}}
+							>
 								<FormValuesContext.Provider value={values}>
 									<FormControlContext.Provider value={form}>
 										<SwitchComponent />

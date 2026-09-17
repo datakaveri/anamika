@@ -80,8 +80,10 @@ export interface JobStatusResponse {
 	output_url?: string;
 	error?: string;
 	application?: JobApplication;
-	created_at?: string;
-	finished_at?: string;
+	/** Unix SECONDS, as SQLite stores them — not milliseconds, and not ISO. */
+	created_at?: number;
+	/** Unix SECONDS. Absent until the job reaches a terminal state. */
+	finished_at?: number;
 	/**
 	 * The enclave's own status payload for this run — the same shape
 	 * `GET /enclave/status` used to return, captured by the middleware from the
@@ -125,9 +127,18 @@ export interface JobListEntry {
 	application: JobApplication;
 	state: JobState;
 	output_url?: string;
-	created_at?: string;
-	finished_at?: string;
+	/** Unix SECONDS, as SQLite stores them — not milliseconds, and not ISO. */
+	created_at?: number;
+	/** Unix SECONDS. Absent until the job reaches a terminal state. */
+	finished_at?: number;
 	filename?: string;
+}
+
+export interface ClearJobHistoryResponse {
+	/** How many finished jobs were erased. */
+	deleted: number;
+	/** How many rows survived — jobs still in flight are never deleted. */
+	remaining: number;
 }
 
 export interface JobListResponse {

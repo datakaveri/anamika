@@ -3,9 +3,21 @@
 The UI has a **Report an issue** dialog (bug icon in the navbar, plus buttons on output
 failures). It POSTs the report to the middleware so the user never leaves the page.
 
-**The route does not exist yet.** Until it does the dialog falls back to opening the
-user's mail client, so the button works today and starts sending directly the moment this
-is deployed — no UI change needed.
+**Status: deployed** as `routes/feedback.py` on the middleware — authenticated, rate
+limited (5/hour/user), body-capped (64 KB), and storing every report in the `feedback`
+table of the jobs DB.
+
+**It answers `404` until a mail transport is configured**, because a `202` with nowhere to
+deliver would tell the user "Report sent" while the report sat in a table nobody watches —
+strictly worse than the mail-client fallback. To switch it on, set on the middleware:
+
+```
+FEEDBACK_TO=<destination address>
+FEEDBACK_SMTP_HOST=<host>          # plus _PORT / _USER / _PASSWORD / _STARTTLS as needed
+FEEDBACK_FROM=<sender address>
+```
+
+With those set it returns `202` and mails the report. No UI change is needed either way.
 
 Client: [`src/components/ReusableComponents/ReportIssue/reportApi.ts`](../src/components/ReusableComponents/ReportIssue/reportApi.ts).
 Destination and endpoint: `issue_report` in [`src/environments/environments.ts`](../src/environments/environments.ts).

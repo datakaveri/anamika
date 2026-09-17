@@ -6,6 +6,7 @@ import type {
 	JobStatusResponse,
 	JobEventsResponse,
 	JobListResponse,
+	ClearJobHistoryResponse,
 	SubmitJobKeyRequest,
 } from "@/types/jobTypes";
 
@@ -68,6 +69,22 @@ export const listJobsApi = async (limit = 50): Promise<JobListResponse> => {
  * or been cancelled. No enclave-specific fields and no deadline — the key is for
  * the middleware, which is fixed for the job's lifetime.
  */
+/**
+ * Erase the caller's finished job history.
+ *
+ * Owner-scoped server-side, so this can only ever reach the caller's own rows.
+ * In-flight jobs are kept — `remaining` reports how many, so the UI can say so
+ * rather than claiming it cleared everything.
+ */
+export const clearJobHistoryApi = async (): Promise<ClearJobHistoryResponse> => {
+	try {
+		const res = await axios.delete<ClearJobHistoryResponse>(base());
+		return res.data;
+	} catch (error) {
+		throw new Error(describe(error, "Failed to clear job history"));
+	}
+};
+
 export const submitJobKeyApi = async (
 	jobId: string,
 	payload: SubmitJobKeyRequest

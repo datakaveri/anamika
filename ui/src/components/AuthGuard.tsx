@@ -18,7 +18,10 @@ export default function AuthGuard({ children }: AuthGuardProps) {
 					flexDirection: "column",
 					alignItems: "center",
 					justifyContent: "center",
-					minHeight: "100vh",
+					// dvh on mobile: 100vh there is the viewport with the address
+					// bar collapsed, so a 100vh splash is taller than the screen
+					// and the spinner sits off-centre behind the browser chrome.
+					minHeight: { xs: "100dvh", md: "100vh" },
 					gap: 2,
 				}}
 			>

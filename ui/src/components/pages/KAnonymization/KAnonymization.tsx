@@ -63,6 +63,10 @@ import {
 } from "@/store/localDataset/localDatasetSlice";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 import {
+	findDoubleAssignedColumns,
+	type ColumnClaimingTechnique,
+} from "@/utils/getAvailableColumns";
+import {
 	getOverrides,
 	getLiveOverrides,
 	getAutoOpenModal,
@@ -70,6 +74,19 @@ import {
 	getPhase1Result,
 	getHierarchies,
 } from "@/store/privacyAssistant/privacyAssistantSlice";
+
+/** Technique names as the tabular panels title them. */
+const TECHNIQUE_LABEL: Record<ColumnClaimingTechnique, string> = {
+	suppress: "Suppression",
+	pseudonymize: "Pseudonymization",
+	encrypt: "Encryption",
+	generalize: "Generalization",
+	hashing_with_salt: "Hashing",
+	masking: "Masking",
+	tokenization: "Tokenization",
+	charcloak: "Charcloak",
+	free_text_anonymization: "Free-text anonymization",
+};
 
 /** Panel headings, reused for the "add a technique" chips. */
 const DICOM_TECHNIQUE_LABEL: Record<DicomTechnique, string> = {
@@ -197,17 +214,21 @@ const KAnonymization = () => {
 		...tokenizationColumns,
 		...charcloakColumns,
 	];
+	const freeTextColumns: string[] = values?.[dataType]?.free_text_anonymization ?? [];
+	// Free-text columns sit in the top tier with the suppressed ones: a column is
+	// only sent for redaction because it is known to carry identifying
+	// information in prose, which is the same judgement that puts a column in the
+	// suppress list.
+	const highSensitivityColumns = [...suppressColumns, ...freeTextColumns];
 	const quasiIdentifierColumns: string[] = values?.[dataType]?.quasi_identifiers ?? [];
 
 	// Everything the configuration never names is passed through untouched, and
 	// that is worth stating: a column missing from every technique reads as an
 	// oversight until you can see it was a decision.
-	const freeTextColumns: string[] = values?.[dataType]?.free_text_anonymization ?? [];
 	const touchedColumns = new Set<string>([
-		...suppressColumns,
+		...highSensitivityColumns,
 		...moderateSensitivityColumns,
 		...quasiIdentifierColumns,
-		...freeTextColumns,
 	]);
 	const untouchedColumns = datasetColumns.filter((col) => !touchedColumns.has(col));
 
@@ -245,11 +266,14 @@ const KAnonymization = () => {
 			key: "high" as const,
 			issues: tierIssues.high,
 			label: "Highly Sensitive Columns",
-			description: "Detected for removal from the dataset",
+			description: "Detected for removal from the dataset or free-text redaction",
 			color: tierAccent("high", isDark),
 			background: tierBg("high", isDark),
-			columns: suppressColumns,
-			hasTechnique: Boolean(values.operations?.includes("suppress")),
+			columns: highSensitivityColumns,
+			hasTechnique: Boolean(
+				values.operations?.includes("suppress") ||
+					values.operations?.includes("free_text_anonymization")
+			),
 		},
 		{
 			key: "moderate" as const,
@@ -292,6 +316,16 @@ const KAnonymization = () => {
 	// DICOM tag assignment, read back out of the same live-form fields the
 	// technique panels write to — so the profile chips describe what is actually
 	// configured rather than remembering which chip was last clicked.
+	/*
+	 * Columns two techniques have both claimed. The selectors prevent this by
+	 * hand, but a config restored from a session or applied by the Privacy
+	 * Assistant does not go through them. DICOM says this on its own panel
+	 * (DicomDeidentify, via findDoubleAssignedTags), so this is the tabular half.
+	 */
+	const doubleAssignedColumns = Object.entries(
+		findDoubleAssignedColumns(values, dataType)
+	);
+
 	const dicomTags = datasetColumns.filter(isSelectableTag);
 	const dicomTagTechniques = isDicom ? readTagTechniques(values?.[dataType]) : {};
 	const dicomProfile: DicomProfileName | "custom" = isDicom
@@ -1099,6 +1133,29 @@ const toArray = (value: unknown): string[] => {
 							This dataset would be released unchanged. Click <strong>Previous</strong> to
 							generate a configuration again.
 						</Typography>
+					</Alert>
+				</Box>
+			)}
+
+			{configStage === "review" && !isDicom && doubleAssignedColumns.length > 0 && (
+				<Box sx={{ mx: 2, my: 3 }}>
+					<Alert severity="warning">
+						<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+							{doubleAssignedColumns.length === 1
+								? "One column has more than one technique"
+								: `${doubleAssignedColumns.length} columns have more than one technique`}
+						</Typography>
+						<Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+							{doubleAssignedColumns.map(([column, techniques]) => (
+								<Typography component="li" variant="body2" key={column}>
+									<strong>{column}</strong> is assigned to{" "}
+									{techniques.map((t) => TECHNIQUE_LABEL[t]).join(" and ")}.{" "}
+									{techniques.includes("suppress")
+										? "Suppression removes the column entirely, so the other technique would never reach the output."
+										: "Only one of them will be applied."}
+								</Typography>
+							))}
+						</Box>
 					</Alert>
 				</Box>
 			)}

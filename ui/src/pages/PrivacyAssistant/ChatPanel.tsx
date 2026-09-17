@@ -146,18 +146,26 @@ const ChatPanel = ({ open = true, zIndex = 1400 }: ChatPanelProps) => {
 	const tabColor = hasScanSession ? "#1e1b4b" : isAnalysing ? "#4338ca" : "#374151";
 
 	// Panel total width = 48px handle + 352px content = 400px
-	// Minimized: slide 352px right so only the 48px handle peeks out at the right edge
+	// Minimized: slide the content width right so only the 48px handle peeks
+	// out at the right edge.
+	//
+	// On a phone the 400px desktop width is wider than the viewport itself, so
+	// the panel takes the full screen and the slide distance becomes viewport-
+	// relative — a fixed 352px would leave the handle stranded off-screen on a
+	// 360px device, making the panel impossible to reopen once minimised.
 	return (
 		<Box
 			sx={{
 				position: "fixed",
 				right: 0,
-				top: 64,
+				top: { xs: 56, md: 64 },
 				bottom: 0,
-				width: 400,
+				width: { xs: "100vw", md: 400 },
 				zIndex,
 				display: "flex",
-				transform: minimized ? "translateX(352px)" : "translateX(0)",
+				transform: minimized
+					? { xs: "translateX(calc(100vw - 48px))", md: "translateX(352px)" }
+					: "translateX(0)",
 				transition: "transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
 				pointerEvents: "none",
 			}}

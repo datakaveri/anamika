@@ -12,6 +12,9 @@ import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
 import Divider from "@mui/material/Divider";
 import Typography from "@mui/material/Typography";
+import Drawer from "@mui/material/Drawer";
+import List from "@mui/material/List";
+import ListItemButton from "@mui/material/ListItemButton";
 import "./Navbar.scss";
 import { useDispatch, useSelector } from "react-redux";
 import { incrementByAmount, resets } from "@/store/counter/counterSlice";
@@ -35,6 +38,11 @@ import {
 	VpnKey as VpnKeyIcon,
 	Logout as LogoutIcon,
 	BugReport as BugReportIcon,
+	Menu as MenuIcon,
+	Home as HomeIcon,
+	Explore as ExploreIcon,
+	MenuBook as MenuBookIcon,
+	Download as DownloadIcon,
 } from "@mui/icons-material";
 import JWTManagement from "@/components/ReusableComponents/JWTManagement/JWTManagement";
 import ReportIssueDialog from "@/components/ReusableComponents/ReportIssue/ReportIssueDialog";
@@ -68,6 +76,9 @@ function Navbar() {
 	const [isScrolled, setIsScrolled] = useState(false);
 	const [menuAnchorEl, setMenuAnchorEl] = useState<null | HTMLElement>(null);
 	const [publicationsAnchorEl, setPublicationsAnchorEl] = useState<null | HTMLElement>(null);
+	// Phone-only. The centre nav is hidden below md, so without this drawer
+	// there is no way to reach Overview or Publications on a phone at all.
+	const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 	const isMenuOpen = Boolean(menuAnchorEl);
 	const isPublicationsOpen = Boolean(publicationsAnchorEl);
 
@@ -214,6 +225,33 @@ const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
 		setPublicationsAnchorEl(null);
 	};
 
+	/**
+	 * Drawer destinations. Publications routes to the full /publications page
+	 * rather than reproducing the desktop dropdown — that menu is a fixed
+	 * 480px panel of four multi-line citations, which does not fit a phone,
+	 * and the route renders the same papers with room to read them.
+	 */
+	const mobileNavItems: {
+		label: string;
+		icon: React.ReactNode;
+		onClick: () => void;
+		disabled?: boolean;
+	}[] = [
+		{ label: "Home", icon: <HomeIcon fontSize="small" />, onClick: handleHome },
+		{ label: "Overview", icon: <ExploreIcon fontSize="small" />, onClick: handleOverview },
+		{
+			label: "Publications",
+			icon: <MenuBookIcon fontSize="small" />,
+			onClick: () => navigate("/publications"),
+		},
+		{
+			label: "Downloads",
+			icon: <DownloadIcon fontSize="small" />,
+			onClick: () => {},
+			disabled: true,
+		},
+	];
+
 	return (
 		<>
 			<AppBar
@@ -284,6 +322,18 @@ const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
 						</Box>
 
 						<Box className="navbar-actions">
+							{/* Phone-only entry point to the nav links the centre bar
+							    drops below md. `md: none` keeps it out of the desktop
+							    tree entirely. */}
+							<IconButton
+								color="inherit"
+								aria-label="Open navigation menu"
+								onClick={() => setIsMobileNavOpen(true)}
+								className="navbar-icon-button"
+								sx={{ display: { xs: "inline-flex", md: "none" } }}
+							>
+								<MenuIcon />
+							</IconButton>
 							<Tooltip title="Report an issue">
 								<IconButton
 									color="inherit"
@@ -331,6 +381,67 @@ const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
 					</Toolbar>
 				</Container>
 			</AppBar>
+
+			{/* Mobile navigation. Rendered unconditionally but only reachable
+			    from the md-hidden hamburger, so it never appears on desktop. */}
+			<Drawer
+				anchor="right"
+				open={isMobileNavOpen}
+				onClose={() => setIsMobileNavOpen(false)}
+				PaperProps={{ sx: { width: 270, maxWidth: "82vw", pt: 1 } }}
+			>
+				<Box sx={{ px: 2, py: 1.5 }}>
+					<Typography variant="overline" color="text.secondary">
+						Navigation
+					</Typography>
+				</Box>
+				<Divider />
+				<List>
+					{mobileNavItems.map((item) => (
+						<ListItemButton
+							key={item.label}
+							className="navbar-drawer-item"
+							disabled={item.disabled}
+							onClick={() => {
+								setIsMobileNavOpen(false);
+								item.onClick();
+							}}
+						>
+							<ListItemIcon sx={{ minWidth: 38 }}>{item.icon}</ListItemIcon>
+							<ListItemText
+								primary={item.label}
+								secondary={item.disabled ? "Coming soon" : undefined}
+							/>
+						</ListItemButton>
+					))}
+				</List>
+				<Divider />
+				{/* The partner lockups are dropped from the mobile bar for space;
+				    the drawer is where they still get to be seen. */}
+				<Box
+					sx={{
+						display: "flex",
+						alignItems: "center",
+						justifyContent: "center",
+						gap: 2,
+						px: 2,
+						py: 2.5,
+					}}
+				>
+					<img
+						className="navbarPartnerLogo"
+						style={{ height: 40 }}
+						src={iiscLogo}
+						alt="Indian Institute of Science"
+					/>
+					<img
+						className="navbarPartnerLogo navbarPartnerLogo--wide"
+						style={{ height: 34 }}
+						src={meityLogo}
+						alt="Ministry of Electronics and Information Technology"
+					/>
+				</Box>
+			</Drawer>
 
 			<Menu
 				anchorEl={menuAnchorEl}

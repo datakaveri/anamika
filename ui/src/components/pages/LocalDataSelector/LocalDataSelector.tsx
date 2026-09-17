@@ -527,12 +527,15 @@ const sourceBoxSx = (isDark: boolean, active: boolean, accent: string) =>
 		position: "relative",
 		overflow: "hidden",
 		flex: "1 1 0",
-		minWidth: 280,
-		maxWidth: 520,
+		// The 280px floor is what keeps the three cards from collapsing into
+		// slivers on a desktop row. On a phone they are stacked one per row
+		// anyway, and the floor only risks overflowing the narrowest devices.
+		minWidth: { xs: 0, md: 280 },
+		maxWidth: { xs: "100%", md: 520 },
 		display: "flex",
 		flexDirection: "column",
 		borderRadius: "20px",
-		padding: "40px 36px",
+		padding: { xs: "26px 20px", md: "40px 36px" },
 		background: isDark
 			? "linear-gradient(160deg, #121926, #0e1420)"
 			: "rgba(255, 255, 255, 0.92)",
@@ -695,6 +698,17 @@ const LocalDataSelector = () => {
 	const [stage, setStage] = useState<"choose" | "browse">("choose");
 	const [isSampleLoading, setIsSampleLoading] = useState(false);
 	const [selectedSampleId, setSelectedSampleId] = useState<string | null>(null);
+	/*
+	 * Identifies the in-flight sample load. Bumped by every new selection and on
+	 * unmount, so a fetch that resolves late can tell it has been superseded.
+	 */
+	const sampleLoadToken = useRef(0);
+	useEffect(
+		() => () => {
+			sampleLoadToken.current += 1;
+		},
+		[]
+	);
 	const [formatFilter, setFormatFilter] = useState<"all" | LocalDatasetFormat>("all");
 
 	// "dp" in `operations` is what identifies the DP flow — set on the Option
@@ -869,6 +883,22 @@ const LocalDataSelector = () => {
 	};
 
 	const handleSelectSample = async (sample: SampleDataset) => {
+		/*
+		 * Every await below can resolve after the user has moved on — picked a
+		 * different sample, or clicked Next while this one was still loading.
+		 * Seeding the form and the store at that point writes a dataset into a
+		 * step that has already been left, so each load carries a token and a
+		 * superseded one goes quiet instead.
+		 */
+		const token = ++sampleLoadToken.current;
+		const superseded = () => sampleLoadToken.current !== token;
+		const applyLoaded = (...args: Parameters<typeof applyLoadedData>) => {
+			if (superseded()) return;
+			applyLoadedData(...args);
+		};
+		const doneLoading = () => {
+			if (!superseded()) setIsSampleLoading(false);
+		};
 		setSelectedSampleId(sample.id);
 		dispatch(setInputBlobUrl(sample.inputBlobUrl));
 		dispatch(setOutputContainerUrl(OUTPUT_CONTAINER_URL));
@@ -885,8 +915,8 @@ const LocalDataSelector = () => {
 				const buf = await response.arrayBuffer();
 				const fileName = sample.csvPath.split("/").pop() || `${sample.id}.png`;
 				localFileRef.file = new File([buf], fileName, { type: "image/png" });
-				applyLoadedData([{ file: fileName, size: buf.byteLength }], fileName, "image");
-				setIsSampleLoading(false);
+				applyLoaded([{ file: fileName, size: buf.byteLength }], fileName, "image");
+				doneLoading();
 				return;
 			}
 
@@ -897,8 +927,8 @@ const LocalDataSelector = () => {
 				const { row } = readDicom(buf);
 				const fileName = sample.csvPath.split("/").pop() || `${sample.id}.dcm`;
 				localFileRef.file = new File([buf], fileName, { type: "application/dicom" });
-				applyLoadedData([row], fileName, "dicom");
-				setIsSampleLoading(false);
+				applyLoaded([row], fileName, "dicom");
+				doneLoading();
 				return;
 			}
 
@@ -914,8 +944,8 @@ const LocalDataSelector = () => {
 						) as any[]) ?? [];
 				const fileName = sample.csvPath.split("/").pop() || `${sample.id}.json`;
 				localFileRef.file = new File([text], fileName, { type: "application/json" });
-				applyLoadedData(rows, fileName, "json");
-				setIsSampleLoading(false);
+				applyLoaded(rows, fileName, "json");
+				doneLoading();
 				return;
 			}
 
@@ -940,7 +970,7 @@ const LocalDataSelector = () => {
 				});
 				// `data` here only drives rowCount/previewRows fallback — the first
 				// sheet stands in since we don't merge rows across sheets.
-				applyLoadedData(
+				applyLoaded(
 					allSheets[0]?.rows ?? [],
 					fileName,
 					"excel",
@@ -948,7 +978,7 @@ const LocalDataSelector = () => {
 					columns,
 					columnTypes
 				);
-				setIsSampleLoading(false);
+				doneLoading();
 				return;
 			}
 
@@ -959,19 +989,20 @@ const LocalDataSelector = () => {
 				header: true,
 				skipEmptyLines: true,
 				complete: (results) => {
+					if (superseded()) return;
 					if (results.errors.length > 0 || !results.data?.length) {
-						setIsSampleLoading(false);
+						doneLoading();
 						return;
 					}
 					localFileRef.file = new File([csvText], `${sample.id}.csv`, { type: "text/csv" });
-					applyLoadedData(results.data as any[], `${sample.id}.csv`, "csv");
+					applyLoaded(results.data as any[], `${sample.id}.csv`, "csv");
 					applyPrefilledSampleConfig(sample.id, sample.id);
-					setIsSampleLoading(false);
+					doneLoading();
 				},
-				error: () => setIsSampleLoading(false),
+				error: () => doneLoading(),
 			});
 		} catch {
-			setIsSampleLoading(false);
+			doneLoading();
 		}
 	};
 
@@ -1202,10 +1233,17 @@ const LocalDataSelector = () => {
 		}
 	};
 
+	/*
+	 * `selectedSampleId` used to be enough on its own, but it is set the instant
+	 * the card is clicked while the fetch/parse behind it is still running — so
+	 * Next lit up before there was a dataset. Clicking it then advanced to a
+	 * config step with no columns, and the load landing afterwards re-seeded the
+	 * form underneath it. Wait for the data.
+	 */
 	const canProceed =
 		dataSourceMode === "direct"
 			? isDataLoaded && Boolean(directFileInfo)
-			: isDataLoaded || Boolean(selectedSampleId);
+			: isDataLoaded && !isSampleLoading;
 
 	const filteredSampleDatasets =
 		formatFilter === "all"

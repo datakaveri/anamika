@@ -53,6 +53,17 @@ function Homepage() {
 									}}
 								>
 									ANAMIKA
+									<Box
+										component="span"
+										className="section-title-descriptor"
+										sx={{
+											color: isDark
+												? "rgba(226, 233, 245, 0.78)"
+												: "rgba(15, 23, 42, 0.72)",
+										}}
+									>
+										AI-Driven Context-Sensitive De-identification
+									</Box>
 								</Typography>
 								<Box className="hero-keywords">
 									{KEYWORDS.map((keyword) => (
@@ -96,6 +107,16 @@ function Homepage() {
 										ANAMIKA Overview
 									</Button>
 								</Box>
+								<Typography
+									className="hero-tagline"
+									sx={{
+										color: isDark
+											? "rgba(226, 233, 245, 0.72)"
+											: "rgba(15, 23, 42, 0.68)",
+									}}
+								>
+									Why Anonymise when you can Anamikise?
+								</Typography>
 							</Box>
 							{/*
 							 * The full lockup — emblem, wordmark and expansion — as supplied.

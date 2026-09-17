@@ -1,4 +1,4 @@
-import { Stepper, Step, StepLabel, Box } from "@mui/material";
+import { Stepper, Step, StepLabel, Box, Typography } from "@mui/material";
 
 const STAGES = [
 	{ label: "Technique", match: (count: number) => count === 2 },
@@ -41,25 +41,75 @@ const WizardStepper = ({ count, isDPFlow }: WizardStepperProps) => {
 	const activeIndex = STAGES.findIndex((stage) => stage.match(count, isDPFlow));
 
 	return (
-		<Box
-			component="aside"
-			sx={{
-				flex: "0 0 180px",
-				width: 180,
-				position: "sticky",
-				top: 130,
-				alignSelf: "flex-start",
-				display: { xs: "none", md: "block" },
-			}}
-		>
-			<Stepper activeStep={activeIndex} orientation="vertical">
-				{STAGES.map((stage) => (
-					<Step key={stage.label}>
-						<StepLabel>{stage.label}</StepLabel>
-					</Step>
-				))}
-			</Stepper>
-		</Box>
+		<>
+			<Box
+				component="aside"
+				sx={{
+					flex: "0 0 180px",
+					width: 180,
+					position: "sticky",
+					top: 130,
+					alignSelf: "flex-start",
+					display: { xs: "none", md: "block" },
+				}}
+			>
+				<Stepper activeStep={activeIndex} orientation="vertical">
+					{STAGES.map((stage) => (
+						<Step key={stage.label}>
+							<StepLabel>{stage.label}</StepLabel>
+						</Step>
+					))}
+				</Stepper>
+			</Box>
+
+			{/* Mobile counterpart. The vertical rail above is 180px of fixed
+			    width that cannot survive a phone column, so below md it is
+			    replaced rather than merely hidden — without this, a five-stage
+			    wizard gives a phone user no indication of where they are or how
+			    much is left. Labels are dropped for a segmented track plus the
+			    current stage name, which is the most that fits legibly at 360px.
+			    `md: none` keeps it out of the desktop layout entirely. */}
+			<Box
+				component="aside"
+				aria-label={`Step ${activeIndex + 1} of ${STAGES.length}: ${STAGES[activeIndex]?.label ?? ""}`}
+				sx={{
+					display: { xs: "block", md: "none" },
+					width: "100%",
+					mb: 2,
+				}}
+			>
+				<Box
+					sx={{
+						display: "flex",
+						alignItems: "baseline",
+						justifyContent: "space-between",
+						gap: 1,
+						mb: 0.75,
+					}}
+				>
+					<Typography variant="subtitle2" sx={{ fontWeight: 700 }} noWrap>
+						{STAGES[activeIndex]?.label ?? ""}
+					</Typography>
+					<Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
+						{activeIndex + 1} of {STAGES.length}
+					</Typography>
+				</Box>
+				<Box sx={{ display: "flex", gap: 0.5 }} aria-hidden>
+					{STAGES.map((stage, i) => (
+						<Box
+							key={stage.label}
+							sx={{
+								flex: 1,
+								height: 4,
+								borderRadius: 2,
+								bgcolor: i <= activeIndex ? "primary.main" : "divider",
+								transition: "background-color 0.25s ease",
+							}}
+						/>
+					))}
+				</Box>
+			</Box>
+		</>
 	);
 };
 

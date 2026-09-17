@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk, PayloadAction } from "@reduxjs/toolkit";
-import { getJobApi, getJobEventsApi, listJobsApi, cancelJobApi } from "./thunks/jobsApi";
+import { getJobApi, getJobEventsApi, listJobsApi, cancelJobApi, clearJobHistoryApi } from "./thunks/jobsApi";
 import { isTerminalJobState } from "@/types/jobTypes";
 import { rememberRunId } from "@/utils/runId";
 import type {
@@ -7,6 +7,7 @@ import type {
 	JobEvent,
 	JobListEntry,
 	JobStatusResponse,
+	ClearJobHistoryResponse,
 } from "@/types/jobTypes";
 
 /** Where the current job id is parked so a reload can pick the run back up. */
@@ -81,6 +82,17 @@ export const fetchJobHistory = createAsyncThunk<JobListEntry[], number | undefin
 			return (await listJobsApi(limit ?? 50)).jobs ?? [];
 		} catch (e) {
 			return rejectWithValue(e instanceof Error ? e.message : "Failed to fetch job history");
+		}
+	}
+);
+
+export const clearJobHistory = createAsyncThunk<ClearJobHistoryResponse, void>(
+	"jobs/clearHistory",
+	async (_, { rejectWithValue }) => {
+		try {
+			return await clearJobHistoryApi();
+		} catch (e) {
+			return rejectWithValue(e instanceof Error ? e.message : "Failed to clear job history");
 		}
 	}
 );
@@ -168,6 +180,21 @@ export const jobsSlice = createSlice({
 				state.historyStatus = "failed";
 				state.historyError =
 					(action.payload as string) || action.error.message || "Failed to fetch job history";
+			})
+			.addCase(clearJobHistory.pending, (state) => {
+				state.historyStatus = "loading";
+				state.historyError = null;
+			})
+			.addCase(clearJobHistory.fulfilled, (state) => {
+				// Deliberately does not blank `history` here: in-flight jobs are
+				// kept server-side, so the page refetches to show what survived
+				// rather than flashing an empty table that is not the truth.
+				state.historyStatus = "idle";
+			})
+			.addCase(clearJobHistory.rejected, (state, action) => {
+				state.historyStatus = "failed";
+				state.historyError =
+					(action.payload as string) || action.error.message || "Failed to clear job history";
 			})
 			.addCase(cancelJob.fulfilled, (state) => {
 				state.state = "CANCELLED";

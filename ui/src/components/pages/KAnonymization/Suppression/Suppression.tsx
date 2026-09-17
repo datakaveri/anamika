@@ -6,14 +6,24 @@ import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIcon
 import { TECHNIQUE_INFO } from "@/components/pages/KAnonymization/techniqueInfo";
 import { useSelector } from "react-redux";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+import { getAvailableColumnsForSuppression } from "@/utils/getAvailableColumns";
 
 export const Suppression = () => {
 	const values = useContext(FormValuesContext);
 	const datasetColumns = useSelector(getDatasetColumns);
 	const checkboxData: CheckboxData[] = [];
 
-	// Use dynamic columns from the dataset
-	datasetColumns.forEach((col) => {
+	// Suppression used to offer the whole dataset, which made it the one panel
+	// that could always double-claim a column another technique had taken —
+	// including the contradictory case of suppressing a column the user had also
+	// configured to be encrypted or masked.
+	const availableColumns = getAvailableColumnsForSuppression(
+		datasetColumns,
+		values,
+		values.data_type
+	);
+
+	availableColumns.forEach((col) => {
 		checkboxData.push({
 			label: col,
 			value: col,

@@ -76,7 +76,7 @@ const CHANGE_OPTIONS = [
  * downloaded config.
  */
 const TIER_TECHNIQUES: Record<TierKey, string[]> = {
-	high: ["suppress", "sensitive"],
+	high: ["suppress", "sensitive", "free_text_anonymization"],
 	moderate: ["hashing_with_salt", "encrypt", "masking", "tokenization", "charcloak"],
 	indirect: ["quasi_categorical", "quasi_numerical"],
 	insensitive: [],
@@ -86,7 +86,7 @@ const TIER_META: Array<{ key: TierKey; label: string; description: string }> = [
 	{
 		key: "high",
 		label: "Highly Sensitive",
-		description: "Direct identifiers & sensitive attributes",
+		description: "Direct identifiers, sensitive attributes & free text",
 	},
 	{
 		key: "moderate",

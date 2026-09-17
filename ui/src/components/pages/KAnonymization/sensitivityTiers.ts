@@ -101,6 +101,7 @@ export const tierAccent = (tier: TierKey, isDark: boolean) =>
 export const TECHNIQUE_TIER: Record<string, TierKey> = {
 	suppress: "high",
 	sensitive: "high",
+	free_text_anonymization: "high",
 
 	hashing_with_salt: "moderate",
 	encrypt: "moderate",
@@ -108,7 +109,6 @@ export const TECHNIQUE_TIER: Record<string, TierKey> = {
 	masking: "moderate",
 	tokenization: "moderate",
 	charcloak: "moderate",
-	free_text_anonymization: "moderate",
 
 	quasi_categorical: "indirect",
 	quasi_numerical: "indirect",
