@@ -15,7 +15,7 @@ import {
 	clearSignedOut,
 } from "@/utils/authStorage";
 import { useTokenRenewal } from "./useTokenRenewal";
-import { sso_login_url, AUTH_MOCK, DEV_ACCESS_TOKEN } from "@/environments/environments";
+import { AUTH_MOCK, DEV_ACCESS_TOKEN } from "@/environments/environments";
 import { ReactNode } from "react";
 
 interface AuthBootstrapProps {
@@ -73,11 +73,8 @@ export default function AuthBootstrap({ children }: AuthBootstrapProps) {
 		}
 
 		// A deliberate logout outranks every automatic way back in, so this is
-		// checked ahead of all of them — the dev token, the stored token, the
-		// localhost bypass and the SSO redirect. On a deployed host the redirect
-		// alone would defeat logout: the Keycloak session at platform.iudx.io
-		// outlives our token, so the round trip would return a fresh one within a
-		// second. Clearing storage as well keeps getUsableToken() — which reads
+		// checked ahead of both of them — the dev token and the stored token.
+		// Clearing storage as well keeps getUsableToken() — which reads
 		// localStorage at call time — from authorising requests the UI believes
 		// are signed out. Cleared by the Login button and by a token from SSO.
 		if (isSignedOut()) {
@@ -136,30 +133,39 @@ export default function AuthBootstrap({ children }: AuthBootstrapProps) {
 		clearStoredToken();
 		clearStoredRefreshToken();
 
-		// Local dev: the SSO callback redirect_uri points at the deployed app, not
-		// localhost, so bouncing to SSO would never return a token here. Skip the
-		// redirect and let the app load unauthenticated so it can be tested locally.
 		const isLocalhost =
 			window.location.hostname === "localhost" ||
 			window.location.hostname === "127.0.0.1";
-		if (isLocalhost) {
-			if (import.meta.env.DEV && !DEV_ACCESS_TOKEN) {
-				console.warn(
-					"[dev] No session on localhost. Authenticated calls will return 401 " +
-						'"Authentication required". Set VITE_DEV_ACCESS_TOKEN in .env.local to a ' +
-						"token copied from the deployed app, then restart the dev server."
-				);
-			}
-			// AUTH_MOCK remains localhost-only; it is useful for UI work without a
-			// live backend when no development token has been supplied.
-			dispatch(AUTH_MOCK ? setDevMockAuth() : setUnauthenticated());
+
+		// AUTH_MOCK stays localhost-only; it is for UI work without a live backend
+		// when no development token has been supplied.
+		if (isLocalhost && AUTH_MOCK) {
+			dispatch(setDevMockAuth());
 			setReady(true);
 			return;
 		}
 
-		// Deployed: send the user to SSO. Stay unready (render nothing) while the
-		// browser navigates away.
-		window.location.assign(sso_login_url);
+		if (isLocalhost && import.meta.env.DEV && !DEV_ACCESS_TOKEN) {
+			console.warn(
+				"[dev] No session on localhost. Authenticated calls will return 401 " +
+					'"Authentication required". Set VITE_DEV_ACCESS_TOKEN in .env.local to a ' +
+					"token copied from the deployed app, then restart the dev server."
+			);
+		}
+
+		// No usable session: load the app logged out. Signing in is something the
+		// user asks for, and the Navbar's Login button goes to the same SSO route
+		// this used to call on its own.
+		//
+		// It used to redirect here, which meant opening the site sent the browser
+		// to the identity provider before the homepage was ever painted. The
+		// overview, the flow diagram and everything else a first-time visitor might
+		// want to read were unreachable without an account, and a login screen was
+		// the first thing anyone saw. It also made the logged-out state very hard to
+		// stay in: the Keycloak session outlives our token, so the round trip
+		// returned a new one within a second of every attempt to leave.
+		dispatch(setUnauthenticated());
+		setReady(true);
 	}, [dispatch]);
 
 	if (!ready) {

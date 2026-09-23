@@ -49,18 +49,23 @@ bunx tsc --noEmit
 
 ## Authentication and Login Behavior
 
-- Login has one entry point, used by both the Navbar `Login` button and the
-  automatic redirect: `https://auth.p3dx.iudx.org.in/p3dx/sso/login`, which
-  bounces to the IUDX platform login (`platform.iudx.io`, Keycloak realm `iudx`)
-  and returns the token to this app in the URL fragment.
+- Login has one entry point, the Navbar `Login` button:
+  `https://auth.p3dx.iudx.org.in/p3dx/sso/login`, which bounces to the IUDX
+  platform login (`platform.iudx.io`, Keycloak realm `iudx`) and returns the
+  token to this app in the URL fragment.
   - The route builds its own callback and PKCE state, so appending a
     `redirect_uri` does nothing — where the browser lands after login is
     configured on the auth backend. That is also why the round trip cannot
     return to `localhost`.
   - Override with `VITE_SSO_LOGIN_URL` in `.env.local`.
-- On a deployed host, a page load with no valid token redirects to SSO. Two
-  cases opt out: `localhost` (see `docs/local-testing.md`) and a deliberate
-  logout.
+- A page load with no valid token leaves the app logged out. It does **not**
+  redirect to SSO; signing in is something the user asks for.
+  - It used to redirect, which meant opening the site sent the browser to the
+    identity provider before the homepage was painted — the overview and the
+    flow diagram were unreachable to anyone without an account, and a login
+    screen was the first thing a visitor saw. It also made the logged-out state
+    hard to stay in, since the Keycloak session outlives our token and the round
+    trip returned a new one immediately.
 - `Logout` clears the local session and reloads the logged-out home page. It
   does not end the platform session: Keycloak rejects a `post_logout_redirect_uri`
   back to this app for client `p3dx-aaa`, so a real IdP logout could not return
