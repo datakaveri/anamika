@@ -1,5 +1,5 @@
 import { useRef, useState, DragEvent, ChangeEvent } from "react";
-import { Alert, Box, Button, Chip, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, CircularProgress, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
@@ -50,6 +50,17 @@ interface FileUploaderProps {
 	/** Fired when the picker is opened, before the OS dialog — lets a caller
 	 *  mark its card as the selected source on the same single click. */
 	onPick?: () => void;
+	/**
+	 * Fired once a picked file has passed type validation and is about to be
+	 * read, before any parsing.
+	 *
+	 * Parsing happens here but the wait is felt in the CALLER's layout — it is the
+	 * caller that swaps this card out for a preview. Without this hook the caller
+	 * cannot know a read is running, so the gap between the picker closing and
+	 * onFileLoad landing is a page with nothing on it. For a multi-MB workbook or
+	 * JSON that gap is seconds long and reads as a hang.
+	 */
+	onLoadStart?: (file: File) => void;
 }
 
 const ALL_FORMATS: FileType[] = ["csv", "excel", "json", "dicom", "image"];
@@ -124,6 +135,7 @@ const FileUploader = ({
 	allowedFormats = ALL_FORMATS,
 	variant = "dropzone",
 	onPick,
+	onLoadStart,
 }: FileUploaderProps) => {
 	const theme = useTheme();
 	const isDark = theme.palette.mode === "dark";
@@ -132,6 +144,8 @@ const FileUploader = ({
 	const [dragOver, setDragOver] = useState(false);
 	const [loadedFile, setLoadedFile] = useState<{ name: string; type: FileType } | null>(null);
 	const [error, setError] = useState<string>("");
+	/** Name of the file currently being read; null when nothing is in flight. */
+	const [parsingName, setParsingName] = useState<string | null>(null);
 
 	// Excel-specific: how many sheets the last uploaded workbook had (info only —
 	// all sheets are always emitted together; see UploadedSheet in props).
@@ -145,10 +159,17 @@ const FileUploader = ({
 		sheets?: UploadedSheet[]
 	) => {
 		setError("");
+		// The success chip is set HERE, not when the file was picked. It used to go
+		// up the instant a name was known, so a large file showed "loaded" with its
+		// columns still being parsed — the one moment the user most needs to be told
+		// to wait was the moment they were told it was done.
+		setParsingName(null);
+		setLoadedFile({ name: file.name, type: format });
 		onFileLoad(data, fileName, file, format, sheets);
 	};
 
 	const fail = (msg: string) => {
+		setParsingName(null);
 		setError(msg);
 		onError?.(msg);
 	};
@@ -184,9 +205,13 @@ const FileUploader = ({
 			return;
 		}
 
-		setLoadedFile({ name: file.name, type });
+		// Clear the previous file's result before this one's read starts — leaving
+		// it up would attribute the old file's columns to the new name.
+		setLoadedFile(null);
 		setSheetCount(0);
 		setError("");
+		setParsingName(file.name);
+		onLoadStart?.(file);
 
 		if (type === "csv") {
 			Papa.parse(file, {
@@ -293,6 +318,17 @@ const FileUploader = ({
 		// nothing is rendered underneath it.
 		return (
 			<Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+				{parsingName && (
+					<Alert severity="info" icon={<CircularProgress size={16} thickness={5} />}>
+						<Typography variant="body2" fontWeight={500}>
+							Reading {parsingName}…
+						</Typography>
+						<Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
+							Large files take a few seconds.
+						</Typography>
+					</Alert>
+				)}
+
 				{loadedFile && (
 					<Alert severity="success">
 						<Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
@@ -328,10 +364,17 @@ const FileUploader = ({
 					variant="contained"
 					component="label"
 					className="wizard-cta-btn"
-					startIcon={<CloudUploadIcon />}
+					startIcon={
+						parsingName ? (
+							<CircularProgress size={16} thickness={5} color="inherit" />
+						) : (
+							<CloudUploadIcon />
+						)
+					}
+					disabled={Boolean(parsingName)}
 					onClick={onPick}
 				>
-					Upload sample
+					{parsingName ? "Reading…" : "Upload sample"}
 					<input
 						ref={inputRef}
 						type="file"
@@ -347,10 +390,10 @@ const FileUploader = ({
 	return (
 		<Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
 			<Box
-				onClick={() => inputRef.current?.click()}
-				onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+				onClick={() => { if (!parsingName) inputRef.current?.click(); }}
+				onDragOver={(e) => { e.preventDefault(); if (!parsingName) setDragOver(true); }}
 				onDragLeave={() => setDragOver(false)}
-				onDrop={onDrop}
+				onDrop={(e) => { if (parsingName) { e.preventDefault(); return; } onDrop(e); }}
 				sx={{
 					display: "flex",
 					flexDirection: "column",
@@ -362,7 +405,7 @@ const FileUploader = ({
 					bgcolor: dragOver
 						? (isDark ? "rgba(45,212,167,0.08)" : "rgba(79,70,229,0.04)")
 						: (isDark ? "rgba(18,25,38,0.7)" : "#f9f9f9"),
-					cursor: "pointer",
+					cursor: parsingName ? "progress" : "pointer",
 					transition: "border-color 0.18s, background-color 0.18s",
 					"&:hover": {
 						borderColor: isDark ? "#2dd4a7" : "#4f46e5",
@@ -370,7 +413,17 @@ const FileUploader = ({
 					},
 				}}
 			>
-				{loadedFile ? (
+				{parsingName ? (
+					<>
+						<CircularProgress size={36} thickness={4} />
+						<Typography variant="body2" fontWeight={500}>
+							Reading {parsingName}…
+						</Typography>
+						<Typography variant="caption" color="text.secondary">
+							Large files take a few seconds.
+						</Typography>
+					</>
+				) : loadedFile ? (
 					<>
 						<InsertDriveFileIcon sx={{ fontSize: 36, color: isDark ? "#2dd4a7" : "#4f46e5" }} />
 						<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>

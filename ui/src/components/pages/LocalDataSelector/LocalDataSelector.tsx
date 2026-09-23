@@ -8,6 +8,7 @@ import {
 	Button,
 	CardHeader,
 	Chip,
+	CircularProgress,
 	Container,
 	Skeleton,
 	TextField,
@@ -697,6 +698,11 @@ const LocalDataSelector = () => {
 	 */
 	const [stage, setStage] = useState<"choose" | "browse">("choose");
 	const [isSampleLoading, setIsSampleLoading] = useState(false);
+	/**
+	 * Name of the file being read, for the wait below. Only a user-brought file
+	 * sets it — a sample is named by the row that is already highlighted.
+	 */
+	const [loadingFileName, setLoadingFileName] = useState<string | null>(null);
 	const [selectedSampleId, setSelectedSampleId] = useState<string | null>(null);
 	/*
 	 * Identifies the in-flight sample load. Bumped by every new selection and on
@@ -822,6 +828,19 @@ const LocalDataSelector = () => {
 		dispatch(setDatasetColumnTypes(columnTypes));
 	};
 
+	/**
+	 * FileUploader parses in its own component, so this page only ever heard about
+	 * a file once it was fully read. Move to the preview page and raise the
+	 * loading state at the START of that read instead — same as
+	 * handleDirectFileSelect — or a large workbook leaves the user on the source
+	 * cards with a button that looks like it did nothing.
+	 */
+	const handleFileLoadStart = (file: File) => {
+		setLoadingFileName(file.name);
+		setIsSampleLoading(true);
+		setStage("browse");
+	};
+
 	const handleFileLoad = (
 		data: any[],
 		fileName: string,
@@ -832,6 +851,9 @@ const LocalDataSelector = () => {
 		localFileRef.file = file;
 		// Picking a file is what moves the user on to the dataset page.
 		setStage("browse");
+		// Before the branch below, so the excel early-return clears it too.
+		setIsSampleLoading(false);
+		setLoadingFileName(null);
 
 		if (format === "excel" && sheets && sheets.length > 0) {
 			// Mirror the sample-selection excel branch: never join sheets in the
@@ -850,6 +872,8 @@ const LocalDataSelector = () => {
 	};
 
 	const handleError = (errorMsg: string) => {
+		setIsSampleLoading(false);
+		setLoadingFileName(null);
 		dispatch(setLocalDatasetError(errorMsg));
 	};
 
@@ -1104,6 +1128,7 @@ const LocalDataSelector = () => {
 		// page that previews it.
 		setStage("browse");
 
+		setLoadingFileName(file.name);
 		setIsSampleLoading(true);
 		try {
 			localFileRef.file = file;
@@ -1187,6 +1212,7 @@ const LocalDataSelector = () => {
 			);
 		} finally {
 			setIsSampleLoading(false);
+			setLoadingFileName(null);
 		}
 	};
 
@@ -1703,6 +1729,7 @@ const LocalDataSelector = () => {
 								<FileUploader
 									variant="button"
 									onPick={() => setDataSourceMode("upload")}
+									onLoadStart={handleFileLoadStart}
 									onFileLoad={handleFileLoad}
 									onError={handleError}
 								/>
@@ -1757,9 +1784,33 @@ const LocalDataSelector = () => {
 				 * are being asked to decide here. The tags get a proper viewer on the
 				 * config step — image alongside values — which is where they matter.
 				 */}
-				{stage === "browse" && dataSourceMode !== "existing" && previewPane && (
+				{stage === "browse" && dataSourceMode !== "existing" && (isSampleLoading || previewPane) && (
 					<Container maxWidth="xl" sx={{ mt: 4 }} ref={previewRef}>
-						{previewPane}
+						{isSampleLoading ? (
+							/*
+							 * previewPane is null until the read finishes, and this stage is
+							 * entered the moment the picker closes — so a file big enough to
+							 * take a visible moment used to land the user on a page with a
+							 * heading and nothing under it. The sample gallery already
+							 * skeletons its own wait; this is the same treatment for the two
+							 * paths that bring a file, which are the slower ones.
+							 */
+							<Box>
+								<Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 1 }}>
+									<CircularProgress size={20} thickness={5} />
+									<Typography variant="h6">
+										Reading {loadingFileName ?? "your file"}…
+									</Typography>
+								</Box>
+								<Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+									Large files take a few seconds. This happens in your browser — nothing has
+									been sent anywhere yet.
+								</Typography>
+								<Skeleton variant="rounded" height={320} />
+							</Box>
+						) : (
+							previewPane
+						)}
 					</Container>
 				)}
 

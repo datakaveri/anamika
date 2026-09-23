@@ -13,7 +13,6 @@ import {
 	FIXED_METHOD_BY_CLASS,
 	REDACTION_CLASSES,
 	SKALD_IMAGE_DEFAULTS,
-	type MaskMode,
 	type RedactionClass,
 } from "@/types/skaldImageTypes";
 import {
@@ -22,12 +21,40 @@ import {
 } from "@/utils/skaldImageConfig";
 import "../SKALD/SKALD.scss";
 
-/** Human-facing label for the plate method; "blackout" is emitted as "black". */
-const PLATE_METHODS: { value: MaskMode; label: string; helper?: string }[] = [
-	{ value: "black", label: "blackout" },
-	{ value: "blur", label: "blur", helper: "partially reversible" },
-	{ value: "pixelate", label: "pixelate", helper: "partially reversible" },
-];
+interface MethodOption {
+	value: string;
+	label: string;
+	helper?: string;
+}
+
+/**
+ * Human-facing labels for the user-selectable methods. The labels are display
+ * strings; the values are the enclave contract, so "blackout" is emitted as
+ * "black" and "greyout" as "grey".
+ *
+ * The two classes have different option sets because the enclave has two
+ * separate maskers: `mask_mode` (plates) offers pixelate, `human_mask_mode`
+ * (people) does not.
+ */
+const METHODS_BY_CLASS: Partial<Record<RedactionClass, MethodOption[]>> = {
+	license_plate: [
+		{ value: "black", label: "blackout" },
+		{ value: "blur", label: "blur" },
+		{ value: "pixelate", label: "pixelate" },
+	],
+	person: [
+		{ value: "blur", label: "blur" },
+		{ value: "black", label: "blackout" },
+		{ value: "grey", label: "greyout" },
+	],
+};
+
+/** Which form field each class's method selection writes to. */
+type MethodField = "plate_method" | "human_method";
+const METHOD_FIELD_BY_CLASS: Partial<Record<RedactionClass, MethodField>> = {
+	license_plate: "plate_method",
+	person: "human_method",
+};
 
 /** Title Case header, lowercase helper line, then the control. */
 const Section = ({
@@ -113,6 +140,7 @@ const SkaldImage = () => {
 
 					{state.classes.map((cls) => {
 						const fixed = FIXED_METHOD_BY_CLASS[cls];
+						const field = METHOD_FIELD_BY_CLASS[cls];
 						return (
 							<Box
 								key={cls}
@@ -152,10 +180,10 @@ const SkaldImage = () => {
 								) : (
 									<RadioGroup
 										row
-										value={state.plate_method}
-										onChange={(e) => set("plate_method", e.target.value as MaskMode)}
+										value={field ? state[field] : ""}
+										onChange={(e) => field && set(field, e.target.value)}
 									>
-										{PLATE_METHODS.map((m) => (
+										{(METHODS_BY_CLASS[cls] ?? []).map((m) => (
 											<FormControlLabel
 												key={m.value}
 												value={m.value}

@@ -111,6 +111,7 @@ describe("getRunBlockers", () => {
 				skald_image: {
 					classes: ["license_plate", "person", "camera_watermark"],
 					plate_method: "black",
+					human_method: "blur",
 					conf: 0.15,
 					metadata: "strip_all",
 					geometry: "preserve",

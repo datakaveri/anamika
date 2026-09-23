@@ -12,6 +12,13 @@ export type RedactionClass = (typeof REDACTION_CLASSES)[number];
 export const MASK_MODES = ["black", "blur", "pixelate"] as const;
 export type MaskMode = (typeof MASK_MODES)[number];
 
+/**
+ * Emitted `human_mask_mode` values. Narrower than MASK_MODES: the human masker
+ * has no pixelate path, and "blackout"/"greyout" are UI labels for "black"/"grey".
+ */
+export const HUMAN_MASK_MODES = ["blur", "black", "grey"] as const;
+export type HumanMaskMode = (typeof HUMAN_MASK_MODES)[number];
+
 export const DETECTION_THRESHOLDS = [0.05, 0.15, 0.25] as const;
 export type DetectionThreshold = (typeof DETECTION_THRESHOLDS)[number];
 
@@ -21,8 +28,9 @@ export type OutputGeometry = "preserve" | "normalise";
 /** The shape held in the form while the user is configuring. */
 export interface SkaldImageFormState {
 	classes: RedactionClass[];
-	/** Only license_plate is user-selectable; the others are fixed by the model. */
+	/** license_plate and person are user-selectable; camera_watermark is fixed. */
 	plate_method: MaskMode;
+	human_method: HumanMaskMode;
 	conf: DetectionThreshold;
 	metadata: MetadataPolicy;
 	geometry: OutputGeometry;
@@ -31,6 +39,7 @@ export interface SkaldImageFormState {
 export const SKALD_IMAGE_DEFAULTS: SkaldImageFormState = {
 	classes: [...REDACTION_CLASSES],
 	plate_method: "black",
+	human_method: "blur",
 	conf: 0.15,
 	metadata: "strip_all",
 	geometry: "preserve",
@@ -38,7 +47,6 @@ export const SKALD_IMAGE_DEFAULTS: SkaldImageFormState = {
 
 /** Methods fixed by the model rather than chosen by the user. */
 export const FIXED_METHOD_BY_CLASS: Partial<Record<RedactionClass, string>> = {
-	person: "blur",
 	camera_watermark: "inpaint",
 };
 
@@ -49,18 +57,29 @@ export interface SkaldImagePipelineConfig {
 	temp_dir: string;
 	weights: string;
 	device: string;
+	ext: string;
+
+	exif_strip: boolean;
+	watermark_removal: boolean;
+
+	human_mask: boolean;
+	human_mask_mode: HumanMaskMode;
+	human_blur_kernel: number;
+	human_dilation_size: number;
+
+	plate_mask: boolean;
+	mask_mode: MaskMode;
+
 	ocr: boolean;
 	ocr_langs: string;
+	conf: number;
 	imgsz: number;
-	ext: string;
+	resizing: boolean;
 	high_thresh: number;
 	low_thresh: number;
 
-	plate_mask: boolean;
-	human_mask: boolean;
-	watermark_removal: boolean;
-	mask_mode: MaskMode;
-	conf: number;
-	exif_strip: boolean;
-	resizing: boolean;
+	workers: number;
+	max_gpu_workers: number;
+	worker_start_method: string;
+	log_file: string;
 }
