@@ -8,7 +8,9 @@ import {
 	setInputBlobUrl,
 	setOutputContainerUrl,
 	setKeyVaultUrl,
+	getInputIsFolder,
 } from "@/store/blobUrls/blobUrlsSlice";
+import { blobFolderName, blobInputUrlProblem } from "@/utils/blobFolderUrl";
 import {
 	Box,
 	Typography,
@@ -43,6 +45,7 @@ const BlobUrlsStep = () => {
 	const inputBlobUrl = useSelector(getInputBlobUrl);
 	const outputContainerUrl = useSelector(getOutputContainerUrl);
 	const keyVaultUrl = useSelector(getKeyVaultUrl);
+	const inputIsFolder = useSelector(getInputIsFolder);
 
 	// Sync to sessionStorage so OutputPage "Save for Later" can read blob URL
 	useEffect(() => {
@@ -57,7 +60,12 @@ const BlobUrlsStep = () => {
 		}
 	}, [outputContainerUrl]);
 
-	const inputError = inputBlobUrl.length > 0 && !validateUrl(inputBlobUrl);
+	const inputMalformed = inputBlobUrl.length > 0 && !validateUrl(inputBlobUrl);
+	// Folder vs file was chosen on the Data step; the URL has to agree with it.
+	const inputProblem =
+		inputBlobUrl.trim() && !inputMalformed ? blobInputUrlProblem(inputBlobUrl, inputIsFolder) : null;
+	const inputError = inputMalformed || Boolean(inputProblem);
+	const folderName = inputIsFolder ? blobFolderName(inputBlobUrl) : "";
 	const outputError = outputContainerUrl.length > 0 && !validateUrl(outputContainerUrl);
 	const keyVaultError = keyVaultUrl.length > 0 && !validateUrl(keyVaultUrl);
 
@@ -85,21 +93,44 @@ const BlobUrlsStep = () => {
 			</Typography>
 
 			<Box sx={{ display: "flex", flexDirection: "column", gap: 2, maxWidth: 700 }}>
+				{inputIsFolder && (
+					<Alert severity="info">
+						<strong>Folder input.</strong> Every encrypted file under this folder is run with the
+						configuration built from your sample, so they must all be the same type. Each file is
+						encrypted with the key below, the same way a single input file is. Change “one file / a
+						folder” on the Data step.
+					</Alert>
+				)}
 				<Autocomplete
 					freeSolo
-					options={BLOB_URL_OPTIONS}
+					// The examples are single files: offering one under a folder input
+					// would hand the user a URL this step then rejects.
+					options={inputIsFolder ? [] : BLOB_URL_OPTIONS}
 					inputValue={inputBlobUrl}
 					onInputChange={(_, value) => dispatch(setInputBlobUrl(value))}
 					renderInput={(params) => (
 						<TextField
 							{...params}
 							fullWidth
-							label="Input Blob URL"
+							label={inputIsFolder ? "Input folder URL" : "Input Blob URL"}
 							required
 							variant="outlined"
-							placeholder="https://..."
+							placeholder={
+								inputIsFolder
+									? "https://<account>.blob.core.windows.net/<container>/<folder>/"
+									: "https://..."
+							}
 							error={inputError}
-							helperText={inputError ? "Invalid URL format" : "URL of the encrypted input dataset in Azure Blob Storage"}
+							helperText={
+								inputMalformed
+									? "Invalid URL format"
+									: inputProblem ??
+										(inputIsFolder
+											? folderName
+												? `Folder “${folderName}” — every encrypted file under it, including subfolders`
+												: "Folder in Azure Blob Storage holding the encrypted files, ending with /"
+											: "URL of the encrypted input dataset in Azure Blob Storage")
+							}
 						/>
 					)}
 				/>

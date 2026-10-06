@@ -185,6 +185,13 @@ const DirectOutput = () => {
 
 	/** Parse a head slice only — the output can be 100 MB. */
 	const buildPreview = async (blob: Blob, name: string) => {
+		// A folder run's result is an archive — one output per input file. Read
+		// as CSV it would "preview" tar headers as rows.
+		if (/\.(tar|zip)$/i.test(name)) {
+			setPreviewRows([]);
+			setPreviewNote("This run produced an archive with one result per file. Download it to open them.");
+			return;
+		}
 		try {
 			const isJson = /\.json$/i.test(name) || blob.type === "application/json";
 			const head = isJson

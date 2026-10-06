@@ -22,10 +22,14 @@ export async function toCsvFile(
 	file: File,
 	format: LocalDatasetFormat | undefined,
 	previewBytes: number,
-	maxRows: number
+	maxRows: number,
+	/** A folder's sample: a top-level JSON object is one record (see previewJsonHead). */
+	jsonObjectIsRecord = false
 ): Promise<File> {
 	if (format === "json") {
-		const { rows } = await previewJsonHead(file, previewBytes, maxRows);
+		const { rows } = await previewJsonHead(file, previewBytes, maxRows, {
+			objectIsRecord: jsonObjectIsRecord,
+		});
 		const csv = Papa.unparse(rows, { newline: "\n" });
 		return new File([csv], file.name.replace(/\.json$/i, ".csv"), { type: "text/csv" });
 	}

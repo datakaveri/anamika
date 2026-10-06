@@ -179,8 +179,17 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 		if (localFile) {
 			// JSON/Excel are converted to CSV inside scanCsvApi (see utils/scanSample)
 			// before /privacy/scan ever sees them — it only understands CSV.
-			dispatch(runScan({ file: localFile, format: datasetFormat }) as any);
-			if (!datasetFormat || datasetFormat === "csv") {
+			// A folder is scanned by its sample file alone. Read that sample the way
+			// the Data step previewed it — for a one-patient JSON file, the patient
+			// is the record, not the `visits` list inside it.
+			const isFolder = Boolean(localDatasetMetadata?.folder);
+			dispatch(
+				runScan({ file: localFile, format: datasetFormat, jsonObjectIsRecord: isFolder }) as any
+			);
+			// Not for a folder: capturePreviewRows replaces the dataset metadata with
+			// the sample file's, which drops the folder — and the upload would then
+			// send the sample instead of the folder.
+			if (!isFolder && (!datasetFormat || datasetFormat === "csv")) {
 				localFile
 					.text()
 					.then((text) => capturePreviewRows(text, localFile.name))

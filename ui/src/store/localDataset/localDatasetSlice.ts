@@ -12,6 +12,17 @@ interface LocalDatasetMetadata {
 	format?: LocalDatasetFormat; // input file format — drives which enclave app is deployed
 	// For Excel: per-sheet preview rows, so the preview can show native sheet structure.
 	sheets?: { name: string; rows: any[] }[];
+	// Folder upload: the dataset is every file in the folder, sent as one tar;
+	// the preview rows above come from `samplePath` alone.
+	folder?: LocalDatasetFolder;
+}
+
+export interface LocalDatasetFolder {
+	name: string;
+	fileCount: number;
+	/** Sum of the member files — the tar adds a little on top. */
+	totalBytes: number;
+	samplePath: string;
 }
 
 interface LocalDatasetState {
@@ -61,6 +72,15 @@ export const localDatasetSlice = createSlice({
 				// storage full/unavailable — preview persistence is best-effort
 			}
 		},
+		setLocalDatasetFolder: (state, action: PayloadAction<LocalDatasetFolder>) => {
+			if (!state.metadata) return;
+			state.metadata.folder = action.payload;
+			try {
+				localStorage.setItem(STORAGE_KEY, JSON.stringify(state.metadata));
+			} catch {
+				// storage full/unavailable — preview persistence is best-effort
+			}
+		},
 		setLocalDatasetError: (state, action: PayloadAction<string>) => {
 			state.error = action.payload;
 			state.isLoaded = false;
@@ -80,6 +100,7 @@ export const localDatasetSlice = createSlice({
 
 export const {
 	setLocalDatasetMetadata,
+	setLocalDatasetFolder,
 	setLocalDatasetError,
 	clearLocalDataset,
 } = localDatasetSlice.actions;
@@ -98,6 +119,8 @@ export const getLocalDatasetFormat = (state: RootState) =>
 	state.localDataset.metadata?.format;
 export const getLocalDatasetSheets = (state: RootState) =>
 	state.localDataset.metadata?.sheets;
+export const getLocalDatasetFolder = (state: RootState) =>
+	state.localDataset.metadata?.folder;
 export const getLocalDatasetIsLoaded = (state: RootState) =>
 	state.localDataset.isLoaded;
 export const getLocalDatasetError = (state: RootState) =>

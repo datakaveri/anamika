@@ -11,7 +11,10 @@ import DPOutput from "./DPOutput";
 import DicomOutput from "./DicomOutput";
 import ImageOutput from "./ImageOutput";
 import DirectOutput from "./DirectOutput";
-import { getLocalDatasetFormat } from "@/store/localDataset/localDatasetSlice";
+import {
+	getLocalDatasetFolder,
+	getLocalDatasetFormat,
+} from "@/store/localDataset/localDatasetSlice";
 import { getIsDirectUpload } from "@/store/directUpload/directUploadSlice";
 import { pollJob, fetchJobEvents, cancelJob, JOB_ID_KEY } from "@/store/jobs/jobsSlice";
 import JobProgress from "@/components/ReusableComponents/JobProgress/JobProgress";
@@ -23,7 +26,7 @@ import { incrementByAmount } from "@/store/counter/counterSlice";
 import { setPass1Result, getSkaldSelectedCell } from "@/store/skaldPass/skaldPassSlice";
 import { clearEncryptedBundle } from "@/store/encryption/encryptionSlice";
 import { selectAccessToken } from "@/store/auth/authSlice";
-import { getInputBlobUrl } from "@/store/blobUrls/blobUrlsSlice";
+import { getInputBlobUrl, getInputIsFolder } from "@/store/blobUrls/blobUrlsSlice";
 import ParameterGrid from "@/components/pages/KAnonymization/SKALD/ParameterGrid";
 import { Pass1Response } from "@/types/skaldPassTypes";
 import "./outputPage.scss";
@@ -75,6 +78,14 @@ const OutputPage = () => {
 	const accessToken = useSelector(selectAccessToken);
 	const inputBlobUrl = useSelector(getInputBlobUrl);
 	const datasetFormat = useSelector(getLocalDatasetFormat);
+	const datasetFolder = useSelector(getLocalDatasetFolder);
+	const blobInputIsFolder = useSelector(getInputIsFolder);
+	// Uploaded folder, cloud folder, or — after a reload, when neither flag
+	// survives — the enclave saying so in outputs.folder.
+	const isFolderRun =
+		Boolean(datasetFolder) ||
+		blobInputIsFolder ||
+		Boolean((output as { outputs?: { folder?: unknown } } | undefined)?.outputs?.folder);
 	const isImageFlow =
 		datasetFormat === "image" ||
 		String(output?.application ?? "").toLowerCase() === "skald-image" ||
@@ -446,6 +457,14 @@ const OutputPage = () => {
 		// query's result IS the JSON in status.json, not a file. There is nothing
 		// for the download view to offer, so it would be a dead end rather than
 		// merely a worse rendering.
+		// A folder run is many images or scans, not one: the single-file viewers
+		// below would compare the sample against an archive. Download view only —
+		// for an uploaded folder of any type, and for a cloud DICOM / image folder
+		// (whose result is a .tar under outputs.direct). A cloud TABULAR folder
+		// yields one combined table and keeps the normal tabular view.
+		if (isFolderRun && !inferredDPFlow && (isDirectFlow || isImageFlow || isDicomFlow)) {
+			return <DirectOutput />;
+		}
 		if (isImageFlow) {
 			return <ImageOutput />;
 		}

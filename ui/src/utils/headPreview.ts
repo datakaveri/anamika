@@ -57,7 +57,8 @@ export async function previewCsvHead(
 	// Estimate total rows from the average line length in the sample. Explicitly
 	// an estimate — shown as "~N" so nobody mistakes it for an exact count.
 	let estimatedRowCount: number | null = null;
-	const sampledLines = safeText.split("\n").length - 1; // minus header
+	// Non-empty lines only: a trailing newline is not a row.
+	const sampledLines = safeText.split("\n").filter((l) => l.trim()).length - 1; // minus header
 	if (truncated && sampledLines > 0) {
 		const bytesPerRow = safeText.length / sampledLines;
 		estimatedRowCount = bytesPerRow > 0 ? Math.round(file.size / bytesPerRow) : null;
@@ -159,30 +160,49 @@ export async function buildCsvScanSample(
 export async function previewJsonHead(
 	file: Blob,
 	headBytes: number,
-	maxRows: number
+	maxRows: number,
+	options: {
+		/**
+		 * Read a top-level object as ONE record, even when it holds an array of
+		 * objects. A folder of one-patient-per-file JSON is exactly this shape — a
+		 * patient with a `visits` list is a record, not a wrapper around visits.
+		 */
+		objectIsRecord?: boolean;
+	} = {}
 ): Promise<HeadPreview> {
 	const text = await readHeadText(file, headBytes);
 
-	const start = text.indexOf("[");
+	// Decide by the first significant character, not by the first "[" anywhere:
+	// that found the nested array inside `{"name": …, "visits": [ … ]}` and
+	// previewed the visits as if they were the records.
+	const first = text.search(/\S/);
+	const start = text[first] === "[" ? first : -1;
 	if (start === -1) {
 		// Not an array at the top level — fall back to parsing the head as a whole
 		// object, which only works for files small enough to fit in the slice.
+		let parsed: unknown;
 		try {
-			const parsed = JSON.parse(text);
-			const arr = Object.values(parsed).find(
-				(v) => Array.isArray(v) && v.length > 0 && typeof v[0] === "object"
-			) as Record<string, unknown>[] | undefined;
-			const rows = (arr ?? []).slice(0, maxRows);
-			return {
-				rows,
-				columns: rows.length ? Object.keys(rows[0]) : [],
-				estimatedRowCount: arr?.length ?? null,
-			};
+			parsed = JSON.parse(text);
 		} catch {
 			throw new Error(
 				"Could not read the start of this JSON file. Expected an array of records."
 			);
 		}
+		if (typeof parsed !== "object" || parsed === null) {
+			throw new Error("This JSON file holds a single value, not a record.");
+		}
+		const arr = options.objectIsRecord
+			? undefined
+			: (Object.values(parsed).find(
+					(v) => Array.isArray(v) && v.length > 0 && typeof v[0] === "object"
+				) as Record<string, unknown>[] | undefined);
+		// No array of records inside: the object is the record.
+		const rows = arr ? arr.slice(0, maxRows) : [parsed as Record<string, unknown>];
+		return {
+			rows,
+			columns: Array.from(new Set(rows.flatMap((r) => Object.keys(r)))),
+			estimatedRowCount: arr ? arr.length : 1,
+		};
 	}
 
 	const rows: Record<string, unknown>[] = [];

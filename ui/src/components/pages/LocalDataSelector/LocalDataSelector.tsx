@@ -14,6 +14,7 @@ import {
 	TextField,
 	Typography,
 } from "@mui/material";
+import { createFilterOptions } from "@mui/material/Autocomplete";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import CloudQueueIcon from "@mui/icons-material/CloudQueue";
 import InsertDriveFileOutlinedIcon from "@mui/icons-material/InsertDriveFileOutlined";
@@ -32,8 +33,12 @@ import ScienceOutlinedIcon from "@mui/icons-material/ScienceOutlined";
 import ShoppingCartOutlinedIcon from "@mui/icons-material/ShoppingCartOutlined";
 import ApartmentOutlinedIcon from "@mui/icons-material/ApartmentOutlined";
 import FolderOutlinedIcon from "@mui/icons-material/FolderOutlined";
+import DriveFolderUploadOutlinedIcon from "@mui/icons-material/DriveFolderUploadOutlined";
 import { FormControlContext, FormValuesContext } from "@/components/pages";
 import FileUploader from "@/components/ReusableComponents/FileUploader/FileUploader";
+import FileOrFolderSwitch, {
+	type FileOrFolder,
+} from "@/components/ReusableComponents/FileOrFolderSwitch/FileOrFolderSwitch";
 import DatasetPreview from "@/components/ReusableComponents/DatasetPreview/DatasetPreview";
 import ImagePreview from "@/components/ReusableComponents/ImagePreview/ImagePreview";
 import { extractColumnNames } from "@/utils/extractColumnNames";
@@ -50,6 +55,8 @@ import {
 	getLocalDatasetPreviewRows,
 	getLocalDatasetFormat,
 	getLocalDatasetSheets,
+	getLocalDatasetFolder,
+	setLocalDatasetFolder,
 	LocalDatasetFormat,
 } from "@/store/localDataset/localDatasetSlice";
 import { localFileRef } from "@/store/localDataset/localFileRef";
@@ -57,6 +64,8 @@ import {
 	setInputBlobUrl,
 	setOutputContainerUrl,
 	setKeyVaultUrl,
+	setInputIsFolder,
+	getInputIsFolder,
 } from "@/store/blobUrls/blobUrlsSlice";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
@@ -79,6 +88,14 @@ import {
 	commonColumns,
 	columnTypesAcrossSheets,
 } from "@/utils/joinSheets";
+import {
+	buildTarBundle,
+	collectFolder,
+	detectDatasetFormat,
+	type FolderEntry,
+	type FolderSelection,
+} from "@/utils/folderBundle";
+import { summariseFolderRecords, type FolderRecordSummary } from "@/utils/folderRecords";
 import "../styles.scss";
 
 // Human-readable label for the sample's input type (defaults to CSV).
@@ -134,6 +151,16 @@ const domainMeta = (domain: string) =>
 	DOMAIN_META[domain] ?? { icon: <FolderOutlinedIcon />, color: "#64748b" };
 
 const PREVIEW_ROWS_COUNT = 10;
+
+/**
+ * A folder can hold thousands of files; the sample picker lists the first
+ * matches only and relies on typing to find the rest, rather than mounting a
+ * menu item per file.
+ */
+const filterFolderEntries = createFilterOptions<FolderEntry>({
+	limit: 200,
+	stringify: (entry) => entry.path,
+});
 
 const OUTPUT_CONTAINER_URL = "https://anondata2.blob.core.windows.net/output-data/";
 const KEY_VAULT_URL = "https://anon-kv-p3dx.vault.azure.net/secrets/dataset-encryption-key/16452680acef4400baa1363dbb6d0bb6";
@@ -646,17 +673,7 @@ const DIRECT_EXTENSIONS: Record<string, string> = {
 
 const DIRECT_ACCEPT = DIRECT_FORMATS.map((f) => DIRECT_EXTENSIONS[f]).join(",");
 
-const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp"];
-
-function detectFormat(fileName: string): LocalDatasetFormat | null {
-	const ext = fileName.toLowerCase().split(".").pop() ?? "";
-	if (ext === "csv") return "csv";
-	if (ext === "json") return "json";
-	if (ext === "xlsx" || ext === "xls") return "excel";
-	if (ext === "dcm") return "dicom";
-	if (IMAGE_EXTENSIONS.includes(ext)) return "image";
-	return null;
-}
+const detectFormat = detectDatasetFormat;
 
 /**
  * The sample's name with what the row already says stripped off it.
@@ -738,6 +755,12 @@ const LocalDataSelector = () => {
 		estimatedRows: number | null;
 		exactRows: boolean;
 	} | null>(null);
+	/** Set only for a folder upload; directFileInfo then describes its sample. */
+	const [directFolder, setDirectFolder] = useState<FolderSelection | null>(null);
+	/** What the local card's one upload button picks: a file or a folder. */
+	const [localShape, setLocalShape] = useState<FileOrFolder>("file");
+	/** CSV / JSON folders only: the whole folder read as one dataset. */
+	const [folderRecords, setFolderRecords] = useState<FolderRecordSummary | null>(null);
 
 	const datasetName = useSelector(getLocalDatasetName);
 	const isDataLoaded = useSelector(getLocalDatasetIsLoaded);
@@ -745,6 +768,9 @@ const LocalDataSelector = () => {
 	const previewRows = useSelector(getLocalDatasetPreviewRows);
 	const datasetFormat = useSelector(getLocalDatasetFormat);
 	const datasetSheets = useSelector(getLocalDatasetSheets);
+	const datasetFolder = useSelector(getLocalDatasetFolder);
+	// Cloud flow: the blob URL given later names a folder, not one file.
+	const cloudInputIsFolder = useSelector(getInputIsFolder);
 	const [joinKeys, setJoinKeys] = useState<string[]>([]);
 	const isMultiSheetExcel =
 		datasetFormat === "excel" && (datasetSheets?.length ?? 0) > 1;
@@ -798,7 +824,7 @@ const LocalDataSelector = () => {
 		// the read stop agreeing and no selection ever sticks. Hence: strip the
 		// image extensions too, and flatten anything left over.
 		const datasetNameWithoutExt = fileName
-			.replace(/\.(csv|xlsx?|json|dcm|png|jpe?g|bmp|tiff?|webp)$/i, "")
+			.replace(/\.(csv|xlsx?|json|dcm|png|jpe?g|bmp|tiff?|webp|tar)$/i, "")
 			.replace(/\./g, "_");
 		// Keep original extension in the stored filename (matters for blob upload)
 		const normalizedFileName = fileName.includes(".")
@@ -1064,6 +1090,125 @@ const LocalDataSelector = () => {
 	};
 
 	/**
+	 * Why a file cannot be sent, or null. Shared by a single file and by every
+	 * member of a folder — the per-format cap is about what one file costs the
+	 * enclave to process, which does not change when it arrives with others.
+	 */
+	const directFileProblem = (file: File, format: LocalDatasetFormat): string | null => {
+		const maxBytes = direct_upload.maxBytesByFormat[format];
+		if (file.size > maxBytes) {
+			return `${file.name} is ${formatFileSize(file.size)}, over the ${formatFileSize(
+				maxBytes
+			)} limit for ${format.toUpperCase()} direct upload.`;
+		}
+		if (file.size === 0) return `${file.name} is empty.`;
+		return null;
+	};
+
+	/**
+	 * The enclave caps an upload at maxChunks, so the largest sendable file is
+	 * chunkSize * maxChunks. Name both numbers: the previous message stated the
+	 * limit without the values that produce it, which is useless once the chunk
+	 * size has been overridden for testing.
+	 */
+	const chunkLimitProblem = (what: string, bytes: number): string | null => {
+		const neededChunks = Math.ceil(bytes / direct_upload.chunkSize);
+		if (neededChunks <= direct_upload.maxChunks) return null;
+		const maxFile = direct_upload.chunkSize * direct_upload.maxChunks;
+		return (
+			`${what} is ${formatFileSize(bytes)} and would need ${neededChunks} chunks of ` +
+			`${formatFileSize(direct_upload.chunkSize)}, but the secure environment accepts at most ` +
+			`${direct_upload.maxChunks} — a ${formatFileSize(maxFile)} limit at this chunk size.`
+		);
+	};
+
+	/**
+	 * Head-slice preview of `file`, registered as the dataset `datasetFileName`.
+	 *
+	 * The two differ only for a folder: the preview is read from its sample, but
+	 * the dataset is the whole bundle, so that is the name the config and the job
+	 * carry.
+	 */
+	const loadDirectPreview = async (
+		file: File,
+		format: LocalDatasetFormat,
+		datasetFileName: string,
+		/** A tabular folder: configure the whole folder's columns, count its rows. */
+		folder?: FolderRecordSummary
+	) => {
+		if (format === "csv" || format === "json") {
+			const preview =
+				format === "csv"
+					? await previewCsvHead(file, direct_upload.previewBytes, PREVIEW_ROWS_COUNT)
+					: await previewJsonHead(file, direct_upload.previewBytes, PREVIEW_ROWS_COUNT, {
+							// One patient per file is the common folder shape.
+							objectIsRecord: Boolean(folder),
+						});
+
+			if (!preview.rows.length) {
+				throw new Error(`No readable records were found at the start of ${file.name}.`);
+			}
+			applyLoadedData(
+				preview.rows,
+				datasetFileName,
+				format,
+				undefined,
+				folder?.columns ?? preview.columns,
+				undefined,
+				folder ? folder.estimatedRows : preview.estimatedRowCount
+			);
+			setDirectFileInfo({
+				name: file.name,
+				size: file.size,
+				estimatedRows: preview.estimatedRowCount,
+				exactRows: file.size <= direct_upload.previewBytes,
+			});
+		} else if (format === "excel") {
+			// No meaningful head-slice preview for a zip container — read it whole,
+			// which is why the Excel cap is much lower than CSV/JSON.
+			const buf = await file.arrayBuffer();
+			const wb = XLSX.read(new Uint8Array(buf), { type: "array" });
+			const allSheets = readWorkbookSheets(wb);
+			const previewSheets = allSheets.map((s) => ({
+				name: s.name,
+				rows: s.rows.slice(0, PREVIEW_ROWS_COUNT),
+			}));
+			applyLoadedData(
+				allSheets[0]?.rows ?? [],
+				datasetFileName,
+				"excel",
+				previewSheets,
+				unionColumns(allSheets),
+				columnTypesAcrossSheets(allSheets)
+			);
+			setDirectFileInfo({
+				name: file.name,
+				size: file.size,
+				estimatedRows: allSheets[0]?.rows.length ?? null,
+				exactRows: true,
+			});
+		} else if (format === "dicom") {
+			const buf = await file.arrayBuffer();
+			const { row } = readDicom(buf);
+			applyLoadedData([row], datasetFileName, "dicom");
+			setDirectFileInfo({ name: file.name, size: file.size, estimatedRows: 1, exactRows: true });
+		} else {
+			// An image has no records to parse or preview as rows. ImagePreview
+			// renders it from localFileRef, so the single descriptive row here is
+			// only what applyLoadedData needs to register the dataset — and it must
+			// not be read as data.
+			applyLoadedData([{ file: file.name, size: file.size }], datasetFileName, "image");
+			setDirectFileInfo({ name: file.name, size: file.size, estimatedRows: null, exactRows: true });
+		}
+
+		// Nothing about this run touches Azure Blob — not the input, and not the
+		// output, which comes back encrypted to a key only this browser holds.
+		dispatch(setInputBlobUrl(""));
+		dispatch(setOutputContainerUrl(""));
+		dispatch(setKeyVaultUrl(""));
+	};
+
+	/**
 	 * Direct upload: the whole file goes to the enclave, encrypted in the browser.
 	 *
 	 * We only take the File handle and a head-slice preview here — the file is NOT
@@ -1076,6 +1221,9 @@ const LocalDataSelector = () => {
 	const handleDirectFileSelect = async (file: File) => {
 		dispatch(clearLocalDataset());
 		setDirectFileInfo(null);
+		setDirectFolder(null);
+		setFolderRecords(null);
+		localFileRef.bundle = null;
 
 		const format = detectFormat(file.name);
 		if (!format || !DIRECT_FORMATS.includes(format)) {
@@ -1092,35 +1240,10 @@ const LocalDataSelector = () => {
 			return;
 		}
 
-		const maxBytes = direct_upload.maxBytesByFormat[format];
-		if (file.size > maxBytes) {
-			dispatch(
-				setLocalDatasetError(
-					`This file is ${formatFileSize(file.size)}, over the ${formatFileSize(
-						maxBytes
-					)} limit for ${format.toUpperCase()} direct upload.`
-				)
-			);
-			return;
-		}
-		if (file.size === 0) {
-			dispatch(setLocalDatasetError("This file is empty."));
-			return;
-		}
-		// The enclave caps an upload at maxChunks, so the largest sendable file is
-		// chunkSize * maxChunks. Name both numbers: the previous message stated the
-		// limit without the values that produce it, which is useless once the chunk
-		// size has been overridden for testing.
-		const neededChunks = Math.ceil(file.size / direct_upload.chunkSize);
-		if (neededChunks > direct_upload.maxChunks) {
-			const maxFile = direct_upload.chunkSize * direct_upload.maxChunks;
-			dispatch(
-				setLocalDatasetError(
-					`This file is ${formatFileSize(file.size)} and would need ${neededChunks} chunks of ` +
-						`${formatFileSize(direct_upload.chunkSize)}, but the secure environment accepts at most ` +
-						`${direct_upload.maxChunks} — a ${formatFileSize(maxFile)} limit at this chunk size.`
-				)
-			);
+		const problem =
+			directFileProblem(file, format) ?? chunkLimitProblem("This file", file.size);
+		if (problem) {
+			dispatch(setLocalDatasetError(problem));
 			return;
 		}
 
@@ -1134,74 +1257,7 @@ const LocalDataSelector = () => {
 			localFileRef.file = file;
 			dispatch(resetDirectUpload());
 			dispatch(setDirectUploadEnabled(true));
-
-			if (format === "csv" || format === "json") {
-				const preview =
-					format === "csv"
-						? await previewCsvHead(file, direct_upload.previewBytes, PREVIEW_ROWS_COUNT)
-						: await previewJsonHead(file, direct_upload.previewBytes, PREVIEW_ROWS_COUNT);
-
-				if (!preview.rows.length) {
-					throw new Error("No readable records were found at the start of this file.");
-				}
-				applyLoadedData(
-					preview.rows,
-					file.name,
-					format,
-					undefined,
-					preview.columns,
-					undefined,
-					preview.estimatedRowCount
-				);
-				setDirectFileInfo({
-					name: file.name,
-					size: file.size,
-					estimatedRows: preview.estimatedRowCount,
-					exactRows: file.size <= direct_upload.previewBytes,
-				});
-			} else if (format === "excel") {
-				// No meaningful head-slice preview for a zip container — read it whole,
-				// which is why the Excel cap is much lower than CSV/JSON.
-				const buf = await file.arrayBuffer();
-				const wb = XLSX.read(new Uint8Array(buf), { type: "array" });
-				const allSheets = readWorkbookSheets(wb);
-				const previewSheets = allSheets.map((s) => ({
-					name: s.name,
-					rows: s.rows.slice(0, PREVIEW_ROWS_COUNT),
-				}));
-				applyLoadedData(
-					allSheets[0]?.rows ?? [],
-					file.name,
-					"excel",
-					previewSheets,
-					unionColumns(allSheets),
-					columnTypesAcrossSheets(allSheets)
-				);
-				setDirectFileInfo({
-					name: file.name,
-					size: file.size,
-					estimatedRows: allSheets[0]?.rows.length ?? null,
-					exactRows: true,
-				});
-			} else if (format === "dicom") {
-				const buf = await file.arrayBuffer();
-				const { row } = readDicom(buf);
-				applyLoadedData([row], file.name, "dicom");
-				setDirectFileInfo({ name: file.name, size: file.size, estimatedRows: 1, exactRows: true });
-			} else {
-				// An image has no records to parse or preview as rows. ImagePreview
-				// renders it from localFileRef, so the single descriptive row here is
-				// only what applyLoadedData needs to register the dataset — and it must
-				// not be read as data.
-				applyLoadedData([{ file: file.name, size: file.size }], file.name, "image");
-				setDirectFileInfo({ name: file.name, size: file.size, estimatedRows: null, exactRows: true });
-			}
-
-			// Nothing about this run touches Azure Blob — not the input, and not the
-			// output, which comes back encrypted to a key only this browser holds.
-			dispatch(setInputBlobUrl(""));
-			dispatch(setOutputContainerUrl(""));
-			dispatch(setKeyVaultUrl(""));
+			await loadDirectPreview(file, format, file.name);
 		} catch (e) {
 			localFileRef.file = null;
 			dispatch(resetDirectUpload());
@@ -1216,16 +1272,146 @@ const LocalDataSelector = () => {
 		}
 	};
 
+	/** Preview one member of the folder as its sample. */
+	const loadFolderSample = async (
+		selection: FolderSelection,
+		entry: FolderEntry,
+		records: FolderRecordSummary | null
+	) => {
+		localFileRef.file = entry.file;
+		await loadDirectPreview(
+			entry.file,
+			selection.format,
+			`${selection.folderName}.tar`,
+			records ?? undefined
+		);
+		// After loadDirectPreview: applyLoadedData replaces the metadata wholesale.
+		dispatch(
+			setLocalDatasetFolder({
+				name: selection.folderName,
+				fileCount: selection.entries.length,
+				totalBytes: selection.totalBytes,
+				samplePath: entry.path,
+			})
+		);
+	};
+
+	/**
+	 * Direct upload of a folder: every file in it, run with one configuration.
+	 *
+	 * The files are assumed to be the same kind of data, so one of them stands in
+	 * as the sample the configuration is built from. What is uploaded is a tar of
+	 * all of them (utils/folderBundle.ts) — to the chunked upload it is just one
+	 * more file, and the enclave unpacks it.
+	 */
+	const handleDirectFolderSelect = async (picked: File[]) => {
+		dispatch(clearLocalDataset());
+		setDirectFileInfo(null);
+		setDirectFolder(null);
+		setFolderRecords(null);
+		localFileRef.file = null;
+		localFileRef.bundle = null;
+
+		const folderName = picked[0]?.webkitRelativePath.split("/")[0] || "folder";
+		// Sorting a large folder is quick but not instant (DICOM is recognised by
+		// content), so the card shows it is working before the stage changes.
+		setLoadingFileName(folderName);
+		setIsSampleLoading(true);
+		try {
+			const selection = await collectFolder(
+				picked.map((file) => ({ file, relativePath: file.webkitRelativePath || file.name })),
+				DIRECT_FORMATS
+			);
+			if (selection.entries.length > direct_upload.maxFolderFiles) {
+				throw new Error(
+					`"${selection.folderName}" holds ${selection.entries.length.toLocaleString()} files; ` +
+						`a folder upload takes at most ${direct_upload.maxFolderFiles.toLocaleString()}.`
+				);
+			}
+			for (const entry of selection.entries) {
+				const problem = directFileProblem(entry.file, selection.format);
+				if (problem) throw new Error(problem);
+			}
+			const bundle = buildTarBundle(selection);
+			const folderCap = direct_upload.maxFolderBytesByFormat[selection.format];
+			if (bundle.size > folderCap) {
+				throw new Error(
+					`The folder "${selection.folderName}" is ${formatFileSize(bundle.size)}; a folder ` +
+						`upload of ${FORMAT_LABEL[selection.format] ?? selection.format} files takes at most ` +
+						`${formatFileSize(folderCap)} in total.`
+				);
+			}
+			const limit = chunkLimitProblem(`The folder "${selection.folderName}"`, bundle.size);
+			if (limit) throw new Error(limit);
+
+			// Before the stage changes, so an unreadable file is reported on the
+			// card rather than under an empty preview.
+			const records =
+				selection.format === "csv" || selection.format === "json"
+					? await summariseFolderRecords(selection)
+					: null;
+
+			setStage("browse");
+			localFileRef.bundle = bundle;
+			setDirectFolder(selection);
+			setFolderRecords(records);
+			dispatch(resetDirectUpload());
+			dispatch(setDirectUploadEnabled(true));
+
+			setLoadingFileName(selection.entries[0].path);
+			await loadFolderSample(selection, selection.entries[0], records);
+		} catch (e) {
+			localFileRef.file = null;
+			localFileRef.bundle = null;
+			setDirectFolder(null);
+			setFolderRecords(null);
+			dispatch(resetDirectUpload());
+			dispatch(
+				setLocalDatasetError(e instanceof Error ? e.message : "Could not read this folder.")
+			);
+		} finally {
+			setIsSampleLoading(false);
+			setLoadingFileName(null);
+		}
+	};
+
+	/** Swap which member of the folder is previewed. The upload is unchanged. */
+	const handleFolderSampleChange = async (entry: FolderEntry) => {
+		if (!directFolder) return;
+		setLoadingFileName(entry.path);
+		setIsSampleLoading(true);
+		try {
+			await loadFolderSample(directFolder, entry, folderRecords);
+		} catch (e) {
+			dispatch(
+				setLocalDatasetError(
+					e instanceof Error ? e.message : `Could not read ${entry.path}.`
+				)
+			);
+		} finally {
+			setIsSampleLoading(false);
+			setLoadingFileName(null);
+		}
+	};
+
 	useEffect(() => {
 		dispatch(clearLocalDataset());
 		setSelectedSampleId(null);
 		setDirectFileInfo(null);
+		setDirectFolder(null);
+		setFolderRecords(null);
 		// Only when leaving direct upload. Resetting it on the way IN raced the
 		// file picker: handleDirectFileSelect enables direct upload, and this
 		// effect — running a render later, once `dataSourceMode` had caught up —
 		// switched it straight back off. The encryption step then saw a blob run
 		// with no blob URLs and offered neither the upload nor a way to start it.
-		if (dataSourceMode !== "direct") dispatch(resetDirectUpload());
+		// A cloud folder belongs to the cloud card alone; any other source, or the
+		// DP flow (which takes no folders), starts from a single file.
+		if (dataSourceMode !== "upload" || isDPFlow) dispatch(setInputIsFolder(false));
+		if (dataSourceMode !== "direct") {
+			dispatch(resetDirectUpload());
+			localFileRef.bundle = null;
+		}
 		if (dataSourceMode === "existing" && visibleSampleDatasets.length > 0) {
 			handleSelectSample(visibleSampleDatasets[0]);
 		} else if (dataSourceMode !== "existing") {
@@ -1337,6 +1523,111 @@ const LocalDataSelector = () => {
 					</Box>
 				)}
 			</>
+		) : null;
+
+	/**
+	 * What a folder upload will send, and which of its files is standing in as
+	 * the sample. Rendered above the preview rather than on the source card:
+	 * the card is not on screen once the preview is, and choosing a different
+	 * sample is a decision made while looking at the preview.
+	 */
+	const folderSample =
+		directFolder?.entries.find((e) => e.path === datasetFolder?.samplePath) ??
+		directFolder?.entries[0];
+	// Tabular folders are one dataset to k-anonymity; DICOM and image run per file.
+	const isTabularFolder =
+		directFolder?.format === "csv" ||
+		directFolder?.format === "json" ||
+		directFolder?.format === "excel";
+	const folderPanel =
+		dataSourceMode === "direct" && directFolder && folderSample ? (
+			<Box
+				sx={{
+					display: "flex",
+					flexWrap: "wrap",
+					alignItems: "flex-start",
+					gap: 2,
+					p: 2,
+					mb: 3,
+					border: "1px solid",
+					borderColor: isDark ? "rgba(28,42,62,0.8)" : "#e2e8f0",
+					borderRadius: "14px",
+					background: isDark ? "rgba(14,20,32,0.55)" : "#fff",
+				}}
+			>
+				<FolderOutlinedIcon sx={{ fontSize: 36, color: formatMeta(directFolder.format).color }} />
+				<Box sx={{ flex: "1 1 260px", minWidth: 0 }}>
+					<Typography variant="subtitle1" fontWeight={700} sx={{ wordBreak: "break-all" }}>
+						{directFolder.folderName}
+					</Typography>
+					<Typography variant="body2" color="text.secondary">
+						{directFolder.entries.length.toLocaleString()}{" "}
+						{FORMAT_LABEL[directFolder.format] ?? directFolder.format} file
+						{directFolder.entries.length === 1 ? "" : "s"} ·{" "}
+						{formatFileSize(directFolder.totalBytes)}
+					</Typography>
+					{isTabularFolder ? (
+						<Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+							<strong>Anonymised together as one dataset.</strong> The files are combined
+							before k-anonymity runs, so k holds across the whole folder — one file per
+							patient is fine. The result is a single combined file, shuffled, with no
+							trace of which file a record came from.
+						</Typography>
+					) : (
+						<Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+							Each file is de-identified separately with the same configuration, built
+							from the sample below — so all of them should look like it.
+							{directFolder.format === "dicom" &&
+								" The sample's tags are shown with its image on the next step."}
+						</Typography>
+					)}
+					{folderRecords && (
+						<Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+							{formatEstimatedRows(folderRecords.estimatedRows, folderRecords.exact)} records ·{" "}
+							{folderRecords.columns.length} columns across all files
+							{folderRecords.partialColumns.length > 0 &&
+								` — ${folderRecords.partialColumns.length} not in every file (${folderRecords.partialColumns
+									.slice(0, 4)
+									.join(", ")}${folderRecords.partialColumns.length > 4 ? ", …" : ""}), configured all the same`}
+						</Typography>
+					)}
+					{directFolder.format === "excel" && (
+						<Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+							Columns are taken from the sample workbook: every workbook needs the same
+							sheets and columns.
+						</Typography>
+					)}
+					{directFolder.skipped.length > 0 && (
+						<Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+							Not included ({directFolder.skipped.length}):{" "}
+							{directFolder.skipped.slice(0, 5).join(", ")}
+							{directFolder.skipped.length > 5 &&
+								` and ${directFolder.skipped.length - 5} more`}
+						</Typography>
+					)}
+				</Box>
+				<Autocomplete
+					size="small"
+					disableClearable
+					sx={{ flex: "1 1 280px", maxWidth: 440 }}
+					options={directFolder.entries}
+					value={folderSample}
+					filterOptions={filterFolderEntries}
+					getOptionLabel={(entry) => entry.path}
+					isOptionEqualToValue={(a, b) => a.path === b.path}
+					disabled={isSampleLoading}
+					onChange={(_e, entry) => {
+						if (entry && entry.path !== folderSample.path) void handleFolderSampleChange(entry);
+					}}
+					renderInput={(params) => (
+						<TextField
+							{...params}
+							label="Sample file"
+							helperText={`Previewing 1 of ${directFolder.entries.length.toLocaleString()} — pick another to check it looks the same`}
+						/>
+					)}
+				/>
+			</Box>
 		) : null;
 
 	return (
@@ -1635,7 +1926,22 @@ const LocalDataSelector = () => {
 									{DATA_SOURCE_OPTIONS[0].helper}
 								</Typography>
 
-								{dataSourceMode === "direct" && directFileInfo && (
+								{dataSourceMode === "direct" && directFileInfo && directFolder && (
+									<Alert severity="success" icon={<FolderOutlinedIcon />} sx={{ mb: 2 }}>
+										<strong>{directFolder.folderName}</strong> —{" "}
+										{directFolder.entries.length.toLocaleString()}{" "}
+										{FORMAT_LABEL[directFolder.format] ?? directFolder.format} files (
+										{formatFileSize(directFolder.totalBytes)})
+										<Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
+											{isTabularFolder
+												? `Configured from the sample ${directFileInfo.name}, and anonymised as one combined dataset. `
+												: `Configured from the sample ${directFileInfo.name}; each file is de-identified with that configuration. `}
+											The folder is bundled, encrypted and uploaded at the Encryption
+											step, once the secure environment has been attested.
+										</Typography>
+									</Alert>
+								)}
+								{dataSourceMode === "direct" && directFileInfo && !directFolder && (
 									<Alert severity="success" sx={{ mb: 2 }}>
 										<strong>{directFileInfo.name}</strong> ({formatFileSize(directFileInfo.size)})
 										{directFileInfo.estimatedRows !== null && (
@@ -1662,21 +1968,48 @@ const LocalDataSelector = () => {
 									</Alert>
 								)}
 
+								{/* Shape first, then one button that uploads that shape — the same
+								    pattern as the cloud card. Not offered for DP: one query per file
+								    spends epsilon once per file, so over files that share people the
+								    release is n x epsilon, not the epsilon chosen. The enclave and the
+								    middleware refuse it too. */}
+								{!isDPFlow && (
+									<Box sx={{ mb: 1.5 }}>
+										<FileOrFolderSwitch
+											value={localShape}
+											accent={SOURCE_BOX_ACCENT.direct}
+											disabled={isSampleLoading}
+											onChange={(shape) => {
+												setLocalShape(shape);
+												setDataSourceMode("direct");
+											}}
+										/>
+									</Box>
+								)}
+
 								{/* Caption above, button last — the three cards only line their
 								    buttons up on one row if nothing follows them. */}
 								<Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.5 }}>
-									{DIRECT_FORMATS.map(
-										(f) =>
-											`${FORMAT_LABEL[f] ?? f.toUpperCase()} ${formatFileSize(
-												direct_upload.maxBytesByFormat[f]
-											)}`
-									).join(" · ")}
+									{localShape === "folder"
+										? `Every file in the folder: one type, one configuration · up to ${formatFileSize(
+												direct_upload.maxFolderBytesByFormat.dicom
+											)} for DICOM / images, ${formatFileSize(
+												direct_upload.maxFolderBytesByFormat.csv
+											)} for tables`
+										: DIRECT_FORMATS.map(
+												(f) =>
+													`${FORMAT_LABEL[f] ?? f.toUpperCase()} ${formatFileSize(
+														direct_upload.maxBytesByFormat[f]
+													)}`
+											).join(" · ")}
 								</Typography>
 								<Button
 									variant="contained"
 									component="label"
 									className="wizard-cta-btn"
-									startIcon={<CloudUploadIcon />}
+									startIcon={
+										localShape === "folder" ? <DriveFolderUploadOutlinedIcon /> : <CloudUploadIcon />
+									}
 									disabled={isSampleLoading}
 									/*
 									 * The mode is set HERE, on the click that opens the OS dialog —
@@ -1686,18 +2019,44 @@ const LocalDataSelector = () => {
 									 */
 									onClick={() => setDataSourceMode("direct")}
 								>
-									{isSampleLoading && dataSourceMode === "direct" ? "Reading…" : "Upload file"}
-									<input
-										type="file"
-										hidden
-										accept={DIRECT_ACCEPT}
-										onChange={(e) => {
-											const file = e.target.files?.[0];
-											// Reset so re-picking the same file fires onChange again.
-											e.target.value = "";
-											if (file) void handleDirectFileSelect(file);
-										}}
-									/>
+									{isSampleLoading && dataSourceMode === "direct"
+										? "Reading…"
+										: localShape === "folder"
+											? "Upload folder"
+											: "Upload file"}
+									{/* Keyed by shape: a directory picker is a different input, and
+									    reusing one element would keep the other mode's attributes. */}
+									{localShape === "folder" ? (
+										<input
+											key="folder"
+											type="file"
+											hidden
+											multiple
+											// Not in React's input typings; set as a plain attribute.
+											ref={(el) => {
+												el?.setAttribute("webkitdirectory", "");
+												el?.setAttribute("directory", "");
+											}}
+											onChange={(e) => {
+												const files = Array.from(e.target.files ?? []);
+												e.target.value = "";
+												if (files.length) void handleDirectFolderSelect(files);
+											}}
+										/>
+									) : (
+										<input
+											key="file"
+											type="file"
+											hidden
+											accept={DIRECT_ACCEPT}
+											onChange={(e) => {
+												const file = e.target.files?.[0];
+												// Reset so re-picking the same file fires onChange again.
+												e.target.value = "";
+												if (file) void handleDirectFileSelect(file);
+											}}
+										/>
+									)}
 								</Button>
 							</Box>
 
@@ -1724,6 +2083,30 @@ const LocalDataSelector = () => {
 								>
 									Suggested in case of huge data
 								</Typography>
+								{/* Asked before the sample, not on the Data URLs step: it decides
+								    how the sample is read (a JSON object is one record in a folder)
+								    and the copy around it. Not for DP, which takes no folders. */}
+								{!isDPFlow && (
+									<Box sx={{ mb: 1.5 }}>
+										<FileOrFolderSwitch
+											value={cloudInputIsFolder ? "folder" : "file"}
+											accent={SOURCE_BOX_ACCENT.upload}
+											disabled={isSampleLoading}
+											onChange={(shape) => {
+												setDataSourceMode("upload");
+												dispatch(setInputIsFolder(shape === "folder"));
+											}}
+										/>
+										{cloudInputIsFolder && (
+											<Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+												Upload any one file from the folder as the sample — you give the
+												folder's link on the next step. Up to{" "}
+												{formatFileSize(direct_upload.maxFolderBytesByFormat.dicom)} for DICOM /
+												images, {formatFileSize(direct_upload.maxFolderBytesByFormat.csv)} for tables.
+											</Typography>
+										)}
+									</Box>
+								)}
 								{/* Same single-click shape as the local-file card: the button opens
 								    the picker and marks this card as the chosen source. */}
 								<FileUploader
@@ -1732,6 +2115,7 @@ const LocalDataSelector = () => {
 									onLoadStart={handleFileLoadStart}
 									onFileLoad={handleFileLoad}
 									onError={handleError}
+									sampleOfFolder={cloudInputIsFolder}
 								/>
 							</Box>
 
@@ -1784,8 +2168,11 @@ const LocalDataSelector = () => {
 				 * are being asked to decide here. The tags get a proper viewer on the
 				 * config step — image alongside values — which is where they matter.
 				 */}
-				{stage === "browse" && dataSourceMode !== "existing" && (isSampleLoading || previewPane) && (
+				{stage === "browse" &&
+					dataSourceMode !== "existing" &&
+					(isSampleLoading || previewPane || folderPanel) && (
 					<Container maxWidth="xl" sx={{ mt: 4 }} ref={previewRef}>
+						{folderPanel}
 						{isSampleLoading ? (
 							/*
 							 * previewPane is null until the read finishes, and this stage is

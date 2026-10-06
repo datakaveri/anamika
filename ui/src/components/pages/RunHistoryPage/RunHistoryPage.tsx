@@ -17,16 +17,21 @@ import {
 	TableCell,
 	TableHead,
 	TableRow,
-	Tooltip,
 	Typography,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import VisibilityIcon from "@mui/icons-material/Visibility";
 import CircularProgress from "@mui/material/CircularProgress";
 import { incrementByAmount, resets } from "@/store/counter/counterSlice";
-import { setOutputSnapshot } from "@/store/output/outputSlice";
-import { fetchJobHistory, clearJobHistory } from "@/store/jobs/jobsSlice";
+import { clearOutput, setOutputSnapshot } from "@/store/output/outputSlice";
+import {
+	fetchJobHistory,
+	clearJobHistory,
+	pollJob,
+	setCurrentJob,
+} from "@/store/jobs/jobsSlice";
 import type { AppDispatch, RootState } from "@/store/store";
 import { isTerminalJobState } from "@/types/jobTypes";
 import type { JobListEntry } from "@/types/jobTypes";
@@ -201,6 +206,28 @@ const RunHistoryPage = () => {
 		dispatch(incrementByAmount(13));
 	};
 
+	/**
+	 * Re-attach to a job from the server's list — the way back to a run after a
+	 * reload, or one that finished without this browser rendering it.
+	 *
+	 * Making it the current job is all the Output page needs: it polls that id,
+	 * shows the stage timeline while it is in flight, and the poll's `result`
+	 * fills the output slice once it completes. History mode is cleared so the
+	 * page polls live instead of showing a frozen snapshot.
+	 *
+	 * The explicit poll matters for a job that is already terminal: the Output
+	 * page only polls non-terminal jobs, so without it a finished run would open
+	 * onto an empty page.
+	 */
+	const handleOpenJob = (job: JobListEntry) => {
+		sessionStorage.removeItem(HISTORY_OUTPUT_MODE_KEY);
+		sessionStorage.removeItem(HISTORY_FORM_SNAPSHOT_KEY);
+		dispatch(clearOutput());
+		dispatch(setCurrentJob({ jobId: job.job_id, state: job.state }));
+		dispatch(pollJob(job.job_id));
+		dispatch(incrementByAmount(13));
+	};
+
 	return (
 		<Box sx={{ p: 3 }}>
 			<CardHeader
@@ -260,7 +287,7 @@ const RunHistoryPage = () => {
 								<TableCell>Dataset</TableCell>
 								<TableCell>Flow</TableCell>
 								<TableCell>Status</TableCell>
-								<TableCell align="right">Stored Output</TableCell>
+								<TableCell align="right">Output</TableCell>
 							</TableRow>
 						</TableHead>
 						<TableBody>
@@ -278,28 +305,34 @@ const RunHistoryPage = () => {
 										<TableCell>{flowLabel(job.application)}</TableCell>
 										<TableCell>{statusChip(job.state)}</TableCell>
 										<TableCell align="right">
-											{/* The span is load-bearing: a disabled MUI Button fires no
-											    events, so Tooltip has nothing to listen to without it. */}
-											<Tooltip
-												title={
-													cached?.outputSnapshot
-														? ""
-														: job.state === "COMPLETED"
-															? "Output is cached per browser. This run finished elsewhere (or the cache was cleared), so there is no local copy to display."
-															: "Output is available once the run completes."
-												}
-											>
-												<span>
-													<Button
-														size="small"
-														variant="outlined"
-														disabled={!cached?.outputSnapshot}
-														onClick={() => cached && handleViewOutput(cached)}
-													>
-														View Output
-													</Button>
-												</span>
-											</Tooltip>
+											{!isTerminalJobState(job.state) ? (
+												<Button
+													size="small"
+													variant="contained"
+													startIcon={<VisibilityIcon />}
+													onClick={() => handleOpenJob(job)}
+												>
+													View Progress
+												</Button>
+											) : cached?.outputSnapshot ? (
+												<Button
+													size="small"
+													variant="outlined"
+													onClick={() => handleViewOutput(cached)}
+												>
+													View Output
+												</Button>
+											) : (
+												// No local snapshot: the job record carries the
+												// result (or the failure reason), so fetch it live.
+												<Button
+													size="small"
+													variant="outlined"
+													onClick={() => handleOpenJob(job)}
+												>
+													{job.state === "COMPLETED" ? "View Output" : "View Details"}
+												</Button>
+											)}
 										</TableCell>
 									</TableRow>
 								);

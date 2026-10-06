@@ -171,6 +171,37 @@ export const direct_upload = {
 	} as Record<string, number>,
 	/** Bytes of the head slice parsed for preview. Never parse the whole file. */
 	previewBytes: 1 * MB,
+	/**
+	 * Most files a folder upload may hold. Not a transport limit — the tar is one
+	 * upload whatever it contains, and total size is still bounded by maxChunks —
+	 * but a guard against picking a home directory by mistake. The enclave runs
+	 * the pipeline once per file, so it is also the number of runs one job makes.
+	 */
+	maxFolderFiles: 10_000,
+	/**
+	 * Most bytes a folder bundle may hold, by member format. The per-format caps
+	 * above are per FILE (and Excel/image are about browser preview memory, which
+	 * only the sample costs here); these are the enclave's budget for the whole
+	 * tar, on tmpfs scratch (2 GiB of RAM).
+	 *
+	 * CSV / JSON / Excel are combined into one table and k-anonymised jointly;
+	 * pandas holds that at ~8-10x its on-disk size, so 500 MB is ~4-5 GB of an
+	 * 8 GiB enclave. Past that needs a bigger VM, not a constant.
+	 * DICOM / image run per file. 1 GB relies on the enclave streaming its output
+	 * container (no staged copy) with scratch grown to ~3 GiB, and it is also the
+	 * transport ceiling: chunkSize x maxChunks = 64 MB x 16.
+	 *
+	 * The middleware enforces the same table at /upload/init (MAX_FOLDER_BYTES in
+	 * routes/jobs.py, env UPLOAD_MAX_FOLDER_BYTES_<FORMAT>); raise all three
+	 * together.
+	 */
+	maxFolderBytesByFormat: {
+		csv: 500 * MB,
+		json: 500 * MB,
+		excel: 500 * MB,
+		dicom: 1024 * MB,
+		image: 1024 * MB,
+	},
 	/** Resume records older than this are discarded client-side. */
 	sessionTtlMs: 30 * 60 * 1000,
 } as const;

@@ -41,11 +41,18 @@ import { formatFileSize, downloadFile, getErrorMessage, validateUrl } from "@/ut
 import { buildSkaldImageConfig, readSkaldImageState } from "@/utils/skaldImageConfig";
 import { buildDicomConfig } from "@/utils/dicomConfig";
 import { clearOutput } from "@/store/output/outputSlice";
-import { getInputBlobUrl, getOutputContainerUrl, getKeyVaultUrl } from "@/store/blobUrls/blobUrlsSlice";
+import {
+	getInputBlobUrl,
+	getOutputContainerUrl,
+	getKeyVaultUrl,
+	getInputIsFolder,
+} from "@/store/blobUrls/blobUrlsSlice";
+import { blobFolderName, blobInputUrlProblem } from "@/utils/blobFolderUrl";
 import {
 	getLocalDatasetFormat,
 	getLocalDatasetName,
 	getLocalDatasetFileName,
+	getLocalDatasetFolder,
 } from "@/store/localDataset/localDatasetSlice";
 import { localFileRef } from "@/store/localDataset/localFileRef";
 import {
@@ -67,6 +74,7 @@ import {
 import DatasetUploadProgress from "@/components/ReusableComponents/DatasetUploadProgress/DatasetUploadProgress";
 import { direct_upload, tee_url } from "@/environments/environments";
 import { hashFileHead } from "@/utils/headPreview";
+import { buildTarBundle, collectFolder } from "@/utils/folderBundle";
 import { getUsableToken, secondsUntilExpiry } from "@/utils/authStorage";
 import {
 	idbDelete,
@@ -118,6 +126,8 @@ const LocalFileSelector = () => {
 	const blobUrl = useSelector(getInputBlobUrl);
 	const keyVaultUrl = useSelector(getKeyVaultUrl);
 	const outputContainerUrl = useSelector(getOutputContainerUrl);
+	// Cloud flow: the input URL is a folder (prefix ending "/"), not one blob.
+	const blobInputIsFolder = useSelector(getInputIsFolder);
 
 	const configBufferRef = useRef<ArrayBuffer | null>(null);
 
@@ -134,6 +144,7 @@ const LocalFileSelector = () => {
 	const [resumeScanDone, setResumeScanDone] = useState(false);
 	const [resumeNotice, setResumeNotice] = useState<string | null>(null);
 	const resumeInputRef = useRef<HTMLInputElement | null>(null);
+	const resumeFolderInputRef = useRef<HTMLInputElement | null>(null);
 
 	// DICOM has no per-column config, but it does have a de-identification policy
 	// — tag groups, pixel-text redaction, private tags — set on the previous step
@@ -141,6 +152,9 @@ const LocalFileSelector = () => {
 	const datasetFormat = useSelector(getLocalDatasetFormat);
 	const datasetName = useSelector(getLocalDatasetName);
 	const datasetFileName = useSelector(getLocalDatasetFileName);
+	// Folder upload: what is sent is localFileRef.bundle; localFileRef.file is
+	// only the sample the configuration was built from.
+	const datasetFolder = useSelector(getLocalDatasetFolder);
 	const isDicom = datasetFormat === "dicom";
 	const isImage = datasetFormat === "image";
 
@@ -483,6 +497,11 @@ const LocalFileSelector = () => {
 						fileName: file.name,
 						fileSize: file.size,
 						fileLastModified: file.lastModified,
+						folder:
+							resume?.folder ??
+							(datasetFolder
+								? { name: datasetFolder.name, fileCount: datasetFolder.fileCount }
+								: undefined),
 						format: (datasetFormat ?? "csv") as PendingUploadRecord["format"],
 						headDigest,
 						chunkSize: resume?.chunkSize ?? direct_upload.chunkSize,
@@ -580,6 +599,48 @@ const LocalFileSelector = () => {
 		await runDirectUpload(file, record);
 	};
 
+	/**
+	 * Resume onto a re-selected folder: rebuild the bundle, then the same
+	 * identity check as a file. The bundle is deterministic for unchanged
+	 * contents, so a matching folder produces a byte-identical tar — and a
+	 * folder with a file added, removed or edited fails the check, as it must.
+	 */
+	const handleResumeFolderChosen = async (picked: File[]) => {
+		if (!resumeRecord?.folder) return;
+		setResumeNotice(null);
+		let bundle: File;
+		let sample: File;
+		try {
+			const selection = await collectFolder(
+				picked.map((file) => ({ file, relativePath: file.webkitRelativePath || file.name })),
+				[resumeRecord.format]
+			);
+			bundle = buildTarBundle(selection);
+			sample = selection.entries[0].file;
+		} catch (e) {
+			setResumeNotice(e instanceof Error ? e.message : "Could not read that folder.");
+			return;
+		}
+		const matches = await fileMatchesRecord(
+			bundle,
+			resumeRecord,
+			direct_upload.previewBytes,
+			hashFileHead
+		);
+		if (!matches) {
+			setResumeNotice(
+				`That folder does not match the interrupted upload. Select "${resumeRecord.folder.name}" ` +
+					`(${resumeRecord.folder.fileCount} files), unchanged, to resume — or start a new upload.`
+			);
+			return;
+		}
+		localFileRef.file = sample;
+		localFileRef.bundle = bundle;
+		const record = resumeRecord;
+		setResumeRecord(null);
+		await runDirectUpload(bundle, record);
+	};
+
 	const handleDiscardResume = async () => {
 		if (resumeRecord) {
 			await idbSafe(() => idbDelete(STORE_PENDING_UPLOADS, resumeRecord.jobId), undefined);
@@ -649,6 +710,11 @@ const LocalFileSelector = () => {
 				dispatch(setValidationError("Invalid blob URL format"));
 				return null;
 			}
+			const inputProblem = blobInputUrlProblem(effectiveBlobUrl, blobInputIsFolder);
+			if (inputProblem) {
+				dispatch(setValidationError(inputProblem));
+				return null;
+			}
 			if (!validateUrl(effectiveKeyVaultUrl)) {
 				dispatch(setValidationError("Invalid key vault URL format"));
 				return null;
@@ -698,11 +764,13 @@ const LocalFileSelector = () => {
 		dispatch(clearOutput());
 
 		if (isDirectUpload) {
-			const file = localFileRef.file;
+			const file = datasetFolder ? localFileRef.bundle : localFileRef.file;
 			if (!file) {
 				dispatch(
 					setDirectUploadError(
-						"The selected file is no longer available. Go back to the Data step and choose it again."
+						datasetFolder
+							? "The selected folder is no longer available. Go back to the Data step and choose it again."
+							: "The selected file is no longer available. Go back to the Data step and choose it again."
 					)
 				);
 				return;
@@ -723,7 +791,12 @@ const LocalFileSelector = () => {
 				application: jobApplication,
 				ingestMode: "blob",
 				configBuffer,
-				filename: datasetFileName || "dataset",
+				// A folder job is named "<folder>/": the middleware never sees the
+				// (encrypted) URL, and this is how it knows to refuse a DP folder.
+				// The enclave reads folder-ness from the URL's own trailing slash.
+				filename: blobInputIsFolder
+					? `${blobFolderName(effectiveBlobUrl) || "folder"}/`
+					: datasetFileName || "dataset",
 				urls: {
 					blobUrl: effectiveBlobUrl.trim(),
 					keyVaultUrl: effectiveKeyVaultUrl.trim(),
@@ -963,7 +1036,12 @@ const LocalFileSelector = () => {
 													size="small"
 													variant="contained"
 													color="warning"
-													onClick={() => resumeInputRef.current?.click()}
+													onClick={() =>
+														(resumeRecord.folder
+															? resumeFolderInputRef
+															: resumeInputRef
+														).current?.click()
+													}
 												>
 													Resume
 												</Button>
@@ -976,7 +1054,15 @@ const LocalFileSelector = () => {
 										<strong>Interrupted upload found</strong> —{" "}
 										{resumeRecord.sentIndices.length} of {resumeRecord.totalChunks} chunks
 										already reached the secure environment. Re-select{" "}
-										<strong>{resumeRecord.fileName}</strong> to continue where it stopped.
+										{resumeRecord.folder ? (
+											<>
+												the folder <strong>{resumeRecord.folder.name}</strong> (
+												{resumeRecord.folder.fileCount} files)
+											</>
+										) : (
+											<strong>{resumeRecord.fileName}</strong>
+										)}{" "}
+										to continue where it stopped.
 										{resumeNotice && (
 											<Typography variant="caption" color="error" display="block" sx={{ mt: 0.5 }}>
 												{resumeNotice}
@@ -993,6 +1079,20 @@ const LocalFileSelector = () => {
 										const file = e.target.files?.[0];
 										e.target.value = "";
 										if (file) void handleResumeFileChosen(file);
+									}}
+								/>
+								<input
+									ref={(el) => {
+										resumeFolderInputRef.current = el;
+										el?.setAttribute("webkitdirectory", "");
+									}}
+									type="file"
+									hidden
+									multiple
+									onChange={(e) => {
+										const files = Array.from(e.target.files ?? []);
+										e.target.value = "";
+										if (files.length) void handleResumeFolderChosen(files);
 									}}
 								/>
 

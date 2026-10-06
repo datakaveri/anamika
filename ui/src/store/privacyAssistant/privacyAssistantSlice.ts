@@ -156,8 +156,16 @@ const initialState: PrivacyAssistantState = {
 
 export const runScan = createAsyncThunk(
 	"privacyAssistant/runScan",
-	async ({ file, format }: { file: File; format?: LocalDatasetFormat }) => {
-		const result = await scanCsvApi(file, format);
+	async ({
+		file,
+		format,
+		jsonObjectIsRecord,
+	}: {
+		file: File;
+		format?: LocalDatasetFormat;
+		jsonObjectIsRecord?: boolean;
+	}) => {
+		const result = await scanCsvApi(file, format, jsonObjectIsRecord);
 		return { result, filename: file.name };
 	}
 );

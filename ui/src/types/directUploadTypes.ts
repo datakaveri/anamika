@@ -133,6 +133,12 @@ export interface PendingUploadRecord {
 	jobId: string;
 	fileName: string;
 	fileSize: number;
+	/**
+	 * Present when the upload is a folder bundle. A folder cannot be re-selected
+	 * with the file picker, and the bundle is rebuilt from it before the identity
+	 * check — so resume has to know which of the two to ask for.
+	 */
+	folder?: { name: string; fileCount: number };
 	fileLastModified: number;
 	format: LocalDatasetFormat;
 	/** sha256 of the first previewBytes — identity check on re-selection. */

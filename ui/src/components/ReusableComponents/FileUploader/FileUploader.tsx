@@ -61,6 +61,12 @@ interface FileUploaderProps {
 	 * JSON that gap is seconds long and reads as a hang.
 	 */
 	onLoadStart?: (file: File) => void;
+	/**
+	 * The real dataset is a FOLDER of files of this one's type, and this file is
+	 * one of them. Changes the copy, and reads a top-level JSON object as one
+	 * record — a one-patient-per-file folder — even when it holds a list field.
+	 */
+	sampleOfFolder?: boolean;
 }
 
 const ALL_FORMATS: FileType[] = ["csv", "excel", "json", "dicom", "image"];
@@ -114,17 +120,20 @@ function detectType(name: string): FileType | null {
 	return null;
 }
 
-function flattenJson(raw: unknown): Record<string, unknown>[] | null {
+function flattenJson(raw: unknown, objectIsRecord = false): Record<string, unknown>[] | null {
 	if (Array.isArray(raw) && raw.length > 0 && typeof raw[0] === "object" && raw[0] !== null) {
 		return raw as Record<string, unknown>[];
 	}
-	if (typeof raw === "object" && raw !== null) {
+	if (typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
+		if (objectIsRecord) return [raw as Record<string, unknown>];
 		// Find the first array-of-objects key
 		for (const val of Object.values(raw as Record<string, unknown>)) {
 			if (Array.isArray(val) && val.length > 0 && typeof val[0] === "object") {
 				return val as Record<string, unknown>[];
 			}
 		}
+		// No list of records inside: the object is the record.
+		return [raw as Record<string, unknown>];
 	}
 	return null;
 }
@@ -136,6 +145,7 @@ const FileUploader = ({
 	variant = "dropzone",
 	onPick,
 	onLoadStart,
+	sampleOfFolder = false,
 }: FileUploaderProps) => {
 	const theme = useTheme();
 	const isDark = theme.palette.mode === "dark";
@@ -279,7 +289,7 @@ const FileUploader = ({
 			reader.onload = (e) => {
 				try {
 					const raw = JSON.parse(e.target!.result as string);
-					const rows = flattenJson(raw);
+					const rows = flattenJson(raw, sampleOfFolder);
 					if (!rows) {
 						fail(
 							"JSON must be an array of objects, or an object containing an array of objects."
@@ -343,7 +353,9 @@ const FileUploader = ({
 							/>
 						</Box>
 						<Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
-							Only the column names were read. Your real data stays in cloud storage.
+							{sampleOfFolder
+								? "Only this one file's columns were read; every file in your cloud folder is run with the configuration you build from it. Your real data stays in cloud storage."
+								: "Only the column names were read. Your real data stays in cloud storage."}
 						</Typography>
 					</Alert>
 				)}
@@ -374,7 +386,7 @@ const FileUploader = ({
 					disabled={Boolean(parsingName)}
 					onClick={onPick}
 				>
-					{parsingName ? "Reading…" : "Upload sample"}
+					{parsingName ? "Reading…" : sampleOfFolder ? "Upload one file as sample" : "Upload sample"}
 					<input
 						ref={inputRef}
 						type="file"

@@ -35,7 +35,8 @@ const withSampleNote = (result: Phase1Result, sample: CsvScanSample): Phase1Resu
 
 export const scanCsvApi = async (
 	file: File,
-	format?: LocalDatasetFormat
+	format?: LocalDatasetFormat,
+	jsonObjectIsRecord = false
 ): Promise<Phase1Result> => {
 	if (PRIVACY_MOCK) {
 		await delay(1400);
@@ -47,7 +48,13 @@ export const scanCsvApi = async (
 	// /privacy/scan only understands CSV, so a JSON or Excel dataset is converted
 	// client-side first — no enclave change needed. CSV (and anything else) is
 	// passed through untouched. See utils/scanSample.ts.
-	const csvFile = await toCsvFile(file, format, direct_upload.previewBytes, privacy_scan.maxRows);
+	const csvFile = await toCsvFile(
+		file,
+		format,
+		direct_upload.previewBytes,
+		privacy_scan.maxRows,
+		jsonObjectIsRecord
+	);
 
 	// Every scan is cut to a small head sample first, regardless of file size, to
 	// keep the round trip fast. The caps live in environments.privacy_scan; the
