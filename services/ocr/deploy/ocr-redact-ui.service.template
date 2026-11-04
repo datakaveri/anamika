@@ -1,0 +1,12 @@
+[Unit]
+Description=Handwriting PII masking demo UI (@REPO@)
+After=network-online.target
+
+[Service]
+User=@USER@
+ExecStart=/bin/bash -c ". @REPO@/env.sh && cd $R/app && exec uvicorn ui:app --host 0.0.0.0 --port @PORT@"
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
