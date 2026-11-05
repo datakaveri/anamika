@@ -216,6 +216,11 @@ constant (`PROMPT_LAYOUT` + rules) in that file.
 
 ## DOCX redaction (CPU only)
 
+> **Status: experimental — does not work well yet.** In tests on real documents the redacted file
+> did not keep the original look well (for example headers with their own formatting were lost),
+> and detection on typed documents is weaker than on handwritten pages (names alone on a line or in
+> a table cell, unusual spellings). Review every output by hand before sharing it.
+
 A `.docx` already contains its text, so no OCR or vision model is used: the text goes to the two NER
 models and the rules, and the matches are replaced **in the Word file itself**, keeping its formatting.
 Only the NER models (~1.8 GB, CPU is enough) are needed; Paddle, PaddleOCR-VL, Chandra and the GPU
