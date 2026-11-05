@@ -23,9 +23,30 @@ from word_boxes import _crop_rect_to_image, _gaps, _projection, _tight, poly_to_
 
 CHANDRA_URL = os.getenv("CHANDRA_URL", "http://localhost:8002/v1/chat/completions")
 CHANDRA_MODEL = os.getenv("CHANDRA_MODEL", "chandra-ocr-2")
-PROMPT = ("OCR this image to HTML, arranged as layout blocks. Each layout block should be a div with the "
-          "data-bbox attribute representing the bounding box of the block in [x0, y0, x1, y1] format. "
-          "Bboxes are normalized 0-1000. The data-label attribute is the label for the block.")
+PROMPT_LAYOUT = ("OCR this image to HTML, arranged as layout blocks. Each layout block should be a div with the "
+                 "data-bbox attribute representing the bounding box of the block in [x0, y0, x1, y1] format. "
+                 "Bboxes are normalized 0-1000. The data-label attribute is the label for the block.")
+# Context + transcription rules: the text must match the ink exactly, because it is aligned to
+# PP-OCRv5 word boxes for masking (a transliterated or corrected word cannot be located on the page).
+PROMPT = PROMPT_LAYOUT + (
+    "\n\nThe image is one page of a public grievance document from India: a complaint, petition, application "
+    "or letter written to a government office. It may be handwritten or printed, in Hindi (Devanagari script), "
+    "in English, or in both mixed on the same page or line. Transcribe exactly what is written:\n"
+    "- Keep every word in the script it is written in. A word written in Devanagari must be output in "
+    "Devanagari; never transliterate it into Latin letters and never translate it into English. A word written "
+    "in Latin letters must stay in Latin letters; never convert it into Devanagari. English words written in "
+    "Devanagari (for example कलेक्टर, आधार कार्ड) stay in Devanagari, and Hindi words written in Latin letters "
+    "stay in Latin letters.\n"
+    "- Copy names of people, fathers/husbands, villages, places and offices exactly as written, in their "
+    "original script and spelling, even if they look misspelt.\n"
+    "- Do not translate, summarise, paraphrase, correct spelling or grammar, expand abbreviations, or add any "
+    "word that is not on the page.\n"
+    "- Copy numbers (phone, Aadhaar, PAN, account, application and ID numbers, dates, pin codes) character by "
+    "character, with digits in the script they are written in (Devanagari digits such as ९८७६ stay Devanagari) "
+    "and with their spaces, hyphens and slashes as written.\n"
+    "- Keep the line breaks of the page: put <br> between the lines inside a block.\n"
+    "- If a word is hard to read, give your best reading of its characters in its own script; do not skip it "
+    "and do not replace it with a guess of what the writer meant.")
 BLOCK_RE = re.compile(r'<div data-bbox="(\d+) (\d+) (\d+) (\d+)"[^>]*>(.*?)</div>', re.S)
 WORD_GAP = 0.35            # white gap (x text-body height) that separates two visual words
 MAX_MERGE = 5              # Chandra words that may share one piece (tightly spaced print), and vice versa
@@ -122,9 +143,7 @@ def mask_page(img, blocks, words, pad=3):
         polys = [p for x in hit for p in x["polys"]]
         unsure = [x for x in hit if not x["sure"]]
         found = _search("".join(x["norm"] for x in hit), words) if unsure else []
-        polys += [w["polygon"] for w in found]
-        if not found:                                             # last resort: whole block
-            polys += [x["block"] for x in unsure if not x["polys"]]
+        polys += [w["polygon"] for w in found]                   # not found: reported as not located, no block mask
         located = bool(hit) and (not unsure or bool(found))
         for p in polys:                                           # one at a time: overlaps must not cancel
             cv2.fillPoly(out, [np.int32(p)], (0, 0, 0))

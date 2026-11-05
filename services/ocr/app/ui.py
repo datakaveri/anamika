@@ -4,6 +4,8 @@
 
 /         text from PaddleOCR-VL (doc_ocr pipeline)
 /chandra  text from Chandra; word boxes from the same loaded Paddle models
+A .docx uploaded to either page skips OCR: its text goes line by line to NER and the PII is
+replaced by [LABEL] in the Word file itself, keeping its formatting (docx_redact.py).
 Models load once at start; one document is processed at a time; nothing is kept after a response.
 """
 import base64
@@ -11,6 +13,7 @@ import logging
 import shutil
 import tempfile
 import threading
+import zipfile
 from pathlib import Path
 
 import cv2
@@ -20,6 +23,8 @@ from fastapi.responses import FileResponse, HTMLResponse
 
 import chandra_redact as cr
 import doc_ocr_pipeline as dop
+import line_ner
+from docx_redact import docx_paragraphs, redact_docx
 from redact import redact_doc
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -75,17 +80,30 @@ def _process_chandra(src, work):
     return {"text": "\n\n".join(texts), "pages": pages, "entities": _entities(ents)}
 
 
+def _process_docx(data, name):
+    try:
+        with lock:
+            out, rep = redact_docx(data, images="all", detect=line_ner.detect)
+    except (ValueError, KeyError, zipfile.BadZipFile) as e:
+        raise HTTPException(400, f"could not read this .docx: {e}")
+    text = "\n".join(docx_paragraphs(out).get("word/document.xml", []))
+    return {"docx": base64.b64encode(out).decode(), "filename": Path(name).stem + "_redacted.docx",
+            "text": text, "pages": [], **rep}
+
+
 def _handle(file, process):
     work = Path(tempfile.mkdtemp(prefix="ui_"))
     try:
         if file is None:
             return process(SAMPLE, work)
         ext = Path(file.filename or "").suffix.lower()
-        if ext not in dop.IMAGE_EXTS | dop.PDF_EXTS:
+        if ext not in dop.IMAGE_EXTS | dop.PDF_EXTS | {".docx"}:
             raise HTTPException(400, f"unsupported file type {ext or '(none)'}")
         data = file.file.read(MAX_MB * 2**20 + 1)
         if len(data) > MAX_MB * 2**20:
             raise HTTPException(400, f"file larger than {MAX_MB} MB")
+        if ext == ".docx":
+            return _process_docx(data, file.filename)
         src = work / f"upload{ext}"
         src.write_bytes(data)
         return process(src, work)
@@ -155,10 +173,10 @@ __SUB__ <span class="nav">__NAV__</span></p>
   <div>
     <div class="actions">
       <button class="primary" id="runSample">Run on sample</button>
-      <label class="btn" for="file">Choose image / PDF</label><input type="file" id="file" accept="image/*,.pdf,.tif,.tiff">
+      <label class="btn" for="file">Choose image / PDF / DOCX</label><input type="file" id="file" accept="image/*,.pdf,.tif,.tiff,.docx">
       <button id="runFile" disabled>Run on file</button><span id="fname"></span>
     </div>
-    <div id="status">A page takes 10–40 seconds.</div>
+    <div id="status">A page takes 10–40 seconds. A .docx is redacted in the Word file itself (names → [PERSON] etc., images masked).</div>
   </div>
 </div>
 <div id="out"></div>
@@ -176,7 +194,25 @@ async function run(file){
   }catch(e){$("status").textContent="Error: "+e.message}
   finally{btns[0].disabled=false;btns[1].disabled=!$("file").files[0]}
 }
+function renderDocx(j){
+  const out=$("out"),bin=atob(j.docx),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  const a=el("a");a.href=URL.createObjectURL(new Blob([u],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}));
+  a.download=j.filename;const b=el("button","Download "+j.filename);b.className="primary";a.append(b);
+  const top=el("div");top.style.marginTop="18px";top.append(a);out.append(top);
+  out.append(el("h2",`Replaced (${j.entities.length})`));
+  if(j.entities.length){const tb=el("table"),h=el("tr");["Type","Text","Where",""].forEach(x=>h.append(el("th",x)));tb.append(h);
+    j.entities.forEach(e=>{const tr=el("tr"),l=el("td"),s=el("span",e.label);s.className="lab";l.append(s);
+      tr.append(l,el("td",e.text),el("td",e.part.replace(/^word[/]/,"")),el("td",e.propagated?"repeat of a detected value":""));tb.append(tr)});
+    const c=el("div");c.className="card";c.append(tb);out.append(c)}
+  out.append(el("h2",`Images (${j.images.length})`));const ci=el("div");ci.className="card";
+  if(j.images.length)j.images.forEach(i=>ci.append(el("div",`${i.part||i.target}: ${i.action}`)));else ci.append(el("div","No images."));out.append(ci);
+  const notes=[...j.warnings];if(j.attributes_cleared)notes.push(`${j.attributes_cleared} author / alt-text attribute(s) cleared`);
+  if(j.removed.length)notes.push("removed: "+j.removed.join(", "));
+  if(notes.length){out.append(el("h2","Notes"));const cn=el("div");cn.className="card";notes.forEach(n=>cn.append(el("div",n)));out.append(cn)}
+  out.append(el("h2","Redacted text (body)"));const c=el("div");c.className="card";c.append(el("pre",j.text||"(no text)"));out.append(c);
+}
 function render(j){
+  if(j.docx)return renderDocx(j);
   const out=$("out");
   j.pages.forEach((p,i)=>{const g=el("div");g.className="pages";
     [["Original",p.original],["Masked",p.masked]].forEach(([c,src])=>{const f=el("figure");
