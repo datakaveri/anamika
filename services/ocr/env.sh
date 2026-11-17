@@ -8,3 +8,4 @@ export TMPDIR=$R/tmp PIP_CACHE_DIR=$R/tmp/pip
 export FLAGS_allocator_strategy=auto_growth
 export PATH=$R/venv/bin:$PATH
 mkdir -p "$TMPDIR"
+export TG_PORT="${TG_PORT-8095}"                     # Telangana land-records UI (app/tg_ui.py) in the ui.py process; TG_PORT= turns it off

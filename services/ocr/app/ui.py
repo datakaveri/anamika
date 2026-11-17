@@ -10,6 +10,7 @@ Models load once at start; one document is processed at a time; nothing is kept 
 """
 import base64
 import logging
+import os
 import shutil
 import tempfile
 import threading
@@ -226,3 +227,13 @@ function render(j){
   out.append(el("h2","Extracted text"));const c=el("div");c.className="card";c.append(el("pre",j.text||"(no text)"));out.append(c);
 }
 </script></body></html>"""
+
+
+# Telangana land-records UI (tg_ui.py) on a second port in this process, sharing the Paddle models above.
+# Off unless TG_PORT is set (env.sh sets 8095). A failure there is logged and leaves this UI running.
+if os.getenv("TG_PORT"):
+    try:
+        import tg_ui
+        tg_ui.serve_in_thread(pipe, lock, int(os.environ["TG_PORT"]))
+    except Exception:
+        logging.exception("Telangana UI not started")

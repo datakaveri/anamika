@@ -9,3 +9,4 @@ in/
 out/
 __pycache__/
 *.pyc
+app/tg_prompts_history/

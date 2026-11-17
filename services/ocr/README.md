@@ -273,6 +273,33 @@ are not.
 
 ---
 
+## Telangana land-records test UI (port 8095)
+
+A test page for land-record PDFs (up to 60 pages, 100 MB). Items are **outlined, not filled**, so
+they can be checked. Only these are marked: Aadhaar (all 12 digits), PAN, phone, QR codes, and the
+registering officer's (Sub-Registrar, Joint/Additional Sub-Registrar, District Registrar) signature,
+name, designation, place and seal. No other names; endorsement photos and thumb impressions are left.
+
+| Flow | What | How |
+|---|---|---|
+| 1 | Aadhaar / PAN / mobile | Chandra 2 + prompt `ids`, its JSON boxes drawn as is |
+| 2 | QR codes | OpenCV QR detectors only |
+| 3 | SRO details | Chandra 2 + prompt `sro`, its JSON boxes drawn as is |
+| 4 | all of the above | Chandra 2 layout prompt + `std` rules → text; PP-OCRv5 det + Telugu/English readers → word boxes; rules (no NER) |
+
+- Runs inside the 8090 process (`ui.py` starts it when `TG_PORT` is set; `env.sh` sets 8095), so the
+  Paddle models are shared. Only `te_PP-OCRv5_mobile_rec` is added (`models/download_pp_ocrv5_rec_te.sh`).
+  `TG_PORT=` turns it off. Standalone for tests: `cd app && python tg_ui.py --port 8096`.
+- Prompts: **Prompts** tab, saved to `app/tg_prompts.yaml` (defaults `app/tg_prompts.default.yaml`,
+  older versions in `app/tg_prompts_history/`). A run uses the boxes' current text, saved or not.
+- Review: every item has a tick box; the download is the uploaded file itself with the ticked items
+  outlined (PDF pages, sizes and content unchanged).
+- Chandra 2 mostly ignores custom JSON prompts and lists its layout blocks instead; such answers
+  appear as unticked `BLOCK:<type>` items with a note. Flow 4 does not depend on prompt following.
+- Code: `app/tg_flows.py` (flows), `app/tg_ui.py` (server, jobs, output), `app/tg_ui.html` (page).
+
+---
+
 ## 7. Configuration
 
 | Variable | Default | Effect |
