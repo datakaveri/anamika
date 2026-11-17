@@ -22,8 +22,10 @@ NOT_NAMES_FILE = os.getenv("NOT_NAMES_FILE", str(Path(__file__).with_name("not_n
 _L, _R = r"(?<![A-Za-z0-9])", r"(?![A-Za-z0-9])"
 # label -> pattern; a group named v, if present, is the part that gets masked
 RULES = {
-    # +91 / +91- prefix optional; 10 digits, or 5+5 split by one space or hyphen
-    "PHONE": re.compile(r"(?<![\d+])(?:\+91[ -]?)?(?:\d{10}|\d{5}[ -]\d{5})(?!\d)"),
+    # +91 / +91- prefix optional; 10 digits, or 5+5 split by one space, hyphen or dash.
+    # 2026-11-17 (review of the Jan Samvaad OCR session): en/em dashes added; OCR of handwriting writes
+    # "98963—60174" (738_59), which the space/hyphen-only version left visible.
+    "PHONE": re.compile(r"(?<![\d+])(?:\+91[ -]?)?(?:\d{10}|\d{5}\s?[ \-–—]\s?\d{5})(?!\d)"),
     # 5 letters (4th = holder type), 4 digits, 1 letter
     "PAN": re.compile(_L + r"[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z]" + _R, re.I),
     # EPIC: 3 letters + 7 digits; older state format XX/00/000/000000
@@ -33,9 +35,71 @@ RULES = {
     # 9-18 digits (spaces / hyphens allowed) right after an account keyword
     "BANK_ACCOUNT": re.compile(r"(?:\b(?:a/?c|acc(?:ount|t)?)|खाता)\.?\s*(?:no|number|num|संख्या|सं)?\.?\s*"
                                r"[:#\-]?\s*(?P<v>(?:\d[ -]?){8,17}\d)(?!\d)", re.I),
+    # 2026-11-17: there was no e-mail rule at all, so addresses such as "ahtusrs-pol@hry.gov.in" (doc 3) and
+    # "jagmohan_rathi@rediffmail.com" (292_53) stayed visible. OCR sometimes puts a space around "@" or ".".
+    "EMAIL": re.compile(r"(?<![\w.+-])[\w.+-]+\s?@\s?[\w-]+(?:\s?\.\s?[\w-]+)+", re.I),
+    # 2026-11-17: GPS coordinates pin a complainant's house to a few metres ("28.49319225937242,
+    # 77.02295180924621" in 292_53). Decimal degrees inside India only: latitude 6-37, longitude 68-98, at
+    # least 4 decimals, so ordinary amounts and dates ("12.5", "28.03.2026") are not taken.
+    "COORDINATES": re.compile(r"(?<![\d.])(?:[6-9]|[12]\d|3[0-7])\.\d{4,}\s*°?\s*[NS]?\s*[,;/]?\s*"
+                              r"(?:6[89]|[78]\d|9[0-8])\.\d{4,}\s*°?\s*[EW]?(?![\d.])", re.I),
 }
-# 12 digits, either unbroken or as 4-4-4 groups split by single spaces
-AADHAAR_RE = re.compile(r"(?<!\d)\d{4}( ?)\d{4}\1\d{4}(?!\d)")
+
+# More rules, kept as (label, pattern) pairs because two of them share a label with a RULES entry (a dict
+# cannot hold two "PHONE" keys) and each needs its own group "v". Added 2026-11-17 for the review notes on
+# the Jan Samvaad OCR session (ocr_session_2026-11-10-10-16.json); the note that each one fixes is named.
+# A name word. Capitalised English words that start a sentence after a rank ("SHO After", "SI That") are not
+# names: a first test on the 29 session documents took "After", "That" and "General".
+_NAME = (r"(?:(?!(?:After|That|The|This|These|General|Sir|Sahab|Saheb|And|For|From|With|Was|Has|Had|Who|Which|"
+         r"Please|Kindly|Dated?|No)\b)[A-Z][a-z]+|[ऀ-ॿ]+)")
+EXTRA_RULES = [
+    # Any 8-13 digit number right after a phone label: OCR of handwriting drops or merges digits, so the
+    # number is not exactly 10 digits ("Mob. 981782706", 980_55); the label says what it is.
+    ("PHONE", re.compile(r"(?:\b(?:mob(?:ile)?|ph(?:one)?|tel(?:ephone)?|cell|contact|whats\s?app)|मो[०0.]?|मोबाइल|"
+                         r"मोबाईल|फोन|फ़ोन|संपर्क)\.?\s*(?:no|nos|number|नं|नंबर|न[०0.])?\.?\s*[:\-–—]?\s*"
+                         r"(?P<v>\+?(?:\d[ \-–—.]?){7,12}\d)(?!\d)", re.I)),
+    # A name after a police rank: "Ex SI Ajmer No. 89/HAP" (778_59) kept "Ajmer", which the name models read
+    # as the city. Latin ranks are case-sensitive so "si"/"hc" inside ordinary words never match; the second
+    # name word may not be "No"/"S/o", which follow the name in these letters.
+    ("PERSON", re.compile(r"(?<![A-Za-z])(?:Ex[- ]?)?(?:E?A?SI|E?HC|Ct\.?|Const\.?|Constable|Inspector|Insp\.?|SHO|"
+                          r"DSP|Head\s+Constable|सिपाही|हवलदार|मुख्य\s+सिपाही|उप\s+निरीक्षक|सहायक\s+उप\s+निरीक्षक|निरीक्षक|"
+                          r"एएसआई|एसआई|ईएसआई)\.?\s+(?P<v>" + _NAME + r"(?:\s+(?!No\b|S/o|D/o|W/o)" + _NAME + r")?)")),
+    # A police belt number with its unit or district ("No. 89/HAP", "No. 860/Ambala"): identifies the person.
+    # Needs letters after the slash, so "No. 04/2026" (an advertisement number) is not taken.
+    ("ID_NUMBER", re.compile(r"(?i)\b(?:no|नं?)\.?\s*(?P<v>\d{1,5}\s*/\s*(?:[A-Z]{2,12}|[ऀ-ॿ]{2,}))(?![\w])")),
+    # IDs after their label on pension slips, applications and case papers ("Case No./Application No.
+    # 1025578354", "PPO No. ...", 778_59 and 738_59). Values of 4+ characters with at least one digit.
+    ("ID_NUMBER", re.compile(r"(?i)\b(?:case|application|appl|ppo|pension|pensioner|employee|emp|service|belt|roll|"
+                             r"registration|regn?|consumer|policy|ref(?:erence)?|ticket|fir|uid|enrol(?:l?ment)?)\.?"
+                             r"\s*(?:no|number|id|code)\.?(?:\s*/\s*[a-z]+\.?\s*(?:no|number|id)\.?)?\s*[:.\-]?\s*"
+                             r"(?P<v>(?=[A-Z0-9/\-]*\d)[A-Z0-9][A-Z0-9/\-]{3,})")),
+    # Date of birth after its label, in English or Hindi ("जन्म तिथि / DOB : 01/01/19xx" on the Aadhaar copy in
+    # 738_59). Other dates (complaint and hearing dates) are kept: they are needed to read the case.
+    ("DOB", re.compile(r"(?i)(?:date\s+of\s+birth|d\.?\s?o\.?\s?b\.?|जन्म\s*तिथि|जन्मतिथि)[^\d\n]{0,30}"
+                       r"(?P<v>\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{2,4}|\d{4})")),
+]
+
+# A residential address after its label: "निवासी 229, कैथल रोड ..." (738_59: "remove most of things"). The
+# rest of the line, up to 80 characters or a "।", is masked; regex_entities keeps a match only if it reads
+# like an address (a digit or an address word), because "ग्राम निवासी" (villagers) is common in complaints.
+# "पता" counts only with a colon or dash after it: alone it also means "know" ("पता चला" = came to know).
+# "निवासी हूँ" ("I am a resident [of the place named before]") ends the address: what follows is the next
+# sentence; the retest of 980_55 masked "हूँ और मेरे पति ... 08 December 2025" without this check.
+# The address starts on a non-space character, so backtracking over the spaces cannot skip that check.
+ADDRESS_RE = re.compile(r"(?:निवासी|पता(?=\s*[:\-–—])|\b(?:address|addr|r/o|resident\s+of|residing\s+at))\.?\s*[:\-–—]?\s*"
+                        r"(?!(?:हूँ|हूं|है|हैं|हो|थे|थी|था|हुँ)(?:\s|[,।]|$))(?P<v>\S[^\n।]{2,79})", re.I)
+ADDRESS_WORD = re.compile(r"\d|मकान|गांव|गाँव|ग्राम|वार्ड|गली|सेक्टर|कॉलोनी|कालोनी|नगर|मोहल्ला|रोड|तहसील|जिला|"
+                          r"\b(?:house|h\.?\s?no|village|vill|vpo|ward|gali|street|sector|colony|nagar|road|tehsil|distt?)\b", re.I)
+# 12 digits, unbroken or as 4-4-4 groups. Between groups: 1-3 spaces, no-break spaces or hyphens, in
+# any mix ("2345  6789  0124", "2345-6789-0124" and "2345 6789  0124" were missed when only one
+# plain space was allowed; Kailash, 2026-11-10). Not part of a longer digit run on either side, so
+# the first or last 12 digits of a 16-digit card number in groups are not taken. Checksum below.
+_AADHAAR_SEP = r"[ \u00a0-]"
+AADHAAR_RE = re.compile(
+    rf"(?<!\d)(?<!\d{_AADHAAR_SEP})(?<!\d{_AADHAAR_SEP}{{2}})(?<!\d{_AADHAAR_SEP}{{3}})"
+    rf"\d{{4}}(?:{_AADHAAR_SEP}{{1,3}}\d{{4}}{_AADHAAR_SEP}{{1,3}}|\d{{4}})\d{{4}}"
+    rf"(?!\d)(?!{_AADHAAR_SEP}{{1,3}}\d)"
+)
 _VD = [[int(c) for c in r] for r in ("0123456789", "1234067895", "2340178956", "3401289567", "4012395678",
                                      "5987604321", "6598710432", "7659821043", "8765932104", "9876543210")]
 _VP = [[int(c) for c in r] for r in ("0123456789", "1576283094", "5803796142", "8916043527",
@@ -51,9 +115,11 @@ def verhoeff_ok(digits):
 
 def regex_entities(text):
     hits = [(m.span("v" if "v" in rx.groupindex else 0), lab)
-            for lab, rx in RULES.items() for m in rx.finditer(text)]
+            for lab, rx in list(RULES.items()) + EXTRA_RULES for m in rx.finditer(text)]
+    # Addresses only when they read like one (see ADDRESS_RE).
+    hits += [(m.span("v"), "ADDRESS") for m in ADDRESS_RE.finditer(text) if ADDRESS_WORD.search(m.group("v"))]
     for m in AADHAAR_RE.finditer(text):
-        d = [int(c) for c in m.group() if c != " "]
+        d = [int(c) for c in m.group() if c.isdigit()]
         if d[0] > 1 and verhoeff_ok(d):                         # Aadhaar never starts with 0 or 1
             hits.append((m.span(), "AADHAAR"))
     out = []

@@ -61,8 +61,33 @@ def _plain(h):
     return "\n".join(ln for ln in lines if ln)
 
 
+IMG_RE = re.compile(r"<img\b[^>]*>", re.I)
+ALT_RE = re.compile(r'alt="([^"]*)"', re.I)
+# 2026-11-17 (review of the Jan Samvaad OCR session, "signatures" in several documents): Chandra puts every
+# signature, photo and stamp in an <img> tag inside its block, with a description that often names the
+# person (alt="Handwritten signature of Deepak Kumar"). _plain() drops those tags, so nothing was masked.
+# Blocks holding an image are now masked whole. A block covering most of the page is left alone: Chandra
+# sometimes returns a whole scanned page as one image block, and blacking that out would hide everything.
+IMAGE_BLOCK_MAX_AREA = 0.5           # fraction of the page
+
+
+def _image_kind(alt):
+    """Label for a masked image block, from Chandra's description of it."""
+    a = alt.lower()
+    if re.search(r"signature|signed|हस्ताक्षर", a):
+        return "SIGNATURE"
+    if re.search(r"photo|face|portrait|person|\bman\b|woman|फोटो", a):
+        return "PHOTO"
+    if re.search(r"stamp|seal|मोहर|मुहर", a):
+        return "STAMP"
+    return "IMAGE"
+
+
 def read_blocks(img):
-    """[(bbox_px, text)] in Chandra's reading order."""
+    """[(bbox_px, text, image_alts)] in Chandra's reading order.
+
+    image_alts (added 2026-11-17) lists the alt text of every <img> in the block; a block may now have no
+    text at all when it holds only an image (a signature), so image-only blocks are no longer dropped."""
     b64 = base64.b64encode(cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 92])[1]).decode()
     body = {"model": CHANDRA_MODEL, "temperature": 0, "repetition_penalty": 1.25, "max_tokens": 8000,
             "messages": [{"role": "user", "content": [
@@ -72,8 +97,9 @@ def read_blocks(img):
     out = json.load(urllib.request.urlopen(req, timeout=300))["choices"][0]["message"]["content"]
     H, W = img.shape[:2]
     blocks = [([int(m[1]) * W / 1000, int(m[2]) * H / 1000, int(m[3]) * W / 1000, int(m[4]) * H / 1000],
-               _plain(m[5])) for m in BLOCK_RE.finditer(out)]
-    return [b for b in blocks if b[1]] or [([0, 0, W, H], _plain(out))]
+               _plain(m[5]), [(ALT_RE.search(t) or [None, ""])[1] for t in IMG_RE.findall(m[5])])
+              for m in BLOCK_RE.finditer(out)]
+    return [b for b in blocks if b[1] or b[2]] or [([0, 0, W, H], _plain(out), [])]
 
 
 def visual_words(pipe, img):
@@ -120,33 +146,87 @@ def _search(norm, words, max_run=4, min_sim=0.6):
     return run
 
 
+# 2026-11-17 (review notes "names missed" on doc 2, 725-53, 662_56): handwritten Hindi often reads one way
+# in Chandra's text and another in the PP-OCRv5 word pieces, so a detected name could not be placed and was
+# left visible ("not located, no block mask"); 28 of 30 names in 725-53. Masking too much is better than
+# leaving a name readable, so an unplaced entity now falls back in two steps:
+#   1. the best run of word pieces inside its own block at a lower similarity (FALLBACK_SIM), and if none,
+#   2. the band of its line(s) inside the block, from the block box and the line breaks in the block text.
+# Such entities are reported with "located": True and "approx": "nearby words" or "line", so the UI does not
+# warn about them but the result still says the box was not an exact word match.
+FALLBACK_SIM = 0.4
+
+
+def _line_band(bbox, block_text, start, end, pad_lines=0.25):
+    """Rectangle of the lines that chars [start, end) of block_text sit on, inside the block box."""
+    x0, y0, x1, y1 = bbox
+    n = max(1, block_text.count("\n") + 1)
+    first, last = block_text[:start].count("\n"), block_text[:max(start, end - 1)].count("\n")
+    h = (y1 - y0) / n
+    top, bot = y0 + h * (first - pad_lines), y0 + h * (last + 1 + pad_lines)
+    return [[x0, top], [x1, top], [x1, bot], [x0, bot]]
+
+
 def mask_page(img, blocks, words, pad=3):
-    """-> (masked image, page text, entities with 'located')."""
+    """-> (masked image, page text, entities with 'located').
+
+    blocks: (bbox, text) or, from read_blocks since 2026-11-17, (bbox, text, image_alts)."""
     H, W = img.shape[:2]
     mx, my = 0.01 * W, 0.01 * H                                   # words may poke out of a block box
-    text, toks = "", []
-    for (x0, y0, x1, y1), t in blocks:
+    text, toks, meta, images = "", [], [], []
+    for blk in blocks:
+        (x0, y0, x1, y1), t = blk[0], blk[1]
+        alts = blk[2] if len(blk) > 2 else []
+        if alts and (x1 - x0) * (y1 - y0) <= IMAGE_BLOCK_MAX_AREA * W * H:
+            images.append(([x0, y0, x1, y1], alts))
+        if not t:                                                 # image-only block: no text to align
+            continue
         text += "\n\n" if text else ""
+        bi, tstart = len(meta), len(text)
         tk = tokenize_with_spans(t, base_offset=len(text))
         text += t
         inside = [w for w in words if x0 - mx <= (w["bbox"][0] + w["bbox"][2]) / 2 <= x1 + mx
                   and y0 - my <= (w["bbox"][1] + w["bbox"][3]) / 2 <= y1 + my]
+        meta.append({"bbox": [x0, y0, x1, y1], "start": tstart, "text": t, "words": inside})
         a, b = [x["norm"] for x in tk], [w["norm"] for w in inside]
         for x, mt in zip(tk, resolve_alignment(align_sequences(a, b, max_merge=MAX_MERGE), len(a), a, b)):
             x["polys"] = [inside[j]["polygon"] for j in mt["b"]]
             x["sure"] = mt["type"].startswith(("exact", "fuzzy"))  # text-backed match, not by position
             x["block"] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+            x["bi"] = bi
         toks += tk
     out, ents = img.copy(), []
+
+    def fill(p):                                                  # one at a time: overlaps must not cancel
+        cv2.fillPoly(out, [np.int32(p)], (0, 0, 0))
+        cv2.polylines(out, [np.int32(p)], True, (0, 0, 0), 2 * pad)
+
     for e in detect_entities(text):
         hit = [x for x in toks if x["start"] < e["end"] and x["end"] > e["start"]]
         polys = [p for x in hit for p in x["polys"]]
         unsure = [x for x in hit if not x["sure"]]
-        found = _search("".join(x["norm"] for x in hit), words) if unsure else []
-        polys += [w["polygon"] for w in found]                   # not found: reported as not located, no block mask
+        norm = "".join(x["norm"] for x in hit)
+        found = _search(norm, words) if unsure else []
+        polys += [w["polygon"] for w in found]
         located = bool(hit) and (not unsure or bool(found))
-        for p in polys:                                           # one at a time: overlaps must not cancel
-            cv2.fillPoly(out, [np.int32(p)], (0, 0, 0))
-            cv2.polylines(out, [np.int32(p)], True, (0, 0, 0), 2 * pad)
-        ents.append({**e, "located": located})
+        approx = None
+        if hit and not located:                                   # the 2026-11-17 fallback (see FALLBACK_SIM)
+            blk = meta[hit[0]["bi"]]
+            near = _search(norm, blk["words"], max_run=MAX_MERGE + 1, min_sim=FALLBACK_SIM)
+            if near:
+                polys += [w["polygon"] for w in near]
+                approx = "nearby words"
+            else:
+                s0, s1 = e["start"] - blk["start"], e["end"] - blk["start"]
+                polys.append(_line_band(blk["bbox"], blk["text"], max(0, s0), min(len(blk["text"]), s1)))
+                approx = "line"
+            located = True
+        for p in polys:
+            fill(p)
+        ents.append({**e, "located": located, **({"approx": approx} if approx else {})})
+    for (x0, y0, x1, y1), alts in images:                         # signatures, photos, stamps (see read_blocks)
+        fill([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+        for alt in alts or [""]:
+            ents.append({"start": -1, "end": -1, "label": _image_kind(alt), "score": 1.0,
+                         "text": alt or "(image)", "located": True})
     return out, text, ents
