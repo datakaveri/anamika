@@ -60,9 +60,16 @@ interface SummaryProps {
 	nestedPaths?: string[];
 	/** Run blockers only the calling page knows about, shown with the others. */
 	extraBlockers?: RunBlocker[];
+	/**
+	 * A config the calling page built whole, run as it is. Set for a FHIR Bundle,
+	 * whose config comes from the sheet levels (buildFhirSkaldConfig) and not
+	 * from the technique form. The form's blockers and masking checks are about
+	 * that form, so they are skipped. Only extraBlockers apply.
+	 */
+	prebuiltConfig?: Record<string, unknown>;
 }
 
-const Summary = ({ onPrevious, nestedPaths, extraBlockers = [] }: SummaryProps = {}) => {
+const Summary = ({ onPrevious, nestedPaths, extraBlockers = [], prebuiltConfig }: SummaryProps = {}) => {
 	const values = useContext(FormValuesContext);
 	const form = useContext(FormControlContext);
 	const datasetColumns = useSelector(getDatasetColumns);
@@ -275,7 +282,9 @@ const Summary = ({ onPrevious, nestedPaths, extraBlockers = [] }: SummaryProps =
 		};
 	}
 
-	const mergedValues = nestedPaths
+	const mergedValues = prebuiltConfig
+		? prebuiltConfig
+		: nestedPaths
 		? buildNestedSkaldConfig(values, fieldKey, transformMaskingForConfig, nestedPaths)
 		: deepMerge(finalOutput, initialValues);
 
@@ -288,7 +297,7 @@ const Summary = ({ onPrevious, nestedPaths, extraBlockers = [] }: SummaryProps =
 	// A masked column with no character positions and no usable regex rule passes
 	// through untouched. The run would succeed and the output would still contain
 	// the sensitive field — so block it here rather than fail silently.
-	const incompleteMaskingColumns = getIncompleteMaskingColumns(values, values?.data_type);
+	const incompleteMaskingColumns = prebuiltConfig ? [] : getIncompleteMaskingColumns(values, values?.data_type);
 	const hasMaskingIssue = incompleteMaskingColumns.length > 0;
 
 	// Required configuration that is missing entirely: no technique assigned, or
@@ -297,9 +306,9 @@ const Summary = ({ onPrevious, nestedPaths, extraBlockers = [] }: SummaryProps =
 	// format decides which rules apply — image de-identification configures
 	// itself through skald_image rather than through `operations`.
 	const runBlockers = [
-		...getRunBlockers(values, datasetFormat, columnTypes),
+		...(prebuiltConfig ? [] : getRunBlockers(values, datasetFormat, columnTypes)),
 		...extraBlockers,
-		...(sheetJoinPlan.problem
+		...(!prebuiltConfig && sheetJoinPlan.problem
 			? [{ id: "sheet-join-key-missing" as const, field: "Join key", message: sheetJoinPlan.problem }]
 			: []),
 	];

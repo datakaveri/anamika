@@ -388,3 +388,18 @@ export const issue_report = {
 	 */
 	maxMailtoBodyChars: 1800,
 } as const;
+
+/**
+ * FHIR Bundle free text cleaned by NER (skald-fta's FHIR mode).
+ *
+ * On since 2026-11-22: all five k-anon TEEs run P3DX-SE-manager ffb9a45 (the
+ * FHIR swap) with skald-fta v1.3 pinned by digest. When the user releases FHIR
+ * free text, the config carries free_text_anonymization {paths, columns}, and
+ * skald-fta NER-cleans those fields inside the enclave before SKALD runs.
+ * Set VITE_FHIR_NER_FREE_TEXT=false to fall back to releasing free text as it
+ * arrived (SKALD's fhir_bundle free_text means "keep"), e.g. against an
+ * enclave older than ffb9a45, which refuses or mishandles the block.
+ */
+export const fhir_free_text = {
+	nerEnabled: import.meta.env.VITE_FHIR_NER_FREE_TEXT !== "false",
+};

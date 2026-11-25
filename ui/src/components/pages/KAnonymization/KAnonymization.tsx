@@ -7,7 +7,7 @@ import Charcloak from "./Charcloak/Charcloak";
 import FreeTextAnonymization from "./FreeTextAnonymization/FreeTextAnonymization";
 import { Alert, Box, CardHeader, Chip, IconButton, Tooltip, Typography, useTheme } from "@mui/material";
 import { FormControlContext, FormValuesContext } from "@/components/pages";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import "../styles.scss";
 import Summary from "@/components/pages/Summary/Summary";
@@ -63,6 +63,14 @@ import {
 	getLocalDatasetPreviewRows,
 } from "@/store/localDataset/localDatasetSlice";
 import { hasNestedValues } from "@/utils/nestedJson";
+import FhirConfigPanel from "./FhirBundle/FhirConfigPanel";
+import {
+	DEFAULT_FHIR_SELECTION,
+	buildFhirSkaldConfig,
+	bundleResourceCounts,
+	detectFhirBundleFile,
+	type FhirSelection,
+} from "@/utils/fhirConfig";
 import NestedSuggestDialog from "./NestedJson/NestedSuggestDialog";
 import NestedAssistantNotes from "./NestedJson/NestedAssistantNotes";
 import { ConfigColumnsContext } from "./configColumns";
@@ -75,7 +83,7 @@ import {
 	type NestedTechnique,
 } from "@/utils/nestedJson";
 import { fieldKey } from "@/utils/fieldKey";
-import { nested_suggest } from "@/environments/environments";
+import { fhir_free_text, nested_suggest } from "@/environments/environments";
 import { nestedDatasetKey, selectNestedConfig } from "@/store/nestedConfig/nestedConfigSlice";
 import type { NestedSuggestResult } from "@/types/nestedConfigTypes";
 import type { DataSet as DicomDataSet } from "dicom-parser";
@@ -187,9 +195,75 @@ const KAnonymization = () => {
 	// sees them, so paths read from the one sample file would not match.
 	const datasetFolder = useSelector(getLocalDatasetFolder);
 
+	// A FHIR Bundle is configured from the data owner's three levels (FHIR
+	// anonymisation sheet), not with the technique panels, and runs SKALD's
+	// fhir_bundle mode. Checked on the file itself: a Bundle previews as its
+	// `entry` list, which looks like any other nested JSON. Single file only:
+	// the enclave merges a JSON folder into one document before SKALD runs,
+	// which would hide each bundle from SKALD.
+	const fhirFile = datasetFormat === "json" && !datasetFolder ? localFileRef.file : null;
+	const [fhir, setFhir] = useState<{ file: File; counts: Record<string, number> | null } | null>(null);
+	useEffect(() => {
+		if (!fhirFile) {
+			setFhir(null);
+			return;
+		}
+		let cancelled = false;
+		(async () => {
+			const ok = await detectFhirBundleFile(fhirFile);
+			let counts: Record<string, number> | null = null;
+			if (ok && fhirFile.size <= 64 * 1024 * 1024) {
+				try {
+					counts = bundleResourceCounts(JSON.parse(await fhirFile.text()));
+				} catch {
+					counts = null;
+				}
+			}
+			if (!cancelled) setFhir(ok ? { file: fhirFile, counts } : null);
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, [fhirFile]);
+	const isFhir = !!fhir && fhir.file === fhirFile;
+
+	// The level choice survives going back to the Data step and returning, for
+	// the same file. sessionStorage can be unavailable: it is a convenience.
+	const fhirStoreKey = fhirFile ? `fhirSelection:${fhirFile.name}:${fhirFile.size}` : null;
+	const [fhirSelection, setFhirSelectionState] = useState<FhirSelection>(DEFAULT_FHIR_SELECTION);
+	useEffect(() => {
+		if (!fhirStoreKey) return;
+		try {
+			const saved = sessionStorage.getItem(fhirStoreKey);
+			setFhirSelectionState(saved ? { ...DEFAULT_FHIR_SELECTION, ...JSON.parse(saved) } : DEFAULT_FHIR_SELECTION);
+		} catch {
+			setFhirSelectionState(DEFAULT_FHIR_SELECTION);
+		}
+	}, [fhirStoreKey]);
+	const setFhirSelection = (next: FhirSelection) => {
+		setFhirSelectionState(next);
+		try {
+			if (fhirStoreKey) sessionStorage.setItem(fhirStoreKey, JSON.stringify(next));
+		} catch {
+			/* private window: the choice just isn't remembered */
+		}
+	};
+	const fhirDataType = (values?.data_type as string | undefined) || "fhir_bundle";
+	// Memoised: Summary dispatches its config to the store whenever the object changes.
+	const fhirConfig = useMemo(
+		() =>
+			isFhir
+				? buildFhirSkaldConfig({
+						dataType: fhirDataType,
+						selection: fhirSelection,
+						nerFreeText: fhir_free_text.nerEnabled,
+					})
+				: null,
+		[isFhir, fhirDataType, fhirSelection],
+	);
 
 	const isNestedJson =
-		datasetFormat === "json" && !datasetFolder && hasNestedValues(previewRows as unknown[]);
+		!isFhir && datasetFormat === "json" && !datasetFolder && hasNestedValues(previewRows as unknown[]);
 	const [nestedAssistantOpen, setNestedAssistantOpen] = useState(false);
 	const nestedState = useSelector(selectNestedConfig);
 
@@ -973,6 +1047,28 @@ const toArray = (value: unknown): string[] => {
 				<SkaldImage />
 
 				<Summary />
+			</>
+		);
+	}
+
+	if (isFhir && fhirConfig) {
+		return (
+			<>
+				<CardHeader
+					title={"FHIR Bundle Anonymisation"}
+					subheader={
+						"Pick a level from the FHIR anonymisation sheet, then change any element. Resource ids and references are always replaced with pseudonyms."
+					}
+				/>
+				<div className="formComponent">
+					<FhirConfigPanel
+						selection={fhirSelection}
+						onChange={setFhirSelection}
+						resourceCounts={fhir?.counts}
+						nerFreeText={fhir_free_text.nerEnabled}
+					/>
+				</div>
+				<Summary prebuiltConfig={fhirConfig} />
 			</>
 		);
 	}
