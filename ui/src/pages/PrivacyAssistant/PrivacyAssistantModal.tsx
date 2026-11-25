@@ -309,11 +309,13 @@ const PrivacyAssistantModal = ({ open, onClose, onApply }: PrivacyAssistantModal
 								) : undefined
 							}
 						>
-							{assistantPhase === "idle"
-								? `${
-										isDicom ? "Tag analysis failed" : "Scan failed"
-								  } — the privacy analysis service may be unavailable. (${error})`
-								: `Suggestions failed — the middleware may be unavailable. (${error})`}
+							{/*
+							 * `error` is already a sentence written for the user (see
+							 * utils/apiError) — "Privacy Assistant is not available
+							 * currently…" when the VM is down — so it is shown as-is
+							 * rather than wrapped around a guess at the cause.
+							 */}
+							{error}
 						</Alert>
 					)}
 

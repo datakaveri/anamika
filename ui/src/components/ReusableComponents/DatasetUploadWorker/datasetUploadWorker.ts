@@ -28,6 +28,7 @@
  *   7. No accumulators. Only the 32-byte-per-chunk digest list grows.
  */
 
+import { describeApiError } from "@/utils/apiError";
 import {
 	encryptChunkAesGcm,
 	deriveChunkNonce,
@@ -162,7 +163,7 @@ function putChunk(
 		};
 		xhr.onerror = () => {
 			activeXhr = null;
-			reject(new Error("Network error while uploading chunk"));
+			reject(new Error("The upload lost its connection to the server. Check your connection and try again."));
 		};
 		xhr.ontimeout = () => {
 			activeXhr = null;
@@ -370,7 +371,9 @@ async function run(req: Extract<DatasetUploadRequest, { type: "start" }>) {
 		if (e instanceof CancelledError || cancelled) {
 			post({ type: "cancelled" });
 		} else {
-			post({ type: "error", error: e instanceof Error ? e.message : String(e) });
+			// fetch's own "Failed to fetch" / "NetworkError when attempting…" is
+			// browser wording, not an explanation — see utils/apiError.
+			post({ type: "error", error: describeApiError(e, { fallback: String(e) }) });
 		}
 	}
 }

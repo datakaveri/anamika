@@ -1,5 +1,6 @@
 import axios from "axios";
 import { tee_url } from "@/environments/environments";
+import { describeApiError } from "@/utils/apiError";
 import type {
 	CreateJobRequest,
 	CreateJobResponse,
@@ -12,13 +13,13 @@ import type {
 
 const base = () => `${tee_url.url}/jobs`;
 
-/** Middleware and enclave errors both use {title, description}. */
+/**
+ * Middleware and enclave errors both use {title, description}; the description
+ * is shown as-is, and a missing or unusable one gets readable wording rather
+ * than axios's "Request failed with status code 502" — see utils/apiError.
+ */
 function describe(error: unknown, fallback: string): string {
-	if (axios.isAxiosError(error)) {
-		const data = error.response?.data as { title?: string; description?: string } | undefined;
-		return data?.description || data?.title || error.message || fallback;
-	}
-	return error instanceof Error ? error.message : fallback;
+	return describeApiError(error, { fallback });
 }
 
 /**

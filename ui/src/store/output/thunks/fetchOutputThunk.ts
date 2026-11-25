@@ -1,4 +1,5 @@
 import axios from "axios";
+import { describeApiError, isServiceUnavailable } from "@/utils/apiError";
 import { tee_url } from "@/environments/environments";
 import { OutputResponse } from "../outputSlice";
 
@@ -36,19 +37,18 @@ export const fetchOutputApi = async (): Promise<OutputResponse> => {
 			return error.response.data;
 		}
 
-		const code = error.response?.status;
-		if (code === 502 || code === 503 || code === 504) {
+		// The run itself may well have finished — only the status read failed —
+		// so say that, instead of a status code or axios's "Network Error".
+		if (isServiceUnavailable(error)) {
 			throw new Error(
-				`The enclave status service is unreachable (HTTP ${code}). Your run may still have completed — retry in a moment.`
+				"The run status service is not available currently. Your run may still have completed — please retry in a moment."
 			);
 		}
-		if (code) {
-			throw new Error(`Could not read the run status (HTTP ${code}).`);
-		}
 		throw new Error(
-			error?.message
-				? `Could not reach the enclave status service: ${error.message}`
-				: "Could not reach the enclave status service."
+			describeApiError(error, {
+				service: "The run status service",
+				fallback: "Could not read the run status. Please retry in a moment.",
+			})
 		);
 	}
 };

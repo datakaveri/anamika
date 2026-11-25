@@ -232,6 +232,77 @@ export const privacy_scan = {
 	probeBytes: 256 * 1024,
 } as const;
 
+/**
+ * Client-side ceilings for the Privacy Assistant's calls.
+ *
+ * Without them, a stopped LLM VM cost the user ~4.5 minutes of spinner: the
+ * middleware's requests.post(timeout=180) also bounds the TCP connect, so it
+ * waits ~2m15s for the primary VM's SYN to give up, then the same again for
+ * the fallback, before answering 502 (journal, 2026-11-02: six scans, 268–272 s
+ * each). Healthy calls measured over the same 40 days: scan ≤35 s, suggest
+ * ≤1 s, chat ≤2 s. Each ceiling sits well past a healthy call and well before
+ * the first ~135 s connect timeout, so hitting one means the VM is down and
+ * the user is told so (apiError.PRIVACY_ASSISTANT_UNAVAILABLE).
+ */
+export const privacy_timeouts = {
+	scanMs: Number(import.meta.env.VITE_PRIVACY_SCAN_TIMEOUT_MS) || 90_000,
+	suggestMs: Number(import.meta.env.VITE_PRIVACY_SUGGEST_TIMEOUT_MS) || 60_000,
+	chatMs: Number(import.meta.env.VITE_PRIVACY_CHAT_TIMEOUT_MS) || 60_000,
+	hierarchyMs: Number(import.meta.env.VITE_PRIVACY_HIERARCHY_TIMEOUT_MS) || 120_000,
+} as const;
+
+/**
+ * Nested JSON config suggestion (POST /privacy/suggest-config/nested).
+ *
+ * Not the scan above: there is no CSV conversion, because flattening is what
+ * turned every nested object into "[object Object]". The JSON goes as JSON, and
+ * the LLM service returns a finished SKALD `nested_json` config in one call.
+ *
+ * A file up to sampleBytes is sent whole, so the field inventory and its
+ * distinct counts are exact. Past that, the first sampleRecords records of a
+ * top-level array are sent instead — the service caps a request at 20 MB and
+ * the model only reads per-field statistics anyway.
+ */
+export const nested_suggest = {
+	sampleBytes: Number(import.meta.env.VITE_NESTED_SUGGEST_SAMPLE_BYTES) || 4 * MB,
+	sampleRecords: Number(import.meta.env.VITE_NESTED_SUGGEST_SAMPLE_RECORDS) || 1000,
+	/**
+	 * The service refuses more leaf paths than this in one run (MAX_NESTED_PATHS
+	 * on the LLM VM). Checked against the inventory so the user hears it before a
+	 * multi-minute wait rather than after; the service still enforces its own.
+	 */
+	maxPaths: Number(import.meta.env.VITE_NESTED_SUGGEST_MAX_PATHS) || 40,
+	/**
+	 * Ceiling for the start request. A batched run answers 202 at once, but an
+	 * LLM service that predates batching answers synchronously; the middleware
+	 * waits 310 s for it, and this sits past that so its error arrives first.
+	 */
+	timeoutMs: 330_000,
+	/**
+	 * Display estimate only: ~12 s per 40-field batch on the LLM VM's A100
+	 * (measured 2026-10-07: 88 fields in 3 batches took 33–38 s). If the GPU
+	 * drops out, Ollama silently falls back to CPU and this becomes minutes.
+	 */
+	secondsPerBatch: 12,
+	/**
+	 * Where the enclave stages the decrypted input, relative to SKALD's root: the
+	 * manager mounts it at /app/data. The service's own default
+	 * (`data/<dataset>`) names a path that never exists there.
+	 */
+	inputPath: "data",
+	/**
+	 * Whether a nested config may be submitted as a job.
+	 *
+	 * ON since 2026-10-07 by decision, with a KNOWN OPEN LEAK: until the enclave
+	 * manager handles nested_json output, it uploads the run's
+	 * nested_json_salt.json and nested_json_token_vault.json to the consumer's
+	 * container (making every pseudonym reversible), and misses the de-identified
+	 * documents in output/<dataset>/. Fix: docs/nested-json-enclave-prompt.md.
+	 * Set VITE_NESTED_SUBMIT_ENABLED=false to switch submission off again.
+	 */
+	submitEnabled: import.meta.env.VITE_NESTED_SUBMIT_ENABLED !== "false",
+} as const;
+
 export const issuer = {
 	url: "https://sharedeus2.eus2.attest.azure.net"
 }

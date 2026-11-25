@@ -110,11 +110,8 @@ const PrivacyAssistant = () => {
 
 			{error && (
 				<Alert severity="error" sx={{ mb: 2 }} onClose={handleReset}>
-					{error.includes("500") || error.includes("scan")
-						? "Failed to analyse dataset. Please check the CSV format."
-						: error.includes("suggest")
-						? "Failed to generate suggestions. Try re-uploading."
-						: error}
+					{/* Already user-facing wording — see utils/apiError. */}
+					{error}
 				</Alert>
 			)}
 

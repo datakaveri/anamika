@@ -1,5 +1,11 @@
 import axios from "axios";
-import { tee_url, PRIVACY_MOCK, privacy_scan, direct_upload } from "@/environments/environments";
+import {
+	tee_url,
+	PRIVACY_MOCK,
+	privacy_scan,
+	privacy_timeouts,
+	direct_upload,
+} from "@/environments/environments";
 import { Phase1Result } from "@/types/privacyAssistantTypes";
 import { buildCsvScanSample, CsvScanSample } from "@/utils/headPreview";
 import { toCsvFile } from "@/utils/scanSample";
@@ -73,6 +79,7 @@ export const scanCsvApi = async (
 		method: "post",
 		headers: { "content-type": "multipart/form-data" },
 		data: formData,
+		timeout: privacy_timeouts.scanMs,
 	});
 	// The service omits empty buckets — see normalisePhase1Result. Normalise
 	// before the sample note, so the note appends to a `notes` array that
@@ -95,6 +102,7 @@ export const scanUrlApi = async (datasetUrl: string): Promise<Phase1Result> => {
 		method: "post",
 		headers: { "content-type": "application/json" },
 		data: { dataset_url: datasetUrl },
+		timeout: privacy_timeouts.scanMs,
 	});
 	return normalisePhase1Result(res.data);
 };

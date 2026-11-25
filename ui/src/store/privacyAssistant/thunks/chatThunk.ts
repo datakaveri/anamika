@@ -1,5 +1,6 @@
 import axios from "axios";
-import { tee_url, PRIVACY_MOCK } from "@/environments/environments";
+import { tee_url, PRIVACY_MOCK, privacy_timeouts } from "@/environments/environments";
+import { describeApiError, PRIVACY_ASSISTANT } from "@/utils/apiError";
 import { ChatResponse } from "@/types/privacyAssistantTypes";
 import { MOCK_CHAT, MOCK_CHAT_REPLIES } from "../mockData";
 
@@ -26,37 +27,15 @@ export const privacyChatApi = async (
 				...(blobUrl   && { blob_url: blobUrl }),
 				...(username  && { username }),
 			},
+			timeout: privacy_timeouts.chatMs,
 		});
 		return res.data;
 	} catch (error) {
-		throw new Error(describeChatFailure(error));
+		// The middleware answers a chat with no scan session as
+		//   404 {"error":"SESSION_NOT_FOUND","message":"Session not found or expired."}
+		// and describeApiError shows that body message as-is; a VM that is down
+		// (no answer, 502/503, CHAT_UNAVAILABLE) becomes the standard
+		// "Privacy Assistant is not available currently" sentence.
+		throw new Error(describeApiError(error, { service: PRIVACY_ASSISTANT }));
 	}
 };
-
-/**
- * Turn a failed chat call into something worth showing the user.
- *
- * Axios's own message is "Request failed with status code 404", which throws away
- * the only useful part of the response. The middleware answers a chat with no
- * scan session as:
- *
- *   404 {"error":"SESSION_NOT_FOUND","message":"Session not found or expired."}
- *
- * so the body says exactly what is wrong and the axios message does not. Two
- * body shapes are handled because the two backends disagree: the middleware uses
- * {error, message}, the job API uses {title, description}.
- */
-function describeChatFailure(error: unknown): string {
-	if (axios.isAxiosError(error)) {
-		const data = error.response?.data as
-			| { error?: string; message?: string; title?: string; description?: string }
-			| undefined;
-		const fromBody = data?.message || data?.description || data?.title;
-		if (fromBody) return fromBody;
-		if (!error.response) {
-			return "The privacy assistant service could not be reached.";
-		}
-		return `The privacy assistant service returned ${error.response.status}.`;
-	}
-	return error instanceof Error ? error.message : "The chat request failed.";
-}

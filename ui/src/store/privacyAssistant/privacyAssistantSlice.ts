@@ -5,6 +5,7 @@ import { decodeJwtPayload } from "@/utils/authStorage";
 import { scanCsvApi, scanUrlApi } from "./thunks/scanThunk";
 import { suggestPrivacyApi } from "./thunks/suggestThunk";
 import { privacyChatApi } from "./thunks/chatThunk";
+import { PRIVACY_ASSISTANT_UNAVAILABLE } from "@/utils/apiError";
 import {
 	AssistantPhase,
 	CategoricalHierarchy,
@@ -417,9 +418,7 @@ export const privacyAssistantSlice = createSlice({
 				// No assistant bubble: the assistant did not answer, the request
 				// failed. Putting words in its mouth here is what made a broken
 				// endpoint look like a stupid model.
-				state.chatError =
-					action.error.message ||
-					"The privacy assistant service did not respond.";
+				state.chatError = action.error.message || PRIVACY_ASSISTANT_UNAVAILABLE;
 				state.chatFollowups = [];
 			})
 			.addCase(runBuildHierarchy.pending, (state, action) => {

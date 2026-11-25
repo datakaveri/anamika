@@ -1,5 +1,5 @@
 import axios from "axios";
-import { tee_url } from "@/environments/environments";
+import { tee_url, privacy_timeouts } from "@/environments/environments";
 import { CategoricalHierarchy, HierarchyLattice } from "@/types/privacyAssistantTypes";
 
 export interface BuildHierarchyColumn {
@@ -26,6 +26,7 @@ export const buildHierarchyApi = async (
 		method: "post",
 		headers: { "content-type": "application/json" },
 		data: { ...(sessionId && { session_id: sessionId }), columns },
+		timeout: privacy_timeouts.hierarchyMs,
 	});
 	const data = res.data;
 	// Normalise: bare Record, { hierarchies: Record }, or legacy array
