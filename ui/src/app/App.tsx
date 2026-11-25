@@ -33,7 +33,21 @@ function App() {
 					secondary:  { main: "#f2a93b", contrastText: "#090d16" },
 					error:      { main: "#ff7a59" },
 					divider:    "#1c2a3e",
-					text:       { primary: "#dde6f0", secondary: "#8090a8" },
+					text:       { primary: "#dde6f0", secondary: "#8090a8", disabled: "rgba(221,230,240,0.38)" },
+					// createTheme(theme, …) merges into the already-built LIGHT theme, and
+					// MUI derives `action` only once, from the first mode it sees, so
+					// without this the dark theme kept black-based icon, hover and disabled
+					// colours: icon buttons, unselected toggles and disabled buttons were
+					// near-invisible black on the dark surface. Same alphas as MUI's dark
+					// defaults, on the theme's own text colour instead of pure white.
+					action: {
+						active: "rgba(221,230,240,0.72)",
+						hover: "rgba(221,230,240,0.08)",
+						selected: "rgba(221,230,240,0.16)",
+						focus: "rgba(221,230,240,0.12)",
+						disabled: "rgba(221,230,240,0.38)",
+						disabledBackground: "rgba(221,230,240,0.10)",
+					},
 				} : { mode: "light" },
 				...(mode === "dark" ? {
 					components: {
