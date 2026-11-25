@@ -23,7 +23,7 @@
  * @see docs/dicom-deidentify-config-contract.md for the enclave-side contract.
  */
 
-import { PHI_TAG_KEYWORDS } from "@/utils/dicom";
+import { CONFIGURABLE_TAGS_BY_KEYWORD } from "@/utils/dicom";
 
 /**
  * Per-tag techniques — a subset of the k-anonymisation set, unchanged in name
@@ -35,7 +35,7 @@ import { PHI_TAG_KEYWORDS } from "@/utils/dicom";
  *
  * `free_text_anonymization` is deliberately absent: the tabular pipeline has it,
  * the DICOM application does not. Free-text tags therefore have no redact-in-
- * place option and get suppressed instead — see FREE_TEXT_TAGS.
+ * place option and get suppressed instead — see isFreeTextTag.
  */
 export const DICOM_TECHNIQUES = [
 	"suppress",
@@ -60,67 +60,70 @@ export const NON_TAG_ROW_KEYS = ["PixelDataSample", "PixelDataBytes"];
 
 export const isSelectableTag = (keyword: string) => !NON_TAG_ROW_KEYS.includes(keyword);
 
+/** What the standard says about a keyword, if it is one the UI can configure. */
+const standardEntry = (keyword: string) => CONFIGURABLE_TAGS_BY_KEYWORD[keyword];
+
 /**
- * Tags whose value is a UID.
+ * Tags whose value is a UID — VR UI, or a sequence the standard says to treat
+ * as one ("U").
  *
  * Left out of every profile, and out of the unassigned-tag warning, because none
- * of the seven techniques can act on one correctly: these are Type 1 attributes
+ * of the six techniques can act on one correctly: the instance UIDs are Type 1
  * (mandatory, non-empty), so `suppress` produces a file that is invalid DICOM,
  * and a hash or token is not a valid UID unless it is format-preserving in the
- * UID sense — which is a UID-remapping implementation by another name, and the
- * enclave does not have one.
+ * UID sense. The enclave remaps the study/series/instance UIDs itself when they
+ * are left unassigned.
  *
  * They stay selectable, because a user who knows their consumer tolerates it may
  * want one; assigning `suppress` to one earns a warning instead of silence.
  */
-export const UID_TAGS = ["StudyInstanceUID", "SeriesInstanceUID", "SOPInstanceUID"];
+export const isUidTag = (keyword: string) => {
+	const entry = standardEntry(keyword);
+	return entry?.vr === "UI" || entry?.action === "U";
+};
 
-/** Tags whose value is a date. `masking` is the available way to coarsen one. */
-export const DATE_TAGS = ["StudyDate", "SeriesDate", "AcquisitionDate", "PatientBirthDate"];
+/**
+ * Sequences. The enclave can remove one whole (`suppress` empties it) and
+ * otherwise recurses into its items, matching nested tags by their own keyword —
+ * so any other technique on a sequence would be silently ignored, and the config
+ * is rejected instead of claiming it.
+ */
+export const isSequenceTag = (keyword: string) => standardEntry(keyword)?.vr === "SQ";
+
+const FREE_TEXT_VRS = new Set(["LT", "ST", "UT"]);
 
 /**
  * Free-text tags, left untouched by every profile.
  *
- * With no `free_text_anonymization` for DICOM, the only two options are keeping
- * the description or deleting it whole, and deleting it takes "CHEST PA" along
- * with any name someone typed in — so no profile does either automatically.
- * These stay selectable, so a user who knows their descriptions are dirty can
- * suppress them by hand.
+ * Long-text VRs and anything the standard names a Description. With no
+ * `free_text_anonymization` for DICOM, the only two options are keeping the text
+ * or deleting it whole, and deleting it takes "CHEST PA" along with any name
+ * someone typed in — so no profile does either automatically. These stay
+ * selectable, so a user who knows their descriptions are dirty can suppress them
+ * by hand, and the panel lists the ones passing through.
  *
- * Excluded from IDENTIFYING_TAGS for the same reason UIDs are: a tag no profile
+ * Excluded from identifying tags for the same reason UIDs are: a tag no profile
  * assigns should not produce an unassigned-tag warning the user cannot act on
- * without losing clinical context. The panel states plainly that descriptions
- * pass through instead.
+ * without losing clinical context.
  */
-export const FREE_TEXT_TAGS = ["StudyDescription", "SeriesDescription"];
+export const isFreeTextTag = (keyword: string) => {
+	const entry = standardEntry(keyword);
+	if (!entry?.action) return false;
+	return FREE_TEXT_VRS.has(entry.vr) || keyword.endsWith("Description");
+};
 
 /** Tags identifying a person directly that want a stable pseudonym, not deletion. */
 export const LINKABLE_ID_TAGS = ["PatientID", "AccessionNumber"];
 
 /**
- * Not PHI, and what a downstream reader needs to know what the image even is.
- * Never seeded into a technique by a profile.
+ * Every tag a profile assigns, and the set the unassigned-tag warning covers:
+ * anything PS3.15 Annex E's Basic Profile acts on (see CONFIGURABLE_TAGS), less
+ * UIDs and free text — see isUidTag and isFreeTextTag. Both remain selectable by
+ * hand. Context tags such as Modality are not in the profile, so they are never
+ * identifying.
  */
-export const MODALITY_CONTEXT_TAGS = [
-	"Modality",
-	"BodyPartExamined",
-	"Manufacturer",
-	"Rows",
-	"Columns",
-	"BitsAllocated",
-];
-
-/**
- * Every tag a profile assigns, and the set the unassigned-tag warning covers.
- *
- * `PHI_TAG_KEYWORDS` (the policy list the DICOM service already mirrors) plus
- * dates, which are identifying without being "PHI tags" in the narrow sense.
- * UIDs and free-text descriptions are deliberately absent — see UID_TAGS and
- * FREE_TEXT_TAGS. Both remain selectable by hand.
- */
-export const IDENTIFYING_TAGS: string[] = Array.from(
-	new Set([...PHI_TAG_KEYWORDS, ...DATE_TAGS])
-).filter((tag) => !UID_TAGS.includes(tag) && !FREE_TEXT_TAGS.includes(tag));
+export const isIdentifyingTag = (keyword: string) =>
+	Boolean(standardEntry(keyword)?.action) && !isUidTag(keyword) && !isFreeTextTag(keyword);
 
 /**
  * Masking positions that leave a date's year and blank the month and day.
@@ -140,7 +143,8 @@ export const DATE_MASK_CHAR = "*";
  * the user edits from there, exactly as a pre-configured sample dataset does in
  * the tabular flow.
  *
- * basic  Remove every identifying tag. What the old fixed config did, and the
+ * basic  Remove every identifying tag — everything PS3.15 Annex E's Basic Profile
+ *        acts on, bar UIDs and free text. The
  *        default — a user who opens this page, reads nothing and clicks through
  *        must get no less de-identification than they got before this panel
  *        existed.
@@ -198,3 +202,4 @@ export interface DicomPipelineConfig {
 		tag_actions: Record<string, DicomTagAction>;
 	};
 }
+

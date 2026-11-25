@@ -11,7 +11,14 @@ import {
 	seedProfile,
 	validateDicomConfig,
 } from "./dicomConfig";
-import { DICOM_TECHNIQUES, type DicomTechnique } from "@/types/dicomTypes";
+import {
+	DICOM_TECHNIQUES,
+	isFreeTextTag,
+	isIdentifyingTag,
+	isSequenceTag,
+	isUidTag,
+	type DicomTechnique,
+} from "@/types/dicomTypes";
 import { buildTagsCsv, sendableTags } from "./dicomTagsForAssistant";
 
 /** A tag row shaped like the one dicomToRow produces. */
@@ -327,6 +334,84 @@ describe("dicomConfigWarnings", () => {
 	});
 });
 
+describe("tag classification — driven by PS3.15 Annex E, not a fixed list", () => {
+	it("treats tags the old fixed list missed as identifying", () => {
+		// Each of these was in a real PACS export with a value, and each would have
+		// been written through unchanged and unwarned.
+		[
+			"AcquisitionDateTime",
+			"InstanceCreationDate",
+			"StudyTime",
+			"StationName",
+			"InstitutionalDepartmentName",
+			"DeviceSerialNumber",
+			"DetectorID",
+			"StudyID",
+			"PregnancyStatus",
+			"RequestAttributesSequence",
+		].forEach((tag) => expect(isIdentifyingTag(tag)).toBe(true));
+	});
+
+	it("keeps context tags, UIDs and free text out of the identifying set", () => {
+		["Modality", "Manufacturer", "BodyPartExamined", "Rows"].forEach((tag) =>
+			expect(isIdentifyingTag(tag)).toBe(false)
+		);
+		["StudyInstanceUID", "SOPInstanceUID", "ReferencedSOPInstanceUID"].forEach((tag) => {
+			expect(isUidTag(tag)).toBe(true);
+			expect(isIdentifyingTag(tag)).toBe(false);
+		});
+		["StudyDescription", "RequestedProcedureDescription", "DerivationDescription", "PatientComments"].forEach(
+			(tag) => {
+				expect(isFreeTextTag(tag)).toBe(true);
+				expect(isIdentifyingTag(tag)).toBe(false);
+			}
+		);
+	});
+
+	it("knows a sequence from its VR", () => {
+		expect(isSequenceTag("RequestAttributesSequence")).toBe(true);
+		expect(isSequenceTag("PatientName")).toBe(false);
+	});
+
+	it("seeds the wider set — a sequence is removed whole under both profiles", () => {
+		const present = ["PatientName", "AcquisitionDateTime", "StationName", "RequestAttributesSequence", "Modality"];
+		(["basic", "safe"] as const).forEach((profile) => {
+			expect(seedProfile(profile, present).suppress.sort()).toEqual(
+				["AcquisitionDateTime", "PatientName", "RequestAttributesSequence", "StationName"].sort()
+			);
+		});
+	});
+});
+
+describe("sequences", () => {
+	it("accepts suppress, which empties the sequence", () => {
+		expect(validateDicomConfig({ RequestAttributesSequence: "suppress" })).toBeNull();
+	});
+
+	it("rejects any other technique — the enclave would recurse and ignore it", () => {
+		const error = validateDicomConfig({ RequestAttributesSequence: "hashing_with_salt" });
+		expect(error).toContain("RequestAttributesSequence");
+		expect(error).toContain("sequence");
+		expect(() =>
+			buildDicomConfig({ hashing_with_salt: ["RequestAttributesSequence"] }, "dicom", "x")
+		).toThrow(DicomConfigError);
+	});
+});
+
+describe("dicomConfigWarnings — a long unassigned list", () => {
+	it("names the first twelve and counts the rest", () => {
+		const present = [
+			"PatientName", "PatientID", "PatientBirthDate", "PatientSex", "PatientAge",
+			"StudyDate", "SeriesDate", "AcquisitionDate", "ContentDate", "StudyTime",
+			"SeriesTime", "AcquisitionTime", "ContentTime", "StationName", "StudyID",
+		];
+		const [warning] = dicomConfigWarnings({}, present);
+		expect(warning).toStartWith("15 identifying tags");
+		expect(warning).toContain("and 3 more");
+		expect(warning).not.toContain("StudyID");
+	});
+});
+
 describe("dicomTagsForAssistant", () => {
 	it("sends the tags, and not the pixel data", () => {
 		expect(sendableTags(TAG_ROW)).not.toContain("PixelDataSample");
@@ -346,3 +431,4 @@ describe("dicomTagsForAssistant", () => {
 		expect(csv).toBe('PatientAddress,PatientID\n"123 Main St, Springfield",MRN1');
 	});
 });
+

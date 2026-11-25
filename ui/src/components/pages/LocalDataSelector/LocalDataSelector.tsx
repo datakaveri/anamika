@@ -81,7 +81,7 @@ import { previewCsvHead, previewJsonHead, formatEstimatedRows } from "@/utils/he
 import { formatFileSize } from "@/utils/fileUtils";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
-import { readDicom } from "@/utils/dicom";
+import { readDicomRow } from "@/utils/dicom";
 import {
 	readWorkbookSheets,
 	unionColumns,
@@ -974,7 +974,7 @@ const LocalDataSelector = () => {
 				const response = await fetch(sample.csvPath, { cache: "no-store" });
 				if (!response.ok) throw new Error(`${response.status}`);
 				const buf = await response.arrayBuffer();
-				const { row } = readDicom(buf);
+				const row = readDicomRow(buf);
 				const fileName = sample.csvPath.split("/").pop() || `${sample.id}.dcm`;
 				localFileRef.file = new File([buf], fileName, { type: "application/dicom" });
 				applyLoaded([row], fileName, "dicom");
@@ -1189,7 +1189,7 @@ const LocalDataSelector = () => {
 			});
 		} else if (format === "dicom") {
 			const buf = await file.arrayBuffer();
-			const { row } = readDicom(buf);
+			const row = readDicomRow(buf);
 			applyLoadedData([row], datasetFileName, "dicom");
 			setDirectFileInfo({ name: file.name, size: file.size, estimatedRows: 1, exactRows: true });
 		} else {

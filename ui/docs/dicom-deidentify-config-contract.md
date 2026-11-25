@@ -93,12 +93,32 @@ built by [`src/utils/dicomConfig.ts`](../src/utils/dicomConfig.ts) (`buildDicomC
 
 ## 3. `tag_actions`
 
-Keyed by dicom-parser tag **keyword** (`PatientName`, not `(0010,0010)`) — that is what
-the browser's preview parses and what the user selected. Map keyword → tag in the
-enclave; the keyword set is `DICOM_TAGS` in [`src/utils/dicom.ts`](../src/utils/dicom.ts).
+Keyed by standard DICOM **keyword** (`PatientName`, not `(0010,0010)`) — what the user
+selected. Resolve it with pydicom's `tag_for_keyword`; the enclave's `resolve_keyword`
+already falls back to it for anything outside its own table.
 
-`PixelDataSample` and `PixelDataBytes` appear in the UI's preview row but are filtered
-out and will never appear here — the pixels are the redaction pass's job.
+**The keyword set is any attribute in PS3.15 Annex E Table E.1-1** (the Basic Application
+Level Confidentiality Profile) that the file carries with a value, plus six context tags
+the standard leaves alone (`Modality`, `Manufacturer`, `BodyPartExamined`, `Rows`,
+`Columns`, `BitsAllocated`). It was a hand-picked list of 31 until 2026-11-17, and since an
+unlisted tag is written through unchanged (§3.2), every identifying tag outside those 31 —
+`AcquisitionDateTime`, `StationName`, `DeviceSerialNumber`, `RequestAttributesSequence`… —
+left the enclave untouched. The table is generated from the standard:
+[`src/utils/dicomStandard.generated.ts`](../src/utils/dicomStandard.generated.ts), via
+[`scripts/generate_dicom_standard.py`](../scripts/generate_dicom_standard.py).
+
+Never sent, by design:
+- **Private tags** (odd groups). They have no keyword, and the enclave deletes every one
+  unconditionally (`private_tag_policy`), so there is nothing to configure.
+- **File meta** (group 0002). It describes the encoding; `MediaStorageSOPInstanceUID` is
+  re-synced to `SOPInstanceUID` by the enclave.
+- `PixelDataSample` and `PixelDataBytes`, which appear in the UI's preview row but are
+  filtered out — the pixels are the redaction pass's job.
+
+**Sequences** (VR `SQ`) are sent only with `suppress`, which empties the sequence. The
+enclave recurses into a sequence with any other action, matching nested tags by their
+own keyword, so the UI rejects a non-suppress technique on a sequence rather than send an
+instruction that would be ignored.
 
 ### 3.1 The six actions
 

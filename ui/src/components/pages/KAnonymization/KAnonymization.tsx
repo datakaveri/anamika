@@ -56,6 +56,7 @@ import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import DicomViewer from "@/components/ReusableComponents/DicomViewer/DicomViewer";
 import ImagePreview from "@/components/ReusableComponents/ImagePreview/ImagePreview";
 import { readDicom } from "@/utils/dicom";
+import type { DataSet as DicomDataSet } from "dicom-parser";
 import { localFileRef } from "@/store/localDataset/localFileRef";
 import {
 	getLocalDatasetFormat,
@@ -163,6 +164,7 @@ const KAnonymization = () => {
 	const isDicom = datasetFormat === "dicom";
 	const isImage = datasetFormat === "image";
 	const [dicomInputImage, setDicomInputImage] = useState<string | null>(null);
+	const [dicomInputDataSet, setDicomInputDataSet] = useState<DicomDataSet | null>(null);
 	// Opens on the most sensitive tier rather than on nothing: the page's first
 	// job is to show what is being removed, and an all-collapsed page reads as
 	// though the configuration is empty.
@@ -182,10 +184,16 @@ const KAnonymization = () => {
 		localFileRef.file
 			.arrayBuffer()
 			.then((buf) => {
-				if (!cancelled) setDicomInputImage(readDicom(buf).imageUrl);
+				if (cancelled) return;
+				const parsed = readDicom(buf);
+				setDicomInputImage(parsed.imageUrl);
+				setDicomInputDataSet(parsed.dataSet);
 			})
 			.catch(() => {
-				if (!cancelled) setDicomInputImage(null);
+				if (!cancelled) {
+					setDicomInputImage(null);
+					setDicomInputDataSet(null);
+				}
 			});
 		return () => {
 			cancelled = true;
@@ -913,6 +921,7 @@ const toArray = (value: unknown): string[] => {
 					<DicomViewer
 						imageUrl={dicomInputImage}
 						tags={previewRows?.[0] ?? {}}
+						dataSet={dicomInputDataSet}
 						imageCaption="Uploaded DICOM — rendered locally, never uploaded from the browser"
 					/>
 				</div>

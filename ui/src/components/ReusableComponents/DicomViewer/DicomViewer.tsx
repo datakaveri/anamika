@@ -1,5 +1,7 @@
+import type dicomParser from "dicom-parser";
 import { useTheme } from "@mui/material/styles";
 import { Box, Typography } from "@mui/material";
+import AllDicomTags from "./AllDicomTags";
 
 const PIXEL_KEYS = new Set(["PixelDataSample", "PixelDataBytes"]);
 
@@ -29,6 +31,11 @@ export interface DicomViewerProps {
 	 * misleading rather than absent.
 	 */
 	showImage?: boolean;
+	/**
+	 * The parsed file. When given, the configurable-tag table is followed by the
+	 * pixel encoding and a read-only list of every tag the file carries.
+	 */
+	dataSet?: dicomParser.DataSet | null;
 }
 
 /**
@@ -42,6 +49,7 @@ const DicomViewer = ({
 	highlightTags = [],
 	highlightTone = "removed",
 	showImage = true,
+	dataSet,
 }: DicomViewerProps) => {
 	const theme = useTheme();
 	const isDark = theme.palette.mode === "dark";
@@ -187,6 +195,7 @@ const DicomViewer = ({
 						})
 					)}
 				</Box>
+				{dataSet && <AllDicomTags dataSet={dataSet} />}
 			</Box>
 		</Box>
 	);

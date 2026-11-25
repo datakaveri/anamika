@@ -2,10 +2,11 @@ import {
 	DATE_MASK_CHAR,
 	DATE_TO_YEAR_MASK_POSITIONS,
 	DICOM_TECHNIQUES,
-	IDENTIFYING_TAGS,
 	PROFILE_TECHNIQUE_FOR,
-	UID_TAGS,
+	isIdentifyingTag,
 	isSelectableTag,
+	isSequenceTag,
+	isUidTag,
 	type DicomPipelineConfig,
 	type DicomProfileName,
 	type DicomTagAction,
@@ -124,6 +125,15 @@ export function validateDicomConfig(
 	if (unknown) {
 		return `"${unknown[1]}" is not a DICOM technique (tag ${unknown[0]}).`;
 	}
+	// The enclave empties a sequence on suppress and otherwise recurses into it,
+	// matching nested tags by their own keyword — so any other technique on a
+	// sequence would be dropped without a word. Say so before the run instead.
+	const sequence = Object.entries(tagTechniques).find(
+		([tag, technique]) => isSequenceTag(tag) && technique !== "suppress"
+	);
+	if (sequence) {
+		return `${sequence[0]} is a sequence, so the only technique that can act on it is suppress (it is emptied whole); ${sequence[1]} would be ignored. Assign the tags inside it instead — they are matched wherever they appear.`;
+	}
 	return null;
 }
 
@@ -135,6 +145,9 @@ export function validateDicomConfig(
  * `presentTags` is what this file actually carries, so the unassigned-tag
  * warning names tags the user can see rather than the whole standard.
  */
+/** How many unassigned tags the warning names before it starts counting. */
+const MAX_NAMED_TAGS = 12;
+
 export function dicomConfigWarnings(
 	tagTechniques: Record<string, DicomTechnique>,
 	presentTags: string[],
@@ -153,21 +166,28 @@ export function dicomConfigWarnings(
 	// The one real hazard of a per-tag model: anything not assigned is kept, so
 	// an empty config is a valid config that de-identifies nothing. The profile
 	// seed makes that unlikely, but a user who deletes techniques can reach it.
-	const unassigned = presentTags.filter(
-		(tag) => IDENTIFYING_TAGS.includes(tag) && !tagTechniques[tag]
-	);
+	const unassigned = presentTags.filter((tag) => isIdentifyingTag(tag) && !tagTechniques[tag]);
 	if (unassigned.length > 0) {
+		// Named in full up to a point, then counted: the list is now the standard's,
+		// and a file with forty unassigned dates should not push the rest of the
+		// panel off screen.
+		const named =
+			unassigned.length <= MAX_NAMED_TAGS
+				? unassigned.join(", ")
+				: `${unassigned.slice(0, MAX_NAMED_TAGS).join(", ")} and ${unassigned.length - MAX_NAMED_TAGS} more`;
 		warnings.push(
 			`${unassigned.length} identifying tag${unassigned.length === 1 ? "" : "s"} in this file ${
 				unassigned.length === 1 ? "has" : "have"
-			} no technique assigned and will be written through unchanged: ${unassigned.join(", ")}.`
+			} no technique assigned and will be written through unchanged: ${named}.`
 		);
 	}
 
 	// A blanked UID is not a weaker de-identification, it is an invalid file:
 	// these are Type 1 attributes and a reader is entitled to reject one that is
 	// present and empty.
-	const suppressedUids = UID_TAGS.filter((tag) => tagTechniques[tag] === "suppress");
+	const suppressedUids = Object.keys(tagTechniques).filter(
+		(tag) => isUidTag(tag) && tagTechniques[tag] === "suppress"
+	);
 	if (suppressedUids.length > 0) {
 		warnings.push(
 			`${suppressedUids.join(
@@ -248,7 +268,7 @@ export function buildDicomConfig(
  * Returns technique → tags for every tag in `presentTags` the profile has an
  * opinion about, so the caller can write them straight into the form. Tags the
  * file does not carry are not seeded — a config naming absent tags is noise the
- * user then has to read past. UIDs are never seeded (see UID_TAGS).
+ * user then has to read past. UIDs are never seeded (see isUidTag).
  */
 export function seedProfile(
 	profile: DicomProfileName,
@@ -262,7 +282,7 @@ export function seedProfile(
 
 	presentTags
 		.filter(isSelectableTag)
-		.filter((tag) => IDENTIFYING_TAGS.includes(tag))
+		.filter(isIdentifyingTag)
 		.forEach((tag) => {
 			seeded[techniqueFor(tag)].push(tag);
 		});

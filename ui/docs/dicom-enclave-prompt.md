@@ -68,29 +68,25 @@ original top-level fields are unchanged and in the same place.
 
 ## 1. Read `tag_actions` and dispatch per tag
 
-Keys are tag **keywords**, not `(gggg,eeee)` — that is what the browser parses and what
-the user selected. Map keyword → tag. The full set the UI can send:
+Keys are standard DICOM **keywords**, not `(gggg,eeee)`. Since 2026-11-17 the UI can send
+**any attribute in PS3.15 Annex E Table E.1-1** the file carries, plus `Modality`,
+`Manufacturer`, `BodyPartExamined`, `Rows`, `Columns` and `BitsAllocated` — no longer a
+fixed 31. `resolve_keyword` already falls back to pydicom's `tag_for_keyword`, so these
+resolve with no change; keep that fallback.
 
-| Keyword | Tag | | Keyword | Tag |
-|---|---|---|---|---|
-| `PatientName` | (0010,0010) | | `AccessionNumber` | (0008,0050) |
-| `PatientID` | (0010,0020) | | `StudyDate` | (0008,0020) |
-| `PatientBirthDate` | (0010,0030) | | `SeriesDate` | (0008,0021) |
-| `PatientSex` | (0010,0040) | | `AcquisitionDate` | (0008,0022) |
-| `PatientAge` | (0010,1010) | | `StudyDescription` | (0008,1030) |
-| `PatientAddress` | (0010,1040) | | `SeriesDescription` | (0008,103E) |
-| `PatientTelephoneNumbers` | (0010,2154) | | `Modality` | (0008,0060) |
-| `PatientWeight` | (0010,1030) | | `Manufacturer` | (0008,0070) |
-| `OtherPatientNames` | (0010,1001) | | `BodyPartExamined` | (0018,0015) |
-| `EthnicGroup` | (0010,2160) | | `StudyInstanceUID` | (0020,000D) |
-| `InstitutionName` | (0008,0080) | | `SeriesInstanceUID` | (0020,000E) |
-| `InstitutionAddress` | (0008,0081) | | `SOPInstanceUID` | (0008,0018) |
-| `ReferringPhysicianName` | (0008,0090) | | `Rows` | (0028,0010) |
-| `PerformingPhysicianName` | (0008,1050) | | `Columns` | (0028,0011) |
-| `OperatorsName` | (0008,1070) | | `BitsAllocated` | (0028,0100) |
+What the UI relies on, all of it true of the 2026-11-17 image (`e1e70788`):
+- `suppress` on a **sequence** empties it; any other action on one is never sent.
+- **Private tags** are never sent and are always deleted (`private_tag_policy`).
+- **File meta** is never sent.
+- `PixelDataSample` and `PixelDataBytes` are never sent — the pixels are the redaction
+  pass's job.
 
-`PixelDataSample` and `PixelDataBytes` appear in the UI's preview but are filtered out and
-will never appear in `tag_actions` — the pixels are the redaction pass's job.
+Open on the enclave side (not blocking the UI):
+- Only nine UIDs are in `UID_VALUED_TAGS`, so an unassigned UID outside them — e.g.
+  `ReferencedSOPInstanceUID` inside `SourceImageSequence` — passes through and links the
+  output back to the original study.
+- Repeating-group overlays (`60xx,3000` / `60xx,4000`) have no single keyword and are not
+  configurable; burned-in annotation in an overlay plane is not covered by tag actions.
 
 ## 2. Implement the six actions
 

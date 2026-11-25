@@ -3,7 +3,7 @@ import { Alert, Box, Typography } from "@mui/material";
 import { FormValuesContext } from "@/components/pages";
 import { useSelector } from "react-redux";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
-import { FREE_TEXT_TAGS, isSelectableTag } from "@/types/dicomTypes";
+import { isFreeTextTag, isSelectableTag } from "@/types/dicomTypes";
 import {
 	dicomConfigWarnings,
 	findDoubleAssignedTags,
@@ -27,6 +27,10 @@ import "../SKALD/SKALD.scss";
  * What is left is worth a panel: the two failure modes a per-tag config has, and
  * a statement of the parts the user does not control.
  */
+/** "A", "A and B", "A, B and C". */
+const joinNames = (names: string[]) =>
+	names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
 const DicomDeidentify = () => {
 	const values = useContext(FormValuesContext);
 	const datasetColumns = useSelector(getDatasetColumns);
@@ -46,9 +50,7 @@ const DicomDeidentify = () => {
 	// Descriptions this file carries that nothing is doing anything to. No profile
 	// assigns them and no warning covers them, so this is the only place the user
 	// finds out — and they are the tags most likely to hold a hand-typed name.
-	const untouchedFreeText = FREE_TEXT_TAGS.filter(
-		(tag) => presentTags.includes(tag) && !tagTechniques[tag]
-	);
+	const untouchedFreeText = presentTags.filter((tag) => isFreeTextTag(tag) && !tagTechniques[tag]);
 
 	return (
 		<div className="formComponent">
@@ -85,13 +87,18 @@ const DicomDeidentify = () => {
 					</Typography>
 					{untouchedFreeText.length > 0 && (
 						<Typography variant="body2" sx={{ mb: 0.5 }}>
-							<strong>{untouchedFreeText.join(" and ")}</strong>{" "}
+							<strong>{joinNames(untouchedFreeText)}</strong>{" "}
 							{untouchedFreeText.length === 1 ? "passes" : "pass"} through unchanged. These are
 							free-text fields and can contain a hand-typed patient name; there is no
 							redact-in-place option for DICOM, so assign{" "}
 							<strong>Remove</strong> above if yours are not clean.
 						</Typography>
 					)}
+					<Typography variant="body2" sx={{ mb: 0.5 }}>
+						<strong>Private (vendor) tags are always deleted</strong>, whatever is assigned above.
+						They have no standard meaning, so nothing can be configured for them, and they
+						routinely carry names and IDs.
+					</Typography>
 					<Typography variant="body2">
 						Paths, the UID crosswalk and the recognised-text report are fixed by the secure environment
 						and are not configurable — writing either of the latter two beside the output

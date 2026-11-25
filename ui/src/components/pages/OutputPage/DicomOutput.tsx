@@ -15,6 +15,8 @@ import { getLocalDatasetPreviewRows } from "@/store/localDataset/localDatasetSli
 import { localFileRef } from "@/store/localDataset/localFileRef";
 import DicomViewer from "@/components/ReusableComponents/DicomViewer/DicomViewer";
 import { readDicom } from "@/utils/dicom";
+import { isSelectableTag } from "@/types/dicomTypes";
+import type { DataSet as DicomDataSet } from "dicom-parser";
 import ImageCompare from "@/components/ReusableComponents/ImageCompare/ImageCompare";
 import { useDecryptedOutput } from "@/components/ReusableComponents/OutputDecrypt/useDecryptedOutput";
 
@@ -75,6 +77,8 @@ const DicomOutput = () => {
 	const decryptedOutput = useDecryptedOutput(outputUrl);
 	const [outputImage, setOutputImage] = useState<string | null>(null);
 	const [outputTags, setOutputTags] = useState<Record<string, unknown>>({});
+	const [inputDataSet, setInputDataSet] = useState<DicomDataSet | null>(null);
+	const [outputDataSet, setOutputDataSet] = useState<DicomDataSet | null>(null);
 	const [renderError, setRenderError] = useState<string | null>(null);
 
 	useEffect(() => {
@@ -85,9 +89,10 @@ const DicomOutput = () => {
 			.arrayBuffer()
 			.then((buf) => {
 				if (cancelled) return;
-				const { imageUrl, row } = readDicom(buf);
+				const { imageUrl, row, dataSet } = readDicom(buf);
 				setOutputImage(imageUrl);
 				setOutputTags(row as Record<string, unknown>);
+				setOutputDataSet(dataSet);
 				setRenderError(null);
 			})
 			.catch(() => {
@@ -112,7 +117,10 @@ const DicomOutput = () => {
 		localFileRef.file
 			.arrayBuffer()
 			.then((buf) => {
-				if (!cancelled) setInputImage(readDicom(buf).imageUrl);
+				if (cancelled) return;
+				const parsed = readDicom(buf);
+				setInputImage(parsed.imageUrl);
+				setInputDataSet(parsed.dataSet);
 			})
 			.catch(() => {
 				if (!cancelled) setInputImage(null);
@@ -141,11 +149,14 @@ const DicomOutput = () => {
 	// generalised date — and striking those through claims data was removed when
 	// it is still present in de-identified form.
 	const hasValue = (v: unknown) => v !== undefined && v !== null && String(v).trim() !== "";
+	// Tags only: the pixel summary keys change whenever the pixels are redacted or
+	// re-encoded, and counting them as "tags transformed" overstates the work.
 	const removedTags = Object.keys(inputTags).filter(
-		(key) => hasValue(inputTags[key]) && !hasValue(outputTags[key])
+		(key) => isSelectableTag(key) && hasValue(inputTags[key]) && !hasValue(outputTags[key])
 	);
 	const changedTags = Object.keys(outputTags).filter(
 		(key) =>
+			isSelectableTag(key) &&
 			hasValue(outputTags[key]) &&
 			hasValue(inputTags[key]) &&
 			String(inputTags[key]) !== String(outputTags[key])
@@ -346,6 +357,7 @@ const DicomOutput = () => {
 					highlightTags={removedTags}
 					highlightTone="removed"
 					showImage={false}
+					dataSet={inputDataSet}
 				/>
 				<DicomViewer
 					imageUrl={null}
@@ -353,6 +365,7 @@ const DicomOutput = () => {
 					highlightTags={changedTags}
 					highlightTone="transformed"
 					showImage={false}
+					dataSet={outputDataSet}
 				/>
 			</Box>
 
