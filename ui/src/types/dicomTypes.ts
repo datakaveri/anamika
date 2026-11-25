@@ -33,9 +33,10 @@ import { CONFIGURABLE_TAGS_BY_KEYWORD } from "@/utils/dicom";
  * Assistant suggestion for a column applies to a tag without translation and the
  * enclave's existing per-technique implementations are reusable as-is.
  *
- * `free_text_anonymization` is deliberately absent: the tabular pipeline has it,
- * the DICOM application does not. Free-text tags therefore have no redact-in-
- * place option and get suppressed instead — see isFreeTextTag.
+ * `free_text_anonymization` is not in this list. Since 2026-11-23 the DICOM
+ * application has it (skald-dicom 2.0.0-ner.1: the shared NER engine via the
+ * NER TEE), but it is offered from the "Also Applied" panel, not as a technique
+ * chip, and only behind the dicom_shared_ner flag — see DICOM_NER_TECHNIQUE.
  */
 export const DICOM_TECHNIQUES = [
 	"suppress",
@@ -46,6 +47,25 @@ export const DICOM_TECHNIQUES = [
 	"charcloak",
 ] as const;
 export type DicomTechnique = (typeof DICOM_TECHNIQUES)[number];
+
+/**
+ * Redact the personal data INSIDE a free-text tag, keep the rest (2026-11-23):
+ * "XR CHEST PA - RAMESH KUMAR" -> "XR CHEST PA - [PERSON]". Same identifier and
+ * meaning as the tabular technique; the enclave asks the shared NER engine. If
+ * the engine can't be reached, the enclave blanks the tag instead (never writes
+ * it out unchecked). Read from `values[data_type].free_text_anonymization`.
+ */
+export const DICOM_NER_TECHNIQUE = "free_text_anonymization" as const;
+export type DicomTagTechnique = DicomTechnique | typeof DICOM_NER_TECHNIQUE;
+
+/** Tag VRs that hold typed text, i.e. where free_text_anonymization can act. */
+export const NER_TEXT_VRS = new Set(["LO", "LT", "ST", "UT", "SH", "PN", "UC"]);
+
+/** A tag free_text_anonymization can be assigned to. */
+export const isNerTextTag = (keyword: string) => {
+	const entry = standardEntry(keyword);
+	return Boolean(entry && NER_TEXT_VRS.has(entry.vr));
+};
 
 /**
  * Row keys that are not DICOM tags and must never be offered as one.
@@ -168,7 +188,7 @@ export const PROFILE_TECHNIQUE_FOR: Record<DicomProfileName, (tag: string) => Di
 
 /** Per-tag entry in the emitted config. Params mirror the tabular equivalents. */
 export interface DicomTagAction {
-	action: DicomTechnique;
+	action: DicomTagTechnique;
 	/** masking only. */
 	masking_char?: string;
 	/** masking only — 1-based character positions. */
@@ -200,6 +220,28 @@ export interface DicomPipelineConfig {
 		/** Tags not listed in tag_actions. Always "keep" — see the contract doc. */
 		default_action: "keep";
 		tag_actions: Record<string, DicomTagAction>;
+		/**
+		 * Shared NER engine settings (2026-11-23), present only when a tag uses
+		 * free_text_anonymization or burned-in text is to be checked too.
+		 */
+		shared_ner?: DicomSharedNer;
 	};
 }
 
+export interface DicomSharedNer {
+	/** Also run the engine over burned-in text; its hits are redacted in addition. */
+	pixel_text: boolean;
+	minimum_confidence: number;
+	/** Model types acted on; rule hits (IDs, phones, e-mails, dates) always count. */
+	model_labels: ("PERSON" | "LOCATION" | "ORGANIZATION")[];
+}
+
+/**
+ * PERSON only by default: the engine reads upper-case radiology text such as
+ * "CHEST PA" or "KV" as ORGANIZATION (0.77-1.0 in a 2026-11-23 probe).
+ */
+export const DEFAULT_SHARED_NER: DicomSharedNer = {
+	pixel_text: false,
+	minimum_confidence: 0.75,
+	model_labels: ["PERSON"],
+};

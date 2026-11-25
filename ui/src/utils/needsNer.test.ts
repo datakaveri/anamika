@@ -17,3 +17,17 @@ describe("configNeedsNer", () => {
 	});
 });
 
+describe("configNeedsNer for DICOM (2026-11-23)", () => {
+	const dicom = (block: Record<string, unknown>) =>
+		buf({ data_type: "xray", format: "dicom", dicom_deidentify: { default_action: "keep", tag_actions: {}, ...block } });
+
+	it("is true for a free_text_anonymization tag or the pixel switch", () => {
+		expect(configNeedsNer(dicom({ tag_actions: { StudyDescription: { action: "free_text_anonymization" } } }))).toBe(true);
+		expect(configNeedsNer(dicom({ shared_ner: { pixel_text: true, minimum_confidence: 0.75, model_labels: ["PERSON"] } }))).toBe(true);
+	});
+
+	it("is false for an ordinary DICOM config", () => {
+		expect(configNeedsNer(dicom({ tag_actions: { PatientName: { action: "suppress" } } }))).toBe(false);
+		expect(configNeedsNer(dicom({ shared_ner: { pixel_text: false } }))).toBe(false);
+	});
+});

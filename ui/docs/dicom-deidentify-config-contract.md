@@ -174,10 +174,48 @@ plainly on the config page that they pass through unchanged and offers Remove fo
 whose descriptions are known to be dirty, so a `{"action": "suppress"}` on a description
 is a deliberate choice and should be honoured literally.
 
-If free-text redaction is ever added to the DICOM application, `free_text_anonymization`
-is the identifier to use — it already means exactly this in the tabular pipeline, and the
+Free-text redaction now exists behind a flag; see §3.3a. `free_text_anonymization`
+is the identifier it uses — it already means exactly this in the tabular pipeline, and the
 Privacy Assistant already suggests it for description tags (the UI currently drops that
 suggestion for DICOM rather than substituting removal).
+
+### 3.3a `free_text_anonymization` and `shared_ner` (2026-11-23)
+
+**Implemented** in skald-dicom `2.0.0-ner.1` (DICOM-deidentifier `feat/shared-ner`,
+image `sha256:91249ecc…`), using the identifier reserved above. The UI offers it only
+when built with `VITE_DICOM_SHARED_NER=true`, because v2.0.0 rejects the action
+("unsupported action") and would fail the job.
+
+```json
+"dicom_deidentify": {
+  "tag_actions": {
+    "StudyDescription": { "action": "free_text_anonymization" },
+    "PatientName":      { "action": "suppress" }
+  },
+  "shared_ner": { "pixel_text": true, "minimum_confidence": 0.75, "model_labels": ["PERSON"] }
+}
+```
+
+- `free_text_anonymization` on a tag: the shared Anamika NER engine (the skald-fta
+  engine the tabular pipeline uses) finds names, ID numbers, phone numbers, e-mails and
+  dates, and only those spans are replaced: `XR CHEST PA - RAMESH KUMAR` becomes
+  `XR CHEST PA - [PERSON]`. If the label would overrun the VR's length, each span is
+  overwritten with `*` instead, which keeps the length. Only typed-text VRs (LO, LT,
+  ST, UT, SH, PN, UC) qualify; on any other VR the tag is blanked.
+- **If the engine cannot be asked, the tag is blanked** (as `suppress`), never written
+  out unchecked. The audit records `blanked-ner-unavailable`.
+- `shared_ner` is optional. `pixel_text` also runs the engine over the burned-in text the
+  OCR pass finds; a text it flags is blacked out **in addition** to what the built-in
+  classifier removes (the clinical allowlist still wins). `model_labels` defaults to
+  PERSON only: the engine reads upper-case radiology text such as "CHEST PA" or "KV" as
+  ORGANIZATION. Rule detections (IDs, phones, e-mails, dates) always count.
+- **Transport.** The container reaches the engine through the enclave manager's Unix
+  socket, mounted at `/run/anamika-ner/ner.sock` by the compose file. The enclave
+  attests a separate NER TEE (the confidential VM holding the models) and forwards the
+  text there over RA-TLS (P3DX-SE-manager `lib/ner_local_socket.py`). The UI sends
+  `needs_ner: true` on POST /jobs for such a config, so the middleware boots the NER TEE.
+- A config without either feature runs exactly as on v2.0.0: tags and pixels were
+  compared on a test file and came out identical.
 
 ### 3.4 UIDs
 

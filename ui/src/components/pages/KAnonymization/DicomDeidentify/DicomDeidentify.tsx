@@ -1,12 +1,15 @@
 import { useContext } from "react";
-import { Alert, Box, Typography } from "@mui/material";
+import { Alert, Box, Chip, MenuItem, Typography } from "@mui/material";
+import { Select, Switches } from "mui-rff";
 import { FormValuesContext } from "@/components/pages";
 import { useSelector } from "react-redux";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
-import { isFreeTextTag, isSelectableTag } from "@/types/dicomTypes";
+import { DICOM_NER_TECHNIQUE, isFreeTextTag, isNerTextTag, isSelectableTag } from "@/types/dicomTypes";
+import { dicom_shared_ner } from "@/environments/environments";
 import {
 	dicomConfigWarnings,
 	findDoubleAssignedTags,
+	readNerTags,
 	readTagTechniques,
 	validateDicomConfig,
 } from "@/utils/dicomConfig";
@@ -50,7 +53,20 @@ const DicomDeidentify = () => {
 	// Descriptions this file carries that nothing is doing anything to. No profile
 	// assigns them and no warning covers them, so this is the only place the user
 	// finds out — and they are the tags most likely to hold a hand-typed name.
-	const untouchedFreeText = presentTags.filter((tag) => isFreeTextTag(tag) && !tagTechniques[tag]);
+	// 2026-11-23: redact-in-place through the shared NER engine, behind the
+	// dicom_shared_ner flag (the enclave image must support it; see
+	// environments.ts). Free-text tags first, then any other typed-text tag the
+	// file carries; tags another technique already claims are not offered.
+	const nerEnabled = dicom_shared_ner.enabled;
+	const nerTags = nerEnabled ? readNerTags(slice) : [];
+	const nerOptions = nerEnabled
+		? presentTags
+				.filter((tag) => isNerTextTag(tag) && !tagTechniques[tag])
+				.sort((a, b) => Number(isFreeTextTag(b)) - Number(isFreeTextTag(a)) || a.localeCompare(b))
+		: [];
+	const untouchedFreeText = presentTags.filter(
+		(tag) => isFreeTextTag(tag) && !tagTechniques[tag] && !nerTags.includes(tag)
+	);
 
 	return (
 		<div className="formComponent">
@@ -78,6 +94,49 @@ const DicomDeidentify = () => {
 					</Alert>
 				)}
 
+				{nerEnabled && (
+					<Box sx={{ mb: 2 }}>
+						<Typography variant="subtitle1" fontWeight={600}>
+							Names and IDs inside text
+						</Typography>
+						<Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+							The shared NER engine (the one used for free text in tables) finds names, ID
+							numbers, phone numbers, e-mails and dates in the tags you pick and replaces only
+							those: <em>XR CHEST PA - RAMESH KUMAR</em> becomes{" "}
+							<em>XR CHEST PA - [PERSON]</em>. It runs in a separate attested secure
+							environment; the text never leaves confidential memory. If it cannot be reached,
+							these tags are removed instead.
+						</Typography>
+						<Select
+							multiple
+							name={`${dataType}.${DICOM_NER_TECHNIQUE}`}
+							label="Tags to redact in place"
+							margin="dense"
+							renderValue={(selected: any) => (
+								<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+									{(selected as string[]).map((value) => (
+										<Chip key={value} label={value} size="small" />
+									))}
+								</Box>
+							)}
+						>
+							{nerOptions.map((tag) => (
+								<MenuItem value={tag} key={tag}>
+									{tag}
+								</MenuItem>
+							))}
+						</Select>
+						<Switches
+							name={`${dataType}.shared_ner_pixel_text`}
+							data={{ label: "Also check burned-in text with the shared NER engine", value: true }}
+						/>
+						<Typography variant="caption" color="text.secondary" display="block">
+							Anything it finds in the image is blacked out in addition to what the built-in
+							detector removes; it never keeps text the detector would remove.
+						</Typography>
+					</Box>
+				)}
+
 				<Alert severity="info">
 					<Typography variant="body2" sx={{ mb: 0.5 }}>
 						<strong>Burned-in text is blacked out</strong> wherever it is found in the image,
@@ -89,9 +148,18 @@ const DicomDeidentify = () => {
 						<Typography variant="body2" sx={{ mb: 0.5 }}>
 							<strong>{joinNames(untouchedFreeText)}</strong>{" "}
 							{untouchedFreeText.length === 1 ? "passes" : "pass"} through unchanged. These are
-							free-text fields and can contain a hand-typed patient name; there is no
-							redact-in-place option for DICOM, so assign{" "}
-							<strong>Remove</strong> above if yours are not clean.
+							free-text fields and can contain a hand-typed patient name;{" "}
+							{nerEnabled ? (
+								<>
+									pick them under <strong>Names and IDs inside text</strong>, or assign{" "}
+									<strong>Remove</strong> above, if yours are not clean.
+								</>
+							) : (
+								<>
+									there is no redact-in-place option for DICOM, so assign{" "}
+									<strong>Remove</strong> above if yours are not clean.
+								</>
+							)}
 						</Typography>
 					)}
 					<Typography variant="body2" sx={{ mb: 0.5 }}>

@@ -432,3 +432,47 @@ describe("dicomTagsForAssistant", () => {
 	});
 });
 
+// 2026-11-23: free_text_anonymization through the shared NER engine.
+describe("buildDicomConfig with the shared NER engine", () => {
+	it("emits nothing new when no tag uses it and the pixel switch is off", () => {
+		const cfg = buildDicomConfig({ suppress: ["PatientName"] }, "xray", "x.dcm", { sharedNer: true });
+		expect(cfg.dicom_deidentify.shared_ner).toBeUndefined();
+		expect(cfg.operations).toEqual(["dicom_deidentify", "suppress"]);
+	});
+
+	it("assigns free_text_anonymization and adds the shared_ner defaults", () => {
+		const cfg = buildDicomConfig(
+			{ suppress: ["PatientName"], free_text_anonymization: ["StudyDescription", "PatientName", "StudyDate"] },
+			"xray",
+			"x.dcm",
+			{ sharedNer: true }
+		);
+		expect(cfg.dicom_deidentify.tag_actions.StudyDescription).toEqual({ action: "free_text_anonymization" });
+		// an explicit Remove wins; a date VR holds no typed text
+		expect(cfg.dicom_deidentify.tag_actions.PatientName).toEqual({ action: "suppress" });
+		expect(cfg.dicom_deidentify.tag_actions.StudyDate).toBeUndefined();
+		expect(cfg.operations).toContain("free_text_anonymization");
+		expect(cfg.dicom_deidentify.shared_ner).toEqual({
+			pixel_text: false,
+			minimum_confidence: 0.75,
+			model_labels: ["PERSON"],
+		});
+	});
+
+	it("sends the pixel switch on its own", () => {
+		const cfg = buildDicomConfig({ shared_ner_pixel_text: true }, "xray", "x.dcm", { sharedNer: true });
+		expect(cfg.dicom_deidentify.shared_ner?.pixel_text).toBe(true);
+		expect(cfg.operations).toEqual(["dicom_deidentify"]);
+	});
+
+	it("ignores both fields while the flag is off", () => {
+		const cfg = buildDicomConfig(
+			{ free_text_anonymization: ["StudyDescription"], shared_ner_pixel_text: true },
+			"xray",
+			"x.dcm",
+			{ sharedNer: false }
+		);
+		expect(cfg.dicom_deidentify.tag_actions).toEqual({});
+		expect(cfg.dicom_deidentify.shared_ner).toBeUndefined();
+	});
+});

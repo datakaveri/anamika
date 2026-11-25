@@ -403,3 +403,16 @@ export const issue_report = {
 export const fhir_free_text = {
 	nerEnabled: import.meta.env.VITE_FHIR_NER_FREE_TEXT !== "false",
 };
+
+/**
+ * DICOM + the shared NER engine (2026-11-23): the `free_text_anonymization`
+ * tag action (redact names/IDs inside free-text tags, keep the rest) and
+ * `dicom_deidentify.shared_ner.pixel_text` (the engine also checks burned-in
+ * text). Needs skald-dicom 2.0.0-ner.1 or later in the enclave's compose file:
+ * v2.0.0 REJECTS the action ("unsupported action"), failing the job. Off until
+ * that image and the enclave code with the NER socket are rolled out; set
+ * VITE_DICOM_SHARED_NER=true to build with it.
+ */
+export const dicom_shared_ner = {
+	enabled: import.meta.env.VITE_DICOM_SHARED_NER === "true",
+};

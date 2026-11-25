@@ -1,17 +1,22 @@
 import {
 	DATE_MASK_CHAR,
 	DATE_TO_YEAR_MASK_POSITIONS,
+	DEFAULT_SHARED_NER,
+	DICOM_NER_TECHNIQUE,
 	DICOM_TECHNIQUES,
+	isNerTextTag,
 	PROFILE_TECHNIQUE_FOR,
 	isIdentifyingTag,
 	isSelectableTag,
 	isSequenceTag,
 	isUidTag,
 	type DicomPipelineConfig,
+	type DicomSharedNer,
 	type DicomProfileName,
 	type DicomTagAction,
 	type DicomTechnique,
 } from "@/types/dicomTypes";
+import { dicom_shared_ner } from "@/environments/environments";
 
 /**
  * The half of the DICOM config the user cannot influence.
@@ -113,6 +118,35 @@ export function findDoubleAssignedTags(slice: DicomFormSlice): Record<string, Di
 	return Object.fromEntries(Object.entries(claims).filter(([, list]) => list.length > 1));
 }
 
+/**
+ * Tags for free_text_anonymization (2026-11-23), from
+ * `values[data_type].free_text_anonymization`. A tag one of the six techniques
+ * also claims is left to that technique (an explicit Remove beats redact-in-
+ * place), and so is a tag whose VR holds no typed text.
+ *
+ * Empty while the dicom_shared_ner flag is off: a saved session from an earlier
+ * draft can carry this field, and an enclave on skald-dicom v2.0.0 would reject
+ * the action and fail the job.
+ */
+export function readNerTags(slice: DicomFormSlice, enabled = dicom_shared_ner.enabled): string[] {
+	if (!enabled) return [];
+	const claimed = readTagTechniques(slice);
+	return asStringArray(slice?.[DICOM_NER_TECHNIQUE]).filter(
+		(tag) => isSelectableTag(tag) && !claimed[tag] && isNerTextTag(tag)
+	);
+}
+
+/** The shared_ner block for this slice, or undefined when nothing uses it. */
+export function readSharedNer(
+	slice: DicomFormSlice,
+	enabled = dicom_shared_ner.enabled
+): DicomSharedNer | undefined {
+	if (!enabled) return undefined;
+	const pixelText = slice?.shared_ner_pixel_text === true;
+	if (!pixelText && readNerTags(slice, enabled).length === 0) return undefined;
+	return { ...DEFAULT_SHARED_NER, pixel_text: pixelText };
+}
+
 export function validateDicomConfig(
 	tagTechniques: Record<string, DicomTechnique>
 ): string | null {
@@ -210,7 +244,8 @@ export function dicomConfigWarnings(
 export function buildDicomConfig(
 	slice: DicomFormSlice,
 	dataType: string,
-	datasetName: string
+	datasetName: string,
+	{ sharedNer = dicom_shared_ner.enabled }: { sharedNer?: boolean } = {}
 ): DicomPipelineConfig {
 	const tagTechniques = readTagTechniques(slice);
 
@@ -241,12 +276,21 @@ export function buildDicomConfig(
 		}
 		tag_actions[tag] = entry;
 	});
+	// 2026-11-23: redact-in-place via the shared NER engine. Empty unless the
+	// dicom_shared_ner flag put the picker on screen, so a build without it
+	// emits exactly the config it always did.
+	const nerTags = readNerTags(slice, sharedNer);
+	nerTags.forEach((tag) => {
+		tag_actions[tag] = { action: DICOM_NER_TECHNIQUE };
+	});
+	const sharedNerBlock = readSharedNer(slice, sharedNer);
 
 	// The techniques actually in use, so the enclave can reject a config naming
 	// one it does not implement instead of discovering it mid-file.
 	const operations = [
 		"dicom_deidentify",
 		...Array.from(new Set(Object.values(tagTechniques))),
+		...(nerTags.length > 0 ? [DICOM_NER_TECHNIQUE] : []),
 	];
 
 	return {
@@ -258,6 +302,7 @@ export function buildDicomConfig(
 			...FIXED_DICOM_CONFIG,
 			default_action: "keep",
 			tag_actions,
+			...(sharedNerBlock ? { shared_ner: sharedNerBlock } : {}),
 		},
 	};
 }
