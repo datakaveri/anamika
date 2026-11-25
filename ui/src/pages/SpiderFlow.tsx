@@ -79,10 +79,12 @@ export const SpiderFlow = ({ embedded = false, children }: SpiderFlowProps) => {
 		const trustLbl = byId<SVGElement>("trustLbl");
 		const stepCtr = byId<HTMLElement>("stepCtr");
 		const attLbl = byId<SVGTextElement>("lbl-att");
-		// One sealed zone, so one shell — see the header of spiderFlowMarkup.ts
-		// for why the two-enclave topology is not what the reader is shown.
-		const envShell = byId<SVGElement>("envShellG");
-		const gear = byId<SVGElement>("gearG");
+		// Step-only graphics (the protecting packet, the de-identifying record),
+		// named per step by `data-show`.
+		const reveals = Array.from(root.querySelectorAll<SVGElement>(".sf-reveal"));
+		// Diagram-wide state classes named per step by `data-state`.
+		const flowSvg = byId<SVGElement>("flowsvg");
+		const allStates = steps.flatMap((s) => ids(s.dataset.state));
 
 		const clearAll = () => {
 			steps.forEach((s) => s.classList.remove("is-active"));
@@ -94,8 +96,8 @@ export const SpiderFlow = ({ embedded = false, children }: SpiderFlowProps) => {
 			balls.forEach((b) => b.classList.remove("show"));
 			attLbl?.classList.add("svg-hidden");
 			attLbl?.classList.remove("lit");
-			envShell?.classList.remove("lit");
-			gear?.classList.remove("show");
+			reveals.forEach((r) => r.classList.remove("show"));
+			if (allStates.length) flowSvg?.classList.remove(...allStates);
 			trustZone?.classList.remove("glow");
 			trustLbl?.classList.remove("glow");
 		};
@@ -123,11 +125,12 @@ export const SpiderFlow = ({ embedded = false, children }: SpiderFlowProps) => {
 				byId<SVGElement>(id)?.classList.add("show");
 			});
 
-			if (ids(step.dataset.shell).includes("env")) {
-				envShell?.classList.add("lit");
-			}
+			ids(step.dataset.show).forEach((id) => {
+				byId<SVGElement>(id)?.classList.add("show");
+			});
 
-			if (step.dataset.gear) gear?.classList.add("show");
+			const states = ids(step.dataset.state);
+			if (states.length) flowSvg?.classList.add(...states);
 
 			if (attLbl && step.dataset.attX && step.dataset.attY) {
 				attLbl.setAttribute("x", step.dataset.attX);
@@ -165,6 +168,48 @@ export const SpiderFlow = ({ embedded = false, children }: SpiderFlowProps) => {
 		steps.forEach((s) => observer.observe(s));
 		return () => observer.disconnect();
 	}, [embedded]);
+
+	// The markup is injected, so its buttons are wired here by delegation:
+	// `data-open-dialog="<id>"` opens that native <dialog>, `data-close-dialog`
+	// (or a click on the backdrop, which targets the dialog itself) closes it.
+	useEffect(() => {
+		const root = rootRef.current;
+		if (!root) return;
+
+		const onClick = (event: MouseEvent) => {
+			const target = event.target as Element;
+
+			const opener = target.closest<HTMLElement>("[data-open-dialog]");
+			if (opener) {
+				root
+					.querySelector<HTMLDialogElement>(`#${opener.dataset.openDialog}`)
+					?.showModal();
+				return;
+			}
+
+			if (target.closest("[data-close-dialog]")) {
+				target.closest("dialog")?.close();
+			} else if (target instanceof HTMLDialogElement) {
+				target.close();
+			}
+		};
+
+		// Embedded, this page sits inside an MUI Dialog that closes on Escape.
+		// Let Escape close only the inner <dialog> — the native cancel still
+		// runs, it just never bubbles up to the outer one.
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key === "Escape" && (event.target as Element).closest("dialog")) {
+				event.stopPropagation();
+			}
+		};
+
+		root.addEventListener("click", onClick);
+		root.addEventListener("keydown", onKeyDown);
+		return () => {
+			root.removeEventListener("click", onClick);
+			root.removeEventListener("keydown", onKeyDown);
+		};
+	}, []);
 
 	return (
 		<div
