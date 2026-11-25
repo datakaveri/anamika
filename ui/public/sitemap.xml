@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  /overview and /publications are client-side routes. They resolve only once the
+  host serves index.html (status 200) for paths without a file extension — on
+  the Azure static website that takes a Front Door URL-rewrite rule; without it
+  they return a 404 and Search Console will report them as errors.
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://spider.p3dx.iudx.org.in/</loc></url>
+  <url><loc>https://spider.p3dx.iudx.org.in/overview</loc></url>
+  <url><loc>https://spider.p3dx.iudx.org.in/publications</loc></url>
+</urlset>

@@ -52,7 +52,7 @@ function Homepage() {
 										color: isDark ? "inherit" : "#000000",
 									}}
 								>
-									ANAMIKA
+									<span className="section-title-name">ANAMIKA</span>{" "}
 									<Box
 										component="span"
 										className="section-title-descriptor"

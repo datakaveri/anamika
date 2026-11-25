@@ -337,6 +337,29 @@
 		flex-direction: column-reverse;
 	}
 
+	/*
+	 * Stacked, the logo sits directly above the <h1>, and its wordmark already
+	 * reads ANAMIKA — so the name appeared twice in a row. Hidden visually only:
+	 * it stays in the DOM so the heading still announces in full to screen
+	 * readers and to search engines, which index the mobile rendering.
+	 */
+	.section-title-name {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	/* With the name gone the descriptor leads, so drop the gap above it and
+	   lift it off 0.34em, which at the 2rem mobile title is about 11px. */
+	.section-title-descriptor {
+		margin-top: 0;
+		font-size: 0.45em;
+	}
+
 	.anamika-logo {
 		margin-left: 0;
 	}

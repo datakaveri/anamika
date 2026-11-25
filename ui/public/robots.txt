@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://spider.p3dx.iudx.org.in/sitemap.xml
