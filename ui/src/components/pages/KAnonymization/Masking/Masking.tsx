@@ -5,18 +5,20 @@ import { FormValuesContext, FormControlContext } from "@/components/pages/index"
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
 import { TECHNIQUE_INFO } from "@/components/pages/KAnonymization/techniqueInfo";
 import { useSelector } from "react-redux";
-import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+import { useConfigColumns } from "@/components/pages/KAnonymization/configColumns";
 import { getAvailableColumnsForMasking } from "@/utils/getAvailableColumns";
 import { getLocalDatasetPreviewRows } from "@/store/localDataset/localDatasetSlice";
 import { CharacterSelector } from "./CharacterSelector";
 import { getIncompleteMaskingColumns } from "@/utils/maskingValidation";
 import { getDefaultMaskingMode } from "@/utils/maskingDefaults";
+import { fieldKey } from "@/utils/fieldKey";
+import { valuesAtPath } from "@/utils/nestedJson";
 import "./Masking.scss";
 
 export const Masking = () => {
 	const values = useContext(FormValuesContext);
 	const form = useContext(FormControlContext);
-	const datasetColumns = useSelector(getDatasetColumns);
+	const datasetColumns = useConfigColumns();
 	const localDatasetPreviewRows = useSelector(getLocalDatasetPreviewRows);
 	const availableColumns = getAvailableColumnsForMasking(datasetColumns, values, values.data_type);
 	const checkboxData = availableColumns.map((col) => ({ label: col, value: col }));
@@ -24,13 +26,15 @@ export const Masking = () => {
 
 	const getSampleValues = (column: string): string[] => {
 		if (localDatasetPreviewRows.length === 0) return [];
+		// valuesAtPath: a nested JSON column is a path into each record.
 		return Array.from(
-			new Set(localDatasetPreviewRows.map((row: Record<string, unknown>) => row[column]))
+			new Set(valuesAtPath(localDatasetPreviewRows as Record<string, unknown>[], column))
 		).map((v) => String(v ?? ""));
 	};
 
 	const base = `${values.data_type}.masking_params`;
-	const change = (column: string, field: string, value: unknown) => form.change(`${base}.${column}.${field}`, value);
+	const change = (column: string, field: string, value: unknown) =>
+		form.change(`${base}.${fieldKey(column)}.${field}`, value);
 
 	// Selecting a column to mask does nothing on its own — the pipeline needs to
 	// know WHICH characters. Flag columns that would pass through unchanged.
@@ -84,7 +88,7 @@ export const Masking = () => {
 				<Box sx={{ mt: 3 }}>
 					{selectedMaskingColumns.map((column: string) => {
 						const sampleValues = getSampleValues(column);
-						const maskingParams = values[values.data_type]?.masking_params?.[column] || {};
+						const maskingParams = values[values.data_type]?.masking_params?.[fieldKey(column)] || {};
 						const selectedIndices = Array.isArray(maskingParams.characters_to_mask)
 							? maskingParams.characters_to_mask
 							: [];

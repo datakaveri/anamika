@@ -1,5 +1,6 @@
 import { useContext } from "react";
 import { useSelector } from "react-redux";
+import { valuesAtPath } from "@/utils/nestedJson";
 import { Box, Chip, Typography } from "@mui/material";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import { FormValuesContext } from "@/components/pages";
@@ -185,16 +186,18 @@ const TechniquePreview = ({ operation }: TechniquePreviewProps) => {
 
 	if (!columns.length || !sampleRows.length) return null;
 
-	const sampleRow = sampleRows.find((r) =>
-		columns.some((col) => {
-			const v = String(r[col] ?? "").trim();
-			return v.length > 0;
-		})
-	) ?? sampleRows[0];
+	// A nested JSON column is a path into the record, so read through it; for a
+	// CSV column this is just r[col].
+	const cell = (r: Record<string, unknown>, col: string) => {
+		const found = valuesAtPath([r], col).find((v) => v !== null && v !== undefined && String(v).trim());
+		return String(found ?? "").trim();
+	};
+
+	const sampleRow = sampleRows.find((r) => columns.some((col) => cell(r, col).length > 0)) ?? sampleRows[0];
 
 	const pairs = columns
 		.map((col) => {
-			const raw = String(sampleRow[col] ?? "").trim();
+			const raw = cell(sampleRow, col);
 			if (!raw) return null;
 			return { col, raw, transformed: applyTechnique(col, raw, operation) };
 		})

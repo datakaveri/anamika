@@ -1,3 +1,4 @@
+import { fieldKey } from "@/utils/fieldKey";
 import {
 	type RegexPattern,
 	type RegexLength,
@@ -70,7 +71,8 @@ export const transformMaskingForConfig = (
 	regex_patterns?: MaskingRegexPattern[];
 }> => {
 	return selectedMaskingColumns.map((column) => {
-		const params = maskingParams[column] || {};
+		// Keyed by fieldKey: identical to the column for ordinary names.
+		const params = maskingParams[fieldKey(column)] || maskingParams[column] || {};
 		const maskingChar = params.masking_char || "*";
 
 		const result: {

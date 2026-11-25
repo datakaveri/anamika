@@ -822,10 +822,20 @@ const LocalDataSelector = () => {
 		// final-form splits those paths on ".", so a surviving dot writes to a
 		// nested object while `values[data_type]` reads a flat key — the write and
 		// the read stop agreeing and no selection ever sticks. Hence: strip the
-		// image extensions too, and flatten anything left over.
-		const datasetNameWithoutExt = fileName
+		// image extensions too, and flatten anything left over — brackets and
+		// quotes are path syntax to final-form as well.
+		//
+		// A segment that parses as a number is an ARRAY index to final-form, and
+		// writing one onto the (object) form values throws "Cannot set a numeric
+		// property on an object". Android names camera photos by timestamp
+		// (1728301234567.jpg), so "Take photo" hit this on every capture; a file
+		// called 2024.csv does too. Prefix such names so the key is never numeric.
+		const strippedName = fileName
 			.replace(/\.(csv|xlsx?|json|dcm|png|jpe?g|bmp|tiff?|webp|tar)$/i, "")
-			.replace(/\./g, "_");
+			.replace(/[.[\]'"]/g, "_");
+		const datasetNameWithoutExt = isNaN(Number(strippedName))
+			? strippedName
+			: `dataset_${strippedName}`;
 		// Keep original extension in the stored filename (matters for blob upload)
 		const normalizedFileName = fileName.includes(".")
 			? fileName

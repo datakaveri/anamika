@@ -20,6 +20,8 @@ export type RunBlockerId =
 	| "image-config-invalid"
 	| "k-missing"
 	| "suppression-limit-missing"
+	| "nested-submit-disabled"
+	| "sheet-join-key-missing"
 	/**
 	 * One per problem found, so the suffix carries the query index and the field.
 	 *

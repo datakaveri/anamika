@@ -4,13 +4,12 @@ import { useContext } from "react";
 import { FormValuesContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
 import { TECHNIQUE_INFO } from "@/components/pages/KAnonymization/techniqueInfo";
-import { useSelector } from "react-redux";
-import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+import { useConfigColumns } from "@/components/pages/KAnonymization/configColumns";
 import { getAvailableColumnsForSuppression } from "@/utils/getAvailableColumns";
 
 export const Suppression = () => {
 	const values = useContext(FormValuesContext);
-	const datasetColumns = useSelector(getDatasetColumns);
+	const datasetColumns = useConfigColumns();
 	const checkboxData: CheckboxData[] = [];
 
 	// Suppression used to offer the whole dataset, which made it the one panel

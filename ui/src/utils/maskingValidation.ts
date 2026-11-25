@@ -1,3 +1,4 @@
+import { fieldKey } from "@/utils/fieldKey";
 import {
 	patternToRegex,
 	type RegexPattern,
@@ -32,7 +33,7 @@ export function getIncompleteMaskingColumns(
 
 	return columns.filter((column: unknown): column is string => {
 		if (typeof column !== "string") return false;
-		const columnParams = params?.[column] ?? {};
+		const columnParams = params?.[fieldKey(column)] ?? {};
 
 		const characterCount = Array.isArray(columnParams.characters_to_mask)
 			? columnParams.characters_to_mask.length

@@ -99,6 +99,7 @@ export const getAvailableColumnsForFreeTextAnonymization = availableFor(
 	"free_text_anonymization"
 );
 
+
 /**
  * The ARX/SKALD sensitive attribute.
  *

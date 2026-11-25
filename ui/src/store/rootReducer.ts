@@ -23,6 +23,7 @@ import privacyAssistantReducer from "./privacyAssistant/privacyAssistantSlice";
 import directUploadReducer from "./directUpload/directUploadSlice";
 import fleetReducer from "./fleet/fleetSlice";
 import jobsReducer from "./jobs/jobsSlice";
+import nestedConfigReducer from "./nestedConfig/nestedConfigSlice";
 
 const rootReducer = combineReducers({
 	counter: counterReducer,
@@ -49,6 +50,7 @@ const rootReducer = combineReducers({
 	directUpload: directUploadReducer,
 	fleet: fleetReducer,
 	jobs: jobsReducer,
+	nestedConfig: nestedConfigReducer,
 });
 
 export default rootReducer;

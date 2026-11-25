@@ -6,6 +6,7 @@ import { useContext, useEffect, useState } from "react";
 import { convertStringsToNumbers } from "@/utils/convertStringsToNumbers";
 import { normalizeDpBlock } from "@/utils/dpConfig";
 import { deepMerge } from "@/utils/deepMerge";
+import { fieldKey } from "@/utils/fieldKey";
 import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch } from "@/store/store";
 import { updateFormValues } from "@/store/pipeline/pipelineSlice";
@@ -19,7 +20,8 @@ import {
 	getIncompleteMaskingColumns,
 	describeMaskingIssue,
 } from "@/utils/maskingValidation";
-import { getRunBlockers } from "@/utils/runValidation";
+import { getRunBlockers, type RunBlocker } from "@/utils/runValidation";
+import { buildNestedSkaldConfig } from "@/utils/nestedJson";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ReplayIcon from "@mui/icons-material/Replay";
@@ -49,9 +51,18 @@ import { getDatasetColumnTypes } from "@/store/datasetColumnTypes/datasetColumnT
  */
 interface SummaryProps {
 	onPrevious?: () => void;
+	/**
+	 * Set for a nested JSON dataset: every path in it. The config is then SKALD's
+	 * `nested_json` section, built by buildNestedSkaldConfig from the same
+	 * technique fields, with the paths no technique names released via `keep`.
+	 * Passed by the page, which already knows, rather than re-derived here.
+	 */
+	nestedPaths?: string[];
+	/** Run blockers only the calling page knows about, shown with the others. */
+	extraBlockers?: RunBlocker[];
 }
 
-const Summary = ({ onPrevious }: SummaryProps = {}) => {
+const Summary = ({ onPrevious, nestedPaths, extraBlockers = [] }: SummaryProps = {}) => {
 	const values = useContext(FormValuesContext);
 	const form = useContext(FormControlContext);
 	const datasetColumns = useSelector(getDatasetColumns);
@@ -223,7 +234,8 @@ const Summary = ({ onPrevious }: SummaryProps = {}) => {
 			const encryptParams = finalOutput[values.data_type]?.encrypt_params || {};
 			finalOutput[values.data_type].encrypt = encryptColumns.map((col: string) => ({
 				[col]: {
-					format_preserving: encryptParams[col]?.format_preserving ?? false,
+					format_preserving:
+						(encryptParams[fieldKey(col)] ?? encryptParams[col])?.format_preserving ?? false,
 				},
 			}));
 			delete finalOutput[values.data_type].encrypt_params;
@@ -263,7 +275,9 @@ const Summary = ({ onPrevious }: SummaryProps = {}) => {
 		};
 	}
 
-	const mergedValues = deepMerge(finalOutput, initialValues);
+	const mergedValues = nestedPaths
+		? buildNestedSkaldConfig(values, fieldKey, transformMaskingForConfig, nestedPaths)
+		: deepMerge(finalOutput, initialValues);
 
 	const dispatch = useDispatch<AppDispatch>();
 
@@ -284,6 +298,7 @@ const Summary = ({ onPrevious }: SummaryProps = {}) => {
 	// itself through skald_image rather than through `operations`.
 	const runBlockers = [
 		...getRunBlockers(values, datasetFormat, columnTypes),
+		...extraBlockers,
 		...(sheetJoinPlan.problem
 			? [{ id: "sheet-join-key-missing" as const, field: "Join key", message: sheetJoinPlan.problem }]
 			: []),

@@ -56,12 +56,29 @@ import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import DicomViewer from "@/components/ReusableComponents/DicomViewer/DicomViewer";
 import ImagePreview from "@/components/ReusableComponents/ImagePreview/ImagePreview";
 import { readDicom } from "@/utils/dicom";
-import type { DataSet as DicomDataSet } from "dicom-parser";
 import { localFileRef } from "@/store/localDataset/localFileRef";
 import {
+	getLocalDatasetFolder,
 	getLocalDatasetFormat,
 	getLocalDatasetPreviewRows,
 } from "@/store/localDataset/localDatasetSlice";
+import { hasNestedValues } from "@/utils/nestedJson";
+import NestedSuggestDialog from "./NestedJson/NestedSuggestDialog";
+import NestedAssistantNotes from "./NestedJson/NestedAssistantNotes";
+import { ConfigColumnsContext } from "./configColumns";
+import {
+	NESTED_TECHNIQUES,
+	buildNestedSample,
+	currentNestedActions,
+	leafPaths,
+	nestedResultToForm,
+	type NestedTechnique,
+} from "@/utils/nestedJson";
+import { fieldKey } from "@/utils/fieldKey";
+import { nested_suggest } from "@/environments/environments";
+import { nestedDatasetKey, selectNestedConfig } from "@/store/nestedConfig/nestedConfigSlice";
+import type { NestedSuggestResult } from "@/types/nestedConfigTypes";
+import type { DataSet as DicomDataSet } from "dicom-parser";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 import {
 	findDoubleAssignedColumns,
@@ -163,6 +180,49 @@ const KAnonymization = () => {
 	const previewRows = useSelector(getLocalDatasetPreviewRows);
 	const isDicom = datasetFormat === "dicom";
 	const isImage = datasetFormat === "image";
+	// Nested JSON is configured with the same panels as a CSV, with paths for
+	// columns (`[].citizen_details.phone`), and runs SKALD's nested_json mode.
+	// Flattening it to columns sent every nested object as "[object Object]".
+	// Not for folders yet: the enclave combines a JSON folder's files before SKALD
+	// sees them, so paths read from the one sample file would not match.
+	const datasetFolder = useSelector(getLocalDatasetFolder);
+
+
+	const isNestedJson =
+		datasetFormat === "json" && !datasetFolder && hasNestedValues(previewRows as unknown[]);
+	const [nestedAssistantOpen, setNestedAssistantOpen] = useState(false);
+	const nestedState = useSelector(selectNestedConfig);
+
+	/**
+	 * The paths the panels offer, read from exactly the sample the assistant
+	 * would be sent, so a manually configured path is spelled the way the
+	 * suggestion and the enclave spell it. Computed here rather than asked of the
+	 * LLM service, so Manual Config works when that service is down.
+	 */
+	const [nestedPaths, setNestedPaths] = useState<string[] | null>(null);
+	useEffect(() => {
+		if (!isNestedJson) return;
+		const file = localFileRef.file;
+		let cancelled = false;
+		const fromPreview = () => leafPaths(previewRows as unknown[]);
+		(async () => {
+			let paths: string[];
+			try {
+				if (!file) throw new Error("no file");
+				const sample = await buildNestedSample(file, nested_suggest.sampleBytes, nested_suggest.sampleRecords);
+				paths = leafPaths(JSON.parse(await sample.file.text()));
+			} catch {
+				// Too large an object to sample, or no file in this browser: the
+				// preview rows are the records, so their paths are the same.
+				paths = fromPreview();
+			}
+			if (!cancelled) setNestedPaths(paths);
+		})();
+		return () => {
+			cancelled = true;
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [isNestedJson]);
 	const [dicomInputImage, setDicomInputImage] = useState<string | null>(null);
 	const [dicomInputDataSet, setDicomInputDataSet] = useState<DicomDataSet | null>(null);
 	// Opens on the most sensitive tier rather than on nothing: the page's first
@@ -228,7 +288,9 @@ const KAnonymization = () => {
 	// information in prose, which is the same judgement that puts a column in the
 	// suppress list.
 	const highSensitivityColumns = [...suppressColumns, ...freeTextColumns];
-	const quasiIdentifierColumns: string[] = values?.[dataType]?.quasi_identifiers ?? [];
+	// Nested JSON has no quasi-identifiers: there is no k-anonymity in SKALD's
+	// nested mode, so its Indirectly Sensitive card is not shown at all.
+	const quasiIdentifierColumns: string[] = isNestedJson ? [] : values?.[dataType]?.quasi_identifiers ?? [];
 
 	// Everything the configuration never names is passed through untouched, and
 	// that is worth stating: a column missing from every technique reads as an
@@ -238,7 +300,9 @@ const KAnonymization = () => {
 		...moderateSensitivityColumns,
 		...quasiIdentifierColumns,
 	]);
-	const untouchedColumns = datasetColumns.filter((col) => !touchedColumns.has(col));
+	const untouchedColumns = (isNestedJson ? nestedPaths ?? [] : datasetColumns).filter(
+		(col) => !touchedColumns.has(col)
+	);
 
 	/**
 	 * The same checks the Run button enforces, attributed to the card that owns
@@ -269,11 +333,13 @@ const KAnonymization = () => {
 		);
 	}
 
+	// A nested JSON dataset is configured by field path, not by column.
+	const tierUnit = isNestedJson ? "Fields" : "Columns";
 	const SENSITIVITY_TIERS = [
 		{
 			key: "high" as const,
 			issues: tierIssues.high,
-			label: "Highly Sensitive Columns",
+			label: `Highly Sensitive ${tierUnit}`,
 			description: "Detected for removal from the dataset or free-text redaction",
 			color: tierAccent("high", isDark),
 			background: tierBg("high", isDark),
@@ -286,7 +352,7 @@ const KAnonymization = () => {
 		{
 			key: "moderate" as const,
 			issues: tierIssues.moderate,
-			label: "Moderately Sensitive Columns",
+			label: `Moderately Sensitive ${tierUnit}`,
 			description: "Detected for hashing, encryption, masking & tokenisation",
 			color: tierAccent("moderate", isDark),
 			background: tierBg("moderate", isDark),
@@ -302,7 +368,7 @@ const KAnonymization = () => {
 		{
 			key: "indirect" as const,
 			issues: tierIssues.indirect,
-			label: "Indirectly Sensitive Columns",
+			label: `Indirectly Sensitive ${tierUnit}`,
 			description: "Quasi-identifiers, generalised for K-anonymisation",
 			color: tierAccent("indirect", isDark),
 			background: tierBg("indirect", isDark),
@@ -312,7 +378,7 @@ const KAnonymization = () => {
 		{
 			key: "insensitive" as const,
 			issues: [] as string[],
-			label: "Insensitive Columns",
+			label: `Insensitive ${tierUnit}`,
 			description: "Released unchanged — no technique applies",
 			color: tierAccent("insensitive", isDark),
 			background: tierBg("insensitive", isDark),
@@ -885,6 +951,7 @@ const toArray = (value: unknown): string[] => {
 				if ((DICOM_TECHNIQUES as readonly string[]).includes(operation)) {
 					form.change(`${dataType}.${operation}`, []);
 				}
+				// Nested JSON's own techniques, and the settings maps that go with them.
 				break;
 		}
 	};
@@ -1079,14 +1146,67 @@ const toArray = (value: unknown): string[] => {
 		);
 	}
 
+	// ── Nested JSON: the same page, with paths for columns ──────────────────────
+	const nestedOps: string[] = Array.isArray(values?.operations) ? values.operations : [];
+	const nestedCurrent = currentNestedActions(values?.[dataType], nestedOps);
+	const nestedFile = localFileRef.file;
+	const nestedResult =
+		isNestedJson && nestedFile && nestedState.datasetKey === nestedDatasetKey(nestedFile)
+			? nestedState.result
+			: null;
+	const unusedNested = NESTED_TECHNIQUES.filter((t) => !nestedOps.includes(t));
+	const nestedBlockers: RunBlocker[] =
+		isNestedJson && !nested_suggest.submitEnabled
+			? [
+					{
+						id: "nested-submit-disabled",
+						field: "Nested JSON",
+						message:
+							"Running nested JSON jobs in the secure environment is switched off (VITE_NESTED_SUBMIT_ENABLED=false).",
+					},
+			  ]
+			: [];
+	const NESTED_CHIP_LABEL: Record<NestedTechnique, string> = {
+		suppress: "Suppression",
+		hashing_with_salt: "Hashing",
+		masking: "Masking",
+		tokenization: "Tokenization",
+		charcloak: "Charcloak",
+		encrypt: "Encryption",
+	};
+
+	/**
+	 * The nested suggestion, written into the panels. Every nested technique
+	 * field is replaced, not merged: a field the new suggestion leaves out must
+	 * not keep a technique from an earlier run or an earlier manual edit.
+	 */
+	const applyNestedSuggestion = (result: NestedSuggestResult) => {
+		if (!dataType) return;
+		const seed = nestedResultToForm(result.review, fieldKey);
+		NESTED_TECHNIQUES.forEach((t) => form.change(`${dataType}.${t}`, seed.slice[t] ?? []));
+		["masking_params", "encrypt_params"].forEach((m) =>
+			form.change(`${dataType}.${m}`, seed.slice[m] ?? {})
+		);
+		form.change("operations", seed.operations);
+		setNestedAssistantOpen(false);
+		// A fresh suggestion opens on what it removes, not on whichever card was
+		// last picked during an earlier manual pass.
+		setActiveSensitivityTier("high");
+		showReview();
+	};
+
 	return (
-		<>
+		<ConfigColumnsContext.Provider value={isNestedJson ? nestedPaths ?? [] : null}>
 			<CardHeader
 				title={"Anonymization"}
 				subheader={
 					configStage === "choose"
-						? "Choose how to configure this dataset"
-						: "Review and adjust the configuration"
+						? isNestedJson
+							? "Choose how to configure this nested JSON dataset"
+							: "Choose how to configure this dataset"
+						: isNestedJson
+							? "Review and adjust the configuration. Fields are addressed by path, so the same key can be treated differently in different places."
+							: "Review and adjust the configuration"
 				}
 			/>
 
@@ -1096,8 +1216,8 @@ const toArray = (value: unknown): string[] => {
 				   boxes below sit in a plain div. */
 				<div>
 					<ConfigEntryButtons
-						onOpenAssistant={() => setAssistantOpen(true)}
-						onOpenManual={() => setManualConfigOpen(true)}
+						onOpenAssistant={() => (isNestedJson ? setNestedAssistantOpen(true) : setAssistantOpen(true))}
+						onOpenManual={() => (isNestedJson ? showReview() : setManualConfigOpen(true))}
 					/>
 
 					<Box sx={{ mt: 3, display: "flex", gap: 2, flexWrap: "wrap" }}>
@@ -1115,7 +1235,16 @@ const toArray = (value: unknown): string[] => {
 				</div>
 			)}
 
-			{PRIVACY_ASSISTANT_ENABLED && (
+			{isNestedJson && (
+				<NestedSuggestDialog
+					open={nestedAssistantOpen}
+					onClose={() => setNestedAssistantOpen(false)}
+					datasetName={dataType ?? ""}
+					onApply={applyNestedSuggestion}
+				/>
+			)}
+
+			{PRIVACY_ASSISTANT_ENABLED && !isNestedJson && (
 				<PrivacyAssistantModal
 					open={assistantOpen}
 					onClose={() => setAssistantOpen(false)}
@@ -1140,7 +1269,7 @@ const toArray = (value: unknown): string[] => {
 			 * Reachable only by deleting every technique on the review page — the
 			 * chooser is where an unconfigured dataset lives.
 			 */}
-			{configStage === "review" && !hasConfiguredOperations && (
+			{configStage === "review" && !hasConfiguredOperations && !isNestedJson && (
 				<Box sx={{ mx: 2, my: 3 }}>
 					<Alert severity="warning" icon={<AutoFixHighIcon />}>
 						<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
@@ -1181,6 +1310,8 @@ const toArray = (value: unknown): string[] => {
 				<>
 					<br />
 
+					{nestedResult && <NestedAssistantNotes result={nestedResult} current={nestedCurrent} />}
+
 					{/*
 					 * Sensitivity summary, same red/orange/yellow gradient the Privacy
 					 * Assistant uses for its own suggestions. Clicking a box swaps in
@@ -1193,7 +1324,7 @@ const toArray = (value: unknown): string[] => {
 					 */}
 					<div>
 						<Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
-							{SENSITIVITY_TIERS.map((tier) => {
+							{SENSITIVITY_TIERS.filter((tier) => !(isNestedJson && tier.key === "indirect")).map((tier) => {
 								const isActive = activeSensitivityTier === tier.key;
 								return (
 									<Box
@@ -1274,6 +1405,31 @@ const toArray = (value: unknown): string[] => {
 					</div>
 
 					{/*
+					 * Nested JSON has no Manual Config dialog: its techniques are added
+					 * here, the way the DICOM page does it. Every field starts released
+					 * (Insensitive), as on the CSV page.
+					 */}
+					{isNestedJson && unusedNested.length > 0 && (
+						<Box sx={{ mt: 2 }}>
+							<Typography variant="caption" color="text.secondary" fontWeight={600} display="block">
+								Add a technique
+							</Typography>
+							<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mt: 0.75 }}>
+								{unusedNested.map((t) => (
+									<Chip
+										key={t}
+										label={NESTED_CHIP_LABEL[t]}
+										size="small"
+										variant="outlined"
+										icon={<AddIcon sx={{ fontSize: 16 }} />}
+										onClick={() => handleAddTechnique(t)}
+									/>
+								))}
+							</Box>
+						</Box>
+					)}
+
+					{/*
 					 * No box selected means no filter: every configured technique is
 					 * on the page at once.
 					 *
@@ -1333,7 +1489,7 @@ const toArray = (value: unknown): string[] => {
 						</>
 					)}
 
-					{showTier("indirect") &&
+					{showTier("indirect") && !isNestedJson &&
 						(isSKALDSelected ? (
 							<TechniqueSection operation="SKALD" onDelete={handleDeleteTechnique}><SKALD /></TechniqueSection>
 						) : (
@@ -1349,8 +1505,10 @@ const toArray = (value: unknown): string[] => {
 					{tierPicked("insensitive") && (
 						<Alert severity="info" sx={{ mx: 2, my: 2 }}>
 							{untouchedColumns.length
-								? `These ${untouchedColumns.length} columns carry no technique and are released exactly as they arrived: ${untouchedColumns.join(", ")}.`
+								? `These ${untouchedColumns.length} ${isNestedJson ? "fields" : "columns"} carry no technique and are released exactly as they arrived: ${untouchedColumns.join(", ")}.`
 								: "Every column in this dataset has a technique assigned — nothing is released unchanged."}
+							{isNestedJson &&
+								" A field that appears only in records beyond the analysed sample is not on this page, so it is removed rather than released."}
 						</Alert>
 					)}
 
@@ -1358,10 +1516,14 @@ const toArray = (value: unknown): string[] => {
 
 					{/* Previous returns to the chooser, so the assistant or Manual Config
 					    can be re-run without leaving the step. */}
-					<Summary onPrevious={() => setConfigStage("choose")} />
+					<Summary
+						onPrevious={() => setConfigStage("choose")}
+						nestedPaths={isNestedJson ? nestedPaths ?? [] : undefined}
+						extraBlockers={nestedBlockers}
+					/>
 				</>
 			)}
-		</>
+		</ConfigColumnsContext.Provider>
 	);
 };
 
