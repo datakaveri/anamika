@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import io
 import json
 import logging
 import logging.handlers
@@ -25,6 +26,7 @@ from image_deidentification.deidentification import (
     detect_human_mask,
     detect_plate_boxes,
     detect_watermark_regions,
+    encode_with_geo_exif,
     extract_geo_exif,
     map_human_mask_to_original,
     map_plate_detections_to_original,
@@ -34,7 +36,7 @@ from image_deidentification.deidentification import (
     redact_plate_boxes,
     redact_watermark_regions,
     resize_for_quality,
-    save_with_geo_exif,
+    save_with_geo_exif,  # noqa: F401 -- kept importable from here
 )
 
 # Relative paths (config, weights, input/output dirs) resolve against the working
@@ -450,21 +452,32 @@ def run_detections(
     return detections, timings, parallel_mode
 
 
-def process_image(
-    source_path: Path,
-    output_path: Path,
+class ImageDecodeError(ValueError):
+    """The bytes are not an image OpenCV can decode."""
+
+
+def anonymize_image_bytes(
+    data: bytes,
+    suffix: str,
     models: tuple[Any, Any, Any, Any],
     settings: dict[str, Any],
-) -> dict[str, Any]:
-    processing_started = time.perf_counter()
-    image_size_bytes = source_path.stat().st_size
-    yolo_model, deeplab_model, deeplab_device, ocr_reader = models
-    original_image = cv2.imread(str(source_path), cv2.IMREAD_COLOR)
+) -> tuple[bytes, dict[str, Any]]:
+    """Detect, redact, resize and re-encode one image held in memory.
+
+    The single implementation behind both the CLI (process_image, which adds the
+    file read/write) and single_file.process_file (a Ray actor calling it per
+    file with models it keeps loaded). Touches no file. `suffix` (".jpg",
+    ".png", ...) picks the output format. Returns (encoded bytes, info), where
+    info has the image size, detection counts, quality, timings and parallel
+    mode; it never holds plate text beyond `plate_text`, which the CLI already
+    writes to its CSV and process_file leaves out of its audit.
+    """
+    original_image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
     if original_image is None:
-        raise ValueError(f"Could not read image: {source_path}")
+        raise ImageDecodeError("Could not read image")
 
     exif_started = time.perf_counter()
-    geo_exif = extract_geo_exif(source_path) if settings["exif_strip"] else None
+    geo_exif = extract_geo_exif(io.BytesIO(data)) if settings["exif_strip"] else None
     exif_extracted = time.perf_counter() - exif_started
 
     initial_height, initial_width = original_image.shape[:2]
@@ -522,26 +535,53 @@ def process_image(
         quality, quality_score = "UNCHANGED", None
 
     started = time.perf_counter()
-    save_with_geo_exif(redacted_image, output_path, settings["exif_strip"], geo_exif)
+    encoded = encode_with_geo_exif(redacted_image, suffix, settings["exif_strip"], geo_exif)
     timings["save_seconds"] = time.perf_counter() - started
     timings["exif_extract_seconds"] = exif_extracted
-    with output_path.open("rb") as output_file:
-        output_sha256 = hashlib.sha256(output_file.read()).hexdigest()
+    info = {
+        "image_width_px": initial_width,
+        "image_height_px": initial_height,
+        "quality": quality,
+        "quality_score": quality_score,
+        "parallel_mode": parallel_mode,
+        "detections": detections,
+        "timings": timings,
+    }
+    return encoded, info
 
+
+def process_image(
+    source_path: Path,
+    output_path: Path,
+    models: tuple[Any, Any, Any, Any],
+    settings: dict[str, Any],
+) -> dict[str, Any]:
+    processing_started = time.perf_counter()
+    image_size_bytes = source_path.stat().st_size
+    data = source_path.read_bytes()
+    try:
+        encoded, info = anonymize_image_bytes(data, output_path.suffix, models, settings)
+    except ImageDecodeError:
+        raise ValueError(f"Could not read image: {source_path}") from None
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_bytes(encoded)
+    output_sha256 = hashlib.sha256(encoded).hexdigest()
+
+    detections = info["detections"]
     plate_text = " | ".join(
         detection.text for detection in detections.get("plates", []) if detection.text
     )
     return {
         "image_name": str(source_path),
-        "image_width_px": initial_width,
-        "image_height_px": initial_height,
+        "image_width_px": info["image_width_px"],
+        "image_height_px": info["image_height_px"],
         "image_size_bytes": image_size_bytes,
         "image_size_mb": image_size_bytes / (1024 * 1024),
         "processing_time_seconds": time.perf_counter() - processing_started,
         "plate_text": plate_text,
-        "quality": quality,
-        "quality_score": quality_score,
-        "parallel_mode": parallel_mode,
+        "quality": info["quality"],
+        "quality_score": info["quality_score"],
+        "parallel_mode": info["parallel_mode"],
         "plate_detection_count": len(detections.get("plates", [])),
         "human_detection_count": (
             int(np.count_nonzero(detections.get("human_mask", 0) > 0))
@@ -550,7 +590,7 @@ def process_image(
         ),
         "watermark_detection_count": len(detections.get("watermarks", [])),
         "output_sha256": output_sha256,
-        **timings,
+        **info["timings"],
     }
 
 
