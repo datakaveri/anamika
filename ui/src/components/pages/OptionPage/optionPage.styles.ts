@@ -9,16 +9,15 @@ export const choiceGridSx = {
 	maxWidth: 1180,
 } as const;
 
-export const choiceBoxSx = (isDark: boolean, accent: string) =>
+/**
+ * The card surface of the wizard pages (fill, border, radius, shadow), on its
+ * own so pages outside the wizard (e.g. /dev/ocr) can put their panels on the
+ * same surface instead of MUI's default Paper. `background` is the shorthand on
+ * purpose: it also clears the white elevation overlay MUI paints on a dark Paper.
+ */
+export const panelSurfaceSx = (isDark: boolean) =>
 	({
-		position: "relative",
-		overflow: "hidden",
-		flex: "1 1 460px",
-		maxWidth: 520,
-		display: "flex",
-		flexDirection: "column",
 		borderRadius: "20px",
-		padding: "40px 36px",
 		background: isDark
 			? "linear-gradient(160deg, #121926, #0e1420)"
 			: "rgba(255, 255, 255, 0.92)",
@@ -28,6 +27,18 @@ export const choiceBoxSx = (isDark: boolean, accent: string) =>
 		boxShadow: isDark
 			? "0 12px 30px rgba(0,0,0,0.4)"
 			: "0 12px 30px rgba(15, 23, 42, 0.10)",
+	}) as const;
+
+export const choiceBoxSx = (isDark: boolean, accent: string) =>
+	({
+		position: "relative",
+		overflow: "hidden",
+		flex: "1 1 460px",
+		maxWidth: 520,
+		display: "flex",
+		flexDirection: "column",
+		...panelSurfaceSx(isDark),
+		padding: "40px 36px",
 		transition: "transform 0.25s ease, box-shadow 0.25s ease",
 		// A soft blurred spot of the card's own accent colour tucked in the
 		// corner — negative z-index keeps it pinned behind the icon/copy

@@ -12,6 +12,7 @@ import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
 import Divider from "@mui/material/Divider";
 import Typography from "@mui/material/Typography";
+import { Chip } from "@mui/material";
 import Drawer from "@mui/material/Drawer";
 import List from "@mui/material/List";
 import ListItemButton from "@mui/material/ListItemButton";
@@ -43,7 +44,9 @@ import {
 	Explore as ExploreIcon,
 	MenuBook as MenuBookIcon,
 	Download as DownloadIcon,
+	DocumentScanner as DocumentScannerIcon,
 } from "@mui/icons-material";
+import { useDevMode } from "@/utils/devMode";
 import JWTManagement from "@/components/ReusableComponents/JWTManagement/JWTManagement";
 import ReportIssueDialog from "@/components/ReusableComponents/ReportIssue/ReportIssueDialog";
 import cdpgLogo from "@/assets/images/CDPG.png";
@@ -70,6 +73,8 @@ function Navbar() {
 	// holds no token — keep Login offered so a real session can still be started
 	// when a TEE run is needed.
 	const isDevMock = useSelector(selectIsDevMock);
+	// Settings → Developer mode adds the Document OCR entry.
+	const devMode = useDevMode();
 	const [isDark, setIsDark] = useState(localStorage.getItem("ui-theme-mode") === "dark");
 	const [jwtDialogOpen, setJwtDialogOpen] = useState(false);
 	const [reportDialogOpen, setReportDialogOpen] = useState(false);
@@ -250,6 +255,9 @@ const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
 			onClick: () => {},
 			disabled: true,
 		},
+		...(devMode
+			? [{ label: "Document OCR", icon: <DocumentScannerIcon fontSize="small" />, onClick: () => navigate("/dev/ocr") }]
+			: []),
 	];
 
 	return (
@@ -319,6 +327,12 @@ const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
 									</Button>
 								</span>
 							</Tooltip>
+							{devMode && (
+								<Button color="inherit" onClick={() => navigate("/dev/ocr")} className="navbar-nav-button">
+									OCR
+									<Chip label="DEV" size="small" color="secondary" sx={{ ml: 0.75, height: 18, fontSize: 10 }} />
+								</Button>
+							)}
 						</Box>
 
 						<Box className="navbar-actions">

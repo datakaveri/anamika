@@ -58,6 +58,19 @@ export default defineConfig({
 				// Plain http to a bare IP — there is no TLS to verify.
 				secure: false,
 			},
+			// Document OCR (developer mode, /dev/ocr) → ocr-redact-ui on the
+			// OCRPipeline VM. Same-origin proxy because the service is plain http
+			// with no CORS headers. Dev server only: a deployed build needs
+			// VITE_OCR_URL pointing at an https endpoint (see OCR_URL).
+			"/ocr-api": {
+				target: process.env.OCR_PROXY_TARGET || "http://52.140.216.64:8090",
+				changeOrigin: true,
+				secure: false,
+				rewrite: (p) => p.replace(/^\/ocr-api/, ""),
+				// A multi-page scan can take minutes; the service answers only when done.
+				timeout: 30 * 60 * 1000,
+				proxyTimeout: 30 * 60 * 1000,
+			},
 		},
 	},
 	build: {

@@ -4,6 +4,7 @@ import Navbar from "@/components/ReusableComponents/Navbar/Navbar";
 import InferenceVisualizer from "@/pages/InferenceVisualizer";
 import SpiderOverview from "@/pages/SpiderOverview";
 import Publications from "@/pages/Publications";
+import DevOcrPage from "@/pages/DevOcr/DevOcrPage";
 import { Navigate } from "react-router-dom";
 import { PRIVACY_ASSISTANT_ENABLED } from "@/environments/environments";
 import { useDevAttestation } from "@/hooks/useDevAttestation";
@@ -30,6 +31,8 @@ const Router = () => {
 				/>
 				<Route path="/overview" element={<SpiderOverview />} />
 				<Route path="/publications" element={<Publications />} />
+				{/* Developer mode only; the page shows a locked notice otherwise. */}
+				<Route path="/dev/ocr" element={<DevOcrPage />} />
 <Route path="/app" element={<Navigate to="/" replace />} />
 			</Routes>
 		</>

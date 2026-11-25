@@ -117,6 +117,38 @@ export const AUTH_MOCK = import.meta.env.VITE_AUTH_MOCK === "true";
  */
 export const PRIVACY_ASSISTANT_ENABLED =
 	import.meta.env.VITE_PRIVACY_ASSISTANT_ENABLED === "true";
+
+/**
+ * Developer mode (Settings → Developer mode) unlocks pages that are not part of
+ * the product yet, starting with Document OCR (/dev/ocr). The switch asks for a
+ * password whose SHA-256 hex digest is VITE_DEV_MODE_PASSWORD_SHA256; with no
+ * digest set, developer mode cannot be turned on.
+ *
+ * This only hides the page. Anything in the bundle, the digest included, is
+ * readable by whoever loads the site, so it is not access control: the OCR
+ * service has to check its own token before this goes on the deployed site.
+ */
+export const DEV_MODE_PASSWORD_SHA256 = (
+	import.meta.env.VITE_DEV_MODE_PASSWORD_SHA256 || ""
+).toLowerCase();
+
+/**
+ * Document OCR + PII masking service (OCRPipeline VM, ocr-redact-ui on :8090).
+ * The service is plain http with no CORS headers, so a browser cannot call it
+ * directly from an https page.
+ *   - dev: "/ocr-api", the Vite dev-server proxy in vite.config.ts.
+ *   - deployed: the middleware's Caddy route /ocr (added 2026-11-10), which
+ *     forwards to the service over its own https listener, answers CORS for
+ *     the Anamika origins and requires the X-OCR-Key header. The key is not in
+ *     this bundle: the developer enters it in Settings (getOcrKey).
+ * VITE_OCR_URL overrides both.
+ */
+export const OCR_URL = (
+	import.meta.env.VITE_OCR_URL || (import.meta.env.DEV ? "/ocr-api" : `${tee_url.url}/ocr`)
+).replace(/\/$/, "");
+
+/** True when OCR calls go through the middleware, which needs the access key. */
+export const OCR_NEEDS_KEY = !OCR_URL.startsWith("/");
 const MB = 1024 * 1024;
 
 // Direct upload: the whole dataset is chunked and encrypted in the browser, then

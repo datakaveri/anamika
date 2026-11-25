@@ -1,11 +1,16 @@
-import { useMemo, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { useNavigate } from "react-router-dom";
 import {
 	Alert,
 	Box,
 	Button,
 	CardHeader,
 	Chip,
+	Dialog,
+	DialogActions,
+	DialogContent,
+	DialogTitle,
 	Paper,
 	Switch,
 	TextField,
@@ -13,6 +18,8 @@ import {
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import RestoreIcon from "@mui/icons-material/Restore";
+import DocumentScannerIcon from "@mui/icons-material/DocumentScanner";
+import { checkDevPassword, devModeAvailable, getOcrKey, setDevMode, setOcrKey, useDevMode } from "@/utils/devMode";
 import { incrementByAmount, resets } from "@/store/counter/counterSlice";
 import { clearOutput } from "@/store/output/outputSlice";
 import { RootState } from "@/store/store";
@@ -42,6 +49,30 @@ const SettingsPage = () => {
 			return "User";
 		}
 	}, [accessToken]);
+
+	const navigate = useNavigate();
+	const devMode = useDevMode();
+	const [pwOpen, setPwOpen] = useState(false);
+	const [pw, setPw] = useState("");
+	const [pwError, setPwError] = useState(false);
+	const [ocrKey, setOcrKeyInput] = useState(getOcrKey);
+	const [keySaved, setKeySaved] = useState(false);
+
+	const closePw = () => {
+		setPwOpen(false);
+		setPw("");
+		setPwError(false);
+	};
+
+	const submitPw = async (event: FormEvent) => {
+		event.preventDefault();
+		if (await checkDevPassword(pw)) {
+			setDevMode(true);
+			closePw();
+		} else {
+			setPwError(true);
+		}
+	};
 
 	const applyTheme = (nextMode: "light" | "dark") => {
 		setMode(nextMode);
@@ -108,6 +139,99 @@ const SettingsPage = () => {
 					helperText="Locked for now"
 				/>
 			</Paper>
+
+			<Paper sx={{ p: 3, mb: 2 }}>
+				<Typography variant="h6" gutterBottom>
+					Developer mode
+				</Typography>
+				<Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+					Shows tools that are not part of Anamika yet, such as Document OCR. Needs the developer password.
+				</Typography>
+				<Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+					<Typography variant="body2">Off</Typography>
+					<Switch
+						checked={devMode}
+						disabled={!devModeAvailable()}
+						onChange={(event) => (event.target.checked ? setPwOpen(true) : setDevMode(false))}
+						inputProps={{ "aria-label": "Developer mode" }}
+					/>
+					<Typography variant="body2">On</Typography>
+					{devMode && (
+						<Button
+							variant="outlined"
+							size="small"
+							startIcon={<DocumentScannerIcon />}
+							onClick={() => navigate("/dev/ocr")}
+						>
+							Open Document OCR
+						</Button>
+					)}
+				</Box>
+				{devMode && (
+					<Box sx={{ display: "flex", gap: 1, mt: 2, alignItems: "flex-start", flexWrap: "wrap" }}>
+						<TextField
+							size="small"
+							type="password"
+							label="OCR access key"
+							autoComplete="off"
+							value={ocrKey}
+							onChange={(e) => {
+								setOcrKeyInput(e.target.value);
+								setKeySaved(false);
+							}}
+							helperText={
+								keySaved
+									? "Saved in this browser"
+									: "Needed for Document OCR on the deployed site. Kept in this browser only."
+							}
+							sx={{ minWidth: 340 }}
+						/>
+						<Button
+							variant="outlined"
+							onClick={() => {
+								setOcrKey(ocrKey);
+								setKeySaved(true);
+							}}
+						>
+							Save key
+						</Button>
+					</Box>
+				)}
+				{!devModeAvailable() && (
+					<Alert severity="info" sx={{ mt: 1.5 }}>
+						Not configured for this build (VITE_DEV_MODE_PASSWORD_SHA256 is not set).
+					</Alert>
+				)}
+			</Paper>
+
+			<Dialog open={pwOpen} onClose={closePw} maxWidth="xs" fullWidth>
+				<form onSubmit={submitPw}>
+					<DialogTitle>Turn on developer mode</DialogTitle>
+					<DialogContent>
+						<TextField
+							autoFocus
+							fullWidth
+							margin="dense"
+							type="password"
+							label="Developer password"
+							autoComplete="off"
+							value={pw}
+							error={pwError}
+							helperText={pwError ? "Wrong password" : " "}
+							onChange={(e) => {
+								setPw(e.target.value);
+								setPwError(false);
+							}}
+						/>
+					</DialogContent>
+					<DialogActions>
+						<Button onClick={closePw}>Cancel</Button>
+						<Button type="submit" variant="contained" disabled={!pw}>
+							Unlock
+						</Button>
+					</DialogActions>
+				</form>
+			</Dialog>
 
 			<Paper sx={{ p: 3, mb: 2 }}>
 				<Typography variant="h6" gutterBottom>
