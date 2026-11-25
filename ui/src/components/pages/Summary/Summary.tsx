@@ -13,6 +13,7 @@ import { updateFormValues } from "@/store/pipeline/pipelineSlice";
 import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
 import { getLocalDatasetFormat, getLocalDatasetSheets } from "@/store/localDataset/localDatasetSlice";
+import { stripUiOnlySkaldKeys, unknownSkaldKeys } from "@/utils/skaldConfigKeys";
 import { buildSheetJoins } from "@/utils/joinSheets";
 import { resetAttestation } from "@/store/attestationStatus/attestationStatusSlice";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
@@ -282,6 +283,15 @@ const Summary = ({ onPrevious, nestedPaths, extraBlockers = [], prebuiltConfig }
 		};
 	}
 
+	// SKALD (4.0+) refuses data_type-section keys it does not read. The form keeps
+	// UI state there (generalize mirrors quasi_identifiers; *_params were folded into
+	// encrypt / masking above), so drop it now, after every transform that read it.
+	// 2026-11-25: five jobs failed with "Unknown config key: generalize" from the
+	// healthcare_standard / banking_transactions samples. See utils/skaldConfigKeys.ts.
+	if (dataType && finalOutput[dataType] && !activeOps.includes("dp")) {
+		stripUiOnlySkaldKeys(finalOutput[dataType], activeOps.includes("k_anonymize"));
+	}
+
 	const mergedValues = prebuiltConfig
 		? prebuiltConfig
 		: nestedPaths
@@ -305,8 +315,26 @@ const Summary = ({ onPrevious, nestedPaths, extraBlockers = [], prebuiltConfig }
 	// rather than mergedValues, which has defaults merged over the top. The
 	// format decides which rules apply — image de-identification configures
 	// itself through skald_image rather than through `operations`.
+	// Anything SKALD would still refuse blocks the run here, before the upload,
+	// instead of failing in the enclave after it. Never dropped silently: an
+	// unknown key may be a protection the user meant to configure. DP, DICOM and
+	// image jobs are not SKALD configs.
+	const isSkaldConfig =
+		!values.operations?.includes("dp") && datasetFormat !== "dicom" && datasetFormat !== "image";
+	const refusedKeys =
+		isSkaldConfig && dataType ? unknownSkaldKeys((mergedValues as Record<string, unknown>)?.[dataType]) : [];
+
 	const runBlockers = [
 		...(prebuiltConfig ? [] : getRunBlockers(values, datasetFormat, columnTypes)),
+		...(refusedKeys.length
+			? [
+					{
+						id: "skald-unknown-key" as const,
+						field: "Configuration",
+						message: `The configuration has ${refusedKeys.length === 1 ? "a setting" : "settings"} SKALD does not accept (${refusedKeys.join(", ")}), so the job would fail in the secure environment. Remove ${refusedKeys.length === 1 ? "it" : "them"}, or report this if you did not add ${refusedKeys.length === 1 ? "it" : "them"}.`,
+					},
+			  ]
+			: []),
 		...extraBlockers,
 		...(!prebuiltConfig && sheetJoinPlan.problem
 			? [{ id: "sheet-join-key-missing" as const, field: "Join key", message: sheetJoinPlan.problem }]

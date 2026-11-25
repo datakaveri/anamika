@@ -22,6 +22,8 @@ export type RunBlockerId =
 	| "suppression-limit-missing"
 	| "nested-submit-disabled"
 	| "sheet-join-key-missing"
+	/** A key SKALD refuses (CONFIG_UNKNOWN_KEY) would fail the job in the enclave (2026-11-25). */
+	| "skald-unknown-key"
 	/**
 	 * One per problem found, so the suffix carries the query index and the field.
 	 *
