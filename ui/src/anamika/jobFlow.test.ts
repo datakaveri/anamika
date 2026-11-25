@@ -1,0 +1,63 @@
+import { describe, expect, test } from "bun:test";
+import { submitJob } from "./jobFlow";
+import { planBundle } from "./prep/bundlePrep";
+import { AttestationError } from "./ao/attestation";
+
+async function setup() {
+	const input = { kind: "rows" as const, sourceFormat: "csv" as const, tables: [{ name: "t", blob: new Blob(["a,b\n1,2\n3,4\n"]) }] };
+	return { input, plan: await planBundle(input) };
+}
+
+function fakeAo(opts: { failAttest?: boolean } = {}) {
+	const log: string[] = [];
+	const seen: any = {};
+	return {
+		log, seen,
+		ao: {
+			createJob: async (r: any) => { log.push("create"); seen.request = r; return { job_id: "job-abc123", state: "CREATED", confidential: true, upload_url: "https://b/c/staging/job-abc123/?sig=1" }; },
+			sendJobKey: async () => { log.push("key"); if (opts.failAttest) throw new AttestationError("no"); return {} as any; },
+			uploaded: async (_id: string, o: any) => { log.push("uploaded"); seen.objects = o; },
+			saveKey: async (p: any) => { log.push("saveKey"); seen.saved = p; return { key_id: "kid-new", name: p.name, kind: p.kind, created_at: "" }; },
+		} as any,
+	};
+}
+
+describe("submitJob", () => {
+	test("order: create, key, upload, confirm; request has no names or config", async () => {
+		const { input, plan } = await setup();
+		const f = fakeAo();
+		const r = await submitJob({
+			ao: f.ao, input, plan, application: "kanon", config: { secret_config: "x" },
+			upload: async () => { f.log.push("upload"); return [{ name: "manifest.enc", bytes: 1, sha256: "0".repeat(64) }]; },
+		});
+		expect(f.log).toEqual(["create", "key", "upload", "uploaded"]);
+		expect(JSON.stringify(f.seen.request)).not.toContain("secret_config");
+		expect(JSON.stringify(f.seen.request)).not.toContain('"a"'); // no column names
+		expect(f.seen.request.source).toMatchObject({ kind: "upload", part_count: plan.partCount, row_count: 2 });
+		expect(r.manifest.job_id).toBe("job-abc123");
+		expect(r.manifest.config).toEqual({ secret_config: "x" });
+	});
+	test("no upload happens if attestation fails", async () => {
+		const { input, plan } = await setup();
+		const f = fakeAo({ failAttest: true });
+		let uploaded = false;
+		await expect(submitJob({ ao: f.ao, input, plan, application: "kanon", config: {}, upload: async () => { uploaded = true; return []; } })).rejects.toBeInstanceOf(AttestationError);
+		expect(uploaded).toBe(false);
+	});
+	test("saved and save-new keys get slots in both the request and the manifest", async () => {
+		const { input, plan } = await setup();
+		const f = fakeAo();
+		const r = await submitJob({
+			ao: f.ao, input, plan, application: "kanon", config: {},
+			columnKeys: [
+				{ column: "a", kind: "hmac_salt", mode: "job" },
+				{ column: "b", kind: "hmac_salt", mode: "saved", keyId: "kid-1" },
+				{ column: "c", table: "t", kind: "aes_key", mode: "save-new", name: "my key" },
+			],
+			upload: async () => [],
+		});
+		expect(f.seen.request.keys).toEqual([{ slot: "key-00", key_id: "kid-1" }, { slot: "key-01", key_id: "kid-new" }]);
+		expect(r.manifest.keys).toEqual([{ slot: "key-00", column: "b", kind: "hmac_salt" }, { slot: "key-01", column: "c", kind: "aes_key", table: "t" }]);
+		expect(f.seen.saved).toMatchObject({ name: "my key", columnHint: "c" });
+	});
+});
