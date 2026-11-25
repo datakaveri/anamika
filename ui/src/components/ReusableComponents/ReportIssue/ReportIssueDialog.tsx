@@ -168,11 +168,6 @@ const ReportIssueDialog = ({ open, onClose, defaultCategory }: Props) => {
 			</DialogTitle>
 
 			<DialogContent dividers>
-				<Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-					Sent straight to{" "}
-					<Link href={`mailto:${issue_report.email}`}>{issue_report.email}</Link> — you stay on
-					this page. Expand the details below to see exactly what goes with it.
-				</Typography>
 
 				<Typography variant="caption" fontWeight={600} sx={{ display: "block", mb: 0.75 }}>
 					What kind of issue?
