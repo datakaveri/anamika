@@ -516,7 +516,7 @@ const DATA_SOURCE_OPTIONS: { value: DataSourceMode; label: string; helper: strin
 		value: "direct",
 		label: "I have data in my local machine",
 		helper:
-			"Your file is encrypted in this browser and sent straight to the secure envvironment. Nothing is stored in the cloud, and the result comes back only to this tab.",
+			"Your file is encrypted in this browser and sent straight to the secure environment. Nothing is stored in the cloud, and the result comes back only to this tab.",
 	},
 	{
 		value: "upload",
