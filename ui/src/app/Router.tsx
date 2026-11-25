@@ -6,9 +6,15 @@ import SpiderOverview from "@/pages/SpiderOverview";
 import Publications from "@/pages/Publications";
 import DevOcrPage from "@/pages/DevOcr/DevOcrPage";
 import { Navigate } from "react-router-dom";
-import { PRIVACY_ASSISTANT_ENABLED } from "@/environments/environments";
+import { lazy, Suspense } from "react";
+import { PRIVACY_ASSISTANT_ENABLED, ANAMIKA_AO_URL } from "@/environments/environments";
 import { useDevAttestation } from "@/hooks/useDevAttestation";
 import ChatPanel from "@/pages/PrivacyAssistant/ChatPanel";
+
+// Loaded lazily and routed only when VITE_ANAMIKA_AO_URL is set, so a normal
+// build neither serves these pages nor ships their code on the first load.
+const AnamikaJobPage = lazy(() => import("@/anamika/AnamikaJobPage"));
+const SavedKeysPage = lazy(() => import("@/anamika/registry/SavedKeysPage"));
 
 const GlobalChatPanel = () => <ChatPanel zIndex={1500} />;
 
@@ -33,6 +39,12 @@ const Router = () => {
 				<Route path="/publications" element={<Publications />} />
 				{/* Developer mode only; the page shows a locked notice otherwise. */}
 				<Route path="/dev/ocr" element={<DevOcrPage />} />
+{ANAMIKA_AO_URL ? (
+					<>
+						<Route path="/anamika" element={<Suspense fallback={null}><AnamikaJobPage /></Suspense>} />
+						<Route path="/anamika/keys" element={<Suspense fallback={null}><SavedKeysPage /></Suspense>} />
+					</>
+				) : null}
 <Route path="/app" element={<Navigate to="/" replace />} />
 			</Routes>
 		</>

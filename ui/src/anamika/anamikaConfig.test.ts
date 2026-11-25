@@ -1,0 +1,23 @@
+import { describe, expect, test } from "bun:test";
+import { anamikaApps, anamikaAvailable, isConfidentialApp, usesAnamika } from "./anamikaConfig";
+
+describe("per-application switch", () => {
+	test("unset env: new path hidden, every application on today's path", () => {
+		expect(anamikaAvailable("")).toBe(false);
+		expect(anamikaApps("", [])).toEqual([]);
+		expect(anamikaApps("", ["kanon"])).toEqual([]); // apps without a URL still do nothing
+		expect(usesAnamika("kanon", "", ["kanon"])).toBe(false);
+	});
+	test("URL alone changes no application", () => {
+		expect(anamikaAvailable("https://ao")).toBe(true);
+		expect(anamikaApps("https://ao", [])).toEqual([]);
+	});
+	test("only listed, known applications switch", () => {
+		expect(anamikaApps("https://ao", ["kanon", " nope", "ocr"])).toEqual(["kanon", "ocr"]);
+		expect(usesAnamika("dp", "https://ao", ["kanon"])).toBe(false);
+	});
+	test("OCR is not confidential compute", () => {
+		expect(isConfidentialApp("ocr")).toBe(false);
+		expect(isConfidentialApp("kanon")).toBe(true);
+	});
+});
