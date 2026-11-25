@@ -8,6 +8,8 @@ import {
 	Chip,
 	CircularProgress,
 	LinearProgress,
+	ToggleButton,
+	ToggleButtonGroup,
 	Typography,
 } from "@mui/material";
 import DownloadIcon from "@mui/icons-material/Download";
@@ -26,8 +28,19 @@ import {
 } from "@/components/ReusableComponents/DatasetUploadWorker/datasetUploadClient";
 import { idbGet, idbSafe, STORE_OUTPUT_KEYS } from "@/utils/idb";
 import { FormValuesContext } from "@/components/pages";
-import { getLocalDatasetPreviewRows } from "@/store/localDataset/localDatasetSlice";
+import {
+	getLocalDatasetFormat,
+	getLocalDatasetPreviewRows,
+	getLocalDatasetSheets,
+} from "@/store/localDataset/localDatasetSlice";
+import { FORMAT_LABEL, outputFormatOf, readOutputWorkbook, type OutputFormat } from "@/utils/outputPreview";
 import { BeforeAfterCard, buildColTechniqueMap } from "./KAnonOutput";
+import NestedOutputPreview from "./NestedOutputPreview";
+import FhirOutputPreview from "./FhirOutputPreview";
+import { fhirSection } from "@/utils/fhirConfig";
+import { localFileRef } from "@/store/localDataset/localFileRef";
+import { getFormValues } from "@/store/pipeline/pipelineSlice";
+import { nestedSection } from "@/utils/nestedJson";
 import { previewCsvHead, previewJsonHead } from "@/utils/headPreview";
 import { DIRECT_RUN_ID_KEY } from "@/components/pages/LocalFileSelector/LocalFileSelector";
 
@@ -62,6 +75,13 @@ interface StoredOutputKey {
 
 const PREVIEW_BYTES = 256 * 1024;
 const PREVIEW_ROWS = 10;
+/**
+ * A workbook has no head slice (an .xlsx is a zip), so it is read whole. Above
+ * this it is not previewed at all rather than stalling the tab; the download is
+ * unaffected.
+ */
+const XLSX_PREVIEW_MAX_BYTES = 30 * 1024 * 1024;
+
 
 const getDirectPayload = (output: unknown): DirectOutputPayload | undefined =>
 	(output as { outputs?: { direct?: DirectOutputPayload } })?.outputs?.direct;
@@ -99,6 +119,14 @@ const DirectOutput = () => {
 	const [error, setError] = useState<string | null>(null);
 	const [saved, setSaved] = useState(false);
 	const [previewRows, setPreviewRows] = useState<Record<string, unknown>[]>([]);
+	// A workbook output, sheet by sheet; null for every other format.
+	const [outputSheets, setOutputSheets] = useState<{ name: string; rows: Record<string, unknown>[] }[] | null>(null);
+	const [activeSheet, setActiveSheet] = useState(0);
+	const [outputFormat, setOutputFormat] = useState<OutputFormat | null>(null);
+	const [jsonView, setJsonView] = useState<"table" | "json">("table");
+	// A FHIR Bundle run's output: previewed as a bundle, never as table rows
+	// (its `entry` list as rows put whole resources in cells: React error #31).
+	const [fhirOutput, setFhirOutput] = useState<Blob | null>(null);
 	const [previewNote, setPreviewNote] = useState<string | null>(null);
 	const [previewing, setPreviewing] = useState(false);
 	const [decrypted, setDecrypted] = useState<{ blob: Blob; name: string } | null>(null);
@@ -108,7 +136,34 @@ const DirectOutput = () => {
 	// head-slice preview on one side, the decrypted output on the other.
 	const values = useContext(FormValuesContext);
 	const beforeRows = useSelector(getLocalDatasetPreviewRows);
+	const inputFormat = useSelector(getLocalDatasetFormat);
+	const inputSheets = useSelector(getLocalDatasetSheets);
 	const colTechniqueMap = buildColTechniqueMap(values, values?.data_type || "");
+
+	// The config that was submitted: the store's copy, or the one saved at
+	// Continue when a reload has emptied the store. A nested_json config gets the
+	// field-by-field view; the tabular card would show nested objects as
+	// "[object Object]".
+	const submittedConfig = useSelector(getFormValues);
+	const nested = (() => {
+		const fromStore = nestedSection(submittedConfig);
+		if (fromStore) return fromStore;
+		try {
+			return nestedSection(JSON.parse(localStorage.getItem("formValues") || "null"));
+		} catch {
+			return null;
+		}
+	})();
+	const fhirRun = (() => {
+		const fromStore = fhirSection(submittedConfig);
+		if (fromStore) return fromStore;
+		try {
+			return fhirSection(JSON.parse(localStorage.getItem("formValues") || "null"));
+		} catch {
+			return null;
+		}
+	})();
+	const hasPreview = previewRows.length > 0 || fhirOutput !== null;
 	const [expiresIn, setExpiresIn] = useState<string | null>(formatExpiry(payload?.expires_at));
 
 	// The job id IS the run id: it is what the output container's AAD is bound to
@@ -192,11 +247,37 @@ const DirectOutput = () => {
 			setPreviewNote("This run produced an archive with one result per file. Download it to open them.");
 			return;
 		}
+		const format = blob.type === "application/json" ? "json" : outputFormatOf(name);
+		setOutputFormat(format);
+		if (fhirRun && format === "json") {
+			setPreviewRows([]);
+			setPreviewNote(null);
+			setFhirOutput(blob);
+			return;
+		}
 		try {
-			const isJson = /\.json$/i.test(name) || blob.type === "application/json";
-			const head = isJson
-				? await previewJsonHead(blob, PREVIEW_BYTES, PREVIEW_ROWS)
-				: await previewCsvHead(blob, PREVIEW_BYTES, PREVIEW_ROWS);
+			if (format === "excel") {
+				// Read with the same SheetJS reader the Data step used for the input,
+				// so a sheet here lines up with the same sheet there. Parsed as CSV it
+				// was zip bytes and never previewed at all.
+				if (blob.size > XLSX_PREVIEW_MAX_BYTES) {
+					setPreviewRows([]);
+					setOutputSheets(null);
+					setPreviewNote("This workbook is too large to preview here, but it downloads correctly.");
+					return;
+				}
+				const sheets = await readOutputWorkbook(blob, PREVIEW_ROWS);
+				setOutputSheets(sheets);
+				setActiveSheet(0);
+				setPreviewRows(sheets[0]?.rows ?? []);
+				setPreviewNote(sheets.length ? null : "The workbook has no sheets to preview.");
+				return;
+			}
+			setOutputSheets(null);
+			const head =
+				format === "json"
+					? await previewJsonHead(blob, PREVIEW_BYTES, PREVIEW_ROWS)
+					: await previewCsvHead(blob, PREVIEW_BYTES, PREVIEW_ROWS);
 			setPreviewRows(head.rows);
 			setPreviewNote(null);
 		} catch {
@@ -227,7 +308,7 @@ const DirectOutput = () => {
 			if (!result) return;
 			saveBlob(result.blob, result.name);
 			setSaved(true);
-			if (previewRows.length === 0) await buildPreview(result.blob, result.name);
+			if (!hasPreview) await buildPreview(result.blob, result.name);
 		} catch (e) {
 			setError(e instanceof Error ? e.message : "Download failed");
 		} finally {
@@ -297,7 +378,7 @@ const DirectOutput = () => {
 					)}
 				</Box>
 				<Box sx={{ display: "flex", gap: 1 }}>
-					{previewRows.length === 0 && !previewing && (
+					{!hasPreview && !previewing && (
 						<Button
 							variant="outlined"
 							onClick={handlePreview}
@@ -347,7 +428,7 @@ const DirectOutput = () => {
 				</Alert>
 			)}
 
-			{previewing && previewRows.length === 0 && (
+			{previewing && !hasPreview && (
 				<Box sx={{ mb: 2 }}>
 					<LinearProgress sx={{ height: 6, borderRadius: 3 }} />
 					<Typography variant="caption" color="text.secondary">
@@ -356,15 +437,96 @@ const DirectOutput = () => {
 				</Box>
 			)}
 
-			{previewRows.length > 0 && (
-				<Box sx={{ mb: 3 }}>
-					<BeforeAfterCard
-						beforeRows={beforeRows}
-						afterRows={previewRows}
-						colTechniqueMap={colTechniqueMap}
-					/>
+			{/*
+			 * The output is meant to come back in the format that was uploaded. When
+			 * it does not (a JSON or Excel run with free-text anonymisation currently
+			 * returns CSV), say so rather than letting the table hide it.
+			 */}
+			{outputFormat &&
+				inputFormat &&
+				FORMAT_LABEL[inputFormat] &&
+				FORMAT_LABEL[outputFormat] &&
+				inputFormat !== outputFormat && (
+					<Alert severity="warning" sx={{ mb: 2 }}>
+						You uploaded {FORMAT_LABEL[inputFormat]}, but the secure environment returned{" "}
+						{FORMAT_LABEL[outputFormat]}. The data is anonymised; only the file format differs from
+						your input.
+					</Alert>
+				)}
+
+			{outputSheets && outputSheets.length > 1 && (
+				<Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap", mb: 1 }}>
+					{outputSheets.map((sh, i) => (
+						<Chip
+							key={sh.name}
+							label={sh.name}
+							size="small"
+							color={i === activeSheet ? "primary" : "default"}
+							variant={i === activeSheet ? "filled" : "outlined"}
+							onClick={() => {
+								setActiveSheet(i);
+								setPreviewRows(sh.rows);
+							}}
+						/>
+					))}
 				</Box>
 			)}
+
+			{previewRows.length > 0 && outputFormat === "json" && !nested && (
+				<ToggleButtonGroup
+					size="small"
+					exclusive
+					value={jsonView}
+					onChange={(_, v) => v && setJsonView(v)}
+					sx={{ mb: 1 }}
+				>
+					<ToggleButton value="table">Table</ToggleButton>
+					<ToggleButton value="json">JSON</ToggleButton>
+				</ToggleButtonGroup>
+			)}
+
+			{previewRows.length > 0 && outputFormat === "json" && !nested && jsonView === "json" && (
+				<Box
+					component="pre"
+					sx={{
+						m: 0,
+						mb: 3,
+						p: 1.5,
+						maxHeight: 480,
+						overflow: "auto",
+						bgcolor: "action.hover",
+						borderRadius: 1,
+						fontFamily: "monospace",
+						fontSize: "0.78rem",
+					}}
+				>
+					{JSON.stringify(previewRows, null, 2)}
+				</Box>
+			)}
+
+			{previewRows.length > 0 && !(outputFormat === "json" && !nested && jsonView === "json") && (
+				<Box sx={{ mb: 3 }}>
+					{nested ? (
+						<NestedOutputPreview
+							beforeRows={beforeRows as Record<string, unknown>[]}
+							afterRows={previewRows}
+							section={nested}
+						/>
+					) : (
+						<BeforeAfterCard
+							beforeRows={
+								(outputSheets &&
+									inputSheets?.find((sh) => sh.name === outputSheets[activeSheet]?.name)?.rows) ||
+								beforeRows
+							}
+							afterRows={previewRows}
+							colTechniqueMap={colTechniqueMap}
+						/>
+					)}
+				</Box>
+			)}
+
+			{fhirOutput && <FhirOutputPreview output={fhirOutput} input={localFileRef.file} />}
 
 			{previewNote && (
 				<Alert severity="info" sx={{ mb: 2 }}>

@@ -2,6 +2,9 @@ import { useState, useContext, useRef } from "react";
 import { useTheme } from "@mui/material/styles";
 import { useSelector } from "react-redux";
 import { getOutput } from "@/store/output/outputSlice";
+import { getFormValues } from "@/store/pipeline/pipelineSlice";
+import { nestedSection } from "@/utils/nestedJson";
+import { fhirSection } from "@/utils/fhirConfig";
 import KAnonmymisedEChart from "@/components/ReusableComponents/Echarts/K-AnonGraph";
 import {
 	Box,
@@ -113,6 +116,11 @@ const TechniqueTag = ({ technique }: { technique: string }) => {
 		</Box>
 	);
 };
+
+/** A cell's text. Objects and arrays (nested JSON output) are shown as JSON:
+ *  rendered as-is they crash the page (React error #31). */
+const cellText = (v: unknown): string =>
+	v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
 
 export const BeforeAfterCard = ({
 	beforeRows,
@@ -272,8 +280,8 @@ export const BeforeAfterCard = ({
 								>
 									{allCols.map((col) => {
 										const isSuppressed = suppressedCols.has(col);
-										const beforeVal = String(beforeRows[rowIdx]?.[col] ?? "");
-										const afterVal = String(afterRows[rowIdx]?.[col] ?? "");
+										const beforeVal = cellText(beforeRows[rowIdx]?.[col]);
+										const afterVal = cellText(afterRows[rowIdx]?.[col]);
 										const isTransformed = tab === "after" && !isSuppressed && beforeVal !== afterVal;
 
 										return (
@@ -299,7 +307,7 @@ export const BeforeAfterCard = ({
 													}),
 												}}
 											>
-												{tab === "after" && isSuppressed ? "—" : (row[col] ?? "—")}
+												{tab === "after" && isSuppressed ? "—" : (row[col] == null ? "—" : cellText(row[col]))}
 											</TableCell>
 										);
 									})}
@@ -344,6 +352,16 @@ const KAnonOutput = () => {
 			: values;
 
 	const rows = output?.outputs?.sample_generalized_rows ?? output?.preview;
+	// The submitted config, for telling a nested_json run apart: the store's
+	// copy, or the one saved at Continue when a reload has emptied the store.
+	const submittedConfig = useSelector(getFormValues);
+	const storedConfig = () => {
+		try {
+			return JSON.parse(localStorage.getItem("formValues") || "null");
+		} catch {
+			return null;
+		}
+	};
 	const equivalenceClassStats = output?.outputs?.equivalence_class_stats;
 
 	const hasRows = Array.isArray(rows) && rows.length > 0;
@@ -375,6 +393,54 @@ const KAnonOutput = () => {
 	};
 
 	if (!hasRows) {
+		// A nested JSON run (SKALD nested_json mode) writes whole documents to the
+		// output container and reports counts, not sample rows, so there is never
+		// a table to show here. Say what it did instead of "no preview".
+		// A FHIR Bundle run (fhir_bundle mode) is the same: one bundle in, one
+		// anonymised bundle out, counts only.
+		const fhirRun = fhirSection(submittedConfig) ?? fhirSection(storedConfig());
+		const nested = nestedSection(submittedConfig) ?? nestedSection(storedConfig()) ?? fhirRun;
+		if (nested) {
+			const o = (output?.outputs ?? {}) as Record<string, unknown>;
+			const stats: [string, unknown][] = [
+				["Documents written", o.documents_written],
+				["Documents skipped", o.documents_skipped],
+				["Fields seen", o.paths_seen],
+				["Fields kept", o.paths_kept],
+				// fhir_bundle only: Observations a code rule dropped, and released
+				// values the sweep removed for holding a name or identifier.
+				["Resources dropped", o.resources_dropped],
+				["Removed by the sweep", o.propagation_suppressed],
+			];
+			return (
+				<Box sx={{ p: 3 }}>
+					<Typography variant="h5" sx={{ mb: 2 }}>
+						Anonymisation Results
+					</Typography>
+					<Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
+						{fhirRun
+							? "The anonymised FHIR Bundle was written to your output blob container as <name>_anonymised.fhir.json, with a census of what happened to every element (fhir_bundle_census.csv). FHIR runs return no sample rows to preview here."
+							: "The de-identified documents were written to your output blob container, one per input document, in the same nested structure. Nested runs return no sample rows to preview here."}
+					</Typography>
+					{stats.some(([, v]) => typeof v === "number") && (
+						<Box sx={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
+							{stats
+								.filter(([, v]) => typeof v === "number")
+								.map(([label, v]) => (
+									<Box key={label}>
+										<Typography variant="caption" color="text.secondary" display="block">
+											{label}
+										</Typography>
+										<Typography variant="body2" fontWeight={600}>
+											{(v as number).toLocaleString()}
+										</Typography>
+									</Box>
+								))}
+						</Box>
+					)}
+				</Box>
+			);
+		}
 		return (
 			<Box sx={{ p: 3 }}>
 				<Typography variant="body1" color="text.secondary">
