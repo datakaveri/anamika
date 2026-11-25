@@ -61,6 +61,13 @@ import {
 } from "@/store/localDataset/localDatasetSlice";
 import { localFileRef } from "@/store/localDataset/localFileRef";
 import {
+	FHIR_WRAP_LIMIT,
+	NDJSON_NOT_FHIR,
+	isNdjsonName,
+	wrapNonBundleFhirFile,
+	type FhirWrap,
+} from "@/utils/fhirDetect";
+import {
 	setInputBlobUrl,
 	setOutputContainerUrl,
 	setKeyVaultUrl,
@@ -665,7 +672,8 @@ const DIRECT_FORMATS: LocalDatasetFormat[] = ["csv", "json", "excel", "dicom", "
 
 const DIRECT_EXTENSIONS: Record<string, string> = {
 	csv: ".csv",
-	json: ".json",
+	// .ndjson/.jsonl only as FHIR NDJSON, wrapped into a Bundle at pick (utils/fhirDetect.ts)
+	json: ".json,.ndjson,.jsonl",
 	excel: ".xlsx,.xls",
 	dicom: ".dcm",
 	image: ".png,.jpg,.jpeg,.bmp,.tif,.tiff,.webp",
@@ -1228,12 +1236,36 @@ const LocalDataSelector = () => {
 	 * That is the correct trust ordering, not just a workaround: never encrypt to
 	 * a key you have not attested.
 	 */
-	const handleDirectFileSelect = async (file: File) => {
+	const handleDirectFileSelect = async (picked: File) => {
 		dispatch(clearLocalDataset());
 		setDirectFileInfo(null);
 		setDirectFolder(null);
 		setFolderRecords(null);
 		localFileRef.bundle = null;
+		localFileRef.fhirWrap = null;
+
+		// FHIR that is not a Bundle (one resource, an array of resources, or bulk-export
+		// NDJSON) is wrapped into a collection Bundle here, before anything reads it, so
+		// the preview, the FHIR levels panel, the upload and the output comparison all
+		// see one Bundle (2026-11-24, utils/fhirDetect.ts). Anything else is unchanged.
+		let file = picked;
+		let fhirWrap: FhirWrap | null = null;
+		if (isNdjsonName(picked.name) || detectFormat(picked.name) === "json") {
+			const wrapped = await wrapNonBundleFhirFile(picked);
+			if (wrapped) {
+				file = wrapped.file;
+				fhirWrap = wrapped.wrap;
+			} else if (isNdjsonName(picked.name)) {
+				dispatch(
+					setLocalDatasetError(
+						picked.size > FHIR_WRAP_LIMIT
+							? "FHIR NDJSON over 64 MB can't be converted in the browser. Split it into smaller files."
+							: NDJSON_NOT_FHIR
+					)
+				);
+				return;
+			}
+		}
 
 		const format = detectFormat(file.name);
 		if (!format || !DIRECT_FORMATS.includes(format)) {
@@ -1265,11 +1297,13 @@ const LocalDataSelector = () => {
 		setIsSampleLoading(true);
 		try {
 			localFileRef.file = file;
+			localFileRef.fhirWrap = fhirWrap ? { ...fhirWrap, file } : null;
 			dispatch(resetDirectUpload());
 			dispatch(setDirectUploadEnabled(true));
 			await loadDirectPreview(file, format, file.name);
 		} catch (e) {
 			localFileRef.file = null;
+			localFileRef.fhirWrap = null;
 			dispatch(resetDirectUpload());
 			dispatch(
 				setLocalDatasetError(

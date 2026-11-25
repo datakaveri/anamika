@@ -226,6 +226,24 @@ const KAnonymization = () => {
 		};
 	}, [fhirFile]);
 	const isFhir = !!fhir && fhir.file === fhirFile;
+	// 2026-11-24: say so when the file was FHIR but not a Bundle and was wrapped into
+	// one at pick (utils/fhirDetect.ts): the user uploaded resources, not a Bundle.
+	const wrapInfo = isFhir && localFileRef.fhirWrap?.file === fhirFile ? localFileRef.fhirWrap : null;
+	const fhirWrapNote = wrapInfo
+		? `${wrapInfo.originalName} is ${
+				wrapInfo.shape === "ndjson"
+					? "FHIR NDJSON"
+					: wrapInfo.shape === "array"
+					? "a JSON array of FHIR resources"
+					: `a single FHIR ${Object.keys(wrapInfo.counts)[0]} resource`
+		  }, not a Bundle. Its ${wrapInfo.total.toLocaleString()} resource${
+				wrapInfo.total === 1 ? "" : "s"
+		  } (${Object.entries(wrapInfo.counts)
+				.map(([t, n]) => `${t} ${n}`)
+				.join(", ")}) ${
+				wrapInfo.total === 1 ? "was" : "were"
+		  } placed, unchanged, in a FHIR collection Bundle so the FHIR levels apply; the output is a Bundle.`
+		: null;
 
 	// The level choice survives going back to the Data step and returning, for
 	// the same file. sessionStorage can be unavailable: it is a convenience.
@@ -1061,6 +1079,11 @@ const toArray = (value: unknown): string[] => {
 					}
 				/>
 				<div className="formComponent">
+					{fhirWrapNote && (
+						<Alert severity="info" sx={{ mb: 2 }}>
+							{fhirWrapNote}
+						</Alert>
+					)}
 					<FhirConfigPanel
 						selection={fhirSelection}
 						onChange={setFhirSelection}
