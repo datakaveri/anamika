@@ -416,3 +416,22 @@ export const fhir_free_text = {
 export const dicom_shared_ner = {
 	enabled: import.meta.env.VITE_DICOM_SHARED_NER === "true",
 };
+
+/**
+ * Anamika confidential-compute path (keys-only design), see src/anamika/.
+ *
+ * Both are unset in a normal build, which hides the new path entirely: no
+ * route, no menu entry, no toggle, and every application keeps using the
+ * middleware flow exactly as before.
+ *
+ *   VITE_ANAMIKA_AO_URL   base URL of the Orchestrator (AO). Unset = path off.
+ *   VITE_ANAMIKA_APPS     comma-separated applications that use the AO path
+ *                         (kanon,dp,skald_dicom,skald_image,fhir_bundle,
+ *                         nested_json,ocr). Unset/empty = none, so setting the
+ *                         URL alone changes nothing about the existing flow.
+ */
+export const ANAMIKA_AO_URL: string = (import.meta.env.VITE_ANAMIKA_AO_URL || "").replace(/\/+$/, "");
+export const ANAMIKA_APPS: string[] = (import.meta.env.VITE_ANAMIKA_APPS || "")
+	.split(",")
+	.map((s: string) => s.trim())
+	.filter(Boolean);
