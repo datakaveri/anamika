@@ -71,3 +71,50 @@ export function columnTypesAcrossSheets(
 	});
 	return types;
 }
+
+export interface SheetJoinStep {
+	left: string;
+	right: string;
+	on: string[];
+	how: "outer";
+}
+
+/**
+ * The user's join key, as the `sheet_joins` SKALD actually reads.
+ *
+ * The Data step used to send the choice as top-level `join_keys`, which SKALD
+ * never reads. With no `sheet_joins` it auto-merges the sheets (stacked, or a
+ * LEFT JOIN on every shared column) into one table, and since restoring the
+ * original sheets is only possible for an explicit `sheet_joins`, every
+ * multi-sheet workbook came back as a single sheet.
+ *
+ * Every other sheet is joined onto the first: SKALD accumulates each step into
+ * its `left` sheet. `outer`, not SKALD's default `left`, so rows of a later
+ * sheet with no match in the first are kept, and come back in their own sheet
+ * when the workbook is restored.
+ *
+ * A key every sheet does not have would fail the run inside the enclave, so it
+ * is reported here instead.
+ */
+export function buildSheetJoins(
+	sheets: ReadonlyArray<{ name: string; rows: ReadonlyArray<Record<string, unknown>> }>,
+	joinKeys: readonly string[]
+): { sheetJoins: SheetJoinStep[]; problem: string | null } {
+	if (sheets.length < 2 || joinKeys.length === 0) return { sheetJoins: [], problem: null };
+	const columnsOf = (rows: ReadonlyArray<Record<string, unknown>>) => new Set(rows.flatMap((r) => Object.keys(r)));
+	const missing = sheets
+		.map((sh) => ({ sheet: sh.name, keys: joinKeys.filter((k) => !columnsOf(sh.rows).has(k)) }))
+		.filter((m) => m.keys.length > 0);
+	if (missing.length) {
+		const detail = missing.map((m) => `"${m.sheet}" has no ${m.keys.map((k) => `"${k}"`).join(", ")}`).join("; ");
+		return {
+			sheetJoins: [],
+			problem: `The join key must be a column in every sheet: ${detail}. Choose a different join key on the Data step.`,
+		};
+	}
+	const [first, ...rest] = sheets;
+	return {
+		sheetJoins: rest.map((sh) => ({ left: first.name, right: sh.name, on: [...joinKeys], how: "outer" })),
+		problem: null,
+	};
+}

@@ -11,7 +11,8 @@ import { AppDispatch } from "@/store/store";
 import { updateFormValues } from "@/store/pipeline/pipelineSlice";
 import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
-import { getLocalDatasetFormat } from "@/store/localDataset/localDatasetSlice";
+import { getLocalDatasetFormat, getLocalDatasetSheets } from "@/store/localDataset/localDatasetSlice";
+import { buildSheetJoins } from "@/utils/joinSheets";
 import { resetAttestation } from "@/store/attestationStatus/attestationStatusSlice";
 import CustomButton from "@/components/ReusableComponents/CustomButton/CustomButton";
 import {
@@ -56,6 +57,7 @@ const Summary = ({ onPrevious }: SummaryProps = {}) => {
 	const datasetColumns = useSelector(getDatasetColumns);
 	const columnTypes = useSelector(getDatasetColumnTypes);
 	const datasetFormat = useSelector(getLocalDatasetFormat);
+	const datasetSheets = useSelector(getLocalDatasetSheets);
 	const [isSummaryExpanded, setIsSummaryExpanded] = useState(false);
 
 	const getInsensitiveColumnOptions = (dataType, values, allColumns) => {
@@ -140,6 +142,19 @@ const Summary = ({ onPrevious }: SummaryProps = {}) => {
 			delete dt.generalize;
 			delete dt.categorical_hierarchies;
 		}
+	}
+
+	// A multi-sheet workbook: the Data step's join key, as the `sheet_joins` SKALD
+	// reads, plus `restore_sheets` so the result comes back as the same sheets
+	// rather than one merged worksheet. `join_keys` itself is never read by SKALD.
+	const sheetJoinPlan = buildSheetJoins(
+		datasetFormat === "excel" && !values.operations?.includes("dp") ? datasetSheets ?? [] : [],
+		Array.isArray(values.join_keys) ? values.join_keys : []
+	);
+	delete finalOutput.join_keys;
+	if (dataType && finalOutput[dataType] && sheetJoinPlan.sheetJoins.length) {
+		finalOutput[dataType].sheet_joins = sheetJoinPlan.sheetJoins;
+		finalOutput[dataType].restore_sheets = true;
 	}
 
 	if (values.operations?.includes("dp") && dataType && finalOutput[dataType]) {
@@ -267,7 +282,12 @@ const Summary = ({ onPrevious }: SummaryProps = {}) => {
 	// rather than mergedValues, which has defaults merged over the top. The
 	// format decides which rules apply — image de-identification configures
 	// itself through skald_image rather than through `operations`.
-	const runBlockers = getRunBlockers(values, datasetFormat, columnTypes);
+	const runBlockers = [
+		...getRunBlockers(values, datasetFormat, columnTypes),
+		...(sheetJoinPlan.problem
+			? [{ id: "sheet-join-key-missing" as const, field: "Join key", message: sheetJoinPlan.problem }]
+			: []),
+	];
 	const cannotRun = hasMaskingIssue || runBlockers.length > 0;
 
 	/**
