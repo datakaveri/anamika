@@ -6,21 +6,39 @@ from typing import BinaryIO
 
 import cv2
 import numpy as np
-from PIL import ExifTags, Image
+from PIL import Image
+
+_GPS_IFD = 0x8825  # the GPSInfo pointer tag
 
 
-def extract_geo_exif(source_path: Path | BinaryIO) -> Image.Exif | None:
-    """Read GPS metadata before image detection and return a GPS-only EXIF object.
+# GPS IFD tags that survive: the position itself (version, lat/lon/alt with their
+# refs) and the GPS date/time stamps. The rest of the GPS IFD is dropped:
+# ProcessingMethod and AreaInformation are free text (often a place name),
+# ImgDirection/Dest*/Track/Speed describe the subject or the carrier, and the
+# GPS IFD can also hold vendor extras. Position is what a road survey needs.
+GPS_KEEP_TAGS = frozenset({0, 1, 2, 3, 4, 5, 6, 7, 29})
+
+
+def extract_geo_exif(source_path: Path | BinaryIO, strip_gps: bool = False) -> Image.Exif | None:
+    """Read GPS metadata before image detection and return a GPS-only EXIF object
+    holding only the GPS_KEEP_TAGS (None when there is none, or `strip_gps`).
 
     Takes a path or a binary file object (io.BytesIO), so an in-memory image
-    needs no temporary file."""
+    needs no temporary file.
+
+    The GPS IFD is read with get_ifd(): indexing the Exif returns the IFD's
+    file offset (an int) in current Pillow, and writing that offset into a new
+    Exif made the later save fail with "'Exif' object has no attribute 'fp'",
+    so every image carrying GPS data used to fail."""
+    if strip_gps:
+        return None
     with Image.open(source_path) as source:
-        source_exif = source.getexif()
-    gps_tag = next((key for key, name in ExifTags.TAGS.items() if name == "GPSInfo"), None)
-    if gps_tag is None or gps_tag not in source_exif:
+        gps = dict(source.getexif().get_ifd(_GPS_IFD))
+    kept = {tag: value for tag, value in gps.items() if tag in GPS_KEEP_TAGS}
+    if not kept:
         return None
     exif = Image.Exif()
-    exif[gps_tag] = source_exif[gps_tag]
+    exif[_GPS_IFD] = kept
     return exif
 
 

@@ -66,6 +66,7 @@ def settings_from_config(config: dict[str, Any] | None) -> dict[str, Any]:
         "high_thresh": float(merged["high_thresh"]),
         "low_thresh": float(merged["low_thresh"]),
         "exif_strip": bool(merged["exif_strip"]),
+        "strip_gps": bool(merged["strip_gps"]),
         "watermark_removal": bool(merged["watermark_removal"]),
         "human_mask": bool(merged["human_mask"]),
         "human_mask_mode": str(merged["human_mask_mode"]),
@@ -151,7 +152,9 @@ def process_file(data: bytes, rel_path: str, config: dict[str, Any] | None, engi
         "plate_detection_count": len(det.get("plates", [])),
         "human_mask_pixels": int(np.count_nonzero(human > 0)) if human is not None else 0,
         "watermark_detection_count": len(det.get("watermarks", [])),
-        "metadata_policy": "gps_only" if settings["exif_strip"] else "none",
+        "metadata_policy": (
+            "gps_position_only" if settings["exif_strip"] and not settings["strip_gps"] else "none"
+        ),
         "timings_s": {
             **{k: round(v, 3) for k, v in info["timings"].items()},
             "total": round(time.perf_counter() - started, 3),

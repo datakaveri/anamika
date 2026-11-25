@@ -64,6 +64,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "low_thresh": 100.0,
     "ext": "jpg,jpeg,png,bmp,tif,tiff,webp",
     "exif_strip": True,
+    # True also drops the GPS position, leaving no metadata at all.
+    "strip_gps": False,
     "watermark_removal": True,
     "human_mask": True,
     "human_mask_mode": "blur",
@@ -489,7 +491,11 @@ def anonymize_image_bytes(
         raise ImageDecodeError("Could not read image")
 
     exif_started = time.perf_counter()
-    geo_exif = extract_geo_exif(io.BytesIO(data)) if settings["exif_strip"] else None
+    geo_exif = (
+        extract_geo_exif(io.BytesIO(data), bool(settings.get("strip_gps", False)))
+        if settings["exif_strip"]
+        else None
+    )
     exif_extracted = time.perf_counter() - exif_started
 
     initial_height, initial_width = original_image.shape[:2]
@@ -703,6 +709,7 @@ def main() -> None:
         "high_thresh": float(resolve(args.high_thresh, config, "high_thresh")),
         "low_thresh": float(resolve(args.low_thresh, config, "low_thresh")),
         "exif_strip": bool(resolve(args.exif_strip, config, "exif_strip")),
+        "strip_gps": bool(resolve(None, config, "strip_gps")),
         "watermark_removal": bool(resolve(args.watermark_removal, config, "watermark_removal")),
         "human_mask": bool(resolve(args.human_mask, config, "human_mask")),
         "human_mask_mode": str(resolve(args.human_mask_mode, config, "human_mask_mode")),

@@ -103,3 +103,70 @@ def test_cli_and_process_file_share_one_implementation(tmp_path):
     settings = {**pipeline.DEFAULT_CONFIG, "device": "cpu"}
     pipeline.process_image(src, dst, (None,) * 4, settings)
     assert dst.read_bytes() == process_file(data, "in.jpg", {"device": "cpu"}, Engines()).output
+
+
+# ── metadata: nothing but the GPS position survives ──────────────────────────
+def exif_with_everything():
+    e = Image.Exif()
+    e[0x010F] = "SyntheticCam"  # Make
+    e[0x0110] = "Model X"
+    e[0xA431] = "SERIAL-123456"  # BodySerialNumber
+    e[0x013B] = "Jane Doe"  # Artist
+    e[0x8298] = "(c) Jane Doe"  # Copyright
+    e[0x8825] = {
+        1: "N", 2: (12.0, 58.0, 30.0), 3: "E", 4: (77.0, 35.0, 10.0), 5: 0, 6: 920.0,
+        17: 123.0,  # GPSImgDirection
+        27: b"ASCII\0\0\0GPS-PROC-METHOD",
+        28: b"ASCII\0\0\0MY HOME STREET",  # GPSAreaInformation
+    }
+    return e
+
+
+def jpeg_with_xmp_iptc_icc():
+    """A JPEG with EXIF + an XMP packet (APP1), IPTC (APP13) and an ICC profile
+    (APP2), inserted by hand after the SOI marker."""
+    base = synthetic("JPEG", exif=exif_with_everything())
+    xmp = b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta>PHOTOGRAPHER-JANE-DOE</x:xmpmeta>"
+    iptc = b"Photoshop 3.0\x008BIM\x04\x04IPTC-CAPTION-JANE-DOE"
+    icc = b"ICC_PROFILE\0\x01\x01" + b"\0" * 32
+    segs = b"".join(b"\xff" + bytes([m]) + (len(p) + 2).to_bytes(2, "big") + p
+                    for m, p in ((0xE1, xmp), (0xED, iptc), (0xE2, icc)))
+    return base[:2] + segs + base[2:]
+
+
+def test_only_gps_position_survives_in_a_jpeg():
+    src = jpeg_with_xmp_iptc_icc()
+    for needle in (b"SyntheticCam", b"SERIAL-123456", b"JANE-DOE", b"ns.adobe.com", b"Photoshop 3.0", b"ICC_PROFILE"):
+        assert needle in src  # the fixture really carries them
+    res = process_file(src, "a.jpg", {"resizing": False}, Engines())
+    assert res.ok
+    for needle in (b"SyntheticCam", b"Model X", b"SERIAL-123456", b"Jane Doe", b"JANE-DOE", b"ns.adobe.com",
+                   b"Photoshop 3.0", b"ICC_PROFILE", b"GPS-PROC-METHOD", b"MY HOME STREET"):
+        assert needle not in res.output, needle
+    exif = decode(res.output).getexif()
+    assert set(exif.keys()) == {0x8825}
+    gps = exif.get_ifd(0x8825)
+    assert set(gps) == {1, 2, 3, 4, 5, 6}  # position only: no direction, method or area
+    assert gps[1] == "N" and gps[3] == "E" and tuple(float(x) for x in gps[2]) == (12.0, 58.0, 30.0)
+    assert res.audit["metadata_policy"] == "gps_position_only"
+
+
+def test_strip_gps_leaves_no_metadata_at_all():
+    res = process_file(jpeg_with_xmp_iptc_icc(), "a.jpg", {"strip_gps": True}, Engines())
+    assert res.ok and len(decode(res.output).getexif()) == 0
+    assert res.audit["metadata_policy"] == "none"
+    off = process_file(jpeg_with_xmp_iptc_icc(), "a.jpg", {"exif_strip": False}, Engines())
+    assert len(decode(off.output).getexif()) == 0
+
+
+def test_png_text_and_exif_chunks_are_dropped():
+    from PIL.PngImagePlugin import PngInfo
+
+    info = PngInfo()
+    info.add_text("Author", "PHOTOGRAPHER-JANE-DOE")
+    info.add_itxt("XML:com.adobe.xmp", "<x:xmpmeta>JANE-DOE</x:xmpmeta>")
+    src = synthetic("PNG", pnginfo=info, exif=exif_with_everything())
+    assert b"JANE-DOE" in src
+    res = process_file(src, "a.png", {}, Engines())
+    assert res.ok and b"JANE-DOE" not in res.output and b"SERIAL-123456" not in res.output
+    assert set(decode(res.output).getexif().get_ifd(0x8825)) == {1, 2, 3, 4, 5, 6}
