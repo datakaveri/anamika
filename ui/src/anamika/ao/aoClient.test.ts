@@ -13,8 +13,9 @@ beforeAll(async () => {
 	fp = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", spki as any)), (b) => b.toString(16).padStart(2, "0")).join("");
 });
 
-const claimsFor = (der: Uint8Array, extra: Record<string, any> = {}) => ({
-	"x-ms-runtime": { "client-payload": { "public key": btoa(b64encode(der)), ...extra } },
+// Contract: client-payload = { nonce, "public key": base64(ascii base64(DER)) }.
+const claimsFor = (der: Uint8Array, nonce: string | undefined, extra: Record<string, any> = {}) => ({
+	"x-ms-runtime": { "client-payload": { "public key": btoa(b64encode(der)), ...(nonce === undefined ? {} : { nonce }), ...extra } },
 });
 const okVerifier = (claims: any): MaaVerifier => async () => ({ verified: true, claims, codeIdentityVerified: false });
 const att = (nonce: string, o: Partial<AoAttestation> = {}): AoAttestation => ({
@@ -25,13 +26,12 @@ const att = (nonce: string, o: Partial<AoAttestation> = {}): AoAttestation => ({
 describe("verifyAoAttestation", () => {
 	test("takes the key from inside the token", async () => {
 		const n = newNonce();
-		const v = await verifyAoAttestation(att(n), n, okVerifier(claimsFor(spki)));
+		const v = await verifyAoAttestation(att(n), n, okVerifier(claimsFor(spki, n)));
 		expect(v.fingerprint).toBe(fp);
-		expect(v.nonceBoundInToken).toBe(false);
-	});
+			});
 	test("refuses on every kind of failure", async () => {
 		const n = newNonce();
-		const good = okVerifier(claimsFor(spki));
+		const good = okVerifier(claimsFor(spki, n));
 		const other = new Uint8Array(spki); other[40] ^= 1; // a different key inside the token
 		const cases: [string, AoAttestation, MaaVerifier][] = [
 			["nonce not echoed", att(n, { nonce_echo: "other" }), good],
@@ -40,11 +40,12 @@ describe("verifyAoAttestation", () => {
 			["wrong role", att(n, { role: "coordinator" }), good],
 			["bad version", att(n, { attestation_version: 2 }), good],
 			["fingerprint mismatch", att(n, { key_fingerprint: "0".repeat(64) }), good],
-			["body key differs from token key", att(n), okVerifier(claimsFor(other))],
+			["body key differs from token key", att(n), okVerifier(claimsFor(other, n))],
 			["token verification throws", att(n), async () => { throw new Error("debuggable"); }],
-			["token not verified", att(n), async () => ({ verified: false, claims: claimsFor(spki), codeIdentityVerified: false })],
+			["token not verified", att(n), async () => ({ verified: false, claims: claimsFor(spki, n), codeIdentityVerified: false })],
 			["no key claim", att(n), okVerifier({})],
-			["token nonce differs", att(n), okVerifier(claimsFor(spki, { nonce: "zzz" }))],
+			["token nonce differs", att(n), okVerifier(claimsFor(spki, "zzz"))],
+			["token has no nonce", att(n), okVerifier(claimsFor(spki, undefined))],
 		];
 		for (const [name, a, v] of cases) {
 			await expect(verifyAoAttestation(a, n, v), name).rejects.toBeInstanceOf(AttestationError);
@@ -62,7 +63,7 @@ function fakeAo(opts: { fail412Once?: boolean; badAttestation?: boolean } = {}) 
 		calls.push({ method: init.method, path: u.pathname, body });
 		const json = (o: any, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 		if (u.pathname === "/attestation") {
-			lastNonce = u.searchParams.get("nonce")!;
+			lastNonce = currentNonce = u.searchParams.get("nonce")!;
 			return json(att(opts.badAttestation ? "nope" : lastNonce));
 		}
 		if (u.pathname.endsWith("/key") && n412-- > 0) return json({ code: "KEY_ROTATED", message: "rotated" }, 412);
@@ -74,7 +75,11 @@ function fakeAo(opts: { fail412Once?: boolean; badAttestation?: boolean } = {}) 
 	}) as unknown as typeof fetch;
 	return { calls, impl };
 }
-const client = (impl: typeof fetch) => new AoClient({ baseUrl: "https://ao.test", getToken: () => "tok", fetchImpl: impl, verifier: okVerifier(claimsFor(spki)) });
+let currentNonce = "";
+const client = (impl: typeof fetch) => new AoClient({
+	baseUrl: "https://ao.test", getToken: () => "tok", fetchImpl: impl,
+	verifier: async () => ({ verified: true, claims: claimsFor(spki, currentNonce), codeIdentityVerified: false }),
+});
 
 describe("AoClient", () => {
 	test("sendJobKey wraps K_user to the token key with the job id as label", async () => {

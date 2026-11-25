@@ -11,6 +11,7 @@ import ExploreKGrid from "./registry/ExploreKGrid";
 import { toChoices, type PickerState } from "./registry/keyChoices";
 import { planInWorker } from "./prep/dataPrepClient";
 import { uploadBundle, type BundleUpload } from "./transfer/uploadClient";
+import { describeOutcome } from "./bundle/bundleSummary";
 import { downloadInWorker } from "./transfer/downloadClient";
 import { loadJobSecrets, saveJobSecrets, submitJob, type SubmittedJob } from "./jobFlow";
 import type { Job, SavedKey } from "./ao/aoClient";
@@ -50,6 +51,7 @@ const AnamikaJobPage = () => {
 	const [job, setJob] = useState<Job | null>(null);
 	const [secrets, setSecrets] = useState<SubmittedJob | null>(null);
 	const [dl, setDl] = useState<string | null>(null);
+	const [failures, setFailures] = useState<{ path: string; error_code: string }[]>([]);
 	const upload = useRef<BundleUpload | null>(null);
 
 	useEffect(() => { ao.listKeys().then(setSaved).catch(() => setSaved([])); }, [ao]);
@@ -95,7 +97,7 @@ const AnamikaJobPage = () => {
 	};
 
 	const open = async (j: Job) => {
-		setJob(j); setDl(null);
+		setJob(j); setDl(null); setFailures([]);
 		setSecrets((await loadJobSecrets(j.job_id)) ?? null);
 	};
 
@@ -105,8 +107,9 @@ const AnamikaJobPage = () => {
 		try {
 			const { download_url } = await ao.download(job.job_id);
 			const r = await downloadInWorker({ downloadUrl: download_url, jobId: job.job_id, manifest: secrets.manifest, keys: secrets.keys }, (d, t) => setDl(`Decrypting part ${d} of ${t}…`));
-			saveBlob(r.blob, r.filename);
-			setDl(r.warnings.length ? `Saved. Note: ${r.warnings.join(" ")}` : "Saved.");
+			setFailures(r.failures);
+			if (r.blob) saveBlob(r.blob, r.filename);
+			setDl(r.blob ? "Saved." : "The job produced no output.");
 		} catch (e) { setErr(e instanceof Error ? e.message : String(e)); setDl(null); }
 	};
 
@@ -170,13 +173,19 @@ const AnamikaJobPage = () => {
 						<Chip label={job.confidential ? "confidential compute" : "not confidential compute"} color={job.confidential ? "primary" : "warning"} variant="outlined" />
 						{job.engine && <Chip label={job.engine} variant="outlined" />}
 					</Stack>
-					{job.state === "FAILED" && <Alert severity="error">The job failed{job.error_code ? ` (${job.error_code})` : ""}.</Alert>}
+					{(job.state === "FAILED" || job.error_code) && <Alert severity={job.error_code === "PARTIAL_FAILURE" ? "warning" : "error"}>{describeOutcome(job.error_code)}</Alert>}
 					{job.state === "AWAITING_APPROVAL" && secrets && <ExploreKGrid ao={ao} jobId={job.job_id} summaryKey={secrets.keys.summary} onApproved={async () => setJob(await ao.getJob(job.job_id))} />}
 					{job.state === "AWAITING_APPROVAL" && !secrets && <Alert severity="warning">The keys for this job are not in this browser, so its grid cannot be opened here.</Alert>}
-					{job.state === "SUCCEEDED" && (secrets
+					{(job.state === "SUCCEEDED" || job.error_code === "PARTIAL_FAILURE") && (secrets
 						? <Button variant="contained" onClick={download}>Download and decrypt</Button>
 						: <Alert severity="warning">The keys for this job are not in this browser, so its output cannot be decrypted here.</Alert>)}
 					{dl && <Typography variant="body2" sx={{ mt: 1 }}>{dl}</Typography>}
+					{failures.length > 0 && (
+						<Alert severity="warning" sx={{ mt: 1 }}>
+							{failures.length} file(s) could not be processed:
+							<ul style={{ margin: 0 }}>{failures.map((x) => <li key={x.path}>{x.path}: {describeOutcome(x.error_code)}</li>)}</ul>
+						</Alert>
+					)}
 				</Box>
 			)}
 

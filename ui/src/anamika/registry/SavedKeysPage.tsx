@@ -130,7 +130,7 @@ const ReversalDialog = ({ ao, vault, onClose, onStarted }: { ao: AoClient; vault
 			<DialogTitle>Reverse tokens from "{vault.name}"</DialogTitle>
 			<DialogContent>
 				<Stack spacing={2} sx={{ mt: 1 }}>
-					<Typography variant="body2">Upload a file containing tokens from this vault. Only the vault's owner can do this, and the request is recorded in the audit.</Typography>
+					<Typography variant="body2">Upload a file containing tokens from this vault. Only the vault's owner can do this, and the request is recorded in the audit. The vault key is released to the job by the orchestrator; it is not sent from here.</Typography>
 					<Button component="label" variant="outlined">{file ? file.name : "Choose file"}<input hidden type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Button>
 					<TextField size="small" label="Tokenised column" value={column} onChange={(e) => setColumn(e.target.value)} />
 					{err && <Alert severity="error">{err}</Alert>}

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { DEFAULT_PICK, pickerKey, toChoices, usableKeys } from "./keyChoices";
 import ColumnKeyPicker from "./ColumnKeyPicker";
-import { choiceId, fetchExploreGrid } from "./exploreGrid";
+import { cellFor, fetchExploreGrid } from "./exploreGrid";
 import { aad, deriveBundleKeys, sealObject } from "../bundle/bundleCrypto";
 
 const keys = [
@@ -45,18 +45,25 @@ describe("ColumnKeyPicker", () => {
 });
 
 describe("explore grid", () => {
-	test("decrypts measure/summary.enc and ids cells", async () => {
+	test("reads GET /grid's link, decrypts measure/summary.enc, maps cells to ParameterGrid and ids", async () => {
 		const k = await deriveBundleKeys(new Uint8Array(32).fill(9));
-		const grid = { pass: "pass1", k_optimal: 5, suppression_limit: 0.01, total_records: 10, parameter_grid: [{ k: 5, suppression_limit: 0.01, feasible: true, dm_star: 1, best_node: [], num_equivalence_classes: 1, suppression_count: 0 }] };
-		const obj = await sealObject(k.summary, aad.measureSummary("job-abc123"), new TextEncoder().encode(JSON.stringify(grid)));
+		const cell = (kk, sl, dm, feasible = true, id) => ({ id, k: kk, suppression_limit: sl, feasible, dm_star: dm, best_node: [], num_equivalence_classes: 1, suppression_count: 0 });
+		const m = { summary_version: 1, grid: [cell(5, 0.01, 9, true, "c-a"), cell(10, 0.01, 3, true, "c-b"), cell(50, 0, 1, false, "c-c")], extra: { total_records: 77 } };
+		const obj = await sealObject(k.summary, aad.measureSummary("job-abc123"), new TextEncoder().encode(JSON.stringify(m)));
 		let asked = "";
 		const g = await fetchExploreGrid({
-			downloadUrl: "https://a/c/staging/job-abc123/apply/?sig=1", jobId: "job-abc123", summaryKey: k.summary,
+			gridUrl: "https://a/c/staging/job-abc123/measure?sig=1", jobId: "job-abc123", summaryKey: k.summary,
 			fetchImpl: async (u) => { asked = u; return new Response(obj); },
 		});
 		expect(asked).toBe("https://a/c/staging/job-abc123/measure/summary.enc?sig=1");
-		expect(g.k_optimal).toBe(5);
-		expect(choiceId(g.parameter_grid[0])).toBe("k=5;sl=0.01");
-		expect(choiceId({ ...g.parameter_grid[0], id: "row-7" })).toBe("row-7");
+		// recommendation = lowest dm_star among feasible cells when extra gives none
+		expect(g.pass1).toMatchObject({ pass: "pass1", k_optimal: 10, suppression_limit: 0.01, total_records: 77 });
+		expect(cellFor(g, 10, 0.01).id).toBe("c-b"); // /approve choice = the cell id
+		expect(cellFor(g, 7, 0.01)).toBeUndefined();
+	});
+	test("a cell without an id is refused", async () => {
+		const k = await deriveBundleKeys(new Uint8Array(32).fill(9));
+		const obj = await sealObject(k.summary, aad.measureSummary("job-abc123"), new TextEncoder().encode(JSON.stringify({ summary_version: 1, grid: [{ k: 5 }] })));
+		await expect(fetchExploreGrid({ gridUrl: "https://a/m?s=1", jobId: "job-abc123", summaryKey: k.summary, fetchImpl: async () => new Response(obj) })).rejects.toThrow("no id");
 	});
 });

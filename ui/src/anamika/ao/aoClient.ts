@@ -119,6 +119,8 @@ export class AoClient {
 		return this.req<void>("POST", `/jobs/${encodeURIComponent(jobId)}/uploaded`, { body: { objects } });
 	}
 	approve(jobId: string, choice: string) { return this.req<void>("POST", `/jobs/${encodeURIComponent(jobId)}/approve`, { body: { choice } }); }
+	/** Read-only link to measure/ while AWAITING_APPROVAL (409 otherwise). */
+	grid(jobId: string) { return this.req<{ grid_url: string; expires_at: string }>("GET", `/jobs/${encodeURIComponent(jobId)}/grid`); }
 	download(jobId: string) { return this.req<{ download_url: string; expires_at: string }>("GET", `/jobs/${encodeURIComponent(jobId)}/download`); }
 
 	listKeys() { return this.req<SavedKey[]>("GET", "/keys"); }

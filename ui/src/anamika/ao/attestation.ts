@@ -41,8 +41,6 @@ export interface VerifiedAo {
 	fingerprint: string;
 	claims: Record<string, any>;
 	codeIdentityVerified: boolean;
-	/** True when the token itself carried the nonce (strongest binding). */
-	nonceBoundInToken: boolean;
 	expiresAt: string;
 }
 
@@ -96,19 +94,17 @@ export async function verifyAoAttestation(
 		throw new AttestationError("public_key differs from the key inside the token");
 	}
 
-	// If the token carries a nonce (client-payload, or the standard `nonce`
-	// claim), it must be ours. Not required: the contract does not say where the
-	// AO puts it, so the nonce_echo check above is the baseline.
-	const payload = result.claims?.["x-ms-runtime"]?.["client-payload"] ?? {};
-	const tokenNonce = payload.nonce ?? result.claims?.nonce;
-	if (tokenNonce !== undefined && tokenNonce !== nonce) throw new AttestationError("the token was minted for another nonce");
+	// The contract puts the caller's nonce, verbatim, in the token's own
+	// client-payload next to the key. Required: nonce_echo is the AO's word, this
+	// is the attestation service's.
+	const tokenNonce = result.claims?.["x-ms-runtime"]?.["client-payload"]?.nonce;
+	if (tokenNonce !== nonce) throw new AttestationError("the token was not minted for this nonce");
 
 	return {
 		publicKey: await importOaepPublicKey(tokenDer),
 		fingerprint,
 		claims: result.claims,
 		codeIdentityVerified: !!result.codeIdentityVerified,
-		nonceBoundInToken: tokenNonce !== undefined,
 		expiresAt: att.expires_at,
 	};
 }

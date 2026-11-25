@@ -17,12 +17,16 @@ export class CancelledError extends Error {
 	}
 }
 
-/** `staging/{job}/` link + object name -> object URL, keeping the SAS query intact. */
+/**
+ * Directory SAS `https://{acct}.blob.core.windows.net/{container}/staging/{job}?{sas}`
+ * (contract) + object name -> `.../staging/{job}/{name}?{sas}`. Split at the
+ * first `?`; the SAS is passed through untouched. Also used for the read-only
+ * apply/ and measure/ links.
+ */
 export function childUrl(base: string, name: string): string {
-	const u = new URL(base);
-	if (!u.pathname.endsWith("/")) u.pathname += "/";
-	u.pathname += name.split("/").map(encodeURIComponent).join("/");
-	return u.toString();
+	const q = base.indexOf("?");
+	const dir = (q < 0 ? base : base.slice(0, q)).replace(/\/+$/, "");
+	return `${dir}/${name.split("/").map(encodeURIComponent).join("/")}${q < 0 ? "" : base.slice(q)}`;
 }
 
 export interface PutOptions {

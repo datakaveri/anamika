@@ -1,0 +1,7 @@
+{
+  "summary_version": 1, "job_id": "a3f9c2d17e04", "kind": "rows", "part_count": 2,
+  "k": 5, "rows_in": 1000, "rows_out": 962, "suppressed": 38, "suppression_rate": 0.038,
+  "tables": [{ "name": "patients", "header": ["Age", "PIN Code"], "parts": [
+    { "part": 0, "rows": 500, "plaintext_bytes": 9000, "plaintext_sha256": "b02a61d4951a1947ad590086c87c98930e282b0be5a1785d2ea5c4ebf79f0bc3" },
+    { "part": 1, "rows": 462, "plaintext_bytes": 8300, "plaintext_sha256": "50de08c19ab5c5546094985912e98bbc18bedef8edd15ebc53b50d4f42da7026" } ] }]
+}
