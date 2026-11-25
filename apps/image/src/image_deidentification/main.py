@@ -322,12 +322,21 @@ def load_models(
     weights: Path,
     device_name: str,
     ocr_langs: str,
+    model_dir: Path | None = None,
 ) -> tuple[Any, Any, Any, Any, dict[str, float]]:
+    """Load the enabled models. `model_dir` (single_file.Engines.load) is where
+    a pre-provisioned worker keeps them: plate weights are looked up there when
+    `weights` is relative and absent, EasyOCR reads/writes its models under
+    model_dir/easyocr and torchvision's under model_dir/torch (TORCH_HOME,
+    unless already set). Without it nothing changes."""
     load_times: dict[str, float] = {}
     yolo_model = None
     deeplab_model = None
     deeplab_device = None
     ocr_reader = None
+
+    if model_dir is not None:
+        os.environ.setdefault("TORCH_HOME", str(Path(model_dir) / "torch"))
 
     import torch
 
@@ -343,6 +352,8 @@ def load_models(
 
         started = time.perf_counter()
         weights_path = Path(weights)
+        if not weights_path.exists() and model_dir is not None:
+            weights_path = Path(model_dir) / weights_path.name
         if not weights_path.exists():
             # Configs written before the src/ move point at
             # app/sensitive_data_masking/<name>; weights now live in models/.
@@ -372,7 +383,8 @@ def load_models(
 
         started = time.perf_counter()
         languages = [lang.strip() for lang in ocr_langs.split(",") if lang.strip()]
-        ocr_reader = easyocr.Reader(languages, gpu=False)
+        reader_args = {"model_storage_directory": str(Path(model_dir) / "easyocr")} if model_dir else {}
+        ocr_reader = easyocr.Reader(languages, gpu=False, **reader_args)
         load_times["easyocr_model_load_seconds"] = time.perf_counter() - started
 
     return yolo_model, deeplab_model, deeplab_device, ocr_reader, load_times
