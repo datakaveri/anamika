@@ -10,7 +10,7 @@ import type { AoClient, CreatedJob, JobRequest } from "./ao/aoClient";
 import {
 	deriveBundleKeys, generateKeyBytes, type BundleKeys,
 } from "./bundle/bundleCrypto";
-import type { ApplicationId, BundleManifest, KeyKind, ManifestKey } from "./bundle/manifest";
+import type { ApplicationId, BundleManifest, KeyKind, ManifestKey, ManifestVault } from "./bundle/manifest";
 import { buildManifest, type PrepInput, type PrepPlan, type UploadedObject } from "./prep/bundlePrep";
 import { idbGet, idbPut, STORE_OUTPUT_KEYS } from "@/utils/idb";
 
@@ -30,6 +30,10 @@ export interface SubmitArgs {
 	columnKeys?: ColumnKeyChoice[];
 	exploreK?: boolean;
 	needsNer?: boolean;
+	/** Vaults the job reads or writes (reversal reads one). Recorded in the encrypted manifest. */
+	vaults?: ManifestVault[];
+	/** Replaces POST /jobs, e.g. with POST /vaults/{id}/detokenize for a reversal. */
+	createJob?: (r: JobRequest) => Promise<CreatedJob>;
 	dataType?: JobRequest["data_type"];
 	upload: (a: { input: PrepInput; plan: PrepPlan; manifest: BundleManifest; keys: Pick<BundleKeys, "input" | "manifest">; uploadUrl: string }) => Promise<UploadedObject[]>;
 	onStage?: (s: "creating" | "attesting" | "uploading" | "confirming") => void;
@@ -68,7 +72,7 @@ export async function submitJob(a: SubmitArgs): Promise<SubmittedJob> {
 	if (slots.length) request.keys = slots.map((s) => ({ slot: s.slot, key_id: s.key_id }));
 
 	a.onStage?.("creating");
-	const job = await a.ao.createJob(request);
+	const job = await (a.createJob ?? a.ao.createJob.bind(a.ao))(request);
 	a.onCreated?.(job);
 	if (!job.upload_url) throw new Error("The AO did not return an upload link.");
 
@@ -77,7 +81,7 @@ export async function submitJob(a: SubmitArgs): Promise<SubmittedJob> {
 		const keys = await deriveBundleKeys(kUser);
 		const manifest = buildManifest(a.plan, {
 			jobId: job.job_id, application: a.application, config: a.config,
-			keys: slots.map((s) => s.entry), needsNer: a.needsNer,
+			keys: slots.map((s) => s.entry), vaults: a.vaults, needsNer: a.needsNer,
 		});
 		a.onStage?.("attesting");
 		await a.ao.sendJobKey(job.job_id, kUser); // throws, sending nothing, if attestation fails
