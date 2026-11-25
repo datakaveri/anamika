@@ -62,6 +62,8 @@ export interface CreateJobRequest {
 	/** base64, 256 bytes of RSA-OAEP-SHA256 output, wrapped to the middleware. */
 	wrapped_key: string;
 	output_wrapped_key: string;
+	/** The config turns on free-text NER, so the middleware boots the NER TEE (2026-11-22). */
+	needs_ner?: boolean;
 }
 
 export interface CreateJobResponse {

@@ -1,6 +1,7 @@
 import { buildJobKeys, encryptJobUrls, JobKeyMaterial } from "@/utils/jobCrypto";
 import { fetchAttestationApi } from "@/store/fleet/thunks/fetchFleetKeysThunk";
 import { createJobApi } from "./jobsApi";
+import { configNeedsNer } from "@/utils/needsNer";
 import type {
 	CreateJobRequest,
 	CreateJobResponse,
@@ -53,6 +54,9 @@ export async function submitJob(params: SubmitJobParams): Promise<SubmitJobResul
 	const middleware = params.middleware ?? (await fetchAttestationApi());
 	const isUpload = params.ingestMode === "upload";
 
+	// Read before the config is encrypted (2026-11-22): tells the middleware to
+	// boot the NER TEE for this job. See utils/needsNer.ts.
+	const needsNer = configNeedsNer(params.configBuffer);
 	const built = await buildJobKeys(params.configBuffer, middleware);
 
 	try {
@@ -65,6 +69,7 @@ export async function submitJob(params: SubmitJobParams): Promise<SubmitJobResul
 			output_base_iv: built.outputBaseIvB64,
 			wrapped_key: built.wrappedKey,
 			output_wrapped_key: built.outputWrappedKey,
+			...(needsNer ? { needs_ner: true } : {}),
 		};
 
 		if (isUpload) {
