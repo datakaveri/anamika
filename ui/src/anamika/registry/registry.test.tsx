@@ -36,6 +36,15 @@ describe("ColumnKeyPicker", () => {
 		expect(container.textContent).toContain("New key (this job only)");
 		cleanup();
 	});
+	test("a tokenised column says its job-only key is not reversible; Save as… is offered as the reversible choice", () => {
+		const c = { column: "phone", kind: "vault_key" as const };
+		const { container } = render(<ColumnKeyPicker columns={[c]} savedKeys={keys} value={{}} onChange={() => {}} />);
+		expect(container.textContent).toContain("cannot be reversed");
+		cleanup();
+		const h = render(<ColumnKeyPicker columns={[{ column: "regno", kind: "hmac_salt" }]} savedKeys={keys} value={{}} onChange={() => {}} />);
+		expect(h.container.textContent).not.toContain("cannot be reversed");
+		cleanup();
+	});
 	test("save-new shows a name field", () => {
 		const c = { column: "regno", kind: "hmac_salt" };
 		render(<ColumnKeyPicker columns={[c]} savedKeys={keys} value={{ [pickerKey(c)]: { mode: "save-new" } }} onChange={() => {}} />);

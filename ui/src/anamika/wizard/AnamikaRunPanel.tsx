@@ -18,7 +18,7 @@ const STAGE_TEXT: Record<Stage, string> = {
 	uploading: "Encrypting and uploading to storage…", confirming: "Confirming the upload…",
 };
 
-export interface AoLike extends Pick<AoClient, "createJob" | "sendJobKey" | "uploaded" | "saveKey" | "uploadUrl" | "listKeys"> {}
+export type AoLike = Pick<AoClient, "createJob" | "sendJobKey" | "uploaded" | "saveKey" | "uploadUrl" | "listKeys"> & Partial<Pick<AoClient, "listVaults">>;
 
 interface Props {
 	ao: AoLike;

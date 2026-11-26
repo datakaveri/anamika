@@ -4,11 +4,14 @@ import type { SavedKey } from "../ao/aoClient";
 import { DEFAULT_PICK, pickerKey, usableKeys, type PickerState } from "./keyChoices";
 
 interface Props {
-	columns: { column: string; table?: string; kind: KeyKind }[];
+	columns: { column: string; table?: string; kind: KeyKind; label?: string }[];
 	savedKeys: SavedKey[];
 	value: Record<string, PickerState>;
 	onChange: (next: Record<string, PickerState>) => void;
 }
+
+/** Tokenised columns only: what "New key (this job only)" means for them. */
+export const TOKEN_JOB_NOTE = "Tokens are issued in this job and the vault is discarded, so they cannot be reversed.";
 
 /**
  * Per protected column: a fresh key for this job only (default; generated inside
@@ -24,9 +27,13 @@ const ColumnKeyPicker = ({ columns, savedKeys, value, onChange }: Props) => {
 				const k = pickerKey(c);
 				const s = value[k] ?? DEFAULT_PICK;
 				const usable = usableKeys(savedKeys, c.kind);
+				const vault = c.kind === "vault_key";
 				return (
 					<Stack key={k} direction={{ xs: "column", sm: "row" }} spacing={2} alignItems={{ sm: "center" }}>
-						<Typography sx={{ minWidth: 180 }} fontWeight={600}>{c.column}</Typography>
+						<Typography sx={{ minWidth: 180 }} fontWeight={600}>
+							{c.label ? `${c.label} (${c.column})` : c.column}
+							{c.table && <Typography component="span" variant="caption" color="text.secondary"> in {c.table}</Typography>}
+						</Typography>
 						<FormControl size="small" sx={{ minWidth: 240 }}>
 							<InputLabel id={`mode-${k}`}>Key</InputLabel>
 							<Select
@@ -35,8 +42,8 @@ const ColumnKeyPicker = ({ columns, savedKeys, value, onChange }: Props) => {
 								onChange={(e) => set(k, { mode: e.target.value as PickerState["mode"] })}
 							>
 								<MenuItem value="job">New key (this job only)</MenuItem>
-								<MenuItem value="saved" disabled={!usable.length}>Use saved key{usable.length ? "" : " (none yet)"}</MenuItem>
-								<MenuItem value="save-new">Save this key as…</MenuItem>
+								<MenuItem value="saved" disabled={!usable.length}>{vault ? "Use saved vault" : "Use saved key"}{usable.length ? "" : " (none yet)"}</MenuItem>
+								<MenuItem value="save-new">{vault ? "Save as… (reversible later)" : "Save this key as…"}</MenuItem>
 							</Select>
 						</FormControl>
 						{s.mode === "saved" && (
@@ -47,6 +54,7 @@ const ColumnKeyPicker = ({ columns, savedKeys, value, onChange }: Props) => {
 								</Select>
 							</FormControl>
 						)}
+						{vault && s.mode === "job" && <Typography variant="caption" color="text.secondary">{TOKEN_JOB_NOTE}</Typography>}
 						{s.mode === "save-new" && (
 							<TextField size="small" label="Name" value={s.name ?? ""} onChange={(e) => set(k, { ...s, name: e.target.value })} />
 						)}

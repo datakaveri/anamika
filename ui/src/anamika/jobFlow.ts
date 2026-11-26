@@ -32,7 +32,7 @@ export type UploadFn = (a: {
 }) => Promise<UploadedObject[]>;
 
 export interface SubmitArgs {
-	ao: Pick<AoClient, "createJob" | "sendJobKey" | "uploaded" | "saveKey"> & Partial<Pick<AoClient, "uploadUrl">>;
+	ao: Pick<AoClient, "createJob" | "sendJobKey" | "uploaded" | "saveKey"> & Partial<Pick<AoClient, "uploadUrl" | "listVaults">>;
 	input: PrepInput;
 	plan: PrepPlan;
 	application: ApplicationId;
@@ -67,16 +67,33 @@ export interface SubmittedJob {
 
 export async function submitJob(a: SubmitArgs): Promise<SubmittedJob> {
 	// Resolve registry keys first: "Save this key as…" must have a key id before the job names it.
-	const slots: { slot: string; key_id: string; entry: ManifestKey }[] = [];
+	// A saved tokenisation key is a saved VAULT: the job writes the column's tokens into it, so
+	// reversal is possible later. Its manifest entry is under `vaults` (mode write), not `keys`,
+	// and the registry's vault_key id is the vault id. A "job" choice never reaches here: tokens
+	// are issued and the vault is discarded with the job.
+	const slots: { slot: string; key_id: string }[] = [];
+	const keyEntries: ManifestKey[] = [];
+	const vaultEntries: ManifestVault[] = [...(a.vaults ?? [])];
+	const vaultWrites: string[] = [];
 	for (const c of a.columnKeys ?? []) {
 		if (c.mode === "job") continue;
 		let keyId: string;
 		if (c.mode === "saved") keyId = c.keyId;
 		else keyId = (await a.ao.saveKey({ name: c.name, kind: c.kind, columnHint: c.column })).key_id;
 		const slot = `key-${String(slots.length).padStart(2, "0")}`;
-		const entry: ManifestKey = { slot, column: c.column, kind: c.kind };
-		if (c.table) entry.table = c.table;
-		slots.push({ slot, key_id: keyId, entry });
+		slots.push({ slot, key_id: keyId });
+		if (c.kind === "vault_key") {
+			// A new vault starts at version 0; a reused one continues from the version the registry reports.
+			const base = c.mode === "saved" ? (await a.ao.listVaults?.().catch(() => []))?.find((v) => v.vault_id === keyId)?.version ?? 0 : 0;
+			const v: ManifestVault = { slot, vault_id: keyId, base_version: base, column: c.column, mode: "write" };
+			if (c.table) v.table = c.table;
+			vaultEntries.push(v);
+			vaultWrites.push(keyId);
+		} else {
+			const entry: ManifestKey = { slot, column: c.column, kind: c.kind };
+			if (c.table) entry.table = c.table;
+			keyEntries.push(entry);
+		}
 	}
 
 	const request: JobRequest = {
@@ -87,7 +104,8 @@ export async function submitJob(a: SubmitArgs): Promise<SubmittedJob> {
 		explore_k: !!a.exploreK,
 	};
 	if (a.dataType) request.data_type = a.dataType;
-	if (slots.length) request.keys = slots.map((s) => ({ slot: s.slot, key_id: s.key_id }));
+	if (slots.length) request.keys = slots;
+	if (vaultWrites.length) request.vault_writes = vaultWrites;
 
 	a.onStage?.("creating");
 	const job = await (a.createJob ?? a.ao.createJob.bind(a.ao))(request);
@@ -99,7 +117,7 @@ export async function submitJob(a: SubmitArgs): Promise<SubmittedJob> {
 		const keys = await deriveBundleKeys(kUser);
 		const manifest = buildManifest(a.plan, {
 			jobId: job.job_id, application: a.application, config: a.config,
-			keys: slots.map((s) => s.entry), vaults: a.vaults, needsNer: a.needsNer,
+			keys: keyEntries, vaults: vaultEntries, needsNer: a.needsNer,
 		});
 		a.onStage?.("attesting");
 		await a.ao.sendJobKey(job.job_id, kUser); // throws, sending nothing, if attestation fails

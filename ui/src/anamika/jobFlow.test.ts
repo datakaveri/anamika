@@ -60,4 +60,29 @@ describe("submitJob", () => {
 		expect(r.manifest.keys).toEqual([{ slot: "key-00", column: "b", kind: "hmac_salt" }, { slot: "key-01", column: "c", kind: "aes_key", table: "t" }]);
 		expect(f.seen.saved).toMatchObject({ name: "my key", columnHint: "c" });
 	});
+	test("a saved tokenisation key is a saved vault: vaults entry (write), vault_writes, no keys entry; a job-only one leaves no trace", async () => {
+		const { input, plan } = await setup();
+		const f = fakeAo();
+		const r = await submitJob({
+			ao: f.ao, input, plan, application: "kanon", config: {},
+			columnKeys: [
+				{ column: "phone", kind: "vault_key", mode: "job" },
+				{ column: "email", table: "t", kind: "vault_key", mode: "save-new", name: "email vault" },
+				{ column: "regno", kind: "hmac_salt", mode: "saved", keyId: "kid-1" },
+			],
+			upload: async () => [],
+		});
+		expect(f.seen.saved).toMatchObject({ kind: "vault_key", columnHint: "email" });
+		expect(f.seen.request.keys).toEqual([{ slot: "key-00", key_id: "kid-new" }, { slot: "key-01", key_id: "kid-1" }]);
+		expect(f.seen.request.vault_writes).toEqual(["kid-new"]);
+		expect(r.manifest.vaults).toEqual([{ slot: "key-00", vault_id: "kid-new", base_version: 0, column: "email", table: "t", mode: "write" }]);
+		expect(r.manifest.keys).toEqual([{ slot: "key-01", column: "regno", kind: "hmac_salt" }]);
+	});
+	test("only job-mode tokenisation: no vaults at all", async () => {
+		const { input, plan } = await setup();
+		const f = fakeAo();
+		const r = await submitJob({ ao: f.ao, input, plan, application: "kanon", config: {}, columnKeys: [{ column: "phone", kind: "vault_key", mode: "job" }], upload: async () => [] });
+		expect(r.manifest.vaults).toEqual([]);
+		expect(f.seen.request.vault_writes).toBeUndefined();
+	});
 });
