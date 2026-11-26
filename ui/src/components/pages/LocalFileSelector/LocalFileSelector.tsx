@@ -494,6 +494,8 @@ const LocalFileSelector = () => {
 
 					record = {
 						jobId: session.jobId,
+						// The store's key; without it the put fails silently (see PendingUploadRecord.uploadId).
+						uploadId: session.jobId,
 						fileName: file.name,
 						fileSize: file.size,
 						fileLastModified: file.lastModified,
