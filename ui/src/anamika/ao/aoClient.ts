@@ -35,7 +35,7 @@ export interface JobRequest {
 	explore_k?: boolean;
 }
 export interface CreatedJob { job_id: string; state: JobState; confidential: boolean; upload_url?: string; upload_expires_at?: string }
-export interface SavedKey { key_id: string; name: string; kind: KeyKind; column_hint?: string | null; created_at: string; last_used_at?: string | null; revoked_at?: string | null }
+export interface SavedKey { key_id: string; /** Only for kind vault_key; NOT the key_id. */ vault_id?: string | null; name: string; kind: KeyKind; column_hint?: string | null; created_at: string; last_used_at?: string | null; revoked_at?: string | null }
 export interface Vault { vault_id: string; name: string; column_hint: string; version: number; locked_by_job?: string | null; updated_at?: string }
 export interface AuditEntry { at: string; key_id: string; job_id: string; action: "created" | "released_to_job" | "revoked" | "vault_locked" | "vault_version_committed" | "detokenize" }
 

@@ -17,7 +17,7 @@ function fakeAo(opts: { failAttest?: boolean } = {}) {
 			createJob: async (r: any) => { log.push("create"); seen.request = r; return { job_id: "job-abc123", state: "CREATED", confidential: true, upload_url: "https://b/c/staging/job-abc123/?sig=1" }; },
 			sendJobKey: async () => { log.push("key"); if (opts.failAttest) throw new AttestationError("no"); return {} as any; },
 			uploaded: async (_id: string, o: any) => { log.push("uploaded"); seen.objects = o; },
-			saveKey: async (p: any) => { log.push("saveKey"); seen.saved = p; return { key_id: "kid-new", name: p.name, kind: p.kind, created_at: "" }; },
+			saveKey: async (p: any) => { log.push("saveKey"); seen.saved = p; return { key_id: "kid-new", ...(p.kind === "vault_key" ? { vault_id: "vid-new" } : {}), name: p.name, kind: p.kind, created_at: "" }; },
 		} as any,
 	};
 }
@@ -74,8 +74,8 @@ describe("submitJob", () => {
 		});
 		expect(f.seen.saved).toMatchObject({ kind: "vault_key", columnHint: "email" });
 		expect(f.seen.request.keys).toEqual([{ slot: "key-00", key_id: "kid-new" }, { slot: "key-01", key_id: "kid-1" }]);
-		expect(f.seen.request.vault_writes).toEqual(["kid-new"]);
-		expect(r.manifest.vaults).toEqual([{ slot: "key-00", vault_id: "kid-new", base_version: 0, column: "email", table: "t", mode: "write" }]);
+		expect(f.seen.request.vault_writes).toEqual(["vid-new"]); // the vault id, not the key id
+		expect(r.manifest.vaults).toEqual([{ slot: "key-00", vault_id: "vid-new", base_version: 0, column: "email", table: "t", mode: "write" }]);
 		expect(r.manifest.keys).toEqual([{ slot: "key-01", column: "regno", kind: "hmac_salt" }]);
 	});
 	test("only job-mode tokenisation: no vaults at all", async () => {
@@ -84,5 +84,14 @@ describe("submitJob", () => {
 		const r = await submitJob({ ao: f.ao, input, plan, application: "kanon", config: {}, columnKeys: [{ column: "phone", kind: "vault_key", mode: "job" }], upload: async () => [] });
 		expect(r.manifest.vaults).toEqual([]);
 		expect(f.seen.request.vault_writes).toBeUndefined();
+	});
+	test("a reused saved vault: vault_id from the registry, base_version from GET /vaults, key_id only in keys", async () => {
+		const { input, plan } = await setup();
+		const f = fakeAo();
+		(f.ao as any).listVaults = async () => [{ vault_id: "vid-9", name: "v", column_hint: "c", version: 4 }];
+		const r = await submitJob({ ao: f.ao as any, input, plan, application: "kanon", config: {}, columnKeys: [{ column: "phone", kind: "vault_key", mode: "saved", keyId: "kid-9", vaultId: "vid-9" }], upload: async () => [] });
+		expect(f.seen.request.keys).toEqual([{ slot: "key-00", key_id: "kid-9" }]);
+		expect(f.seen.request.vault_writes).toEqual(["vid-9"]);
+		expect(r.manifest.vaults).toEqual([{ slot: "key-00", vault_id: "vid-9", base_version: 4, column: "phone", mode: "write" }]);
 	});
 });

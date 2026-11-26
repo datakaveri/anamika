@@ -20,7 +20,7 @@ import { idbGet, idbPut, STORE_OUTPUT_KEYS } from "@/utils/idb";
 /** How one protected column gets its key. */
 export type ColumnKeyChoice =
 	| { column: string; table?: string; kind: KeyKind; mode: "job" }
-	| { column: string; table?: string; kind: KeyKind; mode: "saved"; keyId: string }
+	| { column: string; table?: string; kind: KeyKind; mode: "saved"; keyId: string; /** The saved vault key's vault_id (vault_key only). */ vaultId?: string | null }
 	| { column: string; table?: string; kind: KeyKind; mode: "save-new"; name: string };
 
 export type UploadFn = (a: {
@@ -78,17 +78,27 @@ export async function submitJob(a: SubmitArgs): Promise<SubmittedJob> {
 	for (const c of a.columnKeys ?? []) {
 		if (c.mode === "job") continue;
 		let keyId: string;
-		if (c.mode === "saved") keyId = c.keyId;
-		else keyId = (await a.ao.saveKey({ name: c.name, kind: c.kind, columnHint: c.column })).key_id;
+		let vaultId: string | null | undefined;
+		if (c.mode === "saved") {
+			keyId = c.keyId;
+			vaultId = c.vaultId;
+		} else {
+			const k = await a.ao.saveKey({ name: c.name, kind: c.kind, columnHint: c.column });
+			keyId = k.key_id;
+			vaultId = k.vault_id;
+		}
 		const slot = `key-${String(slots.length).padStart(2, "0")}`;
 		slots.push({ slot, key_id: keyId });
 		if (c.kind === "vault_key") {
-			// A new vault starts at version 0; a reused one continues from the version the registry reports.
-			const base = c.mode === "saved" ? (await a.ao.listVaults?.().catch(() => []))?.find((v) => v.vault_id === keyId)?.version ?? 0 : 0;
-			const v: ManifestVault = { slot, vault_id: keyId, base_version: base, column: c.column, mode: "write" };
+			// The slot carries the vault KEY (job request `keys` takes key_id); the vault itself
+			// is named by vault_id (manifest vaults[].vault_id and `vault_writes`), a different uuid.
+			if (!vaultId) throw new Error(`The saved key for "${c.column}" has no vault id; save it again as a tokenisation vault.`);
+			// A new vault starts at version 0; a reused one continues from GET /vaults' version.
+			const base = c.mode === "saved" ? (await a.ao.listVaults?.().catch(() => []))?.find((v) => v.vault_id === vaultId)?.version ?? 0 : 0;
+			const v: ManifestVault = { slot, vault_id: vaultId, base_version: base, column: c.column, mode: "write" };
 			if (c.table) v.table = c.table;
 			vaultEntries.push(v);
-			vaultWrites.push(keyId);
+			vaultWrites.push(vaultId);
 		} else {
 			const entry: ManifestKey = { slot, column: c.column, kind: c.kind };
 			if (c.table) entry.table = c.table;

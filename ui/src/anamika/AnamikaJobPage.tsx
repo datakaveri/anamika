@@ -82,7 +82,7 @@ const AnamikaJobPage = () => {
 		setErr(null);
 		let config: Record<string, unknown>;
 		try { config = JSON.parse(configText || "{}"); } catch { return setErr("The configuration is not valid JSON."); }
-		const { choices, error } = toChoices(columns, picks);
+		const { choices, error } = toChoices(columns, picks, saved);
 		if (error) return setErr(error);
 		try {
 			const sub = await submitJob({

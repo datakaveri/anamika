@@ -22,7 +22,9 @@ export const usableKeys = (keys: SavedKey[], kind: KeyKind) =>
  */
 export function toChoices(
 	columns: { column: string; table?: string; kind: KeyKind }[],
-	state: Record<string, PickerState>
+	state: Record<string, PickerState>,
+	/** The registry's keys, to attach a saved vault key's vault_id to the choice. */
+	saved?: SavedKey[]
 ): { choices: ColumnKeyChoice[]; error?: string } {
 	const choices: ColumnKeyChoice[] = [];
 	for (const c of columns) {
@@ -30,7 +32,7 @@ export function toChoices(
 		const base = { column: c.column, kind: c.kind, ...(c.table ? { table: c.table } : {}) };
 		if (s.mode === "saved") {
 			if (!s.keyId) return { choices, error: `Choose a saved key for "${c.column}".` };
-			choices.push({ ...base, mode: "saved", keyId: s.keyId });
+			choices.push({ ...base, mode: "saved", keyId: s.keyId, ...(saved?.find((k) => k.key_id === s.keyId)?.vault_id ? { vaultId: saved.find((k) => k.key_id === s.keyId)!.vault_id } : {}) });
 		} else if (s.mode === "save-new") {
 			const name = (s.name ?? "").trim();
 			if (!name) return { choices, error: `Name the key to save for "${c.column}".` };

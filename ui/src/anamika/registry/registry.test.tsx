@@ -29,6 +29,14 @@ describe("key choices", () => {
 	});
 });
 
+describe("saved vault choice", () => {
+	test("toChoices attaches the saved vault key's vault_id", () => {
+		const c = { column: "phone", kind: "vault_key" as const };
+		const saved = [{ key_id: "k1", vault_id: "v1", name: "n", kind: "vault_key" as const, created_at: "" }];
+		expect(toChoices([c], { [pickerKey(c)]: { mode: "saved", keyId: "k1" } }, saved).choices[0]).toMatchObject({ keyId: "k1", vaultId: "v1" });
+	});
+});
+
 describe("ColumnKeyPicker", () => {
 	test("renders a row per column with the default selection", () => {
 		const { container } = render(<ColumnKeyPicker columns={[{ column: "regno", kind: "hmac_salt" }]} savedKeys={keys} value={{}} onChange={() => {}} />);

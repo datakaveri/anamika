@@ -59,7 +59,7 @@ const AnamikaRunPanel = (p: Props) => {
 	useEffect(() => { p.ao.listKeys().then(setSaved).catch(() => setSaved([])); }, [p.ao]);
 
 	const busy = stage !== "idle";
-	const { choices, error: pickError } = toChoices(p.columns, picks);
+	const { choices, error: pickError } = toChoices(p.columns, picks, saved);
 	const blocked = p.config === null ? p.configError ?? "The configuration is not ready." : pickError ?? null;
 
 	const run = async () => {
