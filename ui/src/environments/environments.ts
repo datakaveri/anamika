@@ -340,6 +340,14 @@ export const issuer = {
 }
 
 /**
+ * The MAA issuer the AO's own VM attests against. A shared MAA endpoint signs only for its own
+ * region, so an AO outside East US 2 needs its regional issuer (e.g. the Central India dev AO:
+ * https://sharedcin.cin.attest.azure.net). Pinned at build time (VITE_ANAMIKA_AO_MAA_ISSUER),
+ * never taken from the token. Defaults to the fleet issuer.
+ */
+export const ANAMIKA_AO_MAA_ISSUER: string = (import.meta.env.VITE_ANAMIKA_AO_MAA_ISSUER || issuer.url).replace(/\/+$/, "");
+
+/**
  * Where "Report an issue" sends.
  *
  * The middleware's feedback endpoint exists but has no mail transport yet, so a
