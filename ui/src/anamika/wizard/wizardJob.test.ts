@@ -25,6 +25,7 @@ describe("which application", () => {
 		expect(wizardUsesAo(s, true, "https://ao", ["kanon"])).toBe(true);
 		expect(wizardUsesAo(s, false, "https://ao", ["kanon"])).toBe(false); // a cloud-URL source keeps the standard path
 		expect(wizardUsesAo({ ...s, values: { operations: ["dp"] } }, true, "https://ao", ["kanon"])).toBe(false); // dp is not switched on
+		expect(wizardUsesAo({ ...s, values: { operations: ["dp"] } }, true, "https://ao", ["dp", "kanon"])).toBe(false); // dp is deferred even when listed
 	});
 	test("data types", () => {
 		expect(dataTypeFor("fhir_bundle", "json")).toBe("fhir");

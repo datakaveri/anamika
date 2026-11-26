@@ -16,6 +16,10 @@ describe("per-application switch", () => {
 		expect(anamikaApps("https://ao", ["kanon", " nope", "ocr"])).toEqual(["kanon", "ocr"]);
 		expect(usesAnamika("dp", "https://ao", ["kanon"])).toBe(false);
 	});
+	test("dp is deferred: ignored even when listed, so it keeps today's path", () => {
+		expect(anamikaApps("https://ao", ["dp", "kanon"])).toEqual(["kanon"]);
+		expect(usesAnamika("dp", "https://ao", ["dp"])).toBe(false);
+	});
 	test("OCR is not confidential compute", () => {
 		expect(isConfidentialApp("ocr")).toBe(false);
 		expect(isConfidentialApp("kanon")).toBe(true);

@@ -24,8 +24,15 @@ export const ALL_APPLICATIONS: { id: ApplicationId; label: string }[] = [
 export const anamikaAvailable = (url: string = ANAMIKA_AO_URL) => url.length > 0;
 
 /** Applications that run on the AO path in this build. Empty unless both env vars are set. */
+/**
+ * Differential privacy is deferred on the AO path: its budget accounting and
+ * outputs are not ready there, so `dp` is never routed through it, even when it
+ * is listed in VITE_ANAMIKA_APPS. It always uses today's middleware path.
+ */
+const DEFERRED_APPS: ApplicationId[] = ["dp"];
+
 export const anamikaApps = (url: string = ANAMIKA_AO_URL, apps: string[] = ANAMIKA_APPS): ApplicationId[] =>
-	anamikaAvailable(url) ? ALL_APPLICATIONS.filter((a) => apps.includes(a.id)).map((a) => a.id) : [];
+	anamikaAvailable(url) ? ALL_APPLICATIONS.filter((a) => apps.includes(a.id) && !DEFERRED_APPS.includes(a.id)).map((a) => a.id) : [];
 
 export const usesAnamika = (app: string, url?: string, apps?: string[]) =>
 	(anamikaApps(url, apps) as string[]).includes(app);
