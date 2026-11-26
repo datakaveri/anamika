@@ -36,14 +36,45 @@ const uniqueName = (taken: Set<string>, base: string) => {
 	return n;
 };
 
+/**
+ * Tabular inputs as rows: one table per CSV file, one per sheet of a workbook
+ * (named `<file stem>.<sheet>` once there is more than one file, so names stay
+ * unique). `name` is the file's name or its path inside a folder; slashes in a
+ * path become "_" because "/" separates table from column in a key's name.
+ */
+export async function tabularRows(items: { name: string; blob: Blob }[]): Promise<PrepInput> {
+	const taken = new Set<string>();
+	const tables: { name: string; blob: Blob }[] = [];
+	let source: SourceFormat = "csv";
+	for (const f of items) {
+		const fmt = detectSourceFormat(f.name);
+		const base = f.name.replace(/\\/g, "/").replace(/\.[^./]+$/, "").replace(/\//g, "_") || "table";
+		if (fmt === "xlsx") {
+			source = "xlsx";
+			for (const t of await workbookToCsvTables(f.blob)) {
+				tables.push({ name: uniqueName(taken, items.length > 1 ? `${base}.${t.name}` : t.name), blob: t.blob });
+			}
+		} else if (fmt === "csv") {
+			tables.push({ name: uniqueName(taken, base), blob: f.blob });
+		} else {
+			throw new Error(`${f.name}: cannot mix ${fmt} with tabular files in one job.`);
+		}
+	}
+	return { kind: "rows", sourceFormat: source, tables };
+}
+
 export async function prepareInputs(
 	picked: PickedFile[],
 	opts: { folder?: boolean } = {}
 ): Promise<PrepInput> {
 	if (!picked.length) throw new Error("Nothing selected.");
 	const formats = new Set(picked.map((f) => detectSourceFormat(f.name)));
-	// DICOM scanner exports are often extension-less; inside a folder, treat the lot as files.
-	if (opts.folder || (!formats.has("csv") && !formats.has("xlsx"))) {
+	const tabular = formats.has("csv") || formats.has("xlsx");
+	// A folder of CSV/Excel files is still tables (one per file or sheet), never "files":
+	// the VM reads rows for k-anonymisation and joins. Any other folder, and DICOM scanner
+	// exports that are often extension-less, go as files.
+	const onlyTabular = [...formats].every((f) => f === "csv" || f === "xlsx");
+	if (!tabular || (opts.folder && !onlyTabular)) {
 		const fmt: SourceFormat = formats.size === 1 ? [...formats][0] : opts.folder ? "other" : [...formats][0];
 		return {
 			kind: "files",
@@ -55,21 +86,5 @@ export async function prepareInputs(
 			})),
 		};
 	}
-	const taken = new Set<string>();
-	const tables: { name: string; blob: Blob }[] = [];
-	let source: SourceFormat = "csv";
-	for (const f of picked) {
-		const fmt = detectSourceFormat(f.name);
-		if (fmt === "xlsx") {
-			source = "xlsx";
-			for (const t of await workbookToCsvTables(f)) {
-				tables.push({ name: uniqueName(taken, picked.length > 1 ? `${stem(f.name)}.${t.name}` : t.name), blob: t.blob });
-			}
-		} else if (fmt === "csv") {
-			tables.push({ name: uniqueName(taken, stem(f.name)), blob: f });
-		} else {
-			throw new Error(`${f.name}: cannot mix ${fmt} with tabular files in one job.`);
-		}
-	}
-	return { kind: "rows", sourceFormat: source, tables };
+	return tabularRows(picked.map((f) => ({ name: opts.folder && f.webkitRelativePath ? f.webkitRelativePath : f.name, blob: f })));
 }

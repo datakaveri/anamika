@@ -6,14 +6,15 @@
  *   - a tabular file (CSV, or every sheet of a workbook) is rows, one table per
  *     sheet: that is also how the wizard's sheet_joins reach the VM, since they
  *     name sheets;
- *   - a folder, a DICOM/image file, a FHIR Bundle or any other JSON is files,
+ *   - a folder of CSV/Excel files is rows too: one table per file (a sheet each for Excel);
+ *   - any other folder, a DICOM/image file, a FHIR Bundle or any other JSON is files,
  *     one part per file with its relative path;
  *   - nested JSON is files with one part per DOCUMENT: an array or NDJSON file
  *     is split into its documents so each is processed (and can fail) alone.
  */
 import type { ApplicationId, SourceFormat } from "../bundle/manifest";
 import type { PrepInput } from "./bundlePrep";
-import { prepareInputs } from "./prepareInputs";
+import { prepareInputs, tabularRows } from "./prepareInputs";
 
 export type WizardFormat = "csv" | "excel" | "json" | "dicom" | "image";
 
@@ -58,6 +59,11 @@ export async function prepareWizardInput(spec: WizardInputSpec): Promise<PrepInp
 		throw new Error("The selected folder is no longer available. Go back to the Data step and choose it again.");
 	}
 	if (spec.folderEntries?.length) {
+		// A folder of CSV/Excel files is tables, one per file (a sheet each for Excel), never
+		// kind files: k-anonymisation and joins need rows, and the Data step already said so.
+		if (spec.format === "csv" || spec.format === "excel") {
+			return tabularRows(spec.folderEntries.map((e) => ({ name: e.path, blob: e.file })));
+		}
 		return {
 			kind: "files", sourceFormat,
 			files: spec.folderEntries.map((e) => ({ path: e.path, blob: e.file, mediaType: e.file.type || undefined })),

@@ -151,5 +151,10 @@ describe("prepareInputs", () => {
 		Object.defineProperty(d, "webkitRelativePath", { value: "scan/IM0001" });
 		const f = await prepareInputs([d], { folder: true });
 		expect(f.kind === "files" && f.files[0].path).toBe("scan/IM0001");
+		// A folder of tables stays tables (the VM reads rows), one per file.
+		const c = new File(["x,y\n1,2\n"], "a.csv");
+		Object.defineProperty(c, "webkitRelativePath", { value: "dir/a.csv" });
+		const t = await prepareInputs([c], { folder: true });
+		expect(t.kind === "rows" && t.tables.map((x) => x.name)).toEqual(["dir_a"]);
 	});
 });

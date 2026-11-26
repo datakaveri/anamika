@@ -103,6 +103,26 @@ describe("what gets uploaded", () => {
 		expect(input.kind === "files" && input.files).toHaveLength(1);
 		expect(input.kind === "files" && input.files[0].path).toBe("case.json");
 	});
+	test("a folder of CSV/Excel files is rows, one table per file and one per sheet, never files", async () => {
+		const wb = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["id"], [1]]), "A");
+		XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["id"], [2]]), "B");
+		const entries = [
+			{ path: "wards/north.csv", file: new File(["id,x\n1,2\n"], "north.csv") },
+			{ path: "wards/south.csv", file: new File(["id,x\n3,4\n"], "south.csv") },
+			{ path: "wards/book.xlsx", file: new File([XLSX.write(wb, { type: "array", bookType: "xlsx" })], "book.xlsx") },
+		];
+		const csvOnly = await prepareWizardInput({ app: "kanon", format: "csv", folder: true, folderEntries: entries.slice(0, 2) });
+		expect(csvOnly.kind).toBe("rows");
+		expect(csvOnly.kind === "rows" && csvOnly.tables.map((t) => t.name)).toEqual(["wards_north", "wards_south"]);
+		const mixed = await prepareWizardInput({ app: "kanon", format: "excel", folder: true, folderEntries: entries });
+		expect(mixed.kind === "rows" && mixed.tables.map((t) => t.name)).toEqual(["wards_north", "wards_south", "wards_book.A", "wards_book.B"]);
+		expect(mixed.sourceFormat).toBe("xlsx");
+		const m = buildManifest(await planBundle(mixed), { jobId: "job-abc123", application: "kanon", config: {} });
+		expect(validateManifest(m)).toEqual([]);
+		expect(m.kind).toBe("rows");
+		await expect(prepareWizardInput({ app: "kanon", format: "csv", folder: true, folderEntries: [{ path: "a/notes.pdf", file: new File(["x"], "notes.pdf") }] })).rejects.toThrow("cannot mix");
+	});
 	test("a folder keeps every file's relative path; DICOM/image single files are one part", async () => {
 		const entries = [{ path: "ct/1.dcm", file: new File([new Uint8Array([1])], "1.dcm") }, { path: "ct/2.dcm", file: new File([new Uint8Array([2])], "2.dcm") }];
 		const folder = await prepareWizardInput({ app: "skald_dicom", format: "dicom", folderEntries: entries });
