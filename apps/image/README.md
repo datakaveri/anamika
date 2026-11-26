@@ -239,7 +239,7 @@ image-deidentification \
 - Final anonymized images are written to `output_dir`
 - A CSV of detected plate text is written to `temp_dir/plate_results.csv`
 - A persistent run log is written to `temp_dir/pipeline.log` by default
-- EXIF metadata is preserved only for GPS/geo tags before the final save step
+- No EXIF metadata survives by default (`strip_gps: true` since 2026-11-26). A job that needs the GPS position (road survey) sets `"strip_gps": false`; then only the position and its time stamps are kept
 - Intermediate stage images are not normally written to disk as part of the main package pipeline
 
 ## Running tests

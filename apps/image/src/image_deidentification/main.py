@@ -64,8 +64,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "low_thresh": 100.0,
     "ext": "jpg,jpeg,png,bmp,tif,tiff,webp",
     "exif_strip": True,
-    # True also drops the GPS position, leaving no metadata at all.
-    "strip_gps": False,
+    # Default True since 2026-11-26 (decision by the data owner's team): a photo's
+    # GPS position can locate a person's home, so no metadata at all survives
+    # unless a job asks for the position with "strip_gps": false (road survey
+    # jobs that need it). The other GPS fields are dropped either way.
+    "strip_gps": True,
     "watermark_removal": True,
     "human_mask": True,
     "human_mask_mode": "blur",
@@ -492,7 +495,7 @@ def anonymize_image_bytes(
 
     exif_started = time.perf_counter()
     geo_exif = (
-        extract_geo_exif(io.BytesIO(data), bool(settings.get("strip_gps", False)))
+        extract_geo_exif(io.BytesIO(data), bool(settings.get("strip_gps", True)))
         if settings["exif_strip"]
         else None
     )

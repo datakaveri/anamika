@@ -138,7 +138,8 @@ def test_only_gps_position_survives_in_a_jpeg():
     src = jpeg_with_xmp_iptc_icc()
     for needle in (b"SyntheticCam", b"SERIAL-123456", b"JANE-DOE", b"ns.adobe.com", b"Photoshop 3.0", b"ICC_PROFILE"):
         assert needle in src  # the fixture really carries them
-    res = process_file(src, "a.jpg", {"resizing": False}, Engines())
+    # The position is kept only when a job asks for it (default strips it since 2026-11-26).
+    res = process_file(src, "a.jpg", {"resizing": False, "strip_gps": False}, Engines())
     assert res.ok
     for needle in (b"SyntheticCam", b"Model X", b"SERIAL-123456", b"Jane Doe", b"JANE-DOE", b"ns.adobe.com",
                    b"Photoshop 3.0", b"ICC_PROFILE", b"GPS-PROC-METHOD", b"MY HOME STREET"):
@@ -167,6 +168,16 @@ def test_png_text_and_exif_chunks_are_dropped():
     info.add_itxt("XML:com.adobe.xmp", "<x:xmpmeta>JANE-DOE</x:xmpmeta>")
     src = synthetic("PNG", pnginfo=info, exif=exif_with_everything())
     assert b"JANE-DOE" in src
-    res = process_file(src, "a.png", {}, Engines())
+    res = process_file(src, "a.png", {"strip_gps": False}, Engines())  # position kept only on request
     assert res.ok and b"JANE-DOE" not in res.output and b"SERIAL-123456" not in res.output
     assert set(decode(res.output).getexif().get_ifd(0x8825)) == {1, 2, 3, 4, 5, 6}
+
+
+def test_default_strips_the_gps_position_too():
+    """Since 2026-11-26 the default leaves no metadata at all, GPS position included."""
+    res = process_file(jpeg_with_xmp_iptc_icc(), "a.jpg", {"resizing": False}, Engines())
+    assert res.ok
+    from PIL import Image as _Image
+    import io as _io
+    assert 0x8825 not in _Image.open(_io.BytesIO(res.output)).getexif()
+    assert res.audit["metadata_policy"] == "none"
