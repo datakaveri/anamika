@@ -131,6 +131,16 @@ export type OutputDownloadResponse =
 export interface PendingUploadRecord {
 	/** The job id — also the AAD session id and the upload id. */
 	jobId: string;
+	/**
+	 * The IndexedDB key: the pendingUploads store was created with keyPath
+	 * "uploadId" (src/utils/idb.ts). Until 2026-11-26 records carried only
+	 * jobId, so every idbPut failed with a DataError that idbSafe swallowed and
+	 * resume-after-reload never had anything to resume from. Always equal to
+	 * jobId, so the existing idbDelete(STORE_PENDING_UPLOADS, jobId) calls keep
+	 * working. Kept as a field rather than changing the keyPath, because a
+	 * keyPath change needs a DB version bump and store migration.
+	 */
+	uploadId: string;
 	fileName: string;
 	fileSize: number;
 	/**
