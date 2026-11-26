@@ -2,9 +2,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, LinearProgress, Stack, Typography } from "@mui/material";
 import type { AoClient } from "./ao/aoClient";
 import { resumeUpload, saveJobSecrets, type SubmittedJob } from "./jobFlow";
-import { planInWorker } from "./prep/dataPrepClient";
+import { planInWorker, planWizardInWorker } from "./prep/dataPrepClient";
+import { collectFolder } from "@/utils/folderBundle";
 import { uploadBundle } from "./transfer/uploadClient";
 import { idbProgressStore, type UploadRecord } from "./transfer/uploadProgress";
+
+/** The same classification the wizard used, applied to the re-selected files. */
+async function replanLikeWizard(rec: UploadRecord, picked: File[]) {
+	const { app, format } = rec.prep!;
+	if (!rec.folder) return planWizardInWorker({ app, format, file: picked[0] });
+	const sel = await collectFolder(picked.map((file) => ({ file, relativePath: file.webkitRelativePath || file.name })), [format]);
+	return planWizardInWorker({ app, format, folder: true, folderEntries: sel.entries });
+}
 
 /**
  * Uploads that a reload, a crash or a dropped connection left unfinished.
@@ -13,7 +22,7 @@ import { idbProgressStore, type UploadRecord } from "./transfer/uploadProgress";
  * files again. They are re-read and fingerprinted, refused unless they match
  * what was being uploaded, and only the blocks Blob does not hold are sent.
  */
-const ResumeUploads = ({ ao, onResumed }: { ao: AoClient; onResumed?: (s: SubmittedJob) => void }) => {
+const ResumeUploads = ({ ao, onResumed }: { ao: AoClient; onResumed?: (s: SubmittedJob, rec: UploadRecord) => void }) => {
 	const [records, setRecords] = useState<UploadRecord[]>([]);
 	const [busy, setBusy] = useState<string | null>(null);
 	const [pct, setPct] = useState<number | null>(null);
@@ -27,14 +36,14 @@ const ResumeUploads = ({ ao, onResumed }: { ao: AoClient; onResumed?: (s: Submit
 	const run = async (rec: UploadRecord, picked: File[]) => {
 		setMsg(null); setBusy(rec.jobId); setPct(null);
 		try {
-			const { input, plan } = await planInWorker(picked, { folder: rec.folder });
+			const { input, plan } = rec.prep ? await replanLikeWizard(rec, picked) : await planInWorker(picked, { folder: rec.folder });
 			const done = await resumeUpload({
 				ao, record: rec, input, plan,
 				upload: (a) => uploadBundle(a, (d, t) => setPct(Math.round((100 * d) / t)), a.onObject).promise,
 			});
 			await saveJobSecrets(done);
 			setMsg({ sev: "success", text: `Job ${rec.jobId} is uploaded and queued.` });
-			onResumed?.(done);
+			onResumed?.(done, rec);
 		} catch (e) { setMsg({ sev: "error", text: e instanceof Error ? e.message : String(e) }); }
 		setBusy(null); setPct(null); refresh();
 	};

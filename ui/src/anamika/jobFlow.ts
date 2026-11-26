@@ -52,6 +52,8 @@ export interface SubmitArgs {
 	/** Shown in the "re-select your data" prompt after a reload. */
 	label?: string;
 	folder?: boolean;
+	/** How the wizard classified the data, so a resume can reproduce it. */
+	prep?: UploadRecord["prep"];
 	onStage?: (s: "creating" | "attesting" | "uploading" | "confirming") => void;
 	onCreated?: (j: CreatedJob) => void;
 }
@@ -107,7 +109,7 @@ export async function submitJob(a: SubmitArgs): Promise<SubmittedJob> {
 		const store = a.progressStore ?? idbProgressStore;
 		const record = newRecord({
 			jobId: job.job_id, application: a.application, confidential: job.confidential, manifest,
-			planDigest: await planDigest(a.plan), keys, label: a.label ?? "your data", folder: !!a.folder,
+			planDigest: await planDigest(a.plan), keys, label: a.label ?? "your data", folder: !!a.folder, prep: a.prep,
 		});
 		await store.put(record).catch(() => undefined);
 		a.onStage?.("uploading");

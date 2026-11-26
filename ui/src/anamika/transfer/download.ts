@@ -38,6 +38,20 @@ async function getBytes(f: F, url: string, what: string): Promise<Uint8Array> {
 	return new Uint8Array(await r.arrayBuffer());
 }
 
+/**
+ * How a files result is handed back.
+ *   zip        every file under its path (a folder run, and the default)
+ *   single     one input file gives that file itself, so the single-file DICOM and
+ *              image viewers get the .dcm / image rather than an archive
+ *   json-array JSON documents (a nested-JSON run split into one part per document)
+ *              come back as one JSON array, the shape the input had
+ */
+export type FilesLayout = "zip" | "single" | "json-array";
+
+const baseName = (p: string) => p.replace(/^.*\//, "");
+const MEDIA: Record<string, string> = { json: "application/json", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", dcm: "application/dicom", csv: "text/csv" };
+const mediaOf = (p: string) => MEDIA[(p.split(".").pop() ?? "").toLowerCase()] ?? "application/octet-stream";
+
 export async function downloadResult(a: {
 	/** The AO's download_url: a read-only directory SAS on apply/. */
 	downloadUrl: string;
@@ -48,6 +62,7 @@ export async function downloadResult(a: {
 	fetchImpl?: F;
 	onProgress?: (done: number, total: number) => void;
 	baseName?: string;
+	layout?: FilesLayout;
 }): Promise<DownloadResult> {
 	const f: F = a.fetchImpl ?? ((i, n) => fetch(i, n));
 	const sealed = await getBytes(f, childUrl(a.downloadUrl, "summary.enc"), "the output summary");
@@ -88,6 +103,17 @@ export async function downloadResult(a: {
 
 	if (summary.kind === "files") {
 		const entries = summary.files!.filter((x) => x.ok).map((x) => ({ name: x.path, data: plain[x.part!] }));
+		const layout = a.layout ?? "zip";
+		if (layout !== "zip" && entries.length === 1) {
+			const e = entries[0];
+			return { ...base, filename: baseName(e.name), blob: new Blob([e.data as BlobPart], { type: mediaOf(e.name) }) };
+		}
+		if (layout === "json-array" && entries.length > 1 && entries.every((e) => /\.json$/i.test(e.name))) {
+			const dec = new TextDecoder();
+			const docs = entries.map((e) => dec.decode(e.data));
+			// The parts are already JSON text: join them rather than parse and re-serialise every document.
+			return { ...base, filename: `${stem}.json`, blob: new Blob([`[${docs.join(",")}]`], { type: "application/json" }) };
+		}
 		return { ...base, filename: `${stem}.zip`, blob: zipStore(entries) };
 	}
 

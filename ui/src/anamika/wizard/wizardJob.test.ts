@@ -1,0 +1,118 @@
+import { describe, expect, test } from "bun:test";
+import { dataTypeFor, outputLayout, protectedColumns, wizardApplication, wizardConfig, wizardUsesAo } from "./wizardJob";
+import { prepareWizardInput, splitJsonDocuments } from "../prep/wizardInput";
+import { buildManifest, planBundle } from "../prep/bundlePrep";
+import { toChoices } from "../registry/keyChoices";
+import { validateManifest } from "../bundle/manifest";
+import * as XLSX from "xlsx";
+
+const skald = { data_type: "healthcare", healthcare: { hashing_with_salt: ["regno"], encrypt: [{ ssn: { format_preserving: true } }, { dob: { format_preserving: false } }], tokenization: [{ column: "phone", prefix: "TK-", digits: 8 }] } };
+
+describe("which application", () => {
+	test("DP, DICOM and image win by what the wizard holds; FHIR and nested by the config; everything else is SKALD", () => {
+		expect(wizardApplication({ values: { operations: ["dp"] }, formValues: {}, format: "csv" })).toBe("dp");
+		expect(wizardApplication({ values: {}, formValues: {}, format: "dicom" })).toBe("skald_dicom");
+		expect(wizardApplication({ values: {}, formValues: {}, format: "image" })).toBe("skald_image");
+		expect(wizardApplication({ values: {}, formValues: { data_type: "x", x: { fhir_bundle: true } }, format: "json" })).toBe("fhir_bundle");
+		expect(wizardApplication({ values: {}, formValues: { data_type: "x", x: { nested_json: true } }, format: "json" })).toBe("nested_json");
+		expect(wizardApplication({ values: { operations: ["SKALD"] }, formValues: skald, format: "csv" })).toBe("kanon");
+	});
+	test("with the AO env unset the wizard never uses the AO path, whatever the data", () => {
+		const s = { values: {}, formValues: skald, format: "csv" as const };
+		expect(wizardUsesAo(s, true, "", [])).toBe(false);
+		expect(wizardUsesAo(s, true, "https://ao", [])).toBe(false); // URL alone changes nothing
+		expect(wizardUsesAo(s, true, "", ["kanon"])).toBe(false);
+		expect(wizardUsesAo(s, true, "https://ao", ["kanon"])).toBe(true);
+		expect(wizardUsesAo(s, false, "https://ao", ["kanon"])).toBe(false); // a cloud-URL source keeps the standard path
+		expect(wizardUsesAo({ ...s, values: { operations: ["dp"] } }, true, "https://ao", ["kanon"])).toBe(false); // dp is not switched on
+	});
+	test("data types", () => {
+		expect(dataTypeFor("fhir_bundle", "json")).toBe("fhir");
+		expect(dataTypeFor("kanon", "excel")).toBe("xlsx");
+		expect(dataTypeFor("kanon", "csv")).toBe("csv");
+	});
+});
+
+describe("config", () => {
+	test("SKALD/DP/nested/FHIR send the merged config unchanged, as the middleware path does", () => {
+		expect(wizardConfig("kanon", { values: {}, formValues: skald, format: "csv" })).toBe(skald as any);
+		expect(() => wizardConfig("kanon", { values: {}, formValues: null, format: "csv" })).toThrow("not ready");
+	});
+});
+
+describe("protected columns come from the wizard's own technique choices", () => {
+	test("hashing -> hmac_salt, encryption -> aes_key, FPE -> fpe_key, tokenisation -> vault_key", () => {
+		expect(protectedColumns(skald).map((c) => [c.column, c.kind])).toEqual([
+			["regno", "hmac_salt"], ["ssn", "fpe_key"], ["dob", "aes_key"], ["phone", "vault_key"],
+		]);
+	});
+	test("plain string lists work too (the form's own shape before Summary reshapes them)", () => {
+		expect(protectedColumns({ data_type: "d", d: { encrypt: ["a"], tokenization: ["b"] } }).map((c) => c.kind)).toEqual(["aes_key", "vault_key"]);
+	});
+	test("a joined multi-sheet run places a column in the first sheet that has it", () => {
+		const tables = [{ name: "Patients", header: ["id", "regno"] }, { name: "Visits", header: ["id", "ward"] }];
+		const cols = protectedColumns({ data_type: "d", d: { hashing_with_salt: ["regno", "ward", "ghost"] } }, tables);
+		expect(cols.map((c) => c.table)).toEqual(["Patients", "Visits", undefined]);
+	});
+	test("FHIR keeps a per-job key for everything; no columns to choose", () => {
+		expect(protectedColumns({ data_type: "f", f: { fhir_bundle: true, hashing_with_salt: ["Patient.id"] } })).toEqual([]);
+	});
+	test("the picker's choice reaches the choices that go to the manifest", () => {
+		const cols = protectedColumns(skald);
+		const { choices } = toChoices(cols, { [`\u0000regno`]: { mode: "saved", keyId: "kid-1" } });
+		expect(choices[0]).toMatchObject({ column: "regno", kind: "hmac_salt", mode: "saved", keyId: "kid-1" });
+		expect(choices.slice(1).every((c) => c.mode === "job")).toBe(true);
+	});
+});
+
+describe("what gets uploaded", () => {
+	test("a multi-sheet workbook is one table per sheet, so sheet_joins name real tables", async () => {
+		const wb = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["id", "regno"], [1, "r1"], [2, "r2"]]), "Patients");
+		XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["id", "ward"], [1, "A"]]), "Visits");
+		const file = new File([XLSX.write(wb, { type: "array", bookType: "xlsx" })], "hospital.xlsx");
+		const input = await prepareWizardInput({ app: "kanon", format: "excel", file });
+		expect(input.kind === "rows" && input.tables.map((t) => t.name)).toEqual(["Patients", "Visits"]);
+		const plan = await planBundle(input);
+		const config = { data_type: "d", d: { sheet_joins: [{ left: "Patients", right: "Visits", on: ["id"], how: "outer" }], restore_sheets: true } };
+		const m = buildManifest(plan, { jobId: "job-abc123", application: "kanon", config });
+		expect(validateManifest(m)).toEqual([]);
+		expect(m.tables!.map((t) => t.name)).toEqual(m.config.d ? ["Patients", "Visits"] : []);
+		expect(m.source_format).toBe("xlsx");
+		expect((m.config as any).d.sheet_joins[0]).toMatchObject({ left: "Patients", right: "Visits" });
+	});
+	test("nested JSON: an array file becomes one part per document; one document stays one file", async () => {
+		const arr = new File([JSON.stringify([{ a: 1 }, { a: 2 }, { a: 3 }])], "visits.json");
+		const split = await prepareWizardInput({ app: "nested_json", format: "json", file: arr });
+		expect(split.kind === "files" && split.files.map((f) => f.path)).toEqual(["visits/doc-00000.json", "visits/doc-00001.json", "visits/doc-00002.json"]);
+		const plan = await planBundle(split);
+		expect(plan.partCount).toBe(3);
+		const m = buildManifest(plan, { jobId: "job-abc123", application: "nested_json", config: {} });
+		expect(validateManifest(m)).toEqual([]);
+		const one = await prepareWizardInput({ app: "nested_json", format: "json", file: new File(['{"a":1}'], "one.json") });
+		expect(one.kind === "files" && one.files.map((f) => f.path)).toEqual(["one.json"]);
+		const nd = new File(['{"a":1}\n{"a":2}\n'], "n.ndjson");
+		expect((await prepareWizardInput({ app: "nested_json", format: "json", file: nd })).kind === "files").toBe(true);
+		await expect(prepareWizardInput({ app: "nested_json", format: "json", file: new File(["not json"], "bad.json") })).rejects.toThrow("not valid JSON");
+		expect(splitJsonDocuments("   ")).toBeNull();
+	});
+	test("FHIR: the Bundle file is one part, kind files", async () => {
+		const f = new File(['{"resourceType":"Bundle","entry":[]}'], "case.json", { type: "application/json" });
+		const input = await prepareWizardInput({ app: "fhir_bundle", format: "json", file: f });
+		expect(input.kind === "files" && input.files).toHaveLength(1);
+		expect(input.kind === "files" && input.files[0].path).toBe("case.json");
+	});
+	test("a folder keeps every file's relative path; DICOM/image single files are one part", async () => {
+		const entries = [{ path: "ct/1.dcm", file: new File([new Uint8Array([1])], "1.dcm") }, { path: "ct/2.dcm", file: new File([new Uint8Array([2])], "2.dcm") }];
+		const folder = await prepareWizardInput({ app: "skald_dicom", format: "dicom", folderEntries: entries });
+		expect(folder.kind === "files" && folder.files.map((f) => f.path)).toEqual(["ct/1.dcm", "ct/2.dcm"]);
+		const single = await prepareWizardInput({ app: "skald_image", format: "image", file: new File([new Uint8Array([9])], "x.png") });
+		expect(single.kind === "files" && single.sourceFormat).toBe("image");
+		await expect(prepareWizardInput({ app: "kanon", format: "csv" })).rejects.toThrow("no longer available");
+	});
+	test("result layout by what was sent", () => {
+		expect(outputLayout("skald_dicom", true)).toBe("zip");
+		expect(outputLayout("nested_json", false)).toBe("json-array");
+		expect(outputLayout("skald_image", false)).toBe("single");
+	});
+});

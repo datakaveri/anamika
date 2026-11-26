@@ -1,9 +1,9 @@
-import { downloadResult, type DownloadResult } from "./download";
+import { downloadResult, type DownloadResult, type FilesLayout } from "./download";
 import type { BundleManifest } from "../bundle/manifest";
 
 export type DownloadRequest = {
 	type: "download"; downloadUrl: string; jobId: string; manifest?: Pick<BundleManifest, "source_format">;
-	keys: { output: CryptoKey; summary: CryptoKey }; baseName?: string;
+	keys: { output: CryptoKey; summary: CryptoKey }; baseName?: string; layout?: FilesLayout;
 };
 export type DownloadResponse =
 	| { type: "progress"; done: number; total: number }

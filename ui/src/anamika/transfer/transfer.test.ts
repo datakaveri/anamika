@@ -109,3 +109,31 @@ describe("download", () => {
 		await expect(downloadResult({ downloadUrl: SAS.replace("sig=abc", "sig=bad"), jobId: JOB, keys: s.keys, manifest: manifest(), fetchImpl: s.fetchImpl })).rejects.toThrow("expired");
 	});
 });
+
+describe("files layout", () => {
+	const filesSummary = (paths: string[], bytes: number[]) => (d: string[]) => ({
+		kind: "files", files: paths.map((p, i) => ({ path: p, ok: true, part: i, bytes: bytes[i], sha256: d[i] })),
+	});
+	test("single: one result is the file itself, so the DICOM and image viewers get a .dcm, not an archive", async () => {
+		const parts = ["DICMDATA"];
+		const s = await store(new Uint8Array(32).fill(3), parts, filesSummary(["scan/IM0001.dcm"], [8]));
+		const r = await downloadResult({ downloadUrl: SAS, jobId: JOB, keys: s.keys, fetchImpl: s.fetchImpl, layout: "single" });
+		expect(r.filename).toBe("IM0001.dcm");
+		expect(await r.blob!.text()).toBe("DICMDATA");
+		const zip = await downloadResult({ downloadUrl: SAS, jobId: JOB, keys: s.keys, fetchImpl: s.fetchImpl });
+		expect(zip.filename).toBe("anonymised.zip");
+	});
+	test("json-array: documents split per part come back as one array, in part order", async () => {
+		const parts = ['{"a":1}', '{"a":2}', '{"a":3}'];
+		const s = await store(new Uint8Array(32).fill(4), parts, filesSummary(["v/doc-00000.json", "v/doc-00001.json", "v/doc-00002.json"], [7, 7, 7]));
+		const r = await downloadResult({ downloadUrl: SAS, jobId: JOB, keys: s.keys, fetchImpl: s.fetchImpl, layout: "json-array" });
+		expect(r.filename).toBe("anonymised.json");
+		expect(JSON.parse(await r.blob!.text())).toEqual([{ a: 1 }, { a: 2 }, { a: 3 }]);
+	});
+	test("a manifest is optional (flow B): rows still come back", async () => {
+		const parts = ["1,x\n"];
+		const s = await store(new Uint8Array(32).fill(5), parts, rowsSummary(parts));
+		const r = await downloadResult({ downloadUrl: SAS, jobId: JOB, keys: s.keys, fetchImpl: s.fetchImpl });
+		expect(await r.blob!.text()).toBe("a,b\n1,x\n");
+	});
+});

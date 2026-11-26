@@ -27,6 +27,7 @@ import type { BundleKeys } from "../bundle/bundleCrypto";
 import { canonicalJson, type ApplicationId, type BundleManifest } from "../bundle/manifest";
 import { sha256Hex } from "../bundle/bundleCrypto";
 import type { PrepPlan, UploadedObject } from "../prep/bundlePrep";
+import type { WizardFormat } from "../prep/wizardInput";
 import { idbDelete, idbGet, idbGetAll, idbPut, STORE_OUTPUT_KEYS } from "@/utils/idb";
 
 export interface ObjectProgress {
@@ -50,6 +51,12 @@ export interface UploadRecord {
 	/** For the "re-select these" prompt only. */
 	label: string;
 	folder: boolean;
+	/**
+	 * Set when the wizard classified the data (its own sheets, documents and folder
+	 * rules). A resume must classify the re-selected files the same way or the plan
+	 * digest cannot match; absent means the standalone page's name-based rules.
+	 */
+	prep?: { app: ApplicationId; format: WizardFormat };
 	objects: Record<string, ObjectProgress>;
 	createdAt: number;
 	updatedAt: number;
@@ -89,10 +96,10 @@ export const memoryProgressStore = (): ProgressStore & { rows: Map<string, Uploa
 };
 
 export const newRecord = (a: {
-	jobId: string; application: ApplicationId; confidential: boolean; manifest: BundleManifest; planDigest: string; keys: BundleKeys; label: string; folder: boolean;
+	jobId: string; application: ApplicationId; confidential: boolean; manifest: BundleManifest; planDigest: string; keys: BundleKeys; label: string; folder: boolean; prep?: UploadRecord["prep"];
 }): UploadRecord => ({
 	runId: PREFIX + a.jobId, jobId: a.jobId, application: a.application, confidential: a.confidential, manifest: a.manifest, planDigest: a.planDigest,
-	keys: a.keys, label: a.label, folder: a.folder, objects: {}, createdAt: Date.now(), updatedAt: Date.now(),
+	keys: a.keys, label: a.label, folder: a.folder, ...(a.prep ? { prep: a.prep } : {}), objects: {}, createdAt: Date.now(), updatedAt: Date.now(),
 });
 
 /**

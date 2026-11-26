@@ -90,6 +90,7 @@ import {
 	type PendingUploadRecord,
 	type UploadStatusResponse,
 } from "@/types/directUploadTypes";
+import { clearActiveRun } from "@/anamika/wizard/activeRun";
 import "../styles.scss";
 import "./LocalFileSelector.scss";
 
@@ -760,6 +761,7 @@ const LocalFileSelector = () => {
 		if (!configBuffer) return;
 
 		dispatch(setValidationError(null));
+		clearActiveRun(); // a standard run must not show a confidential-compute job on the Output step
 		sessionStorage.removeItem(HISTORY_OUTPUT_MODE_KEY);
 		dispatch(clearOutput());
 
