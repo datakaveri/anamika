@@ -118,6 +118,13 @@ export class AoClient {
 	uploaded(jobId: string, objects: { name: string; bytes: number; sha256: string }[]) {
 		return this.req<void>("POST", `/jobs/${encodeURIComponent(jobId)}/uploaded`, { body: { objects } });
 	}
+	/**
+	 * A fresh upload SAS for a job still in CREATED. NOT IN contracts/openapi/ao.yaml YET:
+	 * POST /jobs hands out the only link, valid about an hour, and an interrupted or slow
+	 * upload outlives it. Proposed shape, reported as a contract gap: GET /jobs/{id}/upload
+	 * -> { upload_url, upload_expires_at }, 409 once the job has left CREATED.
+	 */
+	uploadUrl(jobId: string) { return this.req<{ upload_url: string; upload_expires_at?: string }>("GET", `/jobs/${encodeURIComponent(jobId)}/upload`); }
 	approve(jobId: string, choice: string) { return this.req<void>("POST", `/jobs/${encodeURIComponent(jobId)}/approve`, { body: { choice } }); }
 	/** Read-only link to measure/ while AWAITING_APPROVAL (409 otherwise). */
 	grid(jobId: string) { return this.req<{ grid_url: string; expires_at: string }>("GET", `/jobs/${encodeURIComponent(jobId)}/grid`); }

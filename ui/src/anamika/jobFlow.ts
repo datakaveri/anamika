@@ -12,6 +12,9 @@ import {
 } from "./bundle/bundleCrypto";
 import type { ApplicationId, BundleManifest, KeyKind, ManifestKey, ManifestVault } from "./bundle/manifest";
 import { buildManifest, type PrepInput, type PrepPlan, type UploadedObject } from "./prep/bundlePrep";
+import { AoError } from "./ao/aoClient";
+import { LinkExpiredError } from "./transfer/blobUpload";
+import { idbProgressStore, newRecord, planDigest, serialWriter, type ObjectProgress, type ProgressStore, type UploadRecord } from "./transfer/uploadProgress";
 import { idbGet, idbPut, STORE_OUTPUT_KEYS } from "@/utils/idb";
 
 /** How one protected column gets its key. */
@@ -20,8 +23,16 @@ export type ColumnKeyChoice =
 	| { column: string; table?: string; kind: KeyKind; mode: "saved"; keyId: string }
 	| { column: string; table?: string; kind: KeyKind; mode: "save-new"; name: string };
 
+export type UploadFn = (a: {
+	input: PrepInput; plan: PrepPlan; manifest: BundleManifest;
+	keys: Pick<BundleKeys, "input" | "manifest">;
+	uploadUrl: string;
+	progress?: Record<string, ObjectProgress>;
+	onObject?: (p: ObjectProgress) => void;
+}) => Promise<UploadedObject[]>;
+
 export interface SubmitArgs {
-	ao: Pick<AoClient, "createJob" | "sendJobKey" | "uploaded" | "saveKey">;
+	ao: Pick<AoClient, "createJob" | "sendJobKey" | "uploaded" | "saveKey"> & Partial<Pick<AoClient, "uploadUrl">>;
 	input: PrepInput;
 	plan: PrepPlan;
 	application: ApplicationId;
@@ -35,7 +46,12 @@ export interface SubmitArgs {
 	/** Replaces POST /jobs, e.g. with POST /vaults/{id}/detokenize for a reversal. */
 	createJob?: (r: JobRequest) => Promise<CreatedJob>;
 	dataType?: JobRequest["data_type"];
-	upload: (a: { input: PrepInput; plan: PrepPlan; manifest: BundleManifest; keys: Pick<BundleKeys, "input" | "manifest">; uploadUrl: string }) => Promise<UploadedObject[]>;
+	upload: UploadFn;
+	/** Where the resumable record goes. Defaults to IndexedDB; a failing store only costs resumability. */
+	progressStore?: ProgressStore;
+	/** Shown in the "re-select your data" prompt after a reload. */
+	label?: string;
+	folder?: boolean;
 	onStage?: (s: "creating" | "attesting" | "uploading" | "confirming") => void;
 	onCreated?: (j: CreatedJob) => void;
 }
@@ -85,14 +101,89 @@ export async function submitJob(a: SubmitArgs): Promise<SubmittedJob> {
 		});
 		a.onStage?.("attesting");
 		await a.ao.sendJobKey(job.job_id, kUser); // throws, sending nothing, if attestation fails
+		// From here a reload must not lose the job: the key is with the AO, so what is
+		// needed to finish is the derived (non-extractable) handles, the manifest and
+		// per-object progress. See transfer/uploadProgress.ts.
+		const store = a.progressStore ?? idbProgressStore;
+		const record = newRecord({
+			jobId: job.job_id, application: a.application, confidential: job.confidential, manifest,
+			planDigest: await planDigest(a.plan), keys, label: a.label ?? "your data", folder: !!a.folder,
+		});
+		await store.put(record).catch(() => undefined);
 		a.onStage?.("uploading");
-		const objects = await a.upload({ input: a.input, plan: a.plan, manifest, keys, uploadUrl: job.upload_url });
+		const objects = await driveUpload({ ao: a.ao, record, store, input: a.input, plan: a.plan, uploadUrl: job.upload_url, upload: a.upload });
 		a.onStage?.("confirming");
 		await a.ao.uploaded(job.job_id, objects);
+		await store.delete(job.job_id).catch(() => undefined);
 		return { jobId: job.job_id, confidential: job.confidential, manifest, keys: { output: keys.output, summary: keys.summary } };
 	} finally {
 		kUser.fill(0); // only the non-extractable derived handles outlive this call
 	}
+}
+
+/**
+ * Run the upload, and when Blob refuses the SAS (it lapses in about an hour) ask
+ * the AO for a new one and carry on from the recorded progress, a few times.
+ */
+async function driveUpload(a: {
+	ao: Partial<Pick<AoClient, "uploadUrl">>; record: UploadRecord; store: ProgressStore;
+	input: PrepInput; plan: PrepPlan; uploadUrl: string; upload: UploadFn;
+}): Promise<UploadedObject[]> {
+	const w = serialWriter(a.store, a.record);
+	let url = a.uploadUrl;
+	for (let attempt = 0; ; attempt++) {
+		try {
+			const objects = await a.upload({
+				input: a.input, plan: a.plan, manifest: a.record.manifest, keys: a.record.keys,
+				uploadUrl: url, progress: a.record.objects, onObject: w.update,
+			});
+			await w.flush();
+			return objects;
+		} catch (e) {
+			await w.flush();
+			if (!(e instanceof LinkExpiredError)) throw e;
+			if (attempt >= 3) throw new Error("The upload link keeps expiring. Try again from the interrupted-upload list.");
+			url = await freshUploadUrl(a.ao, a.record.jobId);
+		}
+	}
+}
+
+async function freshUploadUrl(ao: Partial<Pick<AoClient, "uploadUrl">>, jobId: string): Promise<string> {
+	if (!ao.uploadUrl) throw new Error("The upload link expired.");
+	try {
+		return (await ao.uploadUrl(jobId)).upload_url;
+	} catch (e) {
+		if (e instanceof AoError && [404, 405, 501].includes(e.status)) {
+			throw new Error("The upload link expired and the orchestrator cannot issue a new one yet. Delete this job and start it again.");
+		}
+		throw e;
+	}
+}
+
+/**
+ * Finish an upload interrupted by a reload or a failure. The caller re-prepares
+ * the re-selected data into `plan`; a different file would still seal and
+ * upload cleanly (every part authenticates on its own) and only fail inside the
+ * VM, so it is refused here by the plan digest. No key is sent: the AO has it.
+ */
+export async function resumeUpload(a: {
+	ao: Pick<AoClient, "uploaded" | "uploadUrl">;
+	record: UploadRecord; input: PrepInput; plan: PrepPlan; upload: UploadFn;
+	progressStore?: ProgressStore;
+	onStage?: (s: "uploading" | "confirming") => void;
+}): Promise<SubmittedJob> {
+	const store = a.progressStore ?? idbProgressStore;
+	if ((await planDigest(a.plan)) !== a.record.planDigest) {
+		throw new Error("These are not the files that were being uploaded: their contents differ. Select the same, unchanged data, or delete this job and start again.");
+	}
+	a.onStage?.("uploading");
+	// A fresh link first: the one from the first attempt is almost certainly gone.
+	const objects = await driveUpload({ ao: a.ao, record: a.record, store, input: a.input, plan: a.plan, uploadUrl: await freshUploadUrl(a.ao, a.record.jobId), upload: a.upload });
+	a.onStage?.("confirming");
+	await a.ao.uploaded(a.record.jobId, objects);
+	await store.delete(a.record.jobId).catch(() => undefined);
+	const { output, summary } = a.record.keys;
+	return { jobId: a.record.jobId, confidential: a.record.confidential, manifest: a.record.manifest, keys: { output, summary } };
 }
 
 // ---- keeping the output keys for later --------------------------------------

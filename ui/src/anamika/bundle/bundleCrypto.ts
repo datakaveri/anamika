@@ -121,9 +121,11 @@ export const partName = (n: number) => `part-${pad5(n)}.enc`;
 /**
  * Seal one object: "ANAM" || 0x01 || nonce || ciphertext || tag.
  *
- * `_testNonce` exists ONLY so the vector test can reproduce the contract's fixed
- * nonces. Production callers must never pass it: a reused nonce under one key
- * breaks AES-GCM completely.
+ * `_testNonce` exists so the vector test can reproduce the contract's fixed
+ * nonces, and for ONE production use: re-sealing an interrupted upload's object
+ * with the nonce recorded for it (transfer/uploadProgress.ts), where key, AAD and
+ * plaintext are identical so the output is byte-identical. Passing a nonce for
+ * different plaintext under the same key breaks AES-GCM completely.
  */
 export async function sealObject(
 	key: CryptoKey,

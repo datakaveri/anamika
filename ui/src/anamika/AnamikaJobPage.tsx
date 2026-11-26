@@ -8,6 +8,7 @@ import { ALL_APPLICATIONS, anamikaApps, isConfidentialApp, NOT_CONFIDENTIAL_NOTI
 import { makeAoClient } from "./registry/SavedKeysPage";
 import ColumnKeyPicker from "./registry/ColumnKeyPicker";
 import ExploreKGrid from "./registry/ExploreKGrid";
+import ResumeUploads from "./ResumeUploads";
 import { toChoices, type PickerState } from "./registry/keyChoices";
 import { planInWorker } from "./prep/dataPrepClient";
 import { uploadBundle, type BundleUpload } from "./transfer/uploadClient";
@@ -87,7 +88,8 @@ const AnamikaJobPage = () => {
 			const sub = await submitJob({
 				ao, ...plan, application: app, config, columnKeys: choices, exploreK: exploreK && app === "kanon",
 				onStage: (s) => { setStage(s); setProgress(null); },
-				upload: (a) => { upload.current = uploadBundle(a, (d, t) => setProgress(Math.round((100 * d) / t))); return upload.current.promise; },
+				label: files.length === 1 ? files[0].name : `${files.length} files`, folder,
+				upload: (a) => { upload.current = uploadBundle(a, (d, t) => setProgress(Math.round((100 * d) / t)), a.onObject); return upload.current.promise; },
 			});
 			await saveJobSecrets(sub);
 			setSecrets(sub);
@@ -189,6 +191,7 @@ const AnamikaJobPage = () => {
 				</Box>
 			)}
 
+			<ResumeUploads ao={ao} onResumed={async (s) => { setSecrets(s); setJob(await ao.getJob(s.jobId)); }} />
 			<RecentJobs ao={ao} onOpen={open} />
 		</Box>
 	);

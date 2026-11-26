@@ -147,6 +147,19 @@ export function buildManifest(plan: PrepPlan, o: ManifestOptions): BundleManifes
 }
 
 export interface SealedObject { name: string; object: Uint8Array; sha256: string }
+
+/**
+ * Picking up an interrupted upload. `committed` objects are already whole in
+ * Blob: they are not sealed or sent again. `nonceFor` returns the nonce recorded
+ * for a half-sent object so it re-seals to the very same bytes (same key, same
+ * AAD, same plaintext: the digest check against the plan below guarantees the
+ * plaintext), which keeps its already-uploaded blocks valid. It must return
+ * undefined for an object never started, which then gets a fresh random nonce.
+ */
+export interface SealResume {
+	committed: ReadonlyMap<string, UploadedObject>;
+	nonceFor: (name: string) => Uint8Array | undefined;
+}
 export type ObjectSink = (o: SealedObject) => Promise<void>;
 export interface UploadedObject { name: string; bytes: number; sha256: string }
 
@@ -163,12 +176,14 @@ export async function sealBundle(
 	keys: Pick<BundleKeys, "input" | "manifest">,
 	sink: ObjectSink,
 	onProgress?: (done: number, total: number) => void,
-	testNonces?: (name: string) => Uint8Array | undefined
+	testNonces?: (name: string) => Uint8Array | undefined,
+	resume?: SealResume
 ): Promise<UploadedObject[]> {
 	const planned = new Map<number, string>();
 	for (const t of plan.tables ?? []) for (const p of t.parts) planned.set(p.part, p.plaintext_sha256);
 	for (const f of plan.files ?? []) planned.set(f.part, f.plaintext_sha256);
 	const uploaded: UploadedObject[] = [];
+	const nonce = (name: string) => testNonces?.(name) ?? resume?.nonceFor(name);
 	const emit = async (name: string, object: Uint8Array) => {
 		const sha256 = await sha256Hex(object);
 		await sink({ name, object, sha256 });
@@ -182,18 +197,30 @@ export async function sealBundle(
 			throw new Error("The input changed while it was being prepared. Select it again and retry.");
 		}
 		const name = partName(p.part);
-		const obj = await sealObject(keys.input, aad.input(manifest.job_id, p.part, plan.partCount), p.bytes, testNonces?.(name));
+		const already = resume?.committed.get(name);
+		if (already) {
+			p.bytes.fill(0);
+			uploaded.push(already);
+			done++;
+			onProgress?.(done, plan.partCount);
+			continue;
+		}
+		const obj = await sealObject(keys.input, aad.input(manifest.job_id, p.part, plan.partCount), p.bytes, nonce(name));
 		p.bytes.fill(0);
 		await emit(name, obj);
 		done++;
 		onProgress?.(done, plan.partCount);
 	}
 	if (done !== plan.partCount) throw new Error("Part count changed while sealing.");
-	const mobj = await sealObject(
-		keys.manifest, aad.manifest(manifest.job_id),
-		new TextEncoder().encode(canonicalJson(manifest)), testNonces?.("manifest.enc")
-	);
-	await emit("manifest.enc", mobj);
+	const alreadyM = resume?.committed.get("manifest.enc");
+	if (alreadyM) uploaded.push(alreadyM);
+	else {
+		const mobj = await sealObject(
+			keys.manifest, aad.manifest(manifest.job_id),
+			new TextEncoder().encode(canonicalJson(manifest)), nonce("manifest.enc")
+		);
+		await emit("manifest.enc", mobj);
+	}
 	return uploaded;
 }
 
