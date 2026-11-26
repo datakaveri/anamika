@@ -223,11 +223,11 @@ describe("submit and resume", () => {
 		expect(f.log).toEqual(["key", "fresh-url", `uploaded:${plan.partCount + 1}`]);
 	});
 
-	test("a missing refresh route says so instead of looping", async () => {
+	test("a 409 from the upload route (job past CREATED) is explained instead of looping", async () => {
 		const input = rowsInput(); const plan = await planBundle(input);
-		const f = ao({ uploadUrl: async () => { throw new AoError(404, "HTTP_404", "nope"); } });
+		const f = ao({ uploadUrl: async () => { throw new AoError(409, "HTTP_409", "state"); } });
 		const cb = fakeBlob({ expire: () => true });
 		const upload: UploadFn = (a) => sealBundle(a.input, a.plan, a.manifest, a.keys, makeObjectSink({ uploadUrl: a.uploadUrl, report: () => {}, put: cb.put, blockSize: 64 }));
-		await expect(submitJob({ ao: f.ao, input, plan, application: "kanon", config: {}, progressStore: memoryProgressStore(), upload })).rejects.toThrow("cannot issue a new one");
+		await expect(submitJob({ ao: f.ao, input, plan, application: "kanon", config: {}, progressStore: memoryProgressStore(), upload })).rejects.toThrow("no longer take uploads");
 	});
 });

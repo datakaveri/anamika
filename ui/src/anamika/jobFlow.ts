@@ -155,8 +155,10 @@ async function freshUploadUrl(ao: Partial<Pick<AoClient, "uploadUrl">>, jobId: s
 	try {
 		return (await ao.uploadUrl(jobId)).upload_url;
 	} catch (e) {
-		if (e instanceof AoError && [404, 405, 501].includes(e.status)) {
-			throw new Error("The upload link expired and the orchestrator cannot issue a new one yet. Delete this job and start it again.");
+		// 409 is the AO saying the job is past CREATED (confirmed, cancelled or failed): a new
+		// link is refused on purpose, so say what that means rather than the bare status.
+		if (e instanceof AoError && e.status === 409) {
+			throw new Error("This job can no longer take uploads (it has already moved on or been cancelled), so no new upload link can be issued. Delete the job and start it again.");
 		}
 		throw e;
 	}
