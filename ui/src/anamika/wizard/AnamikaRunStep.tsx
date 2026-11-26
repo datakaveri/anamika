@@ -1,4 +1,4 @@
-import { useContext, useMemo, useRef } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { FormValuesContext } from "@/components/pages";
 import { AppDispatch } from "@/store/store";
@@ -20,6 +20,7 @@ import AnamikaRunPanel from "./AnamikaRunPanel";
 import { setActiveRun } from "./activeRun";
 import { dataTypeFor, protectedColumns, wizardApplication, wizardConfig, type WizardState } from "./wizardJob";
 import type { WizardFormat } from "../prep/wizardInput";
+import { folderTableHeaders } from "../prep/tableHeaders";
 
 /**
  * Replaces the middleware attestation + upload steps when the wizard's
@@ -47,9 +48,19 @@ const AnamikaRunStep = () => {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [app, values, formValues, datasetName, datasetFileName]);
 
+	// A folder of CSV/Excel files is several tables, but the store holds no headers for it:
+	// read them so per-column keys can name their table.
+	const [folderTables, setFolderTables] = useState<{ name: string; header: string[] }[]>([]);
+	useEffect(() => {
+		const entries = folder && (format === "csv" || format === "excel") ? entriesOfBundle(localFileRef.bundle) : [];
+		if (!entries.length) return setFolderTables([]);
+		let live = true;
+		folderTableHeaders(entries).then((t) => live && setFolderTables(t)).catch(() => live && setFolderTables([]));
+		return () => { live = false; };
+	}, [folder, format]);
 	const columns = useMemo(
-		() => protectedColumns(config, sheets?.map((s) => ({ name: s.name, header: Object.keys(s.rows?.[0] ?? {}) })) ?? []),
-		[config, sheets]
+		() => protectedColumns(config, folderTables.length ? folderTables : sheets?.map((s) => ({ name: s.name, header: Object.keys(s.rows?.[0] ?? {}) })) ?? []),
+		[config, sheets, folderTables]
 	);
 	const sec = (config as any)?.[(config as any)?.data_type];
 	const needsNer = Boolean(sec?.free_text_anonymization?.enabled);
