@@ -61,32 +61,91 @@ export function wizardConfig(app: ApplicationId, s: WizardState): Record<string,
 	return s.formValues as Record<string, unknown>;
 }
 
-export interface ProtectedColumn { column: string; table?: string; kind: KeyKind; technique: "hashing_with_salt" | "encrypt" | "fpe" | "tokenization" }
+export interface ProtectedColumn {
+	/** The key's name exactly as the contract files it: a column, a FHIR path or `code:<glob>`, `hash_salt`, a nested path pattern. */
+	column: string;
+	/** Origin table of the column in a multi-table bundle (see originOf). */
+	table?: string;
+	kind: KeyKind;
+	technique: "hashing_with_salt" | "encrypt" | "fpe" | "tokenization";
+	/** Plain-words label when `column` is a contract name rather than something the user knows. */
+	label?: string;
+}
 
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
 /**
- * The columns whose technique needs a key, with the key kind each needs:
- * hashing -> an HMAC salt, encryption -> an AES key (an FPE key when the column
- * is format-preserving), tokenisation -> a vault key. Read from the config's
- * data-type section, which for nested JSON holds paths in the same lists.
- * FHIR is not listed: its rules are path globs, not named columns, so it keeps
- * a per-job key for everything.
- *
- * `tables` places a column in the first sheet that has it (a joined multi-sheet
- * run names columns across sheets); a single table needs no placement.
+ * Where a column of the joined table came from, as the contract names a per-job
+ * key (`<table>/<column>`): a join column shared by sheets is one key named after
+ * the left sheet, and a clashing non-key column comes back suffixed `_x` (left
+ * sheet) or `_y` (right sheet), so `note_y` is the right sheet's `note`. A column
+ * no sheet has keeps no table. A single table needs no placement.
+ */
+export function originOf(
+	column: string,
+	tables: { name: string; header: string[] }[],
+	joins: { left: string; right: string; on?: string[] }[] = []
+): { table?: string; column: string } {
+	if (tables.length < 2) return { column };
+	const has = (t: string, c: string) => tables.find((x) => x.name === t)?.header.includes(c) ?? false;
+	const isKey = (c: string) => joins.some((j) => (j.on ?? []).includes(c));
+	const m = /^(.*)_([xy])$/.exec(column);
+	if (m && !tables.some((t) => t.header.includes(column)) && !isKey(m[1])) {
+		const [, base, side] = m;
+		const j = joins.find((x) => has(x.left, base) && has(x.right, base));
+		if (j) return { table: side === "x" ? j.left : j.right, column: base };
+	}
+	if (isKey(column)) {
+		const j = joins.find((x) => (x.on ?? []).includes(column) && has(x.left, column));
+		if (j) return { table: j.left, column };
+	}
+	const t = tables.find((x) => x.header.includes(column))?.name;
+	return t ? { table: t, column } : { column };
+}
+
+/**
+ * The keys a job needs the user to choose, with the key kind each needs, named as
+ * the contract names them so the manifest's `keys` entries match what the
+ * application asks for:
+ *  - tabular SKALD: hashing -> an HMAC salt, encryption -> an AES key (an FPE key
+ *    when format-preserving), tokenisation -> a vault key, per column, placed in
+ *    its origin table when several tables are joined;
+ *  - FHIR: one HMAC salt per hashing rule path and per `code:<glob>` hashing code
+ *    rule. The resource id and output-name keys stay per job (nothing to choose);
+ *  - nested JSON: the single `hash_salt` for every hashed path, and an AES/FPE key
+ *    per encrypt path pattern.
  */
 export function protectedColumns(config: any, tables: { name: string; header: string[] }[] = []): ProtectedColumn[] {
 	const dt = config?.data_type;
 	const sec = typeof dt === "string" ? config?.[dt] : null;
-	if (!sec || typeof sec !== "object" || sec.fhir_bundle === true) return [];
-	const where = (c: string) => (tables.length > 1 ? tables.find((t) => t.header.includes(c))?.name : undefined);
+	if (!sec || typeof sec !== "object") return [];
 	const out: ProtectedColumn[] = [];
-	const add = (column: string, kind: KeyKind, technique: ProtectedColumn["technique"]) => {
-		const table = where(column);
-		if (!out.some((o) => o.column === column && o.table === table && o.kind === kind)) out.push({ column, kind, technique, ...(table ? { table } : {}) });
+	const push = (p: ProtectedColumn) => {
+		if (!out.some((o) => o.column === p.column && o.table === p.table && o.kind === p.kind)) out.push(p);
 	};
-	for (const c of list(sec.hashing_with_salt)) add(c, "hmac_salt", "hashing_with_salt");
+
+	if (sec.fhir_bundle === true) {
+		for (const path of list(sec.hashing_with_salt)) push({ column: path, kind: "hmac_salt", technique: "hashing_with_salt" });
+		// code_rules is one block, or a list of blocks of which only the unscoped one hashes.
+		const blocks = Array.isArray(sec.code_rules) ? sec.code_rules : sec.code_rules ? [sec.code_rules] : [];
+		for (const b of blocks) {
+			for (const glob of list(b?.hashing_with_salt)) push({ column: `code:${glob}`, kind: "hmac_salt", technique: "hashing_with_salt" });
+		}
+		return out;
+	}
+
+	const nested = sec.nested_json === true;
+	const joins: { left: string; right: string; on?: string[] }[] = Array.isArray(sec.sheet_joins) ? sec.sheet_joins : [];
+	const add = (column: string, kind: KeyKind, technique: ProtectedColumn["technique"]) => {
+		const o = nested ? { column } : originOf(column, tables, joins);
+		push({ column: o.column, kind, technique, ...(o.table ? { table: o.table } : {}) });
+	};
+	if (nested) {
+		// SKALD files one salt for every hashed path of a nested document set.
+		if (list(sec.hashing_with_salt).length) {
+			push({ column: "hash_salt", kind: "hmac_salt", technique: "hashing_with_salt", label: "All hashed paths" });
+		}
+	} else for (const c of list(sec.hashing_with_salt)) add(c, "hmac_salt", "hashing_with_salt");
 	for (const e of Array.isArray(sec.encrypt) ? sec.encrypt : []) {
 		if (typeof e === "string") add(e, "aes_key", "encrypt");
 		else if (e && typeof e === "object") {

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { dataTypeFor, outputLayout, protectedColumns, wizardApplication, wizardConfig, wizardUsesAo } from "./wizardJob";
+import { dataTypeFor, originOf, outputLayout, protectedColumns, wizardApplication, wizardConfig, wizardUsesAo } from "./wizardJob";
 import { prepareWizardInput, splitJsonDocuments } from "../prep/wizardInput";
 import { buildManifest, planBundle } from "../prep/bundlePrep";
-import { toChoices } from "../registry/keyChoices";
+import { pickerKey, toChoices } from "../registry/keyChoices";
 import { validateManifest } from "../bundle/manifest";
 import * as XLSX from "xlsx";
 
@@ -55,8 +55,37 @@ describe("protected columns come from the wizard's own technique choices", () =>
 		const cols = protectedColumns({ data_type: "d", d: { hashing_with_salt: ["regno", "ward", "ghost"] } }, tables);
 		expect(cols.map((c) => c.table)).toEqual(["Patients", "Visits", undefined]);
 	});
-	test("FHIR keeps a per-job key for everything; no columns to choose", () => {
-		expect(protectedColumns({ data_type: "f", f: { fhir_bundle: true, hashing_with_salt: ["Patient.id"] } })).toEqual([]);
+	test("FHIR: one hmac_salt per hashing-rule path and per code:<glob>; resource id and output name stay per job", () => {
+		const cols = protectedColumns({ data_type: "f", f: { fhir_bundle: true, output_names: "pseudonym", hashing_with_salt: ["Claim.identifier[].value", "Patient.id"],
+			code_rules: [{ hashing_with_salt: ["8310-5", "29463-7"], keep: ["x"] }, { resources: ["Condition"], keep: ["y"] }] } });
+		expect(cols.map((c) => [c.column, c.kind, c.table])).toEqual([
+			["Claim.identifier[].value", "hmac_salt", undefined], ["Patient.id", "hmac_salt", undefined],
+			["code:8310-5", "hmac_salt", undefined], ["code:29463-7", "hmac_salt", undefined],
+		]);
+		expect(protectedColumns({ data_type: "f", f: { fhir_bundle: true, code_rules: { hashing_with_salt: ["a"] } } }).map((c) => c.column)).toEqual(["code:a"]);
+		const { choices } = toChoices(cols, { [pickerKey(cols[1])]: { mode: "saved", keyId: "k1" } });
+		expect(choices[1]).toMatchObject({ column: "Patient.id", mode: "saved", keyId: "k1" });
+	});
+	test("nested JSON: one hash_salt for all hashed paths, an AES/FPE key per encrypt path pattern", () => {
+		const cols = protectedColumns({ data_type: "n", n: { nested_json: true, hashing_with_salt: ["a.b", "c[].d"], encrypt: [{ "p.q": { format_preserving: false } }, { "r[].s": { format_preserving: true } }] } }, [
+			{ name: "x", header: ["a"] }, { name: "y", header: ["a"] },
+		]);
+		expect(cols.map((c) => [c.column, c.kind, c.table])).toEqual([["hash_salt", "hmac_salt", undefined], ["p.q", "aes_key", undefined], ["r[].s", "fpe_key", undefined]]);
+		expect(protectedColumns({ data_type: "n", n: { nested_json: true, encrypt: ["p"] } }).map((c) => c.column)).toEqual(["p"]);
+	});
+	test("joined workbook: <table>/<column> of the merged column's origin (join key -> left sheet, note_y -> right sheet)", () => {
+		const tables = [{ name: "patients", header: ["id", "regno", "note"] }, { name: "visits", header: ["id", "ward", "note"] }];
+		const joins = [{ left: "patients", right: "visits", on: ["id"], how: "outer" }];
+		const cols = protectedColumns({ data_type: "d", d: { sheet_joins: joins, hashing_with_salt: ["id", "note_x", "note_y", "ward"], encrypt: ["regno"] } }, tables);
+		expect(cols.map((c) => `${c.table}/${c.column}`)).toEqual(["patients/id", "patients/note", "visits/note", "visits/ward", "patients/regno"]);
+		expect(originOf("note", tables, joins)).toEqual({ table: "patients", column: "note" });
+		expect(originOf("x", [tables[0]])).toEqual({ column: "x" });
+	});
+	test("a joined run's choices land in the manifest with exactly those table/column names", async () => {
+		const tables = [{ name: "patients", header: ["id", "note"] }, { name: "visits", header: ["id", "note"] }];
+		const cols = protectedColumns({ data_type: "d", d: { sheet_joins: [{ left: "patients", right: "visits", on: ["id"] }], hashing_with_salt: ["note_y"] } }, tables);
+		const { choices } = toChoices(cols, { [pickerKey(cols[0])]: { mode: "saved", keyId: "k" } });
+		expect(choices).toEqual([{ column: "note", table: "visits", kind: "hmac_salt", mode: "saved", keyId: "k" }]);
 	});
 	test("the picker's choice reaches the choices that go to the manifest", () => {
 		const cols = protectedColumns(skald);

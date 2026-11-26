@@ -13,7 +13,6 @@ import type { SourceFormat } from "../bundle/manifest";
 export type PickedFile = File & { webkitRelativePath?: string };
 
 const ext = (n: string) => (n.split(".").pop() ?? "").toLowerCase();
-const stem = (n: string) => n.replace(/^.*\//, "").replace(/\.[^.]+$/, "") || "table";
 
 export function detectSourceFormat(name: string): SourceFormat {
 	switch (ext(name)) {
