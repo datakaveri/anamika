@@ -15,6 +15,7 @@ import ChatPanel from "@/pages/PrivacyAssistant/ChatPanel";
 // build neither serves these pages nor ships their code on the first load.
 const AnamikaJobPage = lazy(() => import("@/anamika/AnamikaJobPage"));
 const SavedKeysPage = lazy(() => import("@/anamika/registry/SavedKeysPage"));
+const FlowBPage = lazy(() => import("@/anamika/flowB/FlowBPage"));
 
 const GlobalChatPanel = () => <ChatPanel zIndex={1500} />;
 
@@ -42,6 +43,7 @@ const Router = () => {
 {ANAMIKA_AO_URL ? (
 					<>
 						<Route path="/anamika" element={<Suspense fallback={null}><AnamikaJobPage /></Suspense>} />
+						<Route path="/anamika/packed" element={<Suspense fallback={null}><FlowBPage /></Suspense>} />
 						<Route path="/anamika/keys" element={<Suspense fallback={null}><SavedKeysPage /></Suspense>} />
 					</>
 				) : null}

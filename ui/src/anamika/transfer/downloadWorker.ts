@@ -2,7 +2,7 @@ import { downloadResult, type DownloadResult } from "./download";
 import type { BundleManifest } from "../bundle/manifest";
 
 export type DownloadRequest = {
-	type: "download"; downloadUrl: string; jobId: string; manifest: BundleManifest;
+	type: "download"; downloadUrl: string; jobId: string; manifest?: Pick<BundleManifest, "source_format">;
 	keys: { output: CryptoKey; summary: CryptoKey }; baseName?: string;
 };
 export type DownloadResponse =

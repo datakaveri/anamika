@@ -21,7 +21,14 @@ export interface JobRequest {
 	request_version: 1;
 	application: ApplicationId;
 	data_type?: "csv" | "xlsx" | "json" | "ndjson" | "dicom" | "image" | "pdf" | "docx" | "fhir";
-	source: { kind: "upload"; byte_size: number; part_count: number; row_count?: number };
+	source:
+		| { kind: "upload"; byte_size: number; part_count: number; row_count?: number }
+		/** Flow B: the owner's data is already packed in their Blob; `key_ref` is a Key Vault secret or key URL. */
+		| { kind: "blob"; uri: string; key_ref: string; credential_ref?: string };
+	/** Flow B only: the id the owner packed under (it is in every object's AAD). Refused on flow A. */
+	job_id?: string;
+	/** Flow B only. Absent: the output stays under staging/{job}/apply/ and is downloadable here. */
+	output?: { uri: string };
 	keys?: { slot: string; key_id: string }[];
 	vault_writes?: string[];
 	needs_ner?: boolean;

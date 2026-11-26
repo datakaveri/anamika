@@ -43,7 +43,8 @@ export async function downloadResult(a: {
 	downloadUrl: string;
 	jobId: string;
 	keys: { output: CryptoKey; summary: CryptoKey };
-	manifest: BundleManifest;
+	/** Only its source_format is read. Absent in flow B, where the manifest never visits the browser. */
+	manifest?: Pick<BundleManifest, "source_format">;
 	fetchImpl?: F;
 	onProgress?: (done: number, total: number) => void;
 	baseName?: string;
@@ -94,7 +95,7 @@ export async function downloadResult(a: {
 		name: t.name,
 		csv: new Blob([serializeRow(t.header), ...t.parts.map((p) => plain[p.part] as BlobPart)], { type: "text/csv" }),
 	}));
-	if (a.manifest.source_format === "xlsx") {
+	if (a.manifest?.source_format === "xlsx") {
 		return { ...base, filename: `${stem}.xlsx`, blob: new Blob([(await csvTablesToWorkbook(tables)) as BlobPart]) };
 	}
 	if (tables.length === 1) return { ...base, filename: `${stem}.csv`, blob: tables[0].csv };

@@ -5,7 +5,7 @@ import {
 } from "@mui/material";
 import { Link } from "react-router-dom";
 import { ALL_APPLICATIONS, anamikaApps, isConfidentialApp, NOT_CONFIDENTIAL_NOTICE } from "./anamikaConfig";
-import { makeAoClient } from "./registry/SavedKeysPage";
+import { makeAoClient } from "./ao/makeAoClient";
 import ColumnKeyPicker from "./registry/ColumnKeyPicker";
 import ExploreKGrid from "./registry/ExploreKGrid";
 import ResumeUploads from "./ResumeUploads";
@@ -125,7 +125,8 @@ const AnamikaJobPage = () => {
 			<Typography variant="h4" gutterBottom>Confidential compute</Typography>
 			<Typography variant="body2" sx={{ mb: 2 }}>
 				Your data is encrypted in this browser before it leaves. The orchestrator only brokers keys and scheduling.{" "}
-				<Link to="/anamika/keys">Saved keys and vaults</Link>
+				<Link to="/anamika/keys">Saved keys and vaults</Link>{" · "}
+				<Link to="/anamika/packed">Data already in your storage</Link>
 			</Typography>
 			{!isConfidentialApp(app) && <Alert severity="warning" sx={{ mb: 2 }}>{NOT_CONFIDENTIAL_NOTICE}</Alert>}
 			{err && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setErr(null)}>{err}</Alert>}

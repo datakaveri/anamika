@@ -3,17 +3,15 @@ import {
 	Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Table,
 	TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from "@mui/material";
-import { AoClient, type AuditEntry, type SavedKey, type Vault } from "../ao/aoClient";
-import { ANAMIKA_AO_URL } from "@/environments/environments";
-import { getStoredToken } from "@/utils/authStorage";
+import { makeAoClient } from "../ao/makeAoClient";
+import { type AoClient, type AuditEntry, type SavedKey, type Vault } from "../ao/aoClient";
 import { planInWorker } from "../prep/dataPrepClient";
 import { uploadBundle } from "../transfer/uploadClient";
 import { saveJobSecrets, submitJob } from "../jobFlow";
 
 const when = (s?: string | null) => (s ? new Date(s).toLocaleString() : "—");
 
-/** Process-wide client; the token is read per request so a refreshed login is picked up. */
-export const makeAoClient = () => new AoClient({ baseUrl: ANAMIKA_AO_URL, getToken: () => getStoredToken() });
+export { makeAoClient };
 
 /**
  * Saved keys and vaults: what you have registered, what used it (the audit),
