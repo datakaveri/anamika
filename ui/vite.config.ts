@@ -3,6 +3,29 @@ import react from "@vitejs/plugin-react";
 import alias from "@rollup/plugin-alias";
 import path from "path";
 import tsconfigPaths from "vite-tsconfig-paths";
+import type { Plugin } from "vite";
+import { stripReviewNotes } from "./src/pages/Docs/reviewNotes";
+
+/**
+ * Removes "To review" notes from the user guide in production builds, so they
+ * never reach the bundle. VITE_DOCS_REVIEW_NOTES=1 keeps them, for a build
+ * that reviewers look at.
+ */
+function docsReviewNotes(): Plugin {
+	let keep = true;
+	return {
+		name: "docs-review-notes",
+		configResolved(config) {
+			keep = config.command === "serve" || process.env.VITE_DOCS_REVIEW_NOTES === "1";
+		},
+		transform(code, id) {
+			if (keep || !/\/src\/pages\/Docs\/content\/[^/]+\.md\?raw$/.test(id)) return null;
+			const m = /^export default (".*");?\s*$/s.exec(code);
+			if (!m) this.error(`docs-review-notes: unexpected ?raw module shape for ${id}`);
+			return { code: `export default ${JSON.stringify(stripReviewNotes(JSON.parse(m[1])))};`, map: null };
+		},
+	};
+}
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -15,6 +38,7 @@ export default defineConfig({
 	},
 	plugins: [
 		react(),
+		docsReviewNotes(),
 
 		// ! Vite's build system relies on TypeScript for type-checking,
 		// ! but we can skip the type-checking phase by using the vite-tsconfig-paths plugin.
