@@ -5,10 +5,9 @@
  * (see docsReviewNotes in vite.config.ts). Hiding them at render time would
  * not be enough: the raw text would still ship in the JavaScript.
  *
- * Kept free of Vite and browser APIs so vite.config.ts can import it.
+ * Lives outside src so only the vite.config project compiles it; DocsPage keeps
+ * its own copy of the prefix for styling the notes on the dev server.
  */
-
-export const REVIEW_NOTE_PREFIX = "To review";
 
 const NOTE_START = /^>\s*\*\*To review/;
 

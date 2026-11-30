@@ -2,9 +2,10 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import alias from "@rollup/plugin-alias";
 import path from "path";
+import fs from "fs";
 import tsconfigPaths from "vite-tsconfig-paths";
 import type { Plugin } from "vite";
-import { stripReviewNotes } from "./src/pages/Docs/reviewNotes";
+import { stripReviewNotes } from "./tools/docsReviewNotes";
 
 /**
  * Removes "To review" notes from the user guide in production builds, so they
@@ -27,6 +28,28 @@ function docsReviewNotes(): Plugin {
 	};
 }
 
+/**
+ * Writes dist/404.html as a copy of index.html. The Azure static website
+ * serves 404.html for any path that is not a file, so client-side routes
+ * (/docs/faq, /overview, …) load the app when opened directly instead of
+ * Azure's error page. They still answer with HTTP 404; a Front Door rewrite to
+ * /index.html would make that a 200.
+ */
+function spaFallback404(): Plugin {
+	let outDir = "dist";
+	return {
+		name: "spa-fallback-404",
+		apply: "build",
+		configResolved(config) {
+			outDir = path.resolve(config.root, config.build.outDir);
+		},
+		closeBundle() {
+			const index = path.join(outDir, "index.html");
+			if (fs.existsSync(index)) fs.copyFileSync(index, path.join(outDir, "404.html"));
+		},
+	};
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
 	css: {
@@ -39,6 +62,7 @@ export default defineConfig({
 	plugins: [
 		react(),
 		docsReviewNotes(),
+		spaFallback404(),
 
 		// ! Vite's build system relies on TypeScript for type-checking,
 		// ! but we can skip the type-checking phase by using the vite-tsconfig-paths plugin.
