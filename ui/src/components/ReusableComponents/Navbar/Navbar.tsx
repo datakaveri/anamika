@@ -43,7 +43,7 @@ import {
 	Home as HomeIcon,
 	Explore as ExploreIcon,
 	MenuBook as MenuBookIcon,
-	Download as DownloadIcon,
+	Article as ArticleIcon,
 	DocumentScanner as DocumentScannerIcon,
 } from "@mui/icons-material";
 import { useDevMode } from "@/utils/devMode";
@@ -250,12 +250,7 @@ const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
 			icon: <MenuBookIcon fontSize="small" />,
 			onClick: () => navigate("/publications"),
 		},
-		{
-			label: "Downloads",
-			icon: <DownloadIcon fontSize="small" />,
-			onClick: () => {},
-			disabled: true,
-		},
+		{ label: "Docs", icon: <ArticleIcon fontSize="small" />, onClick: () => navigate("/docs") },
 		// Only when the AO path is built in (VITE_ANAMIKA_AO_URL); absent otherwise.
 		...(ANAMIKA_AO_URL
 			? [{ label: "Confidential compute", icon: <DocumentScannerIcon fontSize="small" />, onClick: () => navigate("/anamika") }]
@@ -325,13 +320,9 @@ const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
 							<Button color="inherit" onClick={handlePublicationsOpen} className="navbar-nav-button">
 								Publications
 							</Button>
-							<Tooltip title="Coming soon">
-								<span>
-									<Button color="inherit" disabled className="navbar-nav-button">
-										Downloads
-									</Button>
-								</span>
-							</Tooltip>
+							<Button color="inherit" onClick={() => navigate("/docs")} className="navbar-nav-button">
+								Docs
+							</Button>
 							{devMode && (
 								<Button color="inherit" onClick={() => navigate("/dev/ocr")} className="navbar-nav-button">
 									OCR

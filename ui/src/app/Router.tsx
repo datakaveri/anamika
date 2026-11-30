@@ -4,6 +4,8 @@ import Navbar from "@/components/ReusableComponents/Navbar/Navbar";
 import InferenceVisualizer from "@/pages/InferenceVisualizer";
 import SpiderOverview from "@/pages/SpiderOverview";
 import Publications from "@/pages/Publications";
+import DocsPage from "@/pages/Docs/DocsPage";
+import { DEFAULT_DOC_SLUG } from "@/pages/Docs/docsContent";
 import DevOcrPage from "@/pages/DevOcr/DevOcrPage";
 import { Navigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
@@ -38,6 +40,8 @@ const Router = () => {
 				/>
 				<Route path="/overview" element={<SpiderOverview />} />
 				<Route path="/publications" element={<Publications />} />
+				<Route path="/docs" element={<Navigate to={`/docs/${DEFAULT_DOC_SLUG}`} replace />} />
+				<Route path="/docs/:slug" element={<DocsPage />} />
 				{/* Developer mode only; the page shows a locked notice otherwise. */}
 				<Route path="/dev/ocr" element={<DevOcrPage />} />
 {ANAMIKA_AO_URL ? (
