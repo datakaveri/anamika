@@ -18,7 +18,6 @@ import {
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import { DEFAULT_DOC_SLUG, DOC_PAGES, docHref, headingId } from "./docsContent";
-import { REVIEW_NOTE_PREFIX } from "./reviewNotes";
 import "./DocsPage.scss";
 
 function textOf(node: ElementContent | Element): string {
@@ -33,6 +32,9 @@ function heading(level: 2 | 3) {
 		<Tag id={node ? headingId(textOf(node)) : undefined}>{children}</Tag>
 	);
 }
+
+/** Blockquotes opening with this are review notes; see tools/docsReviewNotes.ts. */
+const REVIEW_NOTE_PREFIX = "To review";
 
 const components: Components = {
 	// The page title comes from the file's own "# Title".
@@ -61,7 +63,7 @@ const components: Components = {
 	},
 	blockquote: ({ node, children }) => {
 		const isReviewNote = node ? textOf(node).trim().startsWith(REVIEW_NOTE_PREFIX) : false;
-		// Present only in dev servers: production builds strip them (reviewNotes.ts).
+		// Present only in dev servers: production builds strip them (tools/docsReviewNotes.ts).
 		if (isReviewNote) {
 			return (
 				<Alert severity="warning" variant="outlined" className="docs-callout docs-review-note">

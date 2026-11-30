@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { stripReviewNotes } from "./reviewNotes";
+import { stripReviewNotes } from "./docsReviewNotes";
 
 describe("stripReviewNotes", () => {
 	test("removes a multi-line review note and its trailing blank line, keeps other callouts", () => {
@@ -25,7 +25,7 @@ describe("stripReviewNotes", () => {
 	});
 
 	test("leaves no review text in any shipped guide page", () => {
-		const dir = join(import.meta.dir, "content");
+		const dir = join(import.meta.dir, "../src/pages/Docs/content");
 		for (const file of readdirSync(dir).filter((f) => f.endsWith(".md"))) {
 			const stripped = stripReviewNotes(readFileSync(join(dir, file), "utf8"));
 			expect(stripped).not.toContain("To review");

@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  /overview, /publications and /docs/* are client-side routes. They resolve only once the
-  host serves index.html (status 200) for paths without a file extension — on
-  the Azure static website that takes a Front Door URL-rewrite rule; without it
-  they return a 404 and Search Console will report them as errors.
+  /overview, /publications and /docs/* are client-side routes. The build writes
+  404.html (a copy of index.html), which the Azure static website serves for any
+  path that is not a file, so they load — but with status 404. For a 200, and to
+  keep Search Console from reporting them as errors, add a Front Door rule that
+  rewrites extensionless paths to /index.html.
 -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://spider.p3dx.iudx.org.in/</loc></url>
