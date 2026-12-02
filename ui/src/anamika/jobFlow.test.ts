@@ -93,5 +93,17 @@ describe("submitJob", () => {
 		expect(f.seen.request.keys).toEqual([{ slot: "key-00", key_id: "kid-9" }]);
 		expect(f.seen.request.vault_writes).toEqual(["vid-9"]);
 		expect(r.manifest.vaults).toEqual([{ slot: "key-00", vault_id: "vid-9", base_version: 4, column: "phone", mode: "write" }]);
+		expect(f.seen.request.vault_reads).toBeUndefined();
+	});
+	test("a vault the job only reads (reversal) is named in vault_reads, not vault_writes", async () => {
+		const { input, plan } = await setup();
+		const f = fakeAo();
+		await submitJob({
+			ao: f.ao, input, plan, application: "detokenize", config: { detokenize: { column: "phone" } },
+			vaults: [{ slot: "key-00", vault_id: "vid-7", column: "phone", mode: "read", base_version: 2 }],
+			upload: async () => [],
+		});
+		expect(f.seen.request.vault_reads).toEqual(["vid-7"]);
+		expect(f.seen.request.vault_writes).toBeUndefined();
 	});
 });

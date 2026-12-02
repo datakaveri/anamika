@@ -116,6 +116,9 @@ export async function submitJob(a: SubmitArgs): Promise<SubmittedJob> {
 	if (a.dataType) request.data_type = a.dataType;
 	if (slots.length) request.keys = slots;
 	if (vaultWrites.length) request.vault_writes = vaultWrites;
+	// A vault the job reads without writing (a reversal): the AO stages it, as it does the written ones.
+	const vaultReads = [...new Set(vaultEntries.filter((v) => v.mode === "read").map((v) => v.vault_id))];
+	if (vaultReads.length) request.vault_reads = vaultReads;
 
 	a.onStage?.("creating");
 	const job = await (a.createJob ?? a.ao.createJob.bind(a.ao))(request);

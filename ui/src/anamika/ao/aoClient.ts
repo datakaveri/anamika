@@ -31,6 +31,8 @@ export interface JobRequest {
 	output?: { uri: string };
 	keys?: { slot: string; key_id: string }[];
 	vault_writes?: string[];
+	/** Vaults the job only reads (manifest `vaults` entries of mode read). The AO stages them into the job's directory. */
+	vault_reads?: string[];
 	needs_ner?: boolean;
 	explore_k?: boolean;
 }
