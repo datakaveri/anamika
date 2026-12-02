@@ -224,6 +224,21 @@ const SkaldImage = () => {
 							}
 						/>
 						<FormControlLabel
+							value="keep_gps"
+							control={<Radio size="small" />}
+							label={
+								<Box>
+									<Typography variant="body2">
+										keep_gps
+									</Typography>
+									<Typography variant="caption" color="text.secondary">
+										removes all EXIF except the GPS position (location stays
+										in the file)
+									</Typography>
+								</Box>
+							}
+						/>
+						<FormControlLabel
 							value="preserve_geo"
 							control={<Radio size="small" />}
 							label={
