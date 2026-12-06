@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { Alert, Box, Button, Chip, LinearProgress, Stack, Typography } from "@mui/material";
-import { AppDispatch } from "@/store/store";
-import { decrement } from "@/store/counter/counterSlice";
+import { AppDispatch, RootState } from "@/store/store";
+import { incrementByAmount } from "@/store/counter/counterSlice";
 import { makeAoClient } from "../ao/makeAoClient";
 import type { Job } from "../ao/aoClient";
 import { describeOutcome } from "../bundle/bundleSummary";
@@ -29,6 +29,8 @@ const ACTIVE: Job["state"][] = ["CREATED", "KEY_STORED", "PLANNING", "RUNNING"];
  */
 const AnamikaOutput = ({ run }: { run: ActiveRun }) => {
 	const dispatch = useDispatch<AppDispatch>();
+	// Verify & Run is two steps back (incrementByAmount sets the step): 7 in the standard flow, 8 in DP.
+	const step = useSelector((st: RootState) => st.counter.value);
 	const ao = useMemo(makeAoClient, []);
 	const [job, setJob] = useState<Job | null>(null);
 	const [secrets, setSecrets] = useState<SubmittedJob | null | undefined>(undefined);
@@ -90,7 +92,7 @@ const AnamikaOutput = ({ run }: { run: ActiveRun }) => {
 			{done && secrets === null && <Alert severity="warning">The keys for this job are not in this browser, so its output cannot be decrypted here.</Alert>}
 			{done && provided && <AoOutputContext.Provider value={provided}><View /></AoOutputContext.Provider>}
 			<Stack direction="row" spacing={1} sx={{ mt: 2 }}>
-				<Button onClick={() => { clearActiveRun(); dispatch(decrement()); }}>Previous</Button>
+				<Button onClick={() => { clearActiveRun(); dispatch(incrementByAmount(step - 2)); }}>Previous</Button>
 			</Stack>
 		</Box>
 	);

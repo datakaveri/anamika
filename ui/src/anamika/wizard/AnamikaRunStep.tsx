@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { FormValuesContext } from "@/components/pages";
-import { AppDispatch } from "@/store/store";
+import { AppDispatch, RootState } from "@/store/store";
 import { decrement, incrementByAmount } from "@/store/counter/counterSlice";
 import { getFormValues } from "@/store/pipeline/pipelineSlice";
 import { clearOutput } from "@/store/output/outputSlice";
@@ -39,6 +39,9 @@ const AnamikaRunStep = () => {
 	const folder = useSelector(getLocalDatasetFolder);
 	const sheets = useSelector(getLocalDatasetSheets);
 	const upload = useRef<BundleUpload | null>(null);
+	// incrementByAmount SETS the step (it does not add): the Output step is two on from this one,
+	// 9 in the standard flow and 10 in the DP flow.
+	const step = useSelector((st: RootState) => st.counter.value);
 
 	const state: WizardState = { values, formValues, format, datasetName, datasetFileName };
 	const app = wizardApplication(state);
@@ -75,7 +78,7 @@ const AnamikaRunStep = () => {
 		// A resumed upload may belong to another run than the one the wizard now holds.
 		setActiveRun({ jobId: sub.jobId, app: rec?.application ?? app, folder: rec ? rec.folder : !!folder });
 		dispatch(clearOutput());
-		dispatch(incrementByAmount(2));
+		dispatch(incrementByAmount(step + 2));
 	};
 
 	return (
