@@ -53,10 +53,10 @@ describe("bundle-summary contract", () => {
 			expect(t).toContain("fewer rows than k");
 			expect(describeJobOutcome("GENERALIZATION_FAILED", manifest(5, [3000]))).not.toContain("fewer rows than k");
 		});
-		test("INVALID_INPUT keeps the validation wording and adds the k explanation", () => {
+		test("INVALID_INPUT is a refused config, never explained as k", () => {
 			const t = describeJobOutcome("INVALID_INPUT", manifest(10, [30]));
-			expect(t.startsWith("The data or its configuration failed validation.")).toBe(true);
-			expect(t).toContain("k=10 could not be met on 30 rows");
+			expect(t).toBe(describeOutcome("INVALID_INPUT"));
+			expect(t).not.toContain("k=");
 		});
 		test("falls back to the generic text without a usable manifest or for other codes and apps", () => {
 			expect(describeJobOutcome("INVALID_INPUT")).toBe(describeOutcome("INVALID_INPUT"));

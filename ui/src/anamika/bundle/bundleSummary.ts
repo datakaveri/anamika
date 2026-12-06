@@ -64,7 +64,7 @@ export function parseSummary(json: string, jobId: string): BundleSummary {
 
 /** Readable text for the contract's outcome codes (status.json, summary error_code, Job.error_code). */
 const MESSAGES: Record<string, string> = {
-	INVALID_INPUT: "The data or its configuration failed validation.",
+	INVALID_INPUT: "The data or its configuration failed validation: the secure environment refused a setting for this data before anonymising anything. Review the technique on each column and try again.",
 	PARTIAL_FAILURE: "Some files could not be processed. The others were; see the list for which failed.",
 	ALL_FAILED: "None of the files could be processed.",
 	KEY_UNAVAILABLE: "The secure environment could not obtain a key for this job. Try again; if it persists, contact support.",
@@ -93,15 +93,15 @@ function kanonRequest(m: { application?: string; config?: Record<string, unknown
 
 /**
  * describeOutcome, made specific with the job's manifest when the browser has it. "k cannot be met"
- * reaches the AO as GENERALIZATION_FAILED, or (from older enclave images) as INVALID_INPUT; with the
- * manifest the message names the k, the quasi-identifiers and the row count, so the fix is obvious.
+ * reaches the AO as GENERALIZATION_FAILED (SKALD's search raises it, in the CLI and in the Spark job
+ * alike; pinned by spark/tests/test_e2e.py). INVALID_INPUT is a refused config or input, never k, so it
+ * is not explained as one.
  */
 export function describeJobOutcome(code: string | null | undefined, manifest?: Parameters<typeof kanonRequest>[0] | null): string {
-	const r = manifest && (code === "GENERALIZATION_FAILED" || code === "INVALID_INPUT") ? kanonRequest(manifest) : null;
+	const r = manifest && code === "GENERALIZATION_FAILED" ? kanonRequest(manifest) : null;
 	if (!r) return describeOutcome(code);
 	const pct = r.limit === null ? "" : ` with at most ${+(r.limit * 100).toFixed(2)}% of records suppressed`;
 	const rows = r.rows > 0 ? ` on ${r.rows.toLocaleString()} rows` : "";
 	const tooFew = r.rows > 0 && r.rows < r.k ? ` There are fewer rows than k, so no setting of the other options can meet it.` : "";
-	const what = `k=${r.k} could not be met${rows}: no generalisation of ${r.qis.join(", ")} puts every record in a group of at least ${r.k}${pct}.${tooFew} Lower k, use fewer quasi-identifiers, raise the suppression limit, or run it on more rows.`;
-	return code === "INVALID_INPUT" ? `The data or its configuration failed validation. The usual cause for k-anonymity: ${what}` : what;
+	return `k=${r.k} could not be met${rows}: no generalisation of ${r.qis.join(", ")} puts every record in a group of at least ${r.k}${pct}.${tooFew} Lower k, use fewer quasi-identifiers, raise the suppression limit, or run it on more rows.`;
 }
