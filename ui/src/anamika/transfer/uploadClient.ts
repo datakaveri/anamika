@@ -5,6 +5,7 @@ import type { BundleManifest } from "../bundle/manifest";
 import type { BundleKeys } from "../bundle/bundleCrypto";
 import { LinkExpiredError } from "./blobUpload";
 import type { ObjectProgress } from "./uploadProgress";
+import { uploadStartMessage } from "./uploadMessage";
 
 export interface BundleUpload {
 	promise: Promise<UploadedObject[]>;
@@ -45,7 +46,7 @@ export function uploadBundle(
 			worker.terminate();
 			reject(new Error(`Upload failed to start: ${ev.message || "worker error"}`));
 		};
-		worker.postMessage({ type: "start", ...a });
+		worker.postMessage(uploadStartMessage(a));
 	});
 	return {
 		promise,
