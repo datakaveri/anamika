@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { dataTypeFor, originOf, outputLayout, protectedColumns, wizardApplication, wizardConfig, wizardUsesAo } from "./wizardJob";
+import { dataTypeFor, originOf, outputLayout, protectedColumns, wizardApplication, wizardConfig, wizardNeedsNer, wizardUsesAo } from "./wizardJob";
 import { prepareWizardInput, splitJsonDocuments } from "../prep/wizardInput";
 import { buildManifest, planBundle } from "../prep/bundlePrep";
 import { pickerKey, toChoices } from "../registry/keyChoices";
@@ -171,5 +171,20 @@ describe("what gets uploaded", () => {
 		expect(outputLayout("skald_dicom", true)).toBe("zip");
 		expect(outputLayout("nested_json", false)).toBe("json-array");
 		expect(outputLayout("skald_image", false)).toBe("single");
+	});
+});
+
+describe("NER is asked for on the config the VM reads", () => {
+	test("kanon free text", () => {
+		expect(wizardNeedsNer({ formValues: { data_type: "csv", csv: { free_text_anonymization: { enabled: true } } } })).toBe(true);
+		expect(wizardNeedsNer({ formValues: { data_type: "csv", csv: { free_text_anonymization: { enabled: false } } } })).toBe(false);
+	});
+	test("DICOM shared NER: a free-text tag or pixel text", () => {
+		const tag = { data_type: "dicom", dicom_deidentify: { tag_actions: { "0008,1030": { action: "free_text_anonymization" } } } };
+		const pixel = { data_type: "dicom", dicom_deidentify: { tag_actions: {}, shared_ner: { pixel_text: true } } };
+		const plain = { data_type: "dicom", dicom_deidentify: { tag_actions: { "0010,0010": { action: "hashing" } } } };
+		expect(wizardNeedsNer({ formValues: tag })).toBe(true);
+		expect(wizardNeedsNer({ formValues: pixel })).toBe(true);
+		expect(wizardNeedsNer({ formValues: plain })).toBe(false);
 	});
 });

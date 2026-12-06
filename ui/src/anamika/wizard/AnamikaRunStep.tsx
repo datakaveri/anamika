@@ -18,7 +18,7 @@ import type { UploadRecord } from "../transfer/uploadProgress";
 import ResumeUploads from "../ResumeUploads";
 import AnamikaRunPanel from "./AnamikaRunPanel";
 import { setActiveRun } from "./activeRun";
-import { dataTypeFor, protectedColumns, wizardApplication, wizardConfig, type WizardState } from "./wizardJob";
+import { dataTypeFor, protectedColumns, wizardApplication, wizardConfig, wizardNeedsNer, type WizardState } from "./wizardJob";
 import type { WizardFormat } from "../prep/wizardInput";
 import { folderTableHeaders } from "../prep/tableHeaders";
 
@@ -65,8 +65,10 @@ const AnamikaRunStep = () => {
 		() => protectedColumns(config, folderTables.length ? folderTables : sheets?.map((s) => ({ name: s.name, header: Object.keys(s.rows?.[0] ?? {}) })) ?? []),
 		[config, sheets, folderTables]
 	);
-	const sec = (config as any)?.[(config as any)?.data_type];
-	const needsNer = Boolean(sec?.free_text_anonymization?.enabled);
+	// The middleware's rule, on the config the VM will read: kanon free text, and
+	// DICOM's shared NER (free_text_anonymization tags, pixel_text). The DICOM app
+	// turns NER on from manifest.ner.required, which this sets.
+	const needsNer = useMemo(() => wizardNeedsNer({ formValues: config }), [config]);
 
 	const name = localFileRef.file?.name ?? datasetFileName ?? "your data";
 	const dataSummary = folder
