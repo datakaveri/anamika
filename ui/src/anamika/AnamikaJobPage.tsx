@@ -12,7 +12,7 @@ import ResumeUploads from "./ResumeUploads";
 import { toChoices, type PickerState } from "./registry/keyChoices";
 import { planInWorker } from "./prep/dataPrepClient";
 import { uploadBundle, type BundleUpload } from "./transfer/uploadClient";
-import { describeOutcome } from "./bundle/bundleSummary";
+import { describeJobOutcome, describeOutcome } from "./bundle/bundleSummary";
 import { downloadInWorker } from "./transfer/downloadClient";
 import { loadJobSecrets, saveJobSecrets, submitJob, type SubmittedJob } from "./jobFlow";
 import type { Job, SavedKey } from "./ao/aoClient";
@@ -176,7 +176,7 @@ const AnamikaJobPage = () => {
 						<Chip label={job.confidential ? "confidential compute" : "not confidential compute"} color={job.confidential ? "primary" : "warning"} variant="outlined" />
 						{job.engine && <Chip label={job.engine} variant="outlined" />}
 					</Stack>
-					{(job.state === "FAILED" || job.error_code) && <Alert severity={job.error_code === "PARTIAL_FAILURE" ? "warning" : "error"}>{describeOutcome(job.error_code)}</Alert>}
+					{(job.state === "FAILED" || job.error_code) && <Alert severity={job.error_code === "PARTIAL_FAILURE" ? "warning" : "error"}>{describeJobOutcome(job.error_code, secrets?.manifest)}</Alert>}
 					{job.state === "AWAITING_APPROVAL" && secrets && <ExploreKGrid ao={ao} jobId={job.job_id} summaryKey={secrets.keys.summary} onApproved={async () => setJob(await ao.getJob(job.job_id))} />}
 					{job.state === "AWAITING_APPROVAL" && !secrets && <Alert severity="warning">The keys for this job are not in this browser, so its grid cannot be opened here.</Alert>}
 					{(job.state === "SUCCEEDED" || job.error_code === "PARTIAL_FAILURE") && (secrets

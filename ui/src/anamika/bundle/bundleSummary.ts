@@ -70,7 +70,38 @@ const MESSAGES: Record<string, string> = {
 	KEY_UNAVAILABLE: "The secure environment could not obtain a key for this job. Try again; if it persists, contact support.",
 	MANIFEST_INVALID: "The job's manifest could not be read or does not match this job.",
 	PARTS_MISMATCH: "The uploaded parts do not match the manifest (missing, extra, or changed). Upload again.",
+	GENERALIZATION_FAILED: "k-anonymity could not be met: no generalisation of the quasi-identifiers groups every record with at least k others within the suppression limit. Lower k, use fewer quasi-identifiers, raise the suppression limit, or run it on more rows.",
 	JOB_FAILED: "The job failed.",
 };
 export const describeOutcome = (code?: string | null): string =>
 	MESSAGES[code ?? ""] ?? (code ? `${MESSAGES.JOB_FAILED} (${code})` : MESSAGES.JOB_FAILED);
+
+/** What a k-anonymity job asked for, read from its own manifest (which stays in this browser). */
+function kanonRequest(m: { application?: string; config?: Record<string, unknown>; tables?: { parts?: { rows?: number }[] }[] }) {
+	if (m.application !== "kanon" || !m.config) return null;
+	const cfg = m.config as Record<string, any>;
+	const sec = cfg[cfg.data_type as string];
+	const k = Number(sec?.k_anonymize?.k);
+	if (!sec || !Number.isFinite(k) || k <= 0) return null;
+	const q = sec.quasi_identifiers ?? {};
+	const qis = [...(q.numerical ?? []), ...(q.categorical ?? [])].map((x: any) => (typeof x === "string" ? x : x?.column)).filter(Boolean) as string[];
+	if (!qis.length) return null;
+	const limit = Number(sec.suppression_limit);
+	const rows = (m.tables ?? []).reduce((n, t) => n + (t.parts ?? []).reduce((r, p) => r + (Number(p.rows) || 0), 0), 0);
+	return { k, qis, limit: Number.isFinite(limit) ? limit : null, rows };
+}
+
+/**
+ * describeOutcome, made specific with the job's manifest when the browser has it. "k cannot be met"
+ * reaches the AO as GENERALIZATION_FAILED, or (from older enclave images) as INVALID_INPUT; with the
+ * manifest the message names the k, the quasi-identifiers and the row count, so the fix is obvious.
+ */
+export function describeJobOutcome(code: string | null | undefined, manifest?: Parameters<typeof kanonRequest>[0] | null): string {
+	const r = manifest && (code === "GENERALIZATION_FAILED" || code === "INVALID_INPUT") ? kanonRequest(manifest) : null;
+	if (!r) return describeOutcome(code);
+	const pct = r.limit === null ? "" : ` with at most ${+(r.limit * 100).toFixed(2)}% of records suppressed`;
+	const rows = r.rows > 0 ? ` on ${r.rows.toLocaleString()} rows` : "";
+	const tooFew = r.rows > 0 && r.rows < r.k ? ` There are fewer rows than k, so no setting of the other options can meet it.` : "";
+	const what = `k=${r.k} could not be met${rows}: no generalisation of ${r.qis.join(", ")} puts every record in a group of at least ${r.k}${pct}.${tooFew} Lower k, use fewer quasi-identifiers, raise the suppression limit, or run it on more rows.`;
+	return code === "INVALID_INPUT" ? `The data or its configuration failed validation. The usual cause for k-anonymity: ${what}` : what;
+}

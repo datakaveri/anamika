@@ -5,7 +5,7 @@ import { AppDispatch, RootState } from "@/store/store";
 import { incrementByAmount } from "@/store/counter/counterSlice";
 import { makeAoClient } from "../ao/makeAoClient";
 import type { Job } from "../ao/aoClient";
-import { describeOutcome } from "../bundle/bundleSummary";
+import { describeJobOutcome, describeOutcome } from "../bundle/bundleSummary";
 import { loadJobSecrets, type SubmittedJob } from "../jobFlow";
 import { downloadInWorker } from "../transfer/downloadClient";
 import ExploreKGrid from "../registry/ExploreKGrid";
@@ -79,7 +79,7 @@ const AnamikaOutput = ({ run }: { run: ActiveRun }) => {
 				{job?.engine && <Chip size="small" variant="outlined" label={job.engine} />}
 			</Stack>
 			{job && ACTIVE.includes(job.state) && <Box sx={{ mb: 2 }}><LinearProgress /><Typography variant="body2" sx={{ mt: 1 }}>The job is running in a confidential virtual machine. This page updates on its own; you can close it and come back from Confidential compute.</Typography></Box>}
-			{job && (job.state === "FAILED" || job.error_code) && <Alert severity={job.error_code === "PARTIAL_FAILURE" ? "warning" : "error"} sx={{ mb: 2 }}>{describeOutcome(job.error_code)}</Alert>}
+			{job && (job.state === "FAILED" || job.error_code) && <Alert severity={job.error_code === "PARTIAL_FAILURE" ? "warning" : "error"} sx={{ mb: 2 }}>{describeJobOutcome(job.error_code, secrets?.manifest)}</Alert>}
 			{job?.state === "AWAITING_APPROVAL" && (secrets
 				? <ExploreKGrid ao={ao} jobId={run.jobId} summaryKey={secrets.keys.summary} onApproved={refresh} />
 				: <Alert severity="warning">The keys for this job are not in this browser, so its grid cannot be opened here.</Alert>)}
