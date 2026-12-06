@@ -8,6 +8,8 @@ import { buildSkaldImageConfig, readSkaldImageState } from "@/utils/skaldImageCo
 import { fhirSection } from "@/utils/fhirConfig";
 import { nestedSection } from "@/utils/nestedJson";
 import { usesAnamika } from "../anamikaConfig";
+import { configNeedsNer } from "@/utils/needsNer";
+import { ANAMIKA_NER } from "@/environments/environments";
 import type { ApplicationId, KeyKind } from "../bundle/manifest";
 import type { JobRequest } from "../ao/aoClient";
 import type { FilesLayout } from "../transfer/download";
@@ -36,10 +38,20 @@ export function wizardApplication(s: Pick<WizardState, "values" | "formValues" |
 /**
  * The AO path is used for a wizard run only when the application is switched on
  * in this build AND the data is a local file or folder (the AO path uploads from
- * the browser; a cloud URL source keeps the standard path, or flow B).
+ * the browser; a cloud URL source keeps the standard path, or flow B). A config that needs free-text NER
+ * also keeps the standard path unless NER is switched on for the AO in this build (VITE_ANAMIKA_NER).
  */
-export const wizardUsesAo = (s: WizardState, hasLocalData: boolean, url?: string, apps?: string[]) =>
-	hasLocalData && usesAnamika(wizardApplication(s), url, apps);
+export const wizardUsesAo = (s: WizardState, hasLocalData: boolean, url?: string, apps?: string[], ner: boolean = ANAMIKA_NER) =>
+	hasLocalData && usesAnamika(wizardApplication(s), url, apps) && (ner || !wizardNeedsNer(s));
+
+/** Same rule the middleware path uses to ask for the NER TEE (utils/needsNer.ts). */
+export const wizardNeedsNer = (s: Pick<WizardState, "formValues">) => {
+	try {
+		return configNeedsNer(new TextEncoder().encode(JSON.stringify(s.formValues ?? null)));
+	} catch {
+		return false;
+	}
+};
 
 export const dataTypeFor = (app: ApplicationId, format: WizardFormat | null | undefined): JobRequest["data_type"] | undefined => {
 	if (app === "fhir_bundle") return "fhir";

@@ -27,6 +27,13 @@ describe("which application", () => {
 		expect(wizardUsesAo({ ...s, values: { operations: ["dp"] } }, true, "https://ao", ["kanon"])).toBe(false); // dp is not switched on
 		expect(wizardUsesAo({ ...s, values: { operations: ["dp"] } }, true, "https://ao", ["dp", "kanon"])).toBe(false); // dp is deferred even when listed
 	});
+	test("a config that needs free-text NER keeps the standard path unless NER is on for the AO", () => {
+		const ner = { values: {}, formValues: { data_type: "x", x: { free_text_anonymization: { enabled: true } } }, format: "csv" as const };
+		expect(wizardUsesAo(ner, true, "https://ao", ["kanon"], false)).toBe(false);
+		expect(wizardUsesAo(ner, true, "https://ao", ["kanon"], true)).toBe(true);
+		const noNer = { values: {}, formValues: { data_type: "x", x: { free_text_anonymization: { enabled: false } } }, format: "csv" as const };
+		expect(wizardUsesAo(noNer, true, "https://ao", ["kanon"], false)).toBe(true);
+	});
 	test("data types", () => {
 		expect(dataTypeFor("fhir_bundle", "json")).toBe("fhir");
 		expect(dataTypeFor("kanon", "excel")).toBe("xlsx");

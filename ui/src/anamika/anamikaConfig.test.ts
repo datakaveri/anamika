@@ -25,3 +25,12 @@ describe("per-application switch", () => {
 		expect(isConfidentialApp("kanon")).toBe(true);
 	});
 });
+
+import { reversalAvailable } from "./anamikaConfig";
+describe("reversalAvailable", () => {
+	test("only with the AO path on and detokenize listed", () => {
+		expect(reversalAvailable("", ["detokenize"])).toBe(false);
+		expect(reversalAvailable("https://ao", ["kanon"])).toBe(false);
+		expect(reversalAvailable("https://ao", ["kanon", "detokenize"])).toBe(true);
+	});
+});

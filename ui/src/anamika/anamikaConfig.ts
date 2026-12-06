@@ -37,6 +37,13 @@ export const anamikaApps = (url: string = ANAMIKA_AO_URL, apps: string[] = ANAMI
 export const usesAnamika = (app: string, url?: string, apps?: string[]) =>
 	(anamikaApps(url, apps) as string[]).includes(app);
 
+/**
+ * Reversal (detokenize) is offered only when "detokenize" is listed in VITE_ANAMIKA_APPS. It is not an
+ * application the wizard routes, so it is not in ALL_APPLICATIONS; it is off until it works on the AO path.
+ */
+export const reversalAvailable = (url: string = ANAMIKA_AO_URL, apps: string[] = ANAMIKA_APPS) =>
+	anamikaAvailable(url) && apps.includes("detokenize");
+
 /** OCR runs on the normal GPU pool for now; the UI must not call it confidential. */
 export const isConfidentialApp = (app: string) => app !== "ocr";
 export const NOT_CONFIDENTIAL_NOTICE =

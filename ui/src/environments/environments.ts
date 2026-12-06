@@ -441,6 +441,11 @@ export const dicom_shared_ner = {
 export const ANAMIKA_AO_URL: string = (import.meta.env.VITE_ANAMIKA_AO_URL || "").replace(/\/+$/, "");
 /** The AO VM's Azure VM id (x-ms-azurevm-vmid). The browser accepts only that VM's attestation; see anamika/ao/aoPolicy.ts. */
 export const ANAMIKA_AO_VM_ID: string = import.meta.env.VITE_ANAMIKA_AO_VM_ID || "";
+/**
+ * Free-text NER on the AO path. Off by default: until it works there (2026-12), a wizard run whose config
+ * needs NER keeps today's middleware path, which runs it in the NER TEE. "true" sends it to the AO.
+ */
+export const ANAMIKA_NER: boolean = import.meta.env.VITE_ANAMIKA_NER === "true";
 export const ANAMIKA_APPS: string[] = (import.meta.env.VITE_ANAMIKA_APPS || "")
 	.split(",")
 	.map((s: string) => s.trim())

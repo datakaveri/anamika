@@ -4,6 +4,7 @@ import {
 	TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from "@mui/material";
 import { makeAoClient } from "../ao/makeAoClient";
+import { reversalAvailable } from "../anamikaConfig";
 import { type AoClient, type AuditEntry, type SavedKey, type Vault } from "../ao/aoClient";
 import { planInWorker } from "../prep/dataPrepClient";
 import { uploadBundle } from "../transfer/uploadClient";
@@ -72,7 +73,7 @@ const SavedKeysPage = () => {
 						<TableRow key={v.vault_id}>
 							<TableCell>{v.name}</TableCell><TableCell>{v.column_hint}</TableCell><TableCell>v{v.version}</TableCell>
 							<TableCell>{v.locked_by_job ? `locked by job ${v.locked_by_job}` : "idle"}</TableCell>
-							<TableCell><Button size="small" disabled={!!v.locked_by_job} onClick={() => setReverse(v)}>Request reversal</Button></TableCell>
+							<TableCell>{reversalAvailable() && <Button size="small" disabled={!!v.locked_by_job} onClick={() => setReverse(v)}>Request reversal</Button>}</TableCell>
 						</TableRow>
 					))}
 					{!vaults.length && <TableRow><TableCell colSpan={5}>No vaults.</TableCell></TableRow>}
