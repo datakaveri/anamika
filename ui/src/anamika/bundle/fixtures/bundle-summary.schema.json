@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://datakaveri.org/anamika/schemas/bundle-summary.schema.json",
+  "title": "Bundle summary",
+  "description": "The plaintext of `apply/summary.enc` (sealed with k_summary, AAD `anamika/v1|{job}|apply|summary`). Written by the apply driver inside the VMs; read by the browser or the data owner's tooling. It is the ONLY place the output's part count lives: a reader needs `part_count` (the N in `of-N`) before it can decrypt any output part, so it reads and verifies this object first.\n\nThe plaintext `status.json` beside it carries only the outcome code, never anything below.",
+
+  "type": "object",
+  "required": ["summary_version", "job_id", "kind", "part_count"],
+  "additionalProperties": false,
+
+  "properties": {
+    "summary_version": { "type": "integer", "const": 1 },
+    "job_id": { "type": "string", "pattern": "^[a-z0-9-]{6,64}$" },
+    "kind": { "type": "string", "enum": ["rows", "files"] },
+    "part_count": {
+      "description": "Number of OUTPUT parts. May differ from the input's part_count (the apply phase can emit fewer, more, or - for files - skip failed ones).",
+      "type": "integer", "minimum": 0, "maximum": 99999
+    },
+    "k": { "description": "k actually applied (k-anonymity).", "type": "integer", "minimum": 1 },
+    "rows_in": { "type": "integer", "minimum": 0 },
+    "rows_out": { "type": "integer", "minimum": 0 },
+    "suppressed": { "description": "Rows removed by suppression.", "type": "integer", "minimum": 0 },
+    "suppression_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+
+    "tables": {
+      "description": "For `kind: rows`. Output parts, global numbering across tables, same shape as the manifest's.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "header", "parts"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "header": { "type": "array", "items": { "type": "string" } },
+          "parts": { "type": "array", "items": { "$ref": "#/$defs/OutPart" } }
+        }
+      }
+    },
+
+    "files": {
+      "description": "For `kind: files`. One entry per INPUT file, including failures, so the owner sees what happened to every file. `part` is the output part number and is absent when the file produced no output (`ok: false`).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "ok"],
+        "additionalProperties": false,
+        "properties": {
+          "part": { "type": "integer", "minimum": 0 },
+          "path": { "type": "string", "minLength": 1 },
+          "media_type": { "type": "string" },
+          "bytes": { "type": "integer", "minimum": 0 },
+          "sha256": { "$ref": "#/$defs/Sha256" },
+          "ok": { "type": "boolean" },
+          "error_code": { "description": "Present when ok is false. Same token vocabulary as status.json.", "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,39}$" }
+        },
+        "if": { "properties": { "ok": { "const": true } } },
+        "then": { "required": ["part", "bytes", "sha256"] },
+        "else": { "required": ["error_code"] }
+      }
+    },
+
+    "extra": { "description": "Application-specific figures (e.g. DP epsilon spent). Free-form; consumers must ignore what they do not know.", "type": "object" }
+  },
+
+  "allOf": [
+    { "if": { "properties": { "kind": { "const": "rows" } } }, "then": { "required": ["tables"], "not": { "required": ["files"] } } },
+    { "if": { "properties": { "kind": { "const": "files" } } }, "then": { "required": ["files"], "not": { "required": ["tables"] } } }
+  ],
+
+  "$defs": {
+    "Sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "OutPart": {
+      "type": "object",
+      "required": ["part", "rows", "plaintext_bytes", "plaintext_sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "part": { "type": "integer", "minimum": 0 },
+        "rows": { "type": "integer", "minimum": 0 },
+        "plaintext_bytes": { "type": "integer", "minimum": 0 },
+        "plaintext_sha256": { "$ref": "#/$defs/Sha256" }
+      }
+    }
+  }
+}

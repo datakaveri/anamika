@@ -7,6 +7,7 @@ import { resolveRunId } from "@/utils/runId";
 import type { RootState } from "@/store/store";
 import type { OutputDownloadRequest, OutputDownloadResponse } from "@/types/outputContainerTypes";
 import DownloadWorker from "./outputDownloadWorker.ts?worker";
+import { useAoOutput } from "@/anamika/wizard/aoOutputContext";
 
 interface StoredOutputKey {
 	runId: string;
@@ -66,8 +67,20 @@ export function useDecryptedOutput(outputBlobUrl: string | undefined, autoLoad =
 	const currentJobId = useSelector((s: RootState) => s.jobs.currentJobId);
 	const [state, setState] = useState<State>(INITIAL);
 	const startedRef = useRef(false);
+	// Inside a confidential-compute run the result comes from the AO job, not the middleware.
+	const ao = useAoOutput();
 
 	const load = useCallback(async () => {
+		if (ao) {
+			setState({ ...INITIAL, status: "loading" });
+			try {
+				const output = await ao.load();
+				setState({ status: "ready", output, receivedBytes: output.bytes, totalBytes: output.bytes, error: null });
+			} catch (e) {
+				setState({ ...INITIAL, status: "error", error: e instanceof Error ? e.message : "Could not open the anonymised output" });
+			}
+			return;
+		}
 		if (!outputBlobUrl) {
 			setState({ ...INITIAL, status: "error", error: "The enclave did not report an output location." });
 			return;
@@ -125,7 +138,7 @@ export function useDecryptedOutput(outputBlobUrl: string | undefined, autoLoad =
 				error: e instanceof Error ? e.message : "Could not open the anonymised output",
 			});
 		}
-	}, [outputBlobUrl, accessToken, currentJobId]);
+	}, [outputBlobUrl, accessToken, currentJobId, ao]);
 
 	useEffect(() => {
 		if (!autoLoad || !outputBlobUrl || startedRef.current) return;

@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { lazy, Suspense, useContext } from "react";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store/store";
 import OptionPage from "@/components/pages/OptionPage/OptionPage";
@@ -14,11 +14,25 @@ import DPConfiguration from "./DifferentialPrivacy/DPConfiguration";
 import { FormValuesContext } from "@/components/pages";
 import SettingsPage from "./SettingsPage/SettingsPage";
 import RunHistoryPage from "./RunHistoryPage/RunHistoryPage";
+import { getFormValues } from "@/store/pipeline/pipelineSlice";
+import { getLocalDatasetFormat } from "@/store/localDataset/localDatasetSlice";
+import { localFileRef } from "@/store/localDataset/localFileRef";
+import { wizardUsesAo } from "@/anamika/wizard/wizardJob";
+import { ANAMIKA_AO_URL } from "@/environments/environments";
+// Loaded only when the AO path is actually taken, so a build without it carries none of it at runtime.
+const AnamikaRunStep = lazy(() => import("@/anamika/wizard/AnamikaRunStep"));
 
 const SwitchComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
 	const values = useContext(FormValuesContext);
 	const isDPFlow = values?.operations?.includes("dp");
+	const formValues = useSelector(getFormValues);
+	const format = useSelector(getLocalDatasetFormat);
+	// The AO path replaces the verify-and-upload steps for an application switched on
+	// in this build, when the data is a local file or folder. With the AO env unset
+	// this is always false and the wizard is exactly as it was.
+	const aoRun = ANAMIKA_AO_URL !== "" && wizardUsesAo({ values, formValues, format }, Boolean(localFileRef.file || localFileRef.bundle));
+	const verifyAndRun = aoRun ? <Suspense fallback={null}><AnamikaRunStep /></Suspense> : <AttestationStatus />;
 
 	switch (count) {
 		case 1:
@@ -34,9 +48,9 @@ const SwitchComponent = () => {
 		case 6:
 			return isDPFlow ? <DPLevelSelector /> : <KAnonymization />;
 		case 7:
-			return isDPFlow ? <DPConfiguration /> : <AttestationStatus />;
+			return isDPFlow ? <DPConfiguration /> : verifyAndRun;
 		case 8:
-			return isDPFlow ? <AttestationStatus /> : <LocalFileSelector />;
+			return isDPFlow ? verifyAndRun : <LocalFileSelector />;
 		case 9:
 			return isDPFlow ? <LocalFileSelector /> : <OutputPage />;
 		case 10:

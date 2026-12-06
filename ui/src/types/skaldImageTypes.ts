@@ -22,7 +22,8 @@ export type HumanMaskMode = (typeof HUMAN_MASK_MODES)[number];
 export const DETECTION_THRESHOLDS = [0.05, 0.15, 0.25] as const;
 export type DetectionThreshold = (typeof DETECTION_THRESHOLDS)[number];
 
-export type MetadataPolicy = "strip_all" | "preserve_geo";
+/** keep_gps: drop the whole EXIF block except the GPS position (Anamika Ray images only: sends strip_gps:false). */
+export type MetadataPolicy = "strip_all" | "preserve_geo" | "keep_gps";
 export type OutputGeometry = "preserve" | "normalise";
 
 /** The shape held in the form while the user is configuring. */
@@ -60,6 +61,8 @@ export interface SkaldImagePipelineConfig {
 	ext: string;
 
 	exif_strip: boolean;
+	/** Only present for keep_gps: false keeps the GPS position when exif_strip is true. */
+	strip_gps?: boolean;
 	watermark_removal: boolean;
 
 	human_mask: boolean;

@@ -223,6 +223,15 @@ function padding(size: number): Uint8Array | null {
 }
 
 /**
+ * The entries a bundle was built from. A tar cannot be sliced back into files
+ * without parsing it; the confidential-compute path uploads one part per file
+ * and needs the files themselves, so the bundle remembers them (weakly: it
+ * goes when the bundle does).
+ */
+const bundleEntries = new WeakMap<File, FolderEntry[]>();
+export const entriesOfBundle = (bundle: File | null | undefined): FolderEntry[] | undefined => (bundle ? bundleEntries.get(bundle) : undefined);
+
+/**
  * The tar as a File. Nothing is read here — the File's parts are the original
  * handles, so the bytes are pulled from disk only when the upload worker
  * slices each chunk.
@@ -256,8 +265,10 @@ export function buildTarBundle(selection: FolderSelection): File {
 	// End of archive: two zero blocks.
 	parts.push(new Uint8Array(BLOCK * 2));
 
-	return new File(parts, `${selection.folderName}.tar`, {
+	const bundle = new File(parts, `${selection.folderName}.tar`, {
 		type: "application/x-tar",
 		lastModified: newest,
 	});
+	bundleEntries.set(bundle, selection.entries);
+	return bundle;
 }

@@ -47,6 +47,7 @@ import {
 	DocumentScanner as DocumentScannerIcon,
 } from "@mui/icons-material";
 import { useDevMode } from "@/utils/devMode";
+import { ANAMIKA_AO_URL } from "@/environments/environments";
 import JWTManagement from "@/components/ReusableComponents/JWTManagement/JWTManagement";
 import ReportIssueDialog from "@/components/ReusableComponents/ReportIssue/ReportIssueDialog";
 import cdpgLogo from "@/assets/images/CDPG.png";
@@ -250,6 +251,10 @@ const handlePublicationsOpen = (event: React.MouseEvent<HTMLElement>) => {
 			onClick: () => navigate("/publications"),
 		},
 		{ label: "Docs", icon: <ArticleIcon fontSize="small" />, onClick: () => navigate("/docs") },
+		// Only when the AO path is built in (VITE_ANAMIKA_AO_URL); absent otherwise.
+		...(ANAMIKA_AO_URL
+			? [{ label: "Confidential compute", icon: <DocumentScannerIcon fontSize="small" />, onClick: () => navigate("/anamika") }]
+			: []),
 		...(devMode
 			? [{ label: "Document OCR", icon: <DocumentScannerIcon fontSize="small" />, onClick: () => navigate("/dev/ocr") }]
 			: []),

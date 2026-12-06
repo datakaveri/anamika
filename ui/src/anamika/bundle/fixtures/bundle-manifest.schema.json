@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://datakaveri.org/anamika/schemas/bundle-manifest.schema.json",
+  "title": "Bundle manifest",
+  "description": "The plaintext of `manifest.enc` (see contracts/bundle/README.md). Written by the browser (flow A) or the data owner's `anamika-bundle` CLI (flow B); read only inside the attested VMs.\n\nEverything an operator might want to alter lives here rather than in the job request: column names, the application's own config, and which saved keys protect which columns. The AO never sees it, so it cannot change k or drop a protection.",
+
+  "type": "object",
+  "required": ["bundle_version", "job_id", "application", "kind", "source_format", "part_count", "config"],
+  "additionalProperties": false,
+
+  "properties": {
+    "bundle_version": { "type": "integer", "const": 1 },
+
+    "job_id": {
+      "description": "Must equal the job the manifest was found under. A reader compares it with its own job id, on top of the AAD, so a manifest copied between jobs fails loudly.",
+      "type": "string", "pattern": "^[a-z0-9-]{6,64}$"
+    },
+
+    "application": {
+      "type": "string",
+      "enum": ["kanon", "dp", "skald_dicom", "skald_image", "fhir_bundle", "nested_json", "ocr", "detokenize"]
+    },
+
+    "kind": {
+      "description": "`rows`: tabular data, parts are CSV slices listed under `tables`. `files`: one part per input file, listed under `files`.",
+      "type": "string", "enum": ["rows", "files"]
+    },
+
+    "source_format": {
+      "description": "What the user supplied, so the output can be converted back (an .xlsx in, an .xlsx out).",
+      "type": "string",
+      "enum": ["csv", "xlsx", "json", "ndjson", "dicom", "image", "pdf", "docx", "other"]
+    },
+
+    "part_count": {
+      "description": "Total number of input parts across all tables or files. The `of-NNNNN` in every part's AAD.",
+      "type": "integer", "minimum": 1, "maximum": 99999
+    },
+
+    "tables": {
+      "description": "For `kind: rows`. One entry per table; several tables are how a multi-sheet workbook or a join arrives. Part numbers are global across tables.",
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "header", "parts"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "header": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+          "parts": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/RowPart" } }
+        }
+      }
+    },
+
+    "files": {
+      "description": "For `kind: files`. One entry per part.",
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["part", "path", "plaintext_bytes", "plaintext_sha256"],
+        "additionalProperties": false,
+        "properties": {
+          "part": { "type": "integer", "minimum": 0 },
+          "path": {
+            "description": "Relative path inside the uploaded folder, forward slashes, no `..`. Used to mirror the input layout in the output.",
+            "type": "string", "minLength": 1, "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$"
+          },
+          "media_type": { "type": "string" },
+          "plaintext_bytes": { "type": "integer", "minimum": 0 },
+          "plaintext_sha256": { "$ref": "#/$defs/Sha256" }
+        }
+      }
+    },
+
+    "config": {
+      "description": "The application's own config, exactly as the application reads it (a SKALD config for kanon, a skald_dicom config for DICOM, and so on). Not validated here on purpose: each application owns and validates its format, and a copy of it here would be the drift this repository exists to prevent.",
+      "type": "object"
+    },
+
+    "keys": {
+      "description": "Saved keys from the registry that protect columns in this job. The AO releases each listed slot to KBS at `anamika/{job}/key-NN` after checking the caller owns it. Columns not listed get a fresh per-job key generated inside the VM, which is the default.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slot", "column", "kind"],
+        "additionalProperties": false,
+        "properties": {
+          "slot": { "type": "string", "pattern": "^key-[0-9]{2}$" },
+          "table": { "type": "string" },
+          "column": { "type": "string", "minLength": 1 },
+          "kind": { "$ref": "#/$defs/KeyKind" }
+        }
+      }
+    },
+
+    "vaults": {
+      "description": "Token vaults this job reads (`detokenize`, or reusing tokens) or writes (tokenising). The vault key arrives through KBS like a saved key.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slot", "vault_id", "column", "mode"],
+        "additionalProperties": false,
+        "properties": {
+          "slot": { "type": "string", "pattern": "^key-[0-9]{2}$" },
+          "vault_id": { "type": "string", "minLength": 1 },
+          "base_version": { "type": "integer", "minimum": 0, "description": "The version the job starts from; 0 for a new vault." },
+          "column": { "type": "string", "minLength": 1 },
+          "table": { "type": "string" },
+          "mode": { "type": "string", "enum": ["read", "write"] }
+        }
+      }
+    },
+
+    "ner": {
+      "description": "Whether the job needs NER workers. Requested in the job request too, so the AO can size the job; repeated here so the VM does not trust the AO's word for it.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "required": { "type": "boolean" } }
+    },
+
+    "created_by": { "type": "string", "description": "Producer and version, e.g. `spider-ui/2026.11` or `anamika-bundle/0.1.0`." }
+  },
+
+  "allOf": [
+    { "if": { "properties": { "kind": { "const": "rows" } } }, "then": { "required": ["tables"], "not": { "required": ["files"] } } },
+    { "if": { "properties": { "kind": { "const": "files" } } }, "then": { "required": ["files"], "not": { "required": ["tables"] } } }
+  ],
+
+  "$defs": {
+    "Sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "KeyKind": {
+      "description": "hmac_salt: salted hashing. aes_key: encryption. fpe_key: format-preserving encryption. vault_key: the key a token vault is sealed with.",
+      "type": "string", "enum": ["hmac_salt", "aes_key", "fpe_key", "vault_key"]
+    },
+    "RowPart": {
+      "type": "object",
+      "required": ["part", "rows", "plaintext_bytes", "plaintext_sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "part": { "type": "integer", "minimum": 0 },
+        "rows": { "type": "integer", "minimum": 0 },
+        "plaintext_bytes": { "type": "integer", "minimum": 0 },
+        "plaintext_sha256": { "$ref": "#/$defs/Sha256" }
+      }
+    }
+  }
+}
