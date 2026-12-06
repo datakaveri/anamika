@@ -112,6 +112,7 @@ export async function verifyAoAttestation(
 /** The existing verifier, loaded on demand so importing this module stays light. */
 export const defaultMaaVerifier: MaaVerifier = async (jwt) => {
 	const { verifyJwtWithMAA } = await import("@/components/ReusableComponents/MAAVerification/MAAVerification");
-	const { ANAMIKA_AO_MAA_ISSUER } = await import("@/environments/environments");
-	return verifyJwtWithMAA(jwt, ANAMIKA_AO_MAA_ISSUER);
+	const { ANAMIKA_AO_MAA_ISSUER, ANAMIKA_AO_VM_ID } = await import("@/environments/environments");
+	const { aoAttestationPolicy } = await import("./aoPolicy");
+	return verifyJwtWithMAA(jwt, ANAMIKA_AO_MAA_ISSUER, (claims) => aoAttestationPolicy(claims, ANAMIKA_AO_VM_ID));
 };

@@ -2,7 +2,7 @@ import { jwtVerify, importJWK } from 'jose';
 import axios from 'axios';
 import { issuer } from '@/environments/environments';
 import { decodeBase64Url } from '@/utils/jwtUtils';
-import { validateAttestationPolicy } from './AttestationPolicyValidator';
+import { validateAttestationPolicy, type PolicyResult } from './AttestationPolicyValidator';
 
 export interface VerificationResult {
 	verified: boolean;
@@ -23,7 +23,12 @@ export interface VerificationResult {
  * token. It defaults to the fleet's issuer; the AO path passes the issuer its own VM attests
  * against (ANAMIKA_AO_MAA_ISSUER), because a shared MAA endpoint only signs for its own region.
  */
-export const verifyJwtWithMAA = async (jwtToken: string, issuerUrl: string = issuer.url): Promise<VerificationResult> => {
+export const verifyJwtWithMAA = async (
+	jwtToken: string,
+	issuerUrl: string = issuer.url,
+	// The fleet's policy by default; the AO passes its own (src/anamika/ao/aoPolicy.ts).
+	policyCheck: (claims: any) => Promise<PolicyResult> | PolicyResult = validateAttestationPolicy,
+): Promise<VerificationResult> => {
 	const parts = jwtToken.split('.');
 	if (parts.length !== 3) {
 		throw new Error('Invalid JWT format');
@@ -120,7 +125,7 @@ export const verifyJwtWithMAA = async (jwtToken: string, issuerUrl: string = iss
 	// mismatch as a signature problem. A policy failure means the signature was
 	// fine and the code running inside the enclave is not what we expect — the
 	// operator needs to see that distinction.
-	const policy = await validateAttestationPolicy(payload);
+	const policy = await policyCheck(payload);
 
 	const claims: Record<string, any> = {};
 	Object.keys(payload).forEach((key) => {

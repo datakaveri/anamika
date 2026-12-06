@@ -439,6 +439,8 @@ export const dicom_shared_ner = {
  *                         URL alone changes nothing about the existing flow.
  */
 export const ANAMIKA_AO_URL: string = (import.meta.env.VITE_ANAMIKA_AO_URL || "").replace(/\/+$/, "");
+/** The AO VM's Azure VM id (x-ms-azurevm-vmid). The browser accepts only that VM's attestation; see anamika/ao/aoPolicy.ts. */
+export const ANAMIKA_AO_VM_ID: string = import.meta.env.VITE_ANAMIKA_AO_VM_ID || "";
 export const ANAMIKA_APPS: string[] = (import.meta.env.VITE_ANAMIKA_APPS || "")
 	.split(",")
 	.map((s: string) => s.trim())
