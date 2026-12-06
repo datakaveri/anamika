@@ -53,7 +53,11 @@ const AnamikaOutput = ({ run }: { run: ActiveRun }) => {
 			download: downloadInWorker,
 			onResult: (r) => setResult({ stats: { k: r.stats.k, rows_out: r.stats.rows_out, rows_suppressed: r.stats.suppressed, bytes: r.blob?.size }, failures: r.failures }),
 		});
-	}, [secrets, ao, run]);
+		// The fields, not the object: the Output page re-reads the run from sessionStorage on every render
+		// (a new object each time), and a new `source` would hand the views a new context value, re-running
+		// their load effect on every render (React error #185).
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [secrets, ao, run.jobId, run.app, run.folder]);
 	// The stats arrive when the load finishes. A new context value carries them while `load`,
 	// and the transfer it caches, stays the same.
 	const provided = useMemo(() => (source ? { ...source, stats: result?.stats } : null), [source, result]);
