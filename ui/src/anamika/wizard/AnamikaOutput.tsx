@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Alert, Box, Button, Chip, LinearProgress, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, Stack, Typography } from "@mui/material";
+import AddTaskIcon from "@mui/icons-material/AddTask";
+import VpnKeyIcon from "@mui/icons-material/VpnKey";
+import CloudUploadIcon from "@mui/icons-material/CloudUpload";
+import MemoryIcon from "@mui/icons-material/Memory";
+import TuneIcon from "@mui/icons-material/Tune";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import JobProgress, { type ProgressStep } from "@/components/ReusableComponents/JobProgress/JobProgress";
+import { AO_STEP_LABELS, aoSteps, aoTimelineEvents, noteState } from "./aoTimeline";
 import { AppDispatch, RootState } from "@/store/store";
 import { incrementByAmount } from "@/store/counter/counterSlice";
 import { makeAoClient } from "../ao/makeAoClient";
@@ -19,6 +27,13 @@ import DicomOutput from "@/components/pages/OutputPage/DicomOutput";
 import ImageOutput from "@/components/pages/OutputPage/ImageOutput";
 
 const ACTIVE: Job["state"][] = ["CREATED", "KEY_STORED", "PLANNING", "RUNNING"];
+const STEP_ICONS: Record<string, JSX.Element> = {
+	CREATED: <AddTaskIcon fontSize="small" />, KEY_STORED: <VpnKeyIcon fontSize="small" />, PLANNING: <CloudUploadIcon fontSize="small" />,
+	RUNNING: <MemoryIcon fontSize="small" />, AWAITING_APPROVAL: <TuneIcon fontSize="small" />, SUCCEEDED: <CheckCircleIcon fontSize="small" />,
+};
+// The times this browser saw each state, kept for the tab so a reload does not lose them.
+const seenKey = (jobId: string) => `spider.anamikaRunSeen.${jobId}`;
+const readSeen = (jobId: string): Record<string, string> => { try { return JSON.parse(sessionStorage.getItem(seenKey(jobId)) || "{}"); } catch { return {}; } };
 
 /**
  * The wizard's Output step for a job on the AO path: follows the job, hands the
@@ -35,6 +50,17 @@ const AnamikaOutput = ({ run }: { run: ActiveRun }) => {
 	const [job, setJob] = useState<Job | null>(null);
 	const [secrets, setSecrets] = useState<SubmittedJob | null | undefined>(undefined);
 	const [err, setErr] = useState<string | null>(null);
+	// When each state was reached: the run step's marks, then each polled state's updated_at.
+	const [seen, setSeen] = useState<Record<string, string>>(() => ({ ...run.marks, ...readSeen(run.jobId) }));
+	useEffect(() => {
+		if (!job) return;
+		setSeen((cur) => {
+			let next = noteState(cur, "CREATED", job.created_at);
+			next = noteState(next, job.state, job.updated_at);
+			if (next !== cur) try { sessionStorage.setItem(seenKey(run.jobId), JSON.stringify(next)); } catch { /* private mode: times are just not kept */ }
+			return next;
+		});
+	}, [job, run.jobId]);
 	const [result, setResult] = useState<{ stats: AoOutputSource["stats"]; failures: { path: string; error_code: string }[] } | null>(null);
 
 	useEffect(() => { loadJobSecrets(run.jobId).then((s) => setSecrets(s ?? null)).catch(() => setSecrets(null)); }, [run.jobId]);
@@ -78,7 +104,26 @@ const AnamikaOutput = ({ run }: { run: ActiveRun }) => {
 				{job?.phase && <Chip size="small" variant="outlined" label={job.phase} />}
 				{job?.engine && <Chip size="small" variant="outlined" label={job.engine} />}
 			</Stack>
-			{job && ACTIVE.includes(job.state) && <Box sx={{ mb: 2 }}><LinearProgress /><Typography variant="body2" sx={{ mt: 1 }}>The job is running in a confidential virtual machine. This page updates on its own; you can close it and come back from Confidential compute.</Typography></Box>}
+			{job && (
+				<JobProgress
+					jobId={job.job_id}
+					state={job.state}
+					queuePosition={null}
+					events={aoTimelineEvents(job.state, seen)}
+					error={null}
+					steps={aoSteps(seen, job.state).map((st): ProgressStep => ({ state: st, label: AO_STEP_LABELS[st], icon: STEP_ICONS[st] }))}
+					stateLabels={AO_STEP_LABELS}
+					terminal={!ACTIVE.includes(job.state)}
+				/>
+			)}
+			{job && ACTIVE.includes(job.state) && (
+				<Typography variant="body2" sx={{ mb: 2, textAlign: "center" }}>
+					{job.state === "RUNNING"
+						? "A confidential VM is starting or running your job (about 2 minutes to boot, then the work itself). "
+						: "Getting the job ready. "}
+					This page updates on its own; you can close it and come back from Confidential compute in this browser.
+				</Typography>
+			)}
 			{job && (job.state === "FAILED" || job.error_code) && <Alert severity={job.error_code === "PARTIAL_FAILURE" ? "warning" : "error"} sx={{ mb: 2 }}>{describeJobOutcome(job.error_code, secrets?.manifest)}</Alert>}
 			{job?.state === "AWAITING_APPROVAL" && (secrets
 				? <ExploreKGrid ao={ao} jobId={run.jobId} summaryKey={secrets.keys.summary} onApproved={refresh} />

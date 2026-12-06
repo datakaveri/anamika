@@ -37,7 +37,8 @@ interface Props {
 	prepare: (onProgress: (parts: number) => void) => Promise<{ input: PrepInput; plan: PrepPlan }>;
 	upload: (onProgress: (pct: number) => void) => UploadFn;
 	onCancelUpload?: () => void;
-	onDone: (s: SubmittedJob) => void | Promise<void>;
+	/** `marks`: when the job reached CREATED, KEY_STORED and PLANNING (upload confirmed), as seen from here. */
+	onDone: (s: SubmittedJob, marks?: Record<string, string>) => void | Promise<void>;
 	onPrevious: () => void;
 	progressStore?: ProgressStore;
 }
@@ -65,16 +66,23 @@ const AnamikaRunPanel = (p: Props) => {
 	const run = async () => {
 		if (blocked || !p.config) return setErr(blocked);
 		setErr(null); setStage("preparing"); setProgress(null);
+		const marks: Record<string, string> = {};
+		const now = () => new Date().toISOString();
 		try {
 			const { input, plan } = await p.prepare(() => undefined);
 			const sub = await submitJob({
 				ao: p.ao, input, plan, application: p.app, config: p.config, columnKeys: choices,
 				dataType: p.dataType, needsNer: p.needsNer, exploreK: exploreK && p.app === "kanon",
 				label: p.label, folder: p.folder, prep: p.prep, progressStore: p.progressStore,
-				onStage: (s) => { setStage(s); setProgress(null); },
+				onStage: (s) => {
+					// jobFlow's order: creating → attesting (the job exists) → uploading (its key is stored) → confirming.
+					if (s === "attesting") marks.CREATED = now();
+					if (s === "uploading") marks.KEY_STORED = now();
+					setStage(s); setProgress(null);
+				},
 				upload: p.upload((pct) => setProgress(pct)),
 			});
-			await p.onDone(sub);
+			await p.onDone(sub, { ...marks, PLANNING: now() });
 		} catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
 		setStage("idle"); setProgress(null);
 	};

@@ -73,10 +73,10 @@ const AnamikaRunStep = () => {
 		? `folder "${folder.name}", ${folder.fileCount} files`
 		: sheets && sheets.length > 1 ? `${name}, ${sheets.length} sheets (one table each)` : name;
 
-	const finish = async (sub: Parameters<typeof saveJobSecrets>[0], rec?: UploadRecord) => {
+	const finish = async (sub: Parameters<typeof saveJobSecrets>[0], rec?: UploadRecord, marks?: Record<string, string>) => {
 		await saveJobSecrets(sub);
 		// A resumed upload may belong to another run than the one the wizard now holds.
-		setActiveRun({ jobId: sub.jobId, app: rec?.application ?? app, folder: rec ? rec.folder : !!folder });
+		setActiveRun({ jobId: sub.jobId, app: rec?.application ?? app, folder: rec ? rec.folder : !!folder, marks });
 		dispatch(clearOutput());
 		dispatch(incrementByAmount(step + 2));
 	};
@@ -95,7 +95,7 @@ const AnamikaRunStep = () => {
 					return upload.current.promise;
 				}}
 				onCancelUpload={() => upload.current?.cancel()}
-				onDone={finish}
+				onDone={(sub, marks) => finish(sub, undefined, marks)}
 				onPrevious={() => dispatch(decrement())}
 			/>
 			<ResumeUploads ao={ao} onResumed={finish} />

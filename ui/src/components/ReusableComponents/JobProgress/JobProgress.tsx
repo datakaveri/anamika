@@ -56,12 +56,16 @@ function formatTime(at: string): string {
 	return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString();
 }
 
-/** Elapsed between the first event and the last, in human terms. */
-function elapsed(events: JobEvent[]): string | null {
+/** One box of the timeline. The default is the middleware job queue's; the AO path passes its own. */
+export interface ProgressStep { state: string; label: string; icon: ReactNode }
+const DEFAULT_STEPS: ProgressStep[] = ORDER.map((s) => ({ state: s, label: LABELS[s], icon: STEP_ICONS[s] }));
+
+/** Elapsed between the first event and the last, in human terms. Events without a time are skipped. */
+function elapsed(all: { at: string }[]): string | null {
+	const events = all.filter((e) => e.at && !Number.isNaN(new Date(e.at).getTime()));
 	if (events.length < 2) return null;
 	const first = new Date(events[0].at).getTime();
 	const last = new Date(events[events.length - 1].at).getTime();
-	if (Number.isNaN(first) || Number.isNaN(last)) return null;
 	const secs = Math.round((last - first) / 1000);
 	if (secs < 60) return `${secs}s`;
 	return `${Math.floor(secs / 60)}m ${secs % 60}s`;
@@ -74,12 +78,19 @@ interface JobProgressProps {
 	 * chips below carry everything they need to read the run.
 	 */
 	jobId: string | null;
-	state: JobState | null;
+	state: JobState | string | null;
 	queuePosition: number | null;
-	events: JobEvent[];
+	/** States reached, in order. An event with an empty `at` is reached at an unknown time ("—"). */
+	events: (JobEvent | { state: string; at: string; detail?: string })[];
 	error: string | null;
 	onCancel?: () => void;
 	cancelling?: boolean;
+	/** The timeline's boxes; defaults to the middleware queue's states. */
+	steps?: ProgressStep[];
+	/** Labels for states that are not boxes (FAILED, …); merged over the defaults. */
+	stateLabels?: Record<string, string>;
+	/** Whether `state` is final; defaults to the middleware queue's terminal states. */
+	terminal?: boolean;
 }
 
 const JobProgress = ({
@@ -90,10 +101,14 @@ const JobProgress = ({
 	error,
 	onCancel,
 	cancelling,
+	steps = DEFAULT_STEPS,
+	stateLabels,
+	terminal: terminalProp,
 }: JobProgressProps) => {
 	if (!jobId) return null;
 
-	const terminal = isTerminalJobState(state);
+	const labels: Record<string, string> = { ...LABELS, ...Object.fromEntries(steps.map((s) => [s.state, s.label])), ...stateLabels };
+	const terminal = terminalProp ?? isTerminalJobState(state as JobState | null);
 	const failed = state === "FAILED" || state === "CANCELLED";
 	const reached = new Set(events.map((e) => e.state));
 	const total = elapsed(events);
@@ -103,7 +118,7 @@ const JobProgress = ({
 			<Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1, flexWrap: "wrap" }}>
 				<Chip
 					size="small"
-					label={LABELS[state ?? ""] || state || "…"}
+					label={labels[state ?? ""] || state || "…"}
 					color={failed ? "error" : terminal ? "success" : "info"}
 				/>
 				{state === "QUEUED" && queuePosition != null && queuePosition > 0 && (
@@ -148,9 +163,11 @@ const JobProgress = ({
 					overflowX: "auto",
 				}}
 			>
-				{ORDER.map((step) => {
+				{steps.map(({ state: step, label, icon }) => {
 					const done = reached.has(step);
-					const current = state === step;
+					// With an explicit `terminal` (the AO path), a final state is shown done, not in progress.
+					// The middleware page passes none and keeps its look unchanged.
+					const current = state === step && !(terminalProp && terminal);
 					const at = events.find((e) => e.state === step)?.at;
 					return (
 						<Box
@@ -174,13 +191,13 @@ const JobProgress = ({
 									color: current ? "info.main" : done ? "success.main" : "text.disabled",
 								}}
 							>
-								{STEP_ICONS[step]}
+								{icon}
 								<Typography
 									variant="caption"
 									fontWeight={current ? 700 : 500}
 									sx={{ color: "text.primary" }}
 								>
-									{LABELS[step]}
+									{label}
 								</Typography>
 							</Box>
 							<Typography

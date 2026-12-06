@@ -7,7 +7,11 @@ import type { ApplicationId } from "../bundle/manifest";
 
 const KEY = "spider.anamikaRun";
 
-export interface ActiveRun { jobId: string; app: ApplicationId; folder: boolean }
+export interface ActiveRun {
+	jobId: string; app: ApplicationId; folder: boolean;
+	/** When this browser saw the job reach CREATED / KEY_STORED / PLANNING while submitting it (ISO times), for the Output step's timeline. */
+	marks?: Record<string, string>;
+}
 
 export const setActiveRun = (r: ActiveRun) => { try { sessionStorage.setItem(KEY, JSON.stringify(r)); } catch { /* private mode: the page then shows the standard output */ } };
 export const clearActiveRun = () => { try { sessionStorage.removeItem(KEY); } catch { /* nothing to clear */ } };
