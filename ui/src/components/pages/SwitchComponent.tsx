@@ -26,12 +26,22 @@ const SwitchComponent = () => {
 	const count = useSelector((state: RootState) => state.counter.value);
 	const values = useContext(FormValuesContext);
 	const isDPFlow = values?.operations?.includes("dp");
-	const formValues = useSelector(getFormValues);
-	const format = useSelector(getLocalDatasetFormat);
 	// The AO path replaces the verify-and-upload steps for an application switched on
 	// in this build, when the data is a local file or folder. With the AO env unset
 	// this is always false and the wizard is exactly as it was.
-	const aoRun = ANAMIKA_AO_URL !== "" && wizardUsesAo({ values, formValues, format }, Boolean(localFileRef.file || localFileRef.bundle));
+	//
+	// Selected as a boolean, and only on the two steps that can show it: this component
+	// must not re-render on every formValues change. Summary (inside the Configure step)
+	// dispatches a new formValues object on each of its renders, so subscribing to the
+	// object itself re-rendered Summary, which dispatched again: React error #185.
+	const aoRun = useSelector((state: RootState) =>
+		ANAMIKA_AO_URL !== "" &&
+		(count === 7 || count === 8) &&
+		wizardUsesAo(
+			{ values, formValues: getFormValues(state), format: getLocalDatasetFormat(state) },
+			Boolean(localFileRef.file || localFileRef.bundle),
+		),
+	);
 	const verifyAndRun = aoRun ? <Suspense fallback={null}><AnamikaRunStep /></Suspense> : <AttestationStatus />;
 
 	switch (count) {
