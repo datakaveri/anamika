@@ -22,7 +22,8 @@ jobs:
     environment: dev
     env:
       AZURE_STORAGE_ACCOUNT: stanamikauidev
-      AZURE_STORAGE_KEY: ${{ secrets.AZURE_STORAGE_KEY_DEV }}
+      # Container-scoped SAS: $web only, no delete, and it expires.
+      AZURE_STORAGE_SAS: ${{ secrets.AZURE_STORAGE_SAS_DEV }}
     steps:
       - uses: actions/checkout@v4
 
@@ -79,7 +80,7 @@ jobs:
           cp -r dist/. "$staging"/
           rm -f "$staging/index.html" "$staging/404.html"
           az storage blob upload-batch \
-            --account-name "$AZURE_STORAGE_ACCOUNT" --account-key "$AZURE_STORAGE_KEY" \
+            --account-name "$AZURE_STORAGE_ACCOUNT" --sas-token "$AZURE_STORAGE_SAS" \
             --destination '$web' \
             --source "$staging" \
             --overwrite \
@@ -97,7 +98,7 @@ jobs:
             found=1
             echo "  fixing content-type: $f"
             az storage blob upload \
-              --account-name "$AZURE_STORAGE_ACCOUNT" --account-key "$AZURE_STORAGE_KEY" \
+              --account-name "$AZURE_STORAGE_ACCOUNT" --sas-token "$AZURE_STORAGE_SAS" \
               --container-name '$web' \
               --name "$f" \
               --file "$f" \
@@ -114,7 +115,7 @@ jobs:
         run: |
           for f in index.html 404.html; do
             az storage blob upload \
-              --account-name "$AZURE_STORAGE_ACCOUNT" --account-key "$AZURE_STORAGE_KEY" \
+              --account-name "$AZURE_STORAGE_ACCOUNT" --sas-token "$AZURE_STORAGE_SAS" \
               --container-name '$web' \
               --name "$f" \
               --file "dist/$f" \
