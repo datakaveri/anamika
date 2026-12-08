@@ -7,6 +7,11 @@
  * (type + the text in the box). Boxes are kept on the file's item by the
  * parent (onManualChange) so they survive switching files and pages, and are
  * burnt into the page before any redacted PDF is built.
+ *
+ * Manual mode (engine "manual"): the pages were drawn in this browser and
+ * nothing was read, so there is nothing to link a box to and the text under a
+ * box is never read either (that would send a crop of the page to the OCR
+ * service). The user types what a box hides, if they want to.
  */
 import { useEffect, useRef, useState } from "react";
 import {
@@ -31,7 +36,7 @@ import {
 	Undo as UndoIcon,
 } from "@mui/icons-material";
 import ImageCompare from "@/components/ReusableComponents/ImageCompare/ImageCompare";
-import { OcrEngine, OcrResult, runOcr } from "@/utils/ocrRedact";
+import { OcrResult, Reader, runOcr } from "@/utils/ocrRedact";
 import { MANUAL_LABELS, ManualBox, burnBoxes, cleanCropText, cropForOcr, stillVisible } from "@/utils/manualRedact";
 
 type ChipColor = "primary" | "secondary" | "error" | "warning" | "info" | "success";
@@ -44,14 +49,17 @@ interface Props {
 	manual: ManualBox[];
 	onManualChange: (boxes: ManualBox[]) => void;
 	labelColor: (label: string) => ChipColor;
-	/** Reader used for this file; also reads the text under a manual box. */
-	engine: OcrEngine;
+	/** Reader used for this file; also reads the text under a manual box, except in manual mode. */
+	engine: Reader;
 }
 
 const OTHER = -1;
 
 const PagePanel = ({ itemId, result, page, setPage, manual, onManualChange, labelColor, engine }: Props) => {
-	const [drawing, setDrawing] = useState(false);
+	const manualOnly = engine === "manual";
+	// In manual mode drawing is the whole point, so it starts switched on.
+	const [drawing, setDrawing] = useState(manualOnly);
+	useEffect(() => setDrawing(manualOnly), [itemId, manualOnly]);
 	// Boxes whose text is being read by the OCR service, and read errors, by box id.
 	const [reading, setReading] = useState<Record<string, boolean>>({});
 	const [readError, setReadError] = useState<Record<string, string>>({});
@@ -87,6 +95,8 @@ const PagePanel = ({ itemId, result, page, setPage, manual, onManualChange, labe
 	// same OCR service (a few seconds; it waits if the service is busy). Typed
 	// text is never overwritten unless `force` (the "Read again" button).
 	const readBox = async (b: ManualBox, force = false) => {
+		// Manual files never leave the browser, not even a crop of one.
+		if (engine === "manual") return;
 		const original = result.pages[b.page - 1]?.original;
 		if (!original) return;
 		setReading((r) => ({ ...r, [b.id]: true }));
@@ -122,7 +132,7 @@ const PagePanel = ({ itemId, result, page, setPage, manual, onManualChange, labe
 			text: "",
 		};
 		onManualChange([...manual, box]);
-		if (box.covers === undefined) readBox(box); // nothing to link: read what is under it
+		if (box.covers === undefined && !manualOnly) readBox(box); // nothing to link: read what is under it
 	};
 
 	const undo = () => {
@@ -189,6 +199,7 @@ const PagePanel = ({ itemId, result, page, setPage, manual, onManualChange, labe
 						return (
 							<Box key={b.id} sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1, flexWrap: "wrap" }}>
 								<Chip size="small" label={boxNumber(b)} sx={{ bgcolor: "#f2a93b", color: "#111", fontWeight: 700 }} />
+								{!manualOnly && (
 								<TextField
 									select
 									size="small"
@@ -208,6 +219,7 @@ const PagePanel = ({ itemId, result, page, setPage, manual, onManualChange, labe
 									))}
 									<MenuItem value={OTHER}>Something not detected…</MenuItem>
 								</TextField>
+								)}
 								{choice === OTHER && (
 									<>
 										<TextField
@@ -226,14 +238,16 @@ const PagePanel = ({ itemId, result, page, setPage, manual, onManualChange, labe
 										</TextField>
 										<TextField
 											size="small"
-											label="Text in the box"
-											placeholder={reading[b.id] ? "Reading…" : "Read automatically; edit if wrong"}
+											label={manualOnly ? "What it hides" : "Text in the box"}
+											placeholder={
+												manualOnly ? "Optional, e.g. the name" : reading[b.id] ? "Reading…" : "Read automatically; edit if wrong"
+											}
 											value={b.text}
 											onChange={(e) => setBox(b.id, { text: e.target.value })}
 											error={Boolean(readError[b.id])}
 											helperText={reading[b.id] ? "Reading the text under the box…" : readError[b.id] || undefined}
 											InputProps={{
-												endAdornment: (
+												endAdornment: manualOnly ? undefined : (
 													<InputAdornment position="end">
 														{reading[b.id] ? (
 															<CircularProgress size={16} />
@@ -260,8 +274,9 @@ const PagePanel = ({ itemId, result, page, setPage, manual, onManualChange, labe
 						);
 					})}
 					<Typography variant="caption" color="text.secondary">
-						Boxes are burnt into the redacted PDF. Text in a box (read automatically or typed) is also replaced in
-						the redacted text download.
+						{manualOnly
+							? "Boxes are burnt into the redacted PDF. Type and text are optional notes for the PII list and the saved session; they never go into the PDF."
+							: "Boxes are burnt into the redacted PDF. Text in a box (read automatically or typed) is also replaced in the redacted text download."}
 					</Typography>
 				</Box>
 			)}
@@ -282,7 +297,11 @@ const PagePanel = ({ itemId, result, page, setPage, manual, onManualChange, labe
 
 			<Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mt: 1.5, gap: 1, flexWrap: "wrap" }}>
 				<Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap" }}>
-					{pageEntities.length ? (
+					{manualOnly ? (
+						<Typography variant="caption" color="text.secondary">
+							Manual mode: nothing was read or detected. Drag a box over everything to hide on each page.
+						</Typography>
+					) : pageEntities.length ? (
 						pageEntities.map((e) => {
 							const visible = open.some((o) => o.index === e.index);
 							const boxed = coveredBy.has(e.index);

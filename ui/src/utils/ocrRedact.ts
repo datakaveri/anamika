@@ -24,6 +24,24 @@ export const OCR_ENGINES: Record<OcrEngine, { label: string; route: string; hint
 	chandra: { label: "Chandra", route: "/chandra/run", hint: "Alternative reader; compare when Paddle garbles a page." },
 };
 
+/**
+ * What reads a file: one of the OCR engines, or nobody. "manual" opens the pages
+ * in the browser (localPages.ts) for the user to draw every box; no text, no
+ * detections, nothing sent to the service.
+ */
+export type Reader = OcrEngine | "manual";
+
+export const READERS: Record<Reader, { label: string; hint: string }> = {
+	paddle: OCR_ENGINES.paddle,
+	chandra: OCR_ENGINES.chandra,
+	manual: {
+		label: "Manual",
+		hint: "No reading or detection: pages open here and you draw a box over everything to hide. PDF and images only; the file never leaves this browser.",
+	},
+};
+
+export const isManual = (r: Reader) => r === "manual";
+
 export const OCR_ACCEPT = ".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp,.docx";
 export const OCR_MAX_BYTES = 20 * 1024 * 1024;
 
