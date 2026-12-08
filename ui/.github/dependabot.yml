@@ -1,0 +1,27 @@
+version: 2
+updates:
+  # Frontend dependencies. Until this file existed only /server was covered,
+  # so npm packages never got update pull requests.
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      dev-dependencies:
+        dependency-type: development
+      production-minor-patch:
+        dependency-type: production
+        update-types: [minor, patch]
+
+  # Legacy Flask helper service. Still present and still reporting alerts.
+  - package-ecosystem: pip
+    directory: "/server"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
