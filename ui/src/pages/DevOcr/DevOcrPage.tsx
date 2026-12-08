@@ -68,10 +68,11 @@ import { OCR_NEEDS_KEY } from "@/environments/environments";
 import { jpegsToPdf } from "@/utils/jpegsToPdf";
 import {
 	OCR_ACCEPT,
-	OCR_ENGINES,
 	OCR_KEY_MESSAGE,
 	OCR_MAX_BYTES,
-	OcrEngine,
+	READERS,
+	Reader,
+	isManual,
 	OcrResult,
 	collectDroppedFiles,
 	dataUrlBytes,
@@ -93,6 +94,7 @@ import {
 	stillVisible,
 } from "@/utils/manualRedact";
 import { zipStore } from "@/utils/zipStore";
+import { LOCAL_ACCEPT, LOCAL_MAX_BYTES, isLocalType, localPages } from "@/utils/localPages";
 import PagePanel from "./PagePanel";
 
 type Status = "queued" | "running" | "done" | "error";
@@ -100,7 +102,9 @@ type Status = "queued" | "running" | "done" | "error";
 interface Item {
 	id: string;
 	file: File;
-	engine: OcrEngine;
+	engine: Reader;
+	/** Manual files while their pages are being drawn: "3/12". */
+	progress?: string;
 	status: Status;
 	result?: OcrResult;
 	error?: string;
@@ -190,7 +194,7 @@ const DevOcrPage = () => {
 	const isDark = theme.palette.mode === "dark";
 	const surface = panelSurfaceSx(isDark);
 
-	const [engine, setEngine] = useState<OcrEngine>("paddle");
+	const [engine, setEngine] = useState<Reader>("paddle");
 	const [items, setItems] = useState<Item[]>([]);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [running, setRunning] = useState(false);
@@ -213,6 +217,9 @@ const DevOcrPage = () => {
 	const itemsRef = useRef<Item[]>([]);
 	itemsRef.current = items;
 	const abortRef = useRef<AbortController | null>(null);
+	// Manual files are opened here, one at a time, outside the OCR queue.
+	const localBusy = useRef(false);
+	const localAbortRef = useRef<AbortController | null>(null);
 	const stopRef = useRef(false);
 	const inputRef = useRef<HTMLInputElement>(null);
 	const folderRef = useRef<HTMLInputElement>(null);
@@ -236,7 +243,13 @@ const DevOcrPage = () => {
 		return () => clearInterval(id);
 	}, [running]);
 
-	useEffect(() => () => abortRef.current?.abort(), []);
+	useEffect(
+		() => () => {
+			abortRef.current?.abort();
+			localAbortRef.current?.abort();
+		},
+		[],
+	);
 
 	// Results live only in this tab, so a reload or closed tab loses them. The
 	// browser shows its own generic "Leave site?" prompt; the text is not ours to set.
@@ -272,14 +285,20 @@ const DevOcrPage = () => {
 			if (fromFolder) list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 			for (const f of list) {
 				const ext = f.name.slice(f.name.lastIndexOf(".")).toLowerCase();
+				const manual = isManual(engine);
 				if (!OCR_ACCEPT.split(",").includes(ext)) {
 					if (fromFolder) skipped++;
 					else bad.push(`${f.name}: unsupported type`);
-				} else if (f.size > OCR_MAX_BYTES) bad.push(`${f.name}: larger than 20 MB`);
+				} else if (manual && !isLocalType(f.name)) {
+					if (fromFolder) skipped++;
+					else bad.push(`${f.name}: manual mode opens PDF and images (PNG, JPEG, WebP, BMP). Pick a text reader for Word or TIFF.`);
+				} else if (f.size > (manual ? LOCAL_MAX_BYTES : OCR_MAX_BYTES))
+					bad.push(`${f.name}: larger than ${(manual ? LOCAL_MAX_BYTES : OCR_MAX_BYTES) / 1024 / 1024} MB`);
 				else ok.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, file: f, engine, status: "queued" });
 			}
-			if (fromFolder && !ok.length) bad.push("No PDF, image or Word files in that folder");
-			if (skipped) bad.push(`${skipped} other file(s) in the folder skipped (not PDF, image or Word)`);
+			const kinds = isManual(engine) ? "PDF or image" : "PDF, image or Word";
+			if (fromFolder && !ok.length) bad.push(`No ${kinds} files in that folder`);
+			if (skipped) bad.push(`${skipped} other file(s) in the folder skipped (not ${kinds})`);
 			setRejected(bad);
 			setItems((prev) => [...prev, ...ok]);
 			if (ok.length && !selectedId) setSelectedId(ok[0].id);
@@ -292,7 +311,7 @@ const DevOcrPage = () => {
 		setBatch({ finished: 0, ok: 0, okSecs: 0 });
 		stopRef.current = false;
 		for (;;) {
-			const next = itemsRef.current.find((it) => it.status === "queued");
+			const next = itemsRef.current.find((it) => it.status === "queued" && !isManual(it.engine));
 			if (!next || stopRef.current) break;
 			const ctl = new AbortController();
 			abortRef.current = ctl;
@@ -300,7 +319,7 @@ const DevOcrPage = () => {
 			update(next.id, { status: "running", startedAt: t0, error: undefined });
 			setSelectedId((cur) => cur ?? next.id);
 			try {
-				const result = await runOcr(next.file, next.engine, ctl.signal);
+				const result = await runOcr(next.file, next.engine as Exclude<Reader, "manual">, ctl.signal);
 				const seconds = Math.round((Date.now() - t0) / 1000);
 				update(next.id, { status: "done", result, seconds });
 				setDirty(true);
@@ -316,12 +335,46 @@ const DevOcrPage = () => {
 		setRunning(false);
 	};
 
+	// Manual files open as soon as they are added: their pages are drawn in this
+	// browser, so there is no service to wait for and nothing to press Run for.
+	// One at a time, so a long PDF does not hold several files' pages in memory at once.
+	useEffect(() => {
+		if (localBusy.current) return;
+		const next = items.find((it) => it.status === "queued" && isManual(it.engine));
+		if (!next) return;
+		localBusy.current = true;
+		const ctl = new AbortController();
+		localAbortRef.current = ctl;
+		const t0 = Date.now();
+		update(next.id, { status: "running", startedAt: t0, error: undefined, progress: undefined });
+		setSelectedId((cur) => cur ?? next.id);
+		localPages(next.file, ctl.signal, (done, total) => update(next.id, { progress: `${done}/${total}` }))
+			.then(
+				(result): Partial<Item> => {
+					setDirty(true);
+					return { status: "done", result, seconds: Math.round((Date.now() - t0) / 1000), progress: undefined };
+				},
+				(e): Partial<Item> => ({ status: "error", error: (e as Error).message, progress: undefined }),
+			)
+			.then((patch) => {
+				// Cleared before the update, whose re-render starts the next file.
+				localBusy.current = false;
+				localAbortRef.current = null;
+				update(next.id, patch);
+			});
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [items]);
+
 	const stop = () => {
 		stopRef.current = true;
 		abortRef.current?.abort();
 	};
 
-	const retry = (id: string) => update(id, { status: "queued", error: undefined, engine });
+	const retry = (id: string) => {
+		const it = items.find((x) => x.id === id);
+		const keep = isManual(engine) && it && !isLocalType(it.file.name);
+		update(id, { status: "queued", error: undefined, engine: keep ? it.engine : engine });
+	};
 
 	// Removing the open file moves the view to its neighbour instead of back to
 	// the empty "How it works" panel while other files are still listed.
@@ -333,9 +386,12 @@ const DevOcrPage = () => {
 	};
 
 	// The engine applies to everything not yet started, not just files added later.
-	const changeEngine = (v: OcrEngine) => {
+	// Manual mode cannot open Word or TIFF, so those keep their text reader.
+	const changeEngine = (v: Reader) => {
 		setEngine(v);
-		setItems((prev) => prev.map((it) => (it.status === "queued" ? { ...it, engine: v } : it)));
+		setItems((prev) =>
+			prev.map((it) => (it.status === "queued" && (!isManual(v) || isLocalType(it.file.name)) ? { ...it, engine: v } : it)),
+		);
 	};
 
 	const clearAll = () => {
@@ -358,6 +414,9 @@ const DevOcrPage = () => {
 		items.forEach((it) => c[it.status]++);
 		return c;
 	}, [items]);
+	// The OCR queue alone: manual files never wait for Run.
+	const ocrQueued = items.filter((it) => it.status === "queued" && !isManual(it.engine)).length;
+	const ocrRunning = items.filter((it) => it.status === "running" && !isManual(it.engine)).length;
 	const doneItems = items.filter((it) => it.status === "done");
 	const totalUnmasked = doneItems.reduce((n, it) => n + stillVisible(it.result!, it.manual).length, 0);
 	const totalPages = doneItems.reduce((n, it) => n + (isDocx(it.result!) ? 0 : it.result!.pages.length), 0);
@@ -374,7 +433,8 @@ const DevOcrPage = () => {
 			for (const it of doneItems) {
 				const doc = await redactedFile(it);
 				entries.push({ name: doc.name, data: new Uint8Array(await doc.blob.arrayBuffer()) });
-				entries.push({ name: `${stem(it.file.name)}_redacted.txt`, data: enc.encode(redactedTextOf(it)) });
+				if (!isManual(it.engine))
+					entries.push({ name: `${stem(it.file.name)}_redacted.txt`, data: enc.encode(redactedTextOf(it)) });
 			}
 			entries.push({ name: "pii_list_all_files.csv", data: enc.encode(piiCsv(doneItems.flatMap(itemPiiRows))) });
 			const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
@@ -463,10 +523,28 @@ const DevOcrPage = () => {
 						color="info"
 						variant="outlined"
 						icon={<CircularProgress size={12} sx={{ ml: "6px !important" }} />}
-						label={fmtSecs(Math.round((Date.now() - (it.startedAt ?? Date.now())) / 1000))}
+						label={
+							isManual(it.engine)
+								? `Opening${it.progress ? ` ${it.progress}` : "…"}`
+								: fmtSecs(Math.round((Date.now() - (it.startedAt ?? Date.now())) / 1000))
+						}
 					/>
 				);
 			case "done": {
+				if (isManual(it.engine)) {
+					const n = it.manual?.length ?? 0;
+					return (
+						<Tooltip title={n ? `${n} redaction box(es) drawn` : "No boxes drawn yet: nothing is hidden in this file"}>
+							<Chip
+								size="small"
+								color={n ? "secondary" : "warning"}
+								variant="outlined"
+								icon={<EditNoteIcon />}
+								label={`${n} box${n === 1 ? "" : "es"}`}
+							/>
+						</Tooltip>
+					);
+				}
 				const miss = stillVisible(it.result!, it.manual).length;
 				return miss ? (
 					<Tooltip title={`${miss} detected value(s) not masked on the page`}>
@@ -484,13 +562,13 @@ const DevOcrPage = () => {
 	// Batch progress while running. Files left = the one running + the queue, so
 	// files added mid-run count too. The estimate is per file, from this run's
 	// finished files, so it appears after the first one and is only rough.
-	const batchTotal = batch.finished + counts.running + counts.queued;
-	const runningItem = items.find((it) => it.status === "running");
+	const batchTotal = batch.finished + ocrRunning + ocrQueued;
+	const runningItem = items.find((it) => it.status === "running" && !isManual(it.engine));
 	const etaSecs = batch.ok
 		? Math.max(
 				0,
 				Math.round(
-					(batch.okSecs / batch.ok) * (counts.running + counts.queued) -
+					(batch.okSecs / batch.ok) * (ocrRunning + ocrQueued) -
 						(runningItem?.startedAt ? (Date.now() - runningItem.startedAt) / 1000 : 0),
 				),
 			)
@@ -503,6 +581,9 @@ const DevOcrPage = () => {
 				: `about ${Math.round(etaSecs / 60)} min left`;
 
 	const pageCount = result && !isDocx(result) ? result.pages.length : 0;
+	// A manual file has pages and boxes only: no text, no detections, so no tabs.
+	const manualSel = selected ? isManual(selected.engine) : false;
+	const view = manualSel ? 0 : tab;
 	const shownText = result ? (textView === "redacted" ? redactedTextOf(selected!) : result.text) : "";
 	const missing = result ? stillVisible(result, selected!.manual) : [];
 	const rows = result ? piiRows(result, selected!.manual) : [];
@@ -530,7 +611,8 @@ const DevOcrPage = () => {
 					{OCR_NEEDS_KEY && !getOcrKey()
 						? OCR_KEY_MESSAGE
 						: "The OCR service is not reachable. The OCRPipeline VM may be stopped (it shuts down daily at 20:00 IST)" +
-							(OCR_NEEDS_KEY ? ", or the access key in Settings is wrong." : ".")}
+							(OCR_NEEDS_KEY ? ", or the access key in Settings is wrong." : ".")}{" "}
+						Manual mode (Text reader → Manual) works without it.
 				</Alert>
 			)}
 
@@ -597,7 +679,9 @@ const DevOcrPage = () => {
 								Drop files or a folder
 							</Typography>
 							<Typography variant="body2" color="text.secondary">
-								or click to choose files · PDF, image or Word · up to 20 MB each
+								{isManual(engine)
+									? `or click to choose files · PDF or image · up to ${LOCAL_MAX_BYTES / 1024 / 1024} MB each`
+									: "or click to choose files · PDF, image or Word · up to 20 MB each"}
 							</Typography>
 						</Box>
 						<Button
@@ -626,7 +710,7 @@ const DevOcrPage = () => {
 							ref={inputRef}
 							type="file"
 							multiple
-							accept={OCR_ACCEPT}
+							accept={isManual(engine) ? LOCAL_ACCEPT : OCR_ACCEPT}
 							hidden
 							onChange={(e) => {
 								if (e.target.files) addFiles(e.target.files);
@@ -665,14 +749,14 @@ const DevOcrPage = () => {
 							onChange={(_, v) => v && changeEngine(v)}
 							sx={{ "& .MuiToggleButton-root": { textTransform: "none" }, "& .MuiToggleButton-root:not(.Mui-selected)": { color: "text.secondary" } }}
 						>
-							{(Object.keys(OCR_ENGINES) as OcrEngine[]).map((k) => (
+							{(Object.keys(READERS) as Reader[]).map((k) => (
 								<ToggleButton key={k} value={k}>
-									{OCR_ENGINES[k].label}
+									{READERS[k].label}
 								</ToggleButton>
 							))}
 						</ToggleButtonGroup>
 						<Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
-							{OCR_ENGINES[engine].hint} Applies to files still waiting in the queue and any you add.
+							{READERS[engine].hint} Applies to files still waiting in the queue and any you add.
 						</Typography>
 
 						<Box sx={{ display: "flex", gap: 1, mt: 2 }}>
@@ -685,10 +769,10 @@ const DevOcrPage = () => {
 									fullWidth
 									variant="contained"
 									startIcon={<PlayArrowIcon />}
-									disabled={!counts.queued || online === false}
+									disabled={!ocrQueued || online === false}
 									onClick={runQueue}
 								>
-									{counts.queued ? `Run ${counts.queued} file${counts.queued > 1 ? "s" : ""}` : "Run"}
+									{ocrQueued ? `Run ${ocrQueued} file${ocrQueued > 1 ? "s" : ""}` : "Run"}
 								</Button>
 							)}
 						</Box>
@@ -705,8 +789,9 @@ const DevOcrPage = () => {
 							</Box>
 						)}
 						<Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
-							Files run one at a time, 10–40 s per page. Uploads are deleted from the server after each file;
-							results stay in this tab only.
+							{isManual(engine) && !ocrQueued
+								? "Manual files open as soon as they are added, in this browser: nothing to run, nothing uploaded. Results stay in this tab only."
+								: "Files run one at a time, 10–40 s per page. Uploads are deleted from the server after each file; results stay in this tab only."}
 						</Typography>
 					</Paper>
 
@@ -757,7 +842,7 @@ const DevOcrPage = () => {
 										<ListItemIcon sx={{ minWidth: 28 }}>{fileIcon(it.file.name)}</ListItemIcon>
 										<ListItemText
 											primary={it.file.name}
-											secondary={`${fmtSize(it.bytes ?? it.file.size)} · ${OCR_ENGINES[it.engine].label}${
+											secondary={`${fmtSize(it.bytes ?? it.file.size)} · ${READERS[it.engine].label}${
 												it.status === "done" && !isDocx(it.result!) ? ` · ${it.result!.pages.length} p · ${fmtSecs(it.seconds ?? 0)}` : ""
 											}`}
 											primaryTypographyProps={{ noWrap: true, title: it.file.name, fontSize: 13 }}
@@ -835,7 +920,8 @@ const DevOcrPage = () => {
 							</Box>
 							<Typography variant="body2" color="text.secondary" sx={{ mt: 3, textAlign: "center" }}>
 								Add documents on the left, then press Run. Each file's pages, detected PII and text appear here. To
-								continue earlier work, use “Load a saved session” on the left.
+								continue earlier work, use “Load a saved session” on the left. To black out by hand without OCR, pick
+								Manual under Text reader: PDFs and images open here straight away and never leave this browser.
 							</Typography>
 						</Box>
 					) : (
@@ -847,9 +933,13 @@ const DevOcrPage = () => {
 									</Typography>
 									<Typography variant="body2" color="text.secondary">
 										{selected.status === "done"
-											? `${isDocx(result!) ? "Word document" : `${pageCount} page${pageCount === 1 ? "" : "s"}`} · ${result!.entities.length} detected${selected.manual?.length ? ` · ${selected.manual.length} manual` : ""} · ${fmtSecs(selected.seconds ?? 0)} · ${OCR_ENGINES[selected.engine].label}`
+											? manualSel
+												? `${pageCount} page${pageCount === 1 ? "" : "s"} · ${selected.manual?.length ?? 0} box${selected.manual?.length === 1 ? "" : "es"} · Manual, nothing detected`
+												: `${isDocx(result!) ? "Word document" : `${pageCount} page${pageCount === 1 ? "" : "s"}`} · ${result!.entities.length} detected${selected.manual?.length ? ` · ${selected.manual.length} manual` : ""} · ${fmtSecs(selected.seconds ?? 0)} · ${READERS[selected.engine].label}`
 											: selected.status === "running"
-												? "Processing…"
+												? manualSel
+													? "Opening pages…"
+													: "Processing…"
 												: selected.status === "queued"
 													? "Waiting to run"
 													: "Failed"}
@@ -860,28 +950,32 @@ const DevOcrPage = () => {
 										<Button variant="contained" size="small" startIcon={<DownloadIcon />} onClick={() => downloadRedacted(selected)}>
 											Redacted {isDocx(result) ? "DOCX" : "PDF"}
 										</Button>
-										<Button
-											variant="outlined"
-											size="small"
-											onClick={() =>
-												downloadBlob(
-													new Blob([redactedTextOf(selected)], { type: "text/plain;charset=utf-8" }),
-													`${stem(selected.file.name)}_redacted.txt`,
-												)
-											}
-										>
-											Redacted text
-										</Button>
-										<Tooltip describeChild title="Type, value, page and whether it is masked. Holds the original values: keep private.">
-											<Button
-												variant="outlined"
-												size="small"
-												startIcon={<TableChartIcon />}
-												onClick={() => downloadPiiList([selected], `${stem(selected.file.name)}_pii_list.csv`)}
-											>
-												PII list
-											</Button>
-										</Tooltip>
+										{!manualSel && (
+											<>
+												<Button
+													variant="outlined"
+													size="small"
+													onClick={() =>
+														downloadBlob(
+															new Blob([redactedTextOf(selected)], { type: "text/plain;charset=utf-8" }),
+															`${stem(selected.file.name)}_redacted.txt`,
+														)
+													}
+												>
+													Redacted text
+												</Button>
+												<Tooltip describeChild title="Type, value, page and whether it is masked. Holds the original values: keep private.">
+													<Button
+														variant="outlined"
+														size="small"
+														startIcon={<TableChartIcon />}
+														onClick={() => downloadPiiList([selected], `${stem(selected.file.name)}_pii_list.csv`)}
+													>
+														PII list
+													</Button>
+												</Tooltip>
+											</>
+										)}
 									</Box>
 								)}
 							</Box>
@@ -890,7 +984,9 @@ const DevOcrPage = () => {
 								<Box sx={{ px: 2.5, pb: 3 }}>
 									<LinearProgress />
 									<Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-										Reading pages and finding personal details. A page takes 10–40 seconds.
+										{manualSel
+											? `Opening the pages in this browser${selected.progress ? ` (${selected.progress})` : ""}. Nothing is uploaded.`
+											: "Reading pages and finding personal details. A page takes 10–40 seconds."}
 									</Typography>
 								</Box>
 							)}
@@ -927,14 +1023,16 @@ const DevOcrPage = () => {
 											{result.warnings.join(" · ")}
 										</Alert>
 									)}
-									<Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ px: 1.5, borderBottom: 1, borderColor: "divider" }}>
-										<Tab label={isDocx(result) ? "Images" : "Pages"} />
-										<Tab label={`Detected PII (${rows.length})`} />
-										<Tab label="Text" />
-									</Tabs>
+									{!manualSel && (
+										<Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ px: 1.5, borderBottom: 1, borderColor: "divider" }}>
+											<Tab label={isDocx(result) ? "Images" : "Pages"} />
+											<Tab label={`Detected PII (${rows.length})`} />
+											<Tab label="Text" />
+										</Tabs>
+									)}
 
 									<Box sx={{ p: 2.5 }}>
-										{tab === 0 &&
+										{view === 0 &&
 											(isDocx(result) ? (
 												<Box>
 													{(result.images ?? []).length ? (
@@ -965,7 +1063,7 @@ const DevOcrPage = () => {
 												/>
 											))}
 
-										{tab === 1 &&
+										{view === 1 &&
 											(rows.length ? (
 												<Table size="small">
 													<TableHead>
@@ -1020,7 +1118,7 @@ const DevOcrPage = () => {
 												</Typography>
 											))}
 
-										{tab === 2 && (
+										{view === 2 && (
 											<>
 												<Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
 													{!isDocx(result) && (

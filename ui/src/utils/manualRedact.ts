@@ -8,7 +8,7 @@
  * detect at all (label + the text the user typed). Boxes are burnt into the
  * page pixels before a redacted PDF is built, so nothing under them survives.
  */
-import { OcrEntity, OcrResult, isDocx, redactText } from "./ocrRedact";
+import { OcrEntity, OcrResult, Reader, isDocx, redactText } from "./ocrRedact";
 
 export interface ManualBox {
 	id: string;
@@ -157,7 +157,7 @@ export const SESSION_FORMAT = "anamika-ocr-session";
 export interface SessionEntry {
 	name: string;
 	bytes: number;
-	engine: "paddle" | "chandra";
+	engine: Reader;
 	seconds?: number;
 	result: OcrResult;
 	manual?: ManualBox[];
