@@ -1,0 +1,170 @@
+name: Deploy live
+
+# Publishes master to the live site: ui4spyderr/$web, which serves BOTH
+# spider.p3dx.iudx.org.in and anamika.iudx.org.in through Front Door
+# (CONFIG_NOCACHE, so no purge is needed).
+#
+# This NEVER runs unattended. There is deliberately no `on: push` trigger:
+# someone has to start this workflow by hand and type the confirmation.
+#
+# A required-reviewer gate on the `production` environment would be the usual
+# way to do this, but GitHub refuses it on this repo's plan ("Please ensure the
+# billing plan supports the required reviewers protection rule"), the same
+# limit that blocks rulesets and branch protection here. Manual dispatch plus
+# the typed confirmation below is the enforceable equivalent.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "deploy to live" to confirm. This publishes to spider.p3dx and anamika.iudx immediately.'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-live
+  cancel-in-progress: false   # never interrupt an upload mid-flight
+
+jobs:
+  deploy:
+    name: build and publish to ui4spyderr
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      AZURE_STORAGE_ACCOUNT: ui4spyderr
+      AZURE_STORAGE_KEY: ${{ secrets.AZURE_STORAGE_KEY_LIVE }}
+    steps:
+      - name: Check the confirmation phrase
+        run: |
+          if [ "${{ inputs.confirm }}" != "deploy to live" ]; then
+            echo "::error::Confirmation phrase did not match. Nothing was deployed."
+            exit 1
+          fi
+          echo "Confirmed by ${{ github.actor }}; deploying ${{ github.ref_name }}."
+
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.15"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        env:
+          # Matches the verified production recipe. Every value is inlined into
+          # the bundle at build time; none of it is secret from the browser.
+          VITE_PRIVACY_ASSISTANT_ENABLED: "true"
+          VITE_DICOM_SHARED_NER: "true"
+          VITE_AUTH_MOCK: "false"
+          VITE_DEV_ACCESS_TOKEN: ""
+          # Empty silently disables /dev/ocr ("Not configured for this build"),
+          # so Document OCR would quietly vanish from live.
+          VITE_DEV_MODE_PASSWORD_SHA256: ${{ secrets.VITE_DEV_MODE_PASSWORD_SHA256 }}
+        run: bun run build
+
+      - name: Refuse to deploy an incomplete build
+        run: |
+          test -f dist/index.html || { echo "::error::dist/index.html missing"; exit 1; }
+          test -f dist/404.html   || { echo "::error::dist/404.html missing - the spaFallback404 plugin did not run, deep links would 404"; exit 1; }
+          if [ -z "${{ secrets.VITE_DEV_MODE_PASSWORD_SHA256 }}" ]; then
+            echo "::error::VITE_DEV_MODE_PASSWORD_SHA256 is empty - this build would disable /dev/ocr on live"
+            exit 1
+          fi
+          echo "new bundle: $(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist/index.html | head -1)"
+
+      # Rollback snapshot. Old hashed assets are never deleted from $web, so
+      # reverting a bad deploy only needs the previous entry points put back.
+      # That makes a full-site backup unnecessary here.
+      - name: Snapshot the current entry points for rollback
+        run: |
+          mkdir -p rollback
+          for f in index.html 404.html; do
+            az storage blob download \
+              --account-name "$AZURE_STORAGE_ACCOUNT" --account-key "$AZURE_STORAGE_KEY" \
+              --container-name '$web' --name "$f" --file "rollback/$f" \
+              --only-show-errors >/dev/null 2>&1 \
+              && echo "  saved $f" \
+              || echo "::warning::could not download $f - first deploy, or it is absent"
+          done
+          if [ -f rollback/index.html ]; then
+            grep -o 'assets/index-[A-Za-z0-9_-]*\.js' rollback/index.html | head -1 \
+              | tee rollback/PREVIOUS_BUNDLE.txt
+          fi
+
+      - name: Upload rollback snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: rollback-entry-points-${{ github.sha }}
+          path: rollback/
+          retention-days: 90
+          if-no-files-found: warn
+
+      # Hashed assets first, so index.html never references files that are not
+      # there yet. upload-batch takes a single --exclude-pattern and both HTML
+      # files must be held back, so stage a copy without them.
+      - name: Upload assets
+        run: |
+          staging=$(mktemp -d)
+          cp -r dist/. "$staging"/
+          rm -f "$staging/index.html" "$staging/404.html"
+          az storage blob upload-batch \
+            --account-name "$AZURE_STORAGE_ACCOUNT" --account-key "$AZURE_STORAGE_KEY" \
+            --destination '$web' --source "$staging" --overwrite --only-show-errors
+
+      # .mjs is not recognised and would be served as a type the browser
+      # refuses to execute as a module. A module worker served wrongly does not
+      # run, and manual OCR redaction stops working with no visible error.
+      - name: Re-upload .mjs workers as text/javascript
+        run: |
+          cd dist
+          found=0
+          while IFS= read -r f; do
+            found=1; echo "  fixing content-type: $f"
+            az storage blob upload \
+              --account-name "$AZURE_STORAGE_ACCOUNT" --account-key "$AZURE_STORAGE_KEY" \
+              --container-name '$web' --name "$f" --file "$f" \
+              --content-type 'text/javascript' --overwrite --only-show-errors
+          done < <(find . -name '*.mjs' -type f -printf '%P\n')
+          [ "$found" = "1" ] || echo "::warning::no .mjs files found - is the pdf.js worker still emitted?"
+
+      # Entry points last. 404.html is the SPA fallback Azure serves for any
+      # path that is not a real file, which is what makes /overview, /docs/*
+      # and shared links work on refresh.
+      - name: Upload index.html and 404.html
+        run: |
+          for f in index.html 404.html; do
+            az storage blob upload \
+              --account-name "$AZURE_STORAGE_ACCOUNT" --account-key "$AZURE_STORAGE_KEY" \
+              --container-name '$web' --name "$f" --file "dist/$f" \
+              --content-type 'text/html' --content-cache-control 'no-cache' \
+              --overwrite --only-show-errors
+          done
+
+      - name: Verify both domains serve the new bundle
+        run: |
+          built=$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist/index.html | head -1)
+          fail=0
+          for url in https://spider.p3dx.iudx.org.in/ https://anamika.iudx.org.in/; do
+            ok=0
+            for i in 1 2 3 4 5 6; do
+              live=$(curl -fsS --max-time 20 "$url" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1 || true)
+              if [ "$live" = "$built" ]; then echo "  OK   $url -> $live"; ok=1; break; fi
+              sleep 10
+            done
+            [ "$ok" = "1" ] || { echo "::error::$url is not serving $built"; fail=1; }
+          done
+          exit $fail
+
+      - name: How to roll back
+        if: failure()
+        run: |
+          echo "::warning::Deploy failed. Download the rollback-entry-points artifact from this run and put the previous entry points back:"
+          echo "  az storage blob upload --account-name ui4spyderr --account-key <key> \\"
+          echo "    --container-name '\$web' --name index.html --file index.html \\"
+          echo "    --content-type text/html --content-cache-control no-cache --overwrite"
+          echo "  (repeat for 404.html). Old hashed assets are still in \$web, so this is sufficient."
