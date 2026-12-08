@@ -7,11 +7,8 @@ on:
     branches: [release/anamika-golive]
   workflow_dispatch:
 
-# Required for the OIDC token used by azure/login. Without id-token: write the
-# login step fails with "no federated credential".
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: deploy-dev
@@ -22,7 +19,10 @@ jobs:
     name: build and publish to stanamikauidev
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: dev          # add required reviewers here to gate deploys
+    environment: dev
+    env:
+      AZURE_STORAGE_ACCOUNT: stanamikauidev
+      AZURE_STORAGE_KEY: ${{ secrets.AZURE_STORAGE_KEY_DEV }}
     steps:
       - uses: actions/checkout@v4
 
@@ -66,12 +66,6 @@ jobs:
           test -f dist/index.html || { echo "::error::dist/index.html missing"; exit 1; }
           test -f dist/404.html   || { echo "::error::dist/404.html missing - the spaFallback404 plugin did not run"; exit 1; }
 
-      - uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
       # Upload order matters. Hashed assets go up first so that the moment
       # index.html changes, everything it references already exists. Uploading
       # index.html first leaves a window where the site asks for assets that
@@ -85,8 +79,7 @@ jobs:
           cp -r dist/. "$staging"/
           rm -f "$staging/index.html" "$staging/404.html"
           az storage blob upload-batch \
-            --account-name stanamikauidev \
-            --auth-mode login \
+            --account-name "$AZURE_STORAGE_ACCOUNT" --account-key "$AZURE_STORAGE_KEY" \
             --destination '$web' \
             --source "$staging" \
             --overwrite \
@@ -104,8 +97,7 @@ jobs:
             found=1
             echo "  fixing content-type: $f"
             az storage blob upload \
-              --account-name stanamikauidev \
-              --auth-mode login \
+              --account-name "$AZURE_STORAGE_ACCOUNT" --account-key "$AZURE_STORAGE_KEY" \
               --container-name '$web' \
               --name "$f" \
               --file "$f" \
@@ -122,8 +114,7 @@ jobs:
         run: |
           for f in index.html 404.html; do
             az storage blob upload \
-              --account-name stanamikauidev \
-              --auth-mode login \
+              --account-name "$AZURE_STORAGE_ACCOUNT" --account-key "$AZURE_STORAGE_KEY" \
               --container-name '$web' \
               --name "$f" \
               --file "dist/$f" \
