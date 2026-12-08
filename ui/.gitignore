@@ -40,3 +40,6 @@ __pycache__/
 # Local dev overrides (VITE_TEE_URL, VITE_DEV_ATTESTATION)
 .env.local
 .venv-mock/
+
+# Encrypted datasets (kept from master)
+*.csv.enc
