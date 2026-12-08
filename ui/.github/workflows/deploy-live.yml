@@ -35,7 +35,10 @@ jobs:
     environment: production
     env:
       AZURE_STORAGE_ACCOUNT: ui4spyderr
-      AZURE_STORAGE_KEY: ${{ secrets.AZURE_STORAGE_KEY_LIVE }}
+      # Container-scoped SAS: $web only, read/add/create/write/list, NO delete,
+      # and it expires. Regenerate and update the secret before the expiry or
+      # deploys start failing at the first az call.
+      AZURE_STORAGE_SAS: ${{ secrets.AZURE_STORAGE_SAS_LIVE }}
     steps:
       - name: Check the confirmation phrase
         run: |
@@ -85,7 +88,7 @@ jobs:
           mkdir -p rollback
           for f in index.html 404.html; do
             az storage blob download \
-              --account-name "$AZURE_STORAGE_ACCOUNT" --account-key "$AZURE_STORAGE_KEY" \
+              --account-name "$AZURE_STORAGE_ACCOUNT" --sas-token "$AZURE_STORAGE_SAS" \
               --container-name '$web' --name "$f" --file "rollback/$f" \
               --only-show-errors >/dev/null 2>&1 \
               && echo "  saved $f" \
@@ -113,7 +116,7 @@ jobs:
           cp -r dist/. "$staging"/
           rm -f "$staging/index.html" "$staging/404.html"
           az storage blob upload-batch \
-            --account-name "$AZURE_STORAGE_ACCOUNT" --account-key "$AZURE_STORAGE_KEY" \
+            --account-name "$AZURE_STORAGE_ACCOUNT" --sas-token "$AZURE_STORAGE_SAS" \
             --destination '$web' --source "$staging" --overwrite --only-show-errors
 
       # .mjs is not recognised and would be served as a type the browser
@@ -126,7 +129,7 @@ jobs:
           while IFS= read -r f; do
             found=1; echo "  fixing content-type: $f"
             az storage blob upload \
-              --account-name "$AZURE_STORAGE_ACCOUNT" --account-key "$AZURE_STORAGE_KEY" \
+              --account-name "$AZURE_STORAGE_ACCOUNT" --sas-token "$AZURE_STORAGE_SAS" \
               --container-name '$web' --name "$f" --file "$f" \
               --content-type 'text/javascript' --overwrite --only-show-errors
           done < <(find . -name '*.mjs' -type f -printf '%P\n')
@@ -139,7 +142,7 @@ jobs:
         run: |
           for f in index.html 404.html; do
             az storage blob upload \
-              --account-name "$AZURE_STORAGE_ACCOUNT" --account-key "$AZURE_STORAGE_KEY" \
+              --account-name "$AZURE_STORAGE_ACCOUNT" --sas-token "$AZURE_STORAGE_SAS" \
               --container-name '$web' --name "$f" --file "dist/$f" \
               --content-type 'text/html' --content-cache-control 'no-cache' \
               --overwrite --only-show-errors
@@ -164,7 +167,7 @@ jobs:
         if: failure()
         run: |
           echo "::warning::Deploy failed. Download the rollback-entry-points artifact from this run and put the previous entry points back:"
-          echo "  az storage blob upload --account-name ui4spyderr --account-key <key> \\"
+          echo "  az storage blob upload --account-name ui4spyderr --sas-token <sas> \\"
           echo "    --container-name '\$web' --name index.html --file index.html \\"
           echo "    --content-type text/html --content-cache-control no-cache --overwrite"
           echo "  (repeat for 404.html). Old hashed assets are still in \$web, so this is sufficient."
