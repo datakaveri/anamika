@@ -239,7 +239,7 @@ const DatasetPicker = () => {
 							) {
 								dispatch(increment());
 							} else {
-								dispatch(incrementByAmount(6));
+								dispatch(incrementByAmount(7));
 							}
 						}}
 						endIcon={<ArrowForwardIcon />}

@@ -17,7 +17,6 @@ describe("Integration Tests", () => {
             value: 1,
             optionPage: ""
         },
-        getDatasetList: { getDatasetList: [], loading: "idle", error: undefined },
         pipeline: { pipelineResponse: null, loading: "idle", error: undefined, formValues: {} },
         ...initialState
       }

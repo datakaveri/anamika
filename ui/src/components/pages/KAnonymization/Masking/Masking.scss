@@ -77,3 +77,39 @@
 		font-size: 9px;
 	}
 }
+
+// ── Dark mode overrides ──────────────────────────────────────────────────────
+[data-theme="dark"] {
+  .masking-character-cell {
+    background-color: var(--panel);
+    border-color: var(--line);
+
+    &:hover {
+      border-color: var(--teal);
+      background-color: rgba(45, 212, 167, 0.08);
+      box-shadow: 0 2px 8px rgba(45, 212, 167, 0.15);
+    }
+
+    &.selected {
+      border-color: #ff7a59;
+      background-color: rgba(255, 122, 89, 0.1);
+
+      &:hover {
+        background-color: rgba(255, 122, 89, 0.15);
+      }
+    }
+  }
+
+  .masking-character-content {
+    color: var(--paper);
+
+    .masking-character-cell.selected & {
+      color: #ff7a59;
+    }
+  }
+
+  .masking-character-index {
+    color: var(--mist);
+    border-top-color: var(--line);
+  }
+}

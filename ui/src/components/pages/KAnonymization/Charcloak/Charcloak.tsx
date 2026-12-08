@@ -3,13 +3,13 @@ import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
-import { useSelector } from "react-redux";
-import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+import { TECHNIQUE_INFO } from "@/components/pages/KAnonymization/techniqueInfo";
+import { useConfigColumns } from "@/components/pages/KAnonymization/configColumns";
 import { getAvailableColumnsForCharcloak } from "@/utils/getAvailableColumns";
 
 export const Charcloak = () => {
 	const values = useContext(FormValuesContext);
-	const datasetColumns = useSelector(getDatasetColumns);
+	const datasetColumns = useConfigColumns();
 	const checkboxData: CheckboxData[] = [];
 
 	const availableColumns = getAvailableColumnsForCharcloak(
@@ -30,9 +30,7 @@ export const Charcloak = () => {
 			<Typography variant="h5">Charcloak</Typography>
 			<InfoIconContainer
 				label="Charcloak attributes"
-				tooltipText={`
-					Charcloak replaces sensitive data with character-level obfuscation. Selected columns will be processed using the charcloak algorithm.
-				`}
+				tooltipText={TECHNIQUE_INFO.charcloak}
 			>
 				<Select
 					multiple

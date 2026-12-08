@@ -124,7 +124,7 @@ const SKALDAnonymizationParameters = () => {
 				<FormLabel>Suppression Limit</FormLabel>
 				<InfoIconContainer
 					tooltipText={`
-						Maximum percentage of records that can be suppressed during the anonymization process when using chunking.
+						The share of records the optimiser may drop to reach k. This is a budget, not a safety switch — 0 does not mean "never suppress records", it means "only accept a generalisation that leaves no record below k". When no such generalisation exists the optimiser discards the whole column instead, and every value comes back as *. Example: at k=100 on the 12k healthcare dataset, keeping blood group at A/B/AB/O would have cost 1,243 suppressed records (10.4%) — so a limit of 0 erased the column outright. Raise the limit to trade records for detail.
 					`}
 				>
 					<div className="customNumberInput">

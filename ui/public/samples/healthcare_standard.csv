@@ -1,0 +1,11 @@
+PatientID,Name,Age,Gender,AadhaarNumber,PhoneNumber,Email,DateOfBirth,BloodGroup,Diagnosis,MedicationPrescribed,DoctorID,HospitalName,PINCode,InsuranceID
+P000001,Latha Chopra,67,Female,242970324001,6993980137,latha.chopra@bank.in,1956-04-10,A+,Anemia,Iron Supplement,D154,PGIMER,226010,INS-2870
+P000002,Anjali Chatterjee,40,Female,329942232075,6221278734,anjali.chatterjee@rediffmail.com,1983-07-29,B+,Hypothyroidism,Levothyroxine,D127,AIIMS,500001,INS-9150
+P000003,Kamala Sharma,60,Female,076095767060,8057708501,kamala.sharma@hotmail.com,1963-11-11,A+,Arthritis,Ibuprofen,D170,NIMHANS,380006,INS-6646
+P000004,Geeta Dubey,41,Female,316515841631,7578387375,geeta.dubey@hotmail.com,1982-12-08,O+,COVID-19,Favipiravir,D121,Medanta,226001,INS-9900
+P000005,Ravi Banerjee,46,Male,516751823124,9405038181,ravi.banerjee@hospital.org,1977-12-03,A+,Epilepsy,Levetiracetam,D238,Yashoda Hospital,380006,INS-8726
+P000006,Ravi Sen,20,Male,170425114487,9604811371,ravi.sen@yahoo.com,2003-04-11,B+,Arthritis,Ibuprofen,D119,Yashoda Hospital,560001,INS-4116
+P000007,Sneha Sen,67,Female,608149346606,7204764945,sneha.sen@rediffmail.com,1956-04-04,O+,Sinusitis,Amoxicillin,D219,Aster Medcity,600001,INS-5049
+P000008,Rahul Joshi,31,Male,860553978303,8500139680,rahul.joshi@rediffmail.com,1992-08-05,B+,Dengue,Paracetamol,D186,Jehangir Hospital,380001,INS-8698
+P000009,Vikas Mukherjee,48,Male,805496043449,6183558800,vikas.mukherjee@gmail.com,1975-11-08,O+,Hypothyroidism,Levothyroxine,D135,Yashoda Hospital,440001,INS-4089
+P000010,Sunita Khanna,41,Female,942130186351,9896914598,sunita.khanna@hospital.org,1982-12-05,A+,Anxiety,Escitalopram,D213,Columbia Asia,600020,INS-7072

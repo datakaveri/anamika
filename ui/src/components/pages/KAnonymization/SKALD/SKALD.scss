@@ -116,3 +116,23 @@
 	}
 }
 
+
+/* ── Dark theme ──────────────────────────────────────────────────────────────
+   Same translucent-black problem as the rest of the wizard: the numerical row's
+   panel fill and border sink into the page instead of lifting off it, and both
+   text colours land near 1.1:1. */
+
+[data-theme="dark"] {
+	.skald-numerical-row {
+		background-color: rgba(255, 255, 255, 0.03);
+		border-color: var(--line);
+	}
+
+	.skald-column-header {
+		color: var(--paper);
+	}
+
+	.skald-input-label {
+		color: var(--mist);
+	}
+}

@@ -1,6 +1,9 @@
+import { fieldKey } from "@/utils/fieldKey";
 import {
 	type RegexPattern,
+	type RegexLength,
 	patternToRegex,
+	normalizeRegexLength,
 } from "@/components/pages/KAnonymization/Masking/CharacterSelector";
 
 export const transformQuasiIdentifiersForSKALD = (
@@ -47,7 +50,7 @@ export const transformQuasiIdentifiersForSKALD = (
 export type MaskingRegexPattern = RegexPattern & {
 	regex: string;
 	masking_char?: string;
-	length?: number;
+	length?: RegexLength;
 };
 
 export const needsTransformation = (quasiIdentifiers: unknown): boolean =>
@@ -68,7 +71,8 @@ export const transformMaskingForConfig = (
 	regex_patterns?: MaskingRegexPattern[];
 }> => {
 	return selectedMaskingColumns.map((column) => {
-		const params = maskingParams[column] || {};
+		// Keyed by fieldKey: identical to the column for ordinary names.
+		const params = maskingParams[fieldKey(column)] || maskingParams[column] || {};
 		const maskingChar = params.masking_char || "*";
 
 		const result: {
@@ -99,8 +103,9 @@ export const transformMaskingForConfig = (
 					if (!regex) return null;
 					const out: MaskingRegexPattern = { ...p, regex };
 					if (p.masking_char) out.masking_char = p.masking_char;
-					if ((p.type === "before" || p.type === "after") && p.length !== undefined) {
-						out.length = p.length;
+					if (p.type === "before" || p.type === "after") {
+						const normalized = normalizeRegexLength(p.length);
+						if (normalized !== undefined) out.length = normalized;
 					}
 					return out;
 				})

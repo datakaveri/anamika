@@ -10,14 +10,15 @@ import { CheckboxData, Select } from "mui-rff";
 import { useContext } from "react";
 import { FormValuesContext, FormControlContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
-import { useSelector } from "react-redux";
-import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+import { TECHNIQUE_INFO } from "@/components/pages/KAnonymization/techniqueInfo";
+import { useConfigColumns } from "@/components/pages/KAnonymization/configColumns";
+import { fieldKey } from "@/utils/fieldKey";
 import { getAvailableColumnsForEncryption } from "@/utils/getAvailableColumns";
 
 export const Encryption = () => {
 	const values = useContext(FormValuesContext);
 	const form = useContext(FormControlContext);
-	const datasetColumns = useSelector(getDatasetColumns);
+	const datasetColumns = useConfigColumns();
 	const checkboxData: CheckboxData[] = [];
 
 	// Get available columns (excluding suppressed and pseudonymized)
@@ -39,7 +40,7 @@ export const Encryption = () => {
 	const base = `${values.data_type}.encrypt_params`;
 
 	const handleFormatPreservingChange = (column: string, checked: boolean) => {
-		form.change(`${base}.${column}.format_preserving`, checked);
+		form.change(`${base}.${fieldKey(column)}.format_preserving`, checked);
 	};
 
 	return (
@@ -47,9 +48,7 @@ export const Encryption = () => {
 			<Typography variant="h5">Encryption</Typography>
 			<InfoIconContainer
 				label="Encryption attributes"
-				tooltipText={`
-					Encryption is the process of encoding data to prevent unauthorized access. Selected columns will be encrypted using a secure encryption algorithm.
-				`}
+				tooltipText={TECHNIQUE_INFO.encrypt}
 			>
 				<Select
 					multiple
@@ -97,7 +96,7 @@ export const Encryption = () => {
 							<FormControlLabel
 								control={
 									<Switch
-										checked={encryptParams[column]?.format_preserving ?? false}
+										checked={encryptParams[fieldKey(column)]?.format_preserving ?? false}
 										onChange={(e) =>
 											handleFormatPreservingChange(column, e.target.checked)
 										}

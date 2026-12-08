@@ -1,4 +1,6 @@
 import ReactEcharts from "echarts-for-react";
+import { useTheme } from "@mui/material/styles";
+import { chartInk } from "./chartTheme";
 
 interface TimeSeriesGraphProps {
 	data: object; // The data object that contains epsilon values and errors
@@ -29,7 +31,12 @@ const TimeSeriesGraph = ({
 	});
 
 	// ECharts option configuration
+	const ink = chartInk(useTheme().palette.mode === "dark");
+
 	const option: echarts.EChartsOption = {
+		// Reaches every label echarts draws for itself; the axis titles in
+		// `graphic` below set it again because they are drawn, not themed.
+		textStyle: { color: ink },
 		toolbox: showToolbox
 			? {
 					orient: "horizontal",
@@ -75,7 +82,7 @@ const TimeSeriesGraph = ({
 				left: "center",
 				top: "bottom",
 				style: {
-					fill: "#333",
+					fill: ink,
 					text: "Epsilon",
 					font: "12px Microsoft YaHei",
 				},
@@ -86,7 +93,7 @@ const TimeSeriesGraph = ({
 				left: "left",
 				top: "center",
 				style: {
-					fill: "#333",
+					fill: ink,
 					text: "Mean Absolute Error",
 					font: "12px Microsoft YaHei",
 				},

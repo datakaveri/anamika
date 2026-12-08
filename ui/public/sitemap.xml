@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  /overview, /publications and /docs/* are client-side routes. The build writes
+  404.html (a copy of index.html), which the Azure static website serves for any
+  path that is not a file, so they load — but with status 404. For a 200, and to
+  keep Search Console from reporting them as errors, add a Front Door rule that
+  rewrites extensionless paths to /index.html.
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://spider.p3dx.iudx.org.in/</loc></url>
+  <url><loc>https://spider.p3dx.iudx.org.in/overview</loc></url>
+  <url><loc>https://spider.p3dx.iudx.org.in/publications</loc></url>
+  <url><loc>https://spider.p3dx.iudx.org.in/docs/getting-started</loc></url>
+  <url><loc>https://spider.p3dx.iudx.org.in/docs/which-option</loc></url>
+  <url><loc>https://spider.p3dx.iudx.org.in/docs/techniques</loc></url>
+  <url><loc>https://spider.p3dx.iudx.org.in/docs/inputs-and-outputs</loc></url>
+  <url><loc>https://spider.p3dx.iudx.org.in/docs/faq</loc></url>
+</urlset>

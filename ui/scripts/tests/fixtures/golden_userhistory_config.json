@@ -1,0 +1,53 @@
+{
+  "operations": [
+    "hashing_with_salt",
+    "free_text_anonymization",
+    "masking"
+  ],
+  "data_type": "jan_samvaad_m_userhistory",
+  "jan_samvaad_m_userhistory": {
+    "insensitive_columns": [
+      "regno",
+      "srno",
+      "operatorid",
+      "actiontype",
+      "actiondate",
+      "m_remarks"
+    ],
+    "hashing_with_salt": [
+      "operatorid"
+    ],
+    "free_text_anonymization": {
+      "enabled": true,
+      "columns": [
+        "m_remarks"
+      ],
+      "staged_input_path": "output/sanitized_input.csv",
+      "minimum_confidence": 0.75,
+      "on_failure": "fail",
+      "audit_output_path": "output/anonymization_audit.json"
+    },
+    "masking": [
+      {
+        "column": "actiondate",
+        "masking_char": "*",
+        "apply_order": [
+          "characters",
+          "regex"
+        ],
+        "characters_to_mask": [
+          6,
+          7,
+          9,
+          10,
+          12,
+          13,
+          15,
+          16,
+          18,
+          19
+        ]
+      }
+    ]
+  }
+}

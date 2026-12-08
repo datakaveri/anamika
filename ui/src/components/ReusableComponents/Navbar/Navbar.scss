@@ -8,13 +8,37 @@
 }
 
 .navbarLogo {
-	height: 48px;
+	height: 60px;
 	padding-left: 0;
 	padding-right: 12px;
 	padding-top: 2px;
 	padding-bottom: 2px;
 	filter: drop-shadow(0 2px 8px rgba(15, 23, 42, 0.25));
 	transition: filter 0.2s ease;
+}
+
+/* The IISc seal and the MeitY lockup sit beside the CDPG mark. Shorter than
+ * it, so the wordmark stays the primary identity rather than competing with
+ * two others; the MeitY lockup is much wider than it is tall, so it gets a
+ * little more height to read at the same optical weight. */
+/* The IISc seal is nearly square, so at a shared height it reads far smaller
+ * than the two wordmarks beside it — it gets the most height of the three. */
+.navbarPartnerLogo {
+	height: 58px;
+	width: auto;
+	display: block;
+	opacity: 0.95;
+}
+
+.navbarPartnerLogo--wide {
+	height: 50px;
+}
+
+[data-theme="dark"] .navbarPartnerLogo {
+	/* Both marks are dark ink on transparent, which vanishes on the dark
+	   chrome — invert to keep them legible. */
+	filter: invert(1) brightness(1.6);
+	opacity: 0.85;
 }
 
 .dropDownLink {
@@ -163,4 +187,39 @@
 .navbar-root--scrolled .navbar-login-button:hover {
 	border-color: rgba(99, 102, 241, 0.75) !important;
 	background-color: rgba(79, 70, 229, 0.1) !important;
+}
+
+.navbar-center-nav {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
+.navbar-nav-button {
+	color: #0f172a !important;
+	text-transform: none !important;
+	font-weight: 500 !important;
+	padding: 0.4rem 0.75rem !important;
+	border-radius: 8px !important;
+	min-width: auto !important;
+}
+
+.navbar-nav-button:hover {
+	background-color: rgba(255, 255, 255, 0.25) !important;
+}
+
+.navbar-root--scrolled .navbar-nav-button {
+	color: #1e1b4b !important;
+}
+
+.navbar-root--scrolled .navbar-nav-button:hover {
+	background-color: rgba(79, 70, 229, 0.1) !important;
+}
+
+.navbar-nav-button.Mui-disabled {
+	color: rgba(15, 23, 42, 0.45) !important;
+}
+
+.navbar-root--scrolled .navbar-nav-button.Mui-disabled {
+	color: rgba(30, 27, 75, 0.45) !important;
 }

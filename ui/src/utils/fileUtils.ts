@@ -1,5 +1,20 @@
 export function formatFileSize(bytes: number): string {
-	return `${(bytes / 1024).toFixed(2)} KB`;
+	// Scales with magnitude. Fixed KB was fine when this only showed config files,
+	// but direct upload deals in hundreds of MB — a 100 MB limit rendered as
+	// "102400.00 KB", and the progress bar reported throughput the same way.
+	if (!Number.isFinite(bytes) || bytes < 0) return "—";
+	if (bytes < 1024) return `${Math.round(bytes)} B`;
+	const units = ["KB", "MB", "GB", "TB"];
+	let value = bytes / 1024;
+	let unit = 0;
+	while (value >= 1024 && unit < units.length - 1) {
+		value /= 1024;
+		unit++;
+	}
+	// Round limits read cleanly (100 MB, not 100.00 MB); keep decimals otherwise
+	// so small differences stay visible.
+	const decimals = value >= 100 || Number.isInteger(value) ? 0 : value >= 10 ? 1 : 2;
+	return `${value.toFixed(decimals)} ${units[unit]}`;
 }
 
 export function downloadFile(content: string, filename: string, mimeType: string = 'application/json'): void {

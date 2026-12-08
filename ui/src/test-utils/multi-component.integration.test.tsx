@@ -15,7 +15,6 @@ describe("Integration Tests - Multi-Component", () => {
     reducer: rootReducer,
     preloadedState: {
       counter: { value: step, optionPage: "" },
-      getDatasetList: { getDatasetList: [], loading: "idle", error: undefined },
       pipeline: { pipelineResponse: null, loading: "idle", error: undefined, formValues: {} }
     }
   });

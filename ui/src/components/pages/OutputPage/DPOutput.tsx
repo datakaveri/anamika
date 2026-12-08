@@ -10,6 +10,7 @@ import {
 	Accordion,
 	AccordionDetails,
 	AccordionSummary,
+	Alert,
 	Box,
 	Paper,
 	Tab,
@@ -22,6 +23,8 @@ import {
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { computeLiveNoisy } from "@/utils/laplacePdf";
+import DPKmeansSection, { type KmeansResultPayload } from "./DPKmeansSection";
+import { KMEANS_QUERY } from "@/utils/dpKmeans";
 
 const DEFAULT_EPSILON = 0.1;
 
@@ -68,6 +71,14 @@ type OutputQueryItem = {
 	title: string;
 	query: string;
 	result: QueryResultPayload;
+};
+
+/** Tab labels for a single-query result, which reports only the raw name. */
+const QUERY_TITLES: Record<string, string> = {
+	mean: "Mean",
+	count: "Count",
+	histogram: "Histogram",
+	kmeans: "K-Means",
 };
 
 const formatMetricValue = (value: number) =>
@@ -277,7 +288,7 @@ const parseEntryToQueryItems = (entryKey: string, entryResult: any): OutputQuery
 		return [
 			{
 				key: entryKey,
-				title: entryResult.query,
+				title: QUERY_TITLES[entryResult.query as string] ?? entryResult.query,
 				query: entryResult.query,
 				result: entryResult,
 			},
@@ -302,6 +313,13 @@ const getDPQueryExplanation = (result: QueryResultPayload): string => {
 	}
 	if (query === "histogram") {
 		return `${level}-level histogram distribution for ${result.attribute || "selected attribute"}.`;
+	}
+	if (query === KMEANS_QUERY) {
+		const attributes = Array.isArray(result.attributes)
+			? (result.attributes as string[])
+			: [];
+		const pair = attributes.length === 2 ? attributes.join(" and ") : "the selected attributes";
+		return `${level}-level k-means: ${result.K ?? "K"} clusters over ${pair}, each a representative point standing for an approximate number of records.`;
 	}
 	return "Differential privacy query result.";
 };
@@ -345,11 +363,34 @@ const DPOutput = () => {
 		) as any)?.result?.cumulative_epsilon_budget;
 
 	if (queryItems.length === 0) {
+		// A finished run that carries an output container but no query result is an
+		// inconsistent state rather than an expected one: the enclave preserves the
+		// application's result alongside outputs.direct, and omits outputs.direct
+		// entirely for a query-only run. Worth naming when it happens, because "no
+		// data" would suggest the user should re-run, and they shouldn't.
+		const isDirectWithoutQueryResult = Boolean(
+			(output as { outputs?: { direct?: unknown } })?.outputs?.direct
+		);
+
 		return (
 			<Box sx={{ p: 3 }}>
-				<Typography variant="body1" color="text.secondary">
-					No output data available.
-				</Typography>
+				{isDirectWithoutQueryResult ? (
+					<Alert severity="warning">
+						<Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+							This run finished, but returned no query result
+						</Typography>
+						<Typography variant="body2">
+							The secure environment reported an encrypted output file instead of the
+							differentially private query result, so there is nothing to display.
+							Re-running is unlikely to change it — this needs looking at rather
+							than retrying.
+						</Typography>
+					</Alert>
+				) : (
+					<Typography variant="body1" color="text.secondary">
+						No output data available.
+					</Typography>
+				)}
 			</Box>
 		);
 	}
@@ -432,6 +473,10 @@ const DPOutput = () => {
 			)}
 
 			{activeQuery === "histogram" && <DPHistogramSection result={activeResult} />}
+
+			{activeQuery === KMEANS_QUERY && (
+				<DPKmeansSection result={activeResult as KmeansResultPayload} />
+			)}
 		</Box>
 	);
 };

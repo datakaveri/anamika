@@ -18,7 +18,6 @@ describe("Redux Integration Tests", () => {
           value: 3,
           optionPage: ""
       },
-      getDatasetList: { getDatasetList: [], loading: "idle", error: undefined },
       pipeline: { pipelineResponse: null, loading: "idle", error: undefined, formValues: {} },
       ...preloadedState
     }

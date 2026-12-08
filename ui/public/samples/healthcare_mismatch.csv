@@ -1,0 +1,11 @@
+PatientID,Name,SSN,ZIPCode,PhoneNumber,Email,DOB,BloodGroup,Diagnosis,DoctorID,HospitalName
+P000001,Amit Rao,257802143270,500001,6856691878,amit.rao@rediffmail.com,1967-12-07,O+,Asthma,D148,Amrita Hospital
+P000002,Ramesh Verma,026517378249,600020,7372987297,ramesh.verma@edu.in,1970-06-03,AB+,Hypertension,D233,Yashoda Hospital
+P000003,Deepika Roy,238267683703,641001,6789020343,deepika.roy@hotmail.com,1980-03-31,O+,Epilepsy,D134,Columbia Asia
+P000004,Anil Patel,690282557371,411045,6143857194,anil.patel@hospital.org,1995-05-10,O+,Epilepsy,D189,CMC Vellore
+P000005,Kiran Pillai,001129553433,226001,9196059148,kiran.pillai@bank.in,1955-06-05,A+,Obesity,D247,Apollo Hospital
+P000006,Rohit Chopra,947789684378,380006,9822239188,rohit.chopra@ymail.com,2002-05-01,O+,CKD,D108,Manipal Hospital
+P000007,Vivek Patel,926948675267,302017,8224296692,vivek.patel@outlook.com,2001-02-11,A+,Epilepsy,D139,PGIMER
+P000008,Arjun Chatterjee,537098797313,411001,7815833167,arjun.chatterjee@edu.in,1967-05-02,B+,Sinusitis,D183,Max Healthcare
+P000009,Kavya Tiwari,315651692972,302001,8859853946,kavya.tiwari@bank.in,1961-10-28,A+,Heart Disease,D214,Jehangir Hospital
+P000010,Priya Chopra,926773710949,400001,7717204889,priya.chopra@hospital.org,1999-04-19,A+,Anxiety,D162,Jehangir Hospital

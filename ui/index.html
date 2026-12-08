@@ -5,11 +5,59 @@
   <meta charset="UTF-8" />
   <link rel="icon" type="image/svg+xml" href="./src/assets/images/CDPG.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SPIDEr | P3DX</title>
+  <!--
+    Search engines and link previews read this head before (or without) running
+    the app: #root is empty until React mounts, so this is all most of them see.
+    "Anamika" alone is a common name, so the title and description carry the
+    words people would pair with it — anonymisation, de-identification, privacy.
+  -->
+  <title>ANAMIKA — AI-Driven Data Anonymisation &amp; De-identification</title>
+  <meta name="description"
+    content="ANAMIKA anonymises and de-identifies sensitive datasets inside a secure, attested enclave — masking, k-anonymity, differential privacy and DICOM/image de-identification, with no operator able to see your data." />
+  <link rel="canonical" href="https://spider.p3dx.iudx.org.in/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="ANAMIKA" />
+  <meta property="og:title" content="ANAMIKA — AI-Driven Data Anonymisation &amp; De-identification" />
+  <meta property="og:description"
+    content="Anonymise and de-identify sensitive data inside a secure, attested enclave: masking, k-anonymity, differential privacy and medical-image de-identification." />
+  <meta property="og:url" content="https://spider.p3dx.iudx.org.in/" />
+  <meta property="og:image" content="https://spider.p3dx.iudx.org.in/anamika-logo.png" />
+  <meta name="twitter:card" content="summary" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "ANAMIKA",
+    "alternateName": [
+      "Anamika",
+      "ANonymization And Masking for Intelligent Knowledge Analytics"
+    ],
+    "description": "AI-driven, context-sensitive de-identification: anonymise datasets inside a trusted execution environment with masking, k-anonymity and differential privacy.",
+    "url": "https://spider.p3dx.iudx.org.in/",
+    "image": "https://spider.p3dx.iudx.org.in/anamika-logo.png",
+    "applicationCategory": "SecurityApplication",
+    "operatingSystem": "Web browser",
+    "creator": {
+      "@type": "Organization",
+      "name": "IUDX — Indian Institute of Science, Bengaluru",
+      "url": "https://iudx.org.in/"
+    }
+  }
+  </script>
 </head>
 
 <body>
   <div id="root"></div>
+  <noscript>
+    <h1>ANAMIKA — AI-Driven Context-Sensitive De-identification</h1>
+    <p>ANAMIKA (ANonymization And Masking for Intelligent Knowledge Analytics)
+      anonymises sensitive datasets inside a secure, hardware-attested environment:
+      masking, hashing, k-anonymisation, format-preserving encryption, differential
+      privacy, and de-identification of DICOM and medical images. Enable JavaScript
+      to use the application.</p>
+  </noscript>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 

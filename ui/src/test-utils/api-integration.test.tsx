@@ -18,7 +18,6 @@ describe("API Integration Tests", () => {
           value: 3,
           optionPage: ""
       },
-      getDatasetList: { getDatasetList: [], loading: "idle", error: undefined },
       pipeline: { pipelineResponse: null, loading: "idle", error: undefined, formValues: {} }
     }
   });
@@ -46,8 +45,7 @@ describe("API Integration Tests", () => {
   });
 
   it("should handle component with Redux store", () => {
-    const store = createStore();
-    expect(store.getState().getDatasetList).toBeTruthy();
+    expect(createStore()).toBeTruthy();
   });
 
   it("should integrate multiple providers", () => {

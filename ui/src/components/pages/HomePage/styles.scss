@@ -20,29 +20,25 @@
 	--font-family-body: "Epilogue", "DM Sans", "Segoe UI", sans-serif;
 }
 
+.homepage-overview-section {
+	width: 100%;
+}
+
 .homepage-container {
-    /* 1. Use the IUDX specific angle and color stops */
-    background: linear-gradient(
-        190deg, 
-        #ffffff 0%,    
-        #e6eafc 50%,   
-        #8097e5 80%,   
-        #2f4fc5 100%
-    );
-
-    /* 2. FIX THE GRADIENT TO THE VIEWPORT 
-       This prevents the gradient from 'elongating' when you add more content. 
-       The transition will stay in the bottom-left of the screen, not the bottom-left of the page. */
-    background-attachment: fixed;
-
-    /* 3. ENSURE IT COVERS THE SCREEN */
-    background-size: cover;
-    
-    /* 4. YOUR EXISTING STYLES */
+    /* A real, visible hero moment — three brand accents (orange, violet,
+     * teal) burning brightest above the fold and fading to the app's usual
+     * near-white by the time the page reaches the overview section, rather
+     * than either a heavy full-page wash or an all-but-invisible tint. */
+    background:
+        radial-gradient(60% 50% at 50% -8%, rgba(237, 131, 40, 0.5), transparent 60%),
+        radial-gradient(50% 45% at 88% 12%, rgba(157, 140, 255, 0.4), transparent 65%),
+        radial-gradient(45% 40% at 6% 30%, rgba(45, 212, 167, 0.28), transparent 65%),
+        #fafbfc;
     min-height: 100vh;
-    padding-top: 150px;  
-    color: #f8fafc;
+    padding-top: 150px;
+    color: #0f172a;
     font-family: var(--font-family-body);
+    overflow: hidden;
 }
 
 .landing-shell {
@@ -69,40 +65,42 @@
 	width: 100%;
 }
 
-.spider-logo {
+/*
+ * The Anamika mark, rendered as an image rather than a mask.
+ *
+ * The previous SPIDEr logo was a single-colour silhouette, so it was painted by
+ * masking two pseudo-elements — navy underneath, with an orange ellipse clipped
+ * over roughly where the padlock sat. That trick cannot carry this artwork: the
+ * mark is already full-colour, and masking it would flatten every stroke to navy
+ * and drop an orange ellipse wherever the old lock happened to be.
+ *
+ * The lockup ships in two inks, cut from one source by
+ * tools/retheme-anamika-logo.py: navy #0B264D for the light theme, #E2E9F5 for
+ * the dark one, with the orange padlock and hashed column keeping their hue in
+ * both. The navy is about 1.2:1 against the dark theme's background, so on dark
+ * that variant would be legible only by its padlock; Homepage picks the ink.
+ *
+ * Both files are transparent, which is what lets one image sit on two grounds —
+ * a gradient wash here, near-black under [data-theme="dark"]. They shipped
+ * opaque on a white plate for a while, which is also why there is no
+ * drop-shadow: the shadow was softening that plate's rectangle. Against real
+ * transparency it traces every stroke instead, and at this size line art this
+ * thin only looks smudged for it. Neither variant needs the help: the ink is
+ * 13:1 on the warmest point of the wash here and 15.9:1 on the dark ground.
+ *
+ * The accent is the one colour that does not carry across — #ED8328 is 7.3:1 on
+ * dark but only 2.3:1 on the wash. It stays orange in both anyway, because it
+ * is the padlock and the hashed column, and darkening the brand accent to pass
+ * a ratio that logos are exempt from would cost more than it buys. Do not reuse
+ * this reasoning for text; --brand-orange-ink exists for that.
+ */
+.anamika-logo {
 	display: block;
 	width: clamp(13rem, 24vw, 26rem);
-	aspect-ratio: 567 / 569;
+	height: auto;
 	margin-top: var(--spacing-sm);
 	margin-left: auto;
 	margin-right: auto;
-	position: relative;
-	filter: drop-shadow(0 4px 10px rgba(15, 23, 42, 0.2));
-}
-
-.spider-logo::before,
-.spider-logo::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	-webkit-mask-image: var(--spider-logo-url);
-	-webkit-mask-repeat: no-repeat;
-	-webkit-mask-position: center;
-	-webkit-mask-size: contain;
-	mask-image: var(--spider-logo-url);
-	mask-repeat: no-repeat;
-	mask-position: center;
-	mask-size: contain;
-}
-
-.spider-logo::before {
-	background: #153275;
-}
-
-.spider-logo::after {
-	background: #f28a2a;
-	/* Highlight only the lock core region */
-	clip-path: ellipse(7% 10% at 52% 47%);
 }
 
 .section-badge {
@@ -130,6 +128,50 @@
 	color: #0f172a;
 }
 
+/*
+ * The descriptive half of the h1, on its own line beneath the name.
+ *
+ * Kept inside the <h1> rather than split into a sibling <p> so the heading still
+ * announces as one thing — "ANAMIKA: AI-Driven Context-Sensitive
+ * De-identification" — to a screen reader and to anything reading the document
+ * outline. Visually it has to lose to the name: ANAMIKA is the recognisable
+ * half, and at equal weight the two compete, with the wordmark in the logo
+ * alongside making it three.
+ *
+ * Stacked rather than inline on purpose: set on one line the phrase pushes the
+ * heading past its 820px max-width at most window sizes and wraps anyway, so it
+ * ends up looking like this but with a stray colon. No separator needed here —
+ * the line break does that work.
+ *
+ * em-based so it tracks the clamped title size instead of drifting at the ends
+ * of the viewport range.
+ */
+.section-title-descriptor {
+	display: block;
+	margin-top: 0.38em;
+	font-family: var(--font-family-body);
+	font-size: 0.34em;
+	font-weight: 500;
+	line-height: 1.35;
+	letter-spacing: 0.01em;
+}
+
+/*
+ * The tagline. Deliberately NOT in the brand orange: #ED8328 measures 2.3:1 on
+ * this gradient wash (see the logo note above), which fails text contrast badly
+ * at this size. The orange earns its place as the rule beside the text, where it
+ * carries no meaning and no one has to read it.
+ */
+.hero-tagline {
+	margin-top: var(--spacing-md) !important;
+	padding-left: var(--spacing-sm);
+	border-left: 2px solid #ED8328;
+	font-family: var(--font-family-body);
+	font-size: 1.15rem !important;
+	font-style: italic;
+	line-height: 1.45 !important;
+}
+
 .section-description {
 	margin-top: var(--spacing-md) !important;
 	max-width: 760px;
@@ -137,6 +179,26 @@
 	font-size: 1.04rem !important;
 	line-height: 1.6 !important;
 	color: #0f172a;
+}
+
+.hero-keywords {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--spacing-sm);
+	margin-top: var(--spacing-md);
+}
+
+.keyword-chip {
+	display: inline-flex;
+	align-items: center;
+	padding: var(--spacing-xs) var(--spacing-md);
+	border-radius: var(--radius-full);
+	border: 1px solid rgba(46, 62, 138, 0.3);
+	background: rgba(255, 255, 255, 0.4);
+	font-family: var(--font-family-body);
+	font-size: 0.85rem;
+	font-weight: 600;
+	color: #1e293b;
 }
 
 .hero-actions {
@@ -275,7 +337,30 @@
 		flex-direction: column-reverse;
 	}
 
-	.spider-logo {
+	/*
+	 * Stacked, the logo sits directly above the <h1>, and its wordmark already
+	 * reads ANAMIKA — so the name appeared twice in a row. Hidden visually only:
+	 * it stays in the DOM so the heading still announces in full to screen
+	 * readers and to search engines, which index the mobile rendering.
+	 */
+	.section-title-name {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	/* With the name gone the descriptor leads, so drop the gap above it and
+	   lift it off 0.34em, which at the 2rem mobile title is about 11px. */
+	.section-title-descriptor {
+		margin-top: 0;
+		font-size: 0.45em;
+	}
+
+	.anamika-logo {
 		margin-left: 0;
 	}
 

@@ -3,28 +3,30 @@ import { MenuItem, Box, Chip } from "@mui/material";
 import { useContext } from "react";
 import { FormValuesContext } from "@/components/pages/index";
 import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
+import { TECHNIQUE_INFO } from "@/components/pages/KAnonymization/techniqueInfo";
 import { useSelector } from "react-redux";
 import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+import { getDatasetColumnTypes } from "@/store/datasetColumnTypes/datasetColumnTypesSlice";
 import { getAvailableColumnsForGeneralization } from "@/utils/getAvailableColumns";
 import "./SKALD.scss";
 
 const QuasiIdentifierSelector = () => {
 	const values = useContext(FormValuesContext);
 	const datasetColumns = useSelector(getDatasetColumns);
+	const columnTypes = useSelector(getDatasetColumnTypes);
 
 	const options = getAvailableColumnsForGeneralization(
 		datasetColumns,
 		values,
-		values.data_type
+		values.data_type,
+		columnTypes
 	);
 
 	return (
 		<>
 			<InfoIconContainer
 				label="Quasi-identifiers"
-				tooltipText={`
-					Quasi-identifiers are pieces of information that are not of themselves unique identifiers, but are sufficiently well correlated with an entity that they can be combined with other quasi-identifiers to create a unique identifier. So we generalize them as part of K-anonymization.
-				`}
+				tooltipText={TECHNIQUE_INFO.quasi_identifiers}
 			>
 				<Select
 					multiple

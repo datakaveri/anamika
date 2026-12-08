@@ -6,6 +6,8 @@ import ReactEcharts from "echarts-for-react";
 import { useContext } from "react";
 import { useSelector } from "react-redux";
 import { FormValuesContext } from ".";
+import { useTheme } from "@mui/material/styles";
+import { chartInk } from "@/components/ReusableComponents/Echarts/chartTheme";
 
 const TimeSeriesComponent = () => {
 	const getInferenceResponse = useSelector(getRunInference);
@@ -51,7 +53,12 @@ const TimeSeriesComponent = () => {
 				}
 		  });
 
+	const ink = chartInk(useTheme().palette.mode === "dark");
+
 	const option: echarts.EChartsOption = {
+		// Reaches every label echarts draws for itself; the axis titles in
+		// `graphic` below set it again because they are drawn, not themed.
+		textStyle: { color: ink },
 		toolbox: {
 			orient: "horizontal",
 			top: "top",
@@ -104,7 +111,7 @@ const TimeSeriesComponent = () => {
 				left: "center",
 				top: "bottom",
 				style: {
-					fill: "#333",
+					fill: ink,
 					overflow: "break",
 					text: "Epsilon",
 					font: "20px Microsoft YaHei",
@@ -116,7 +123,7 @@ const TimeSeriesComponent = () => {
 				left: "left",
 				top: "center",
 				style: {
-					fill: "#333",
+					fill: ink,
 					overflow: "break",
 					text: "Mean Absolute Error",
 					font: "20px Microsoft YaHei",

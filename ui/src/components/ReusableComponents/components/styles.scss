@@ -21,3 +21,19 @@
   color: #721c24;
   font-weight: 500;
 }
+
+/* ── Dark theme ──────────────────────────────────────────────────────────────
+   The light-pink alert ground is the brightest thing on a dark page, and its
+   maroon text is the only thing that made it readable. Keeping the red signal
+   but inverting the pair. */
+
+[data-theme="dark"] {
+  .error-container {
+    background-color: rgba(255, 122, 89, 0.12);
+    border-color: rgba(255, 122, 89, 0.4);
+  }
+
+  .error-message {
+    color: #ff9d84;
+  }
+}

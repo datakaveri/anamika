@@ -8,6 +8,8 @@ import { Typography, Slider } from "@mui/material";
 import "./styles.scss";
 import { setEpsilonValue } from "@/store/epsilonSlider/epsilonSliderSlice";
 import { RootState } from "@/store/store";
+import { useTheme } from "@mui/material/styles";
+import { chartInk } from "@/components/ReusableComponents/Echarts/chartTheme";
 
 const EChartComponentUpdated = () => {
 	const getInferenceResponse = useSelector(getRunInference);
@@ -69,7 +71,12 @@ const EChartComponentUpdated = () => {
 	);
 
 	// Chart options for True Count and Noisy Count vs Pincode
+	const ink = chartInk(useTheme().palette.mode === "dark");
+
 	const option: echarts.EChartsOption = {
+		// Reaches every label echarts draws for itself; the axis titles in
+		// `graphic` below set it again because they are drawn, not themed.
+		textStyle: { color: ink },
 		toolbox: {
 			left: "right",
 			feature: {
@@ -129,7 +136,7 @@ const EChartComponentUpdated = () => {
 				left: "center",
 				top: "bottom",
 				style: {
-					fill: "#333",
+					fill: ink,
 					width: 220,
 					overflow: "break",
 					text: `${values.medical.differential_privacy.dp_aggregate_attribute}`,
@@ -143,7 +150,7 @@ const EChartComponentUpdated = () => {
 				left: "1%",
 				top: "middle",
 				style: {
-					fill: "#333",
+					fill: ink,
 					width: 220,
 					overflow: "break",
 					text: `${values.medical.differential_privacy.dp_query} of ${values.medical.differential_privacy.dp_output_attribute}`,

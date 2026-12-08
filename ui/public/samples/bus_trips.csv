@@ -1,0 +1,11 @@
+trip_id,route_no,bus_registration,driver_id,driver_name,depot,trip_date,scheduled_departure,actual_departure,origin_stop,destination_stop,distance_km,trip_duration_min,passenger_count,fare_collected_inr
+TR00000001,274B,TS24Z8842,DRV7967,Divya Joshi,Depot-1 North,2025-04-26,10:20,10:27,Industrial Estate,Secretariat,35.3,88,13,877
+TR00000002,347,TS36Z2234,DRV7660,Divya Shetty,Depot-3 East,2025-02-28,16:20,16:20,Secretariat,Old Market,20.2,40,64,1014
+TR00000003,293C,TS25Z5279,DRV9894,Geetha Reddy,Depot-3 East,2025-05-15,09:10,09:22,Railway Station,City College,43.9,114,50,942
+TR00000004,255B,TS18Z2149,DRV8377,Rekha Kumar,Depot-3 East,2025-08-15,21:50,21:50,Ring Road Junction,Central Bus Station,18.2,48,8,1120
+TR00000005,300A,TS22Z2560,DRV4552,Suresh Sharma,Depot-4 West,2025-02-07,17:45,17:48,Lake Gardens,Tech Park,25.5,63,67,589
+TR00000006,174A,TS25Z5716,DRV6099,Suresh Prasad,Depot-4 West,2025-11-07,06:50,06:56,Secretariat,Lake Gardens,29.3,87,53,208
+TR00000007,213,TS13Z8559,DRV5500,Venkat Joshi,Depot-4 West,2025-10-21,09:15,09:26,Railway Station,Lake Gardens,19.3,47,65,1432
+TR00000008,83C,TS10Z3584,DRV8825,Ramesh Menon,Depot-3 East,2025-04-19,15:30,15:41,Stadium Gate,City College,13.6,42,26,985
+TR00000009,412,TS19Z4676,DRV8782,Divya Shetty,Depot-4 West,2025-09-22,14:45,14:48,Industrial Estate,Lake Gardens,32.7,92,39,810
+TR00000010,146A,TS16Z6608,DRV8950,Vani Pillai,Depot-4 West,2025-04-06,05:15,05:16,Secretariat,Old Market,33.1,82,56,1202

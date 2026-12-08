@@ -1,9 +1,54 @@
+/* One @font-face per family. These were previously a single rule holding two
+ * font-family/src pairs; within one rule the later descriptor wins, so that
+ * declared Epilogue and silently dropped RubikScribble. Nothing references
+ * RubikScribble today, which is why it was never noticed. */
 @font-face {
 	font-family: "RubikScribble";
 	src: local("RubikScribble-Regular"),
 		url("../assets/Fonts/Rubik_Scribble/RubikScribble-Regular.ttf");
+	font-display: swap;
+}
 
+@font-face {
 	font-family: "Epilogue";
 	src: local("Epilogue-VariableFont_wght"),
 		url("../assets/Fonts/Epilogue/Epilogue-VariableFont_wght.ttf");
+	font-weight: 100 900;
+	font-display: swap;
+}
+
+/* The italic face ships in the repo but was never declared, so every `em` in
+ * the app was being synthesised by the browser. The overview page leans on
+ * italic for its hero and outro emphasis, which is what surfaced it. */
+@font-face {
+	font-family: "Epilogue";
+	src: local("Epilogue-Italic-VariableFont_wght"),
+		url("../assets/Fonts/Epilogue/Epilogue-Italic-VariableFont_wght.ttf");
+	font-style: italic;
+	font-weight: 100 900;
+	font-display: swap;
+}
+
+/* Custom scrollbars — webkit */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(99, 102, 241, 0.28);
+  border-radius: 3px;
+  transition: background 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(99, 102, 241, 0.55);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
