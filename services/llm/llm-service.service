@@ -1,0 +1,28 @@
+[Unit]
+Description=SPIDEr LLM suggestion service
+After=network.target ollama.service
+
+[Service]
+User=azureuser
+# Update this to your actual repo path on the VM
+WorkingDirectory=/home/azureuser/P3DX-LLM-Service
+
+# Ollama settings — model must already be pulled: `ollama pull qwen3:8b`
+Environment=OLLAMA_BASE_URL=http://localhost:11434
+Environment=OLLAMA_MODEL=qwen3:8b
+Environment=OLLAMA_TIMEOUT=60
+
+# Restrict CORS to your middleware origin in production
+# Environment=ALLOWED_ORIGINS=http://your-middleware-host
+
+ExecStart=/home/azureuser/P3DX-LLM-Service/.venv/bin/gunicorn \
+    --timeout 120 \
+    --workers 2 \
+    --bind 0.0.0.0:5000 \
+    app:app
+
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

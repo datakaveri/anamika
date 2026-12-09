@@ -1,0 +1,11 @@
+Order ID,Customer ID,Customer Name,Email,Phone,Shipping Address,City,Pincode,Age,Gender,Product Category,Order Amount,Payment Method,Card Number,Date of Purchase,IP Address,Loyalty Points
+ORD10001,C5001,Neha Agarwal,neha.a@gmail.com,9111222333,12 MG Road Apt 4B,Bengaluru,560001,28,Female,Electronics,45999,Credit Card,4532015112830366,2024-01-15,192.168.10.1,1200
+ORD10002,C5002,Rohit Chandra,rohit.c@yahoo.com,9222333444,45 Park Street Floor 2,Kolkata,700001,35,Male,Clothing,3499,Debit Card,5425233430109903,2024-01-16,10.0.0.45,350
+ORD10003,C5003,Shruti Bhat,shruti.b@gmail.com,9333444555,78 Linking Road,Mumbai,400001,24,Female,Beauty,1299,UPI,,2024-01-17,172.16.0.23,90
+ORD10004,C5004,Ajay Mishra,ajay.m@hotmail.com,9444555666,23 Civil Lines,Allahabad,211001,42,Male,Appliances,28750,Net Banking,,2024-01-18,192.168.1.104,780
+ORD10005,C5005,Tanya Khanna,tanya.k@gmail.com,9555666777,56 Sector 17,Chandigarh,160017,31,Female,Books,899,Credit Card,4916338506082832,2024-01-19,10.10.10.5,45
+ORD10006,C5006,Vijay Reddy,vijay.r@gmail.com,9666777888,34 Banjara Hills,Hyderabad,500034,45,Male,Electronics,89999,Credit Card,4532015112830422,2024-01-20,172.16.5.67,2500
+ORD10007,C5007,Ishita Sen,ishita.s@outlook.com,9777888999,90 Salt Lake Sector 5,Kolkata,700091,22,Female,Clothing,2199,Debit Card,5425233430109777,2024-01-21,192.168.2.88,110
+ORD10008,C5008,Manish Tiwari,manish.t@gmail.com,9888999000,11 Ashok Nagar,Chennai,600083,38,Male,Sports,7499,UPI,,2024-01-22,10.0.1.12,430
+ORD10009,C5009,Rupa Ghosh,rupa.g@rediffmail.com,9999000111,67 Karol Bagh,Delhi,110005,29,Female,Beauty,2850,Net Banking,,2024-01-23,172.16.8.34,200
+ORD10010,C5010,Sanjay Kapoor,sanjay.k@gmail.com,9000111222,88 Connaught Place,Delhi,110001,51,Male,Appliances,15600,Credit Card,4916338506082999,2024-01-24,192.168.3.200,880

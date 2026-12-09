@@ -1,0 +1,11 @@
+Patient ID,Full Name,Date of Birth,Gender,Age,Aadhaar Number,Phone,Email,Diagnosis,Medication,Blood Type,Pincode,HIV Status,Salary
+P001,Ravi Kumar,1985-03-12,Male,39,9876 5432 1098,9123456789,ravi.kumar@gmail.com,Hypertension,Amlodipine,O+,560001,Negative,85000
+P002,Priya Sharma,1990-07-25,Female,34,8765 4321 0987,9876543210,priya.s@yahoo.com,Diabetes Type 2,Metformin,A+,110001,Negative,72000
+P003,Arjun Nair,1978-11-08,Male,46,7654 3210 9876,9234567891,arjun.nair@hotmail.com,Asthma,Salbutamol,B+,682001,Negative,93000
+P004,Sunita Patel,1995-02-14,Female,29,6543 2109 8765,9345678912,sunita.p@gmail.com,Anxiety Disorder,Sertraline,AB-,380001,Negative,61000
+P005,Mehul Desai,1982-09-30,Male,42,5432 1098 7654,9456789123,mehul.d@rediffmail.com,Chronic Kidney Disease,Losartan,O-,395001,Negative,110000
+P006,Lakshmi Iyer,1998-06-17,Female,26,4321 0987 6543,9567891234,lakshmi.i@gmail.com,Depression,Escitalopram,A-,600001,Negative,55000
+P007,Vikram Singh,1975-12-03,Male,49,3210 9876 5432,9678912345,vikram.s@gmail.com,COPD,Tiotropium,B-,302001,Negative,125000
+P008,Ananya Roy,1992-04-22,Female,32,2109 8765 4321,9789123456,ananya.r@outlook.com,Migraine,Sumatriptan,O+,700001,Negative,78000
+P009,Kiran Rao,1988-08-10,Male,36,1098 7654 3210,9890234567,kiran.rao@gmail.com,Hypothyroidism,Levothyroxine,A+,500001,Negative,88000
+P010,Deepa Menon,1983-01-05,Female,41,0987 6543 2109,9901345678,deepa.m@gmail.com,Rheumatoid Arthritis,Methotrexate,AB+,682020,Negative,96000
