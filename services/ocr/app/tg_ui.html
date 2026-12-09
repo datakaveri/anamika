@@ -1,0 +1,183 @@
+<!doctype html>
+<!-- Telangana land-records test UI (served by tg_ui.py on :8095). Flows: 1 IDs (Chandra), 2 QR (OpenCV),
+     3 SRO (Chandra), 4 standard Chandra + Paddle. Boxes are outlines; ticked items go into the download. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Land Records Redaction Test</title>
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--fg:#1d1d1f;--mute:#6b6b70;--line:#e3e3e0;--acc:#2f5bd3;--accfg:#fff;--chip:#eef1fb;--err:#c62a2f;--hi:#fff6d6}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1d1d20;--fg:#ececee;--mute:#9a9aa2;--line:#2e2e33;--acc:#6f93ff;--accfg:#0d0d10;--chip:#262a38;--err:#ff6b6f;--hi:#3a3420}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:1400px;margin:0 auto;padding:22px 16px 90px}h1{font-size:21px;margin:0 0 2px}p.sub{color:var(--mute);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button.on{background:var(--acc);border-color:var(--acc);color:var(--accfg)}
+button,label.btn,select{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:7px 12px;border-radius:8px;cursor:pointer}
+button.primary{background:var(--acc);border-color:var(--acc);color:var(--accfg)}button:disabled{opacity:.5;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}.row label{display:flex;gap:6px;align-items:center}
+input[type=file]{display:none}.mute{color:var(--mute)}.err{color:var(--err)}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:10px}.bar div{height:100%;background:var(--acc);width:0;transition:width .3s}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.sw{display:inline-flex;gap:6px;align-items:center;font-size:13px}
+.sw i{width:14px;height:10px;border:2px solid;border-radius:2px;display:inline-block}
+.summary{display:flex;flex-wrap:wrap;gap:8px}.chip{background:var(--chip);border-radius:6px;padding:3px 9px;font-size:13px}
+.page{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:14px}
+.pg{position:relative;line-height:0}.pg img{width:100%;border:1px solid var(--line);border-radius:6px;background:#fff}
+.pg svg{position:absolute;inset:0;width:100%;height:100%}
+.pg polygon{fill:none;stroke-width:2;vector-effect:non-scaling-stroke;cursor:pointer}
+.pg polygon.model{stroke-dasharray:6 3}.pg polygon.off{opacity:.3;stroke-dasharray:2 3}.pg polygon.hi{stroke-width:5}
+h2{font-size:15px;margin:0 0 8px}table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mute);font-weight:500}
+tr.hi td{background:var(--hi)}td.t{word-break:break-word;max-width:260px}.lab{border-left:4px solid;padding-left:6px;white-space:nowrap}
+details{margin-top:8px}summary{cursor:pointer;color:var(--mute)}pre{white-space:pre-wrap;word-break:break-word;margin:6px 0 0;font:12px/1.5 ui-monospace,Consolas,monospace;max-height:340px;overflow:auto}
+textarea{width:100%;min-height:150px;font:13px/1.5 ui-monospace,Consolas,monospace;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px}
+.foot{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px}
+.foot .row{max-width:1400px;margin:0 auto}
+@media (max-width:900px){.page{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>Land Records Redaction Test</h1>
+<p class="sub">Telangana land records · outlines only, nothing is filled · runs on Chandra 2 (:8002), OpenCV and the shared Paddle models</p>
+<div class="tabs"><button id="tRun" class="on">Run</button><button id="tPr">Prompts</button></div>
+
+<section id="run">
+  <div class="card">
+    <div class="row">
+      <label class="btn" for="file">Choose PDF / image</label><input type="file" id="file" accept=".pdf,image/*,.tif,.tiff"><span id="fname" class="mute">No file</span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label><input type="checkbox" class="fl" value="1" checked> 1 · Aadhaar / PAN / mobile (Chandra prompt)</label>
+      <label><input type="checkbox" class="fl" value="2" checked> 2 · QR (OpenCV)</label>
+      <label><input type="checkbox" class="fl" value="3" checked> 3 · SRO (Chandra prompt)</label>
+      <label><input type="checkbox" class="fl" value="4" checked> 4 · Standard Chandra + Paddle</label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label><input type="checkbox" id="intro" checked> Intro in prompt 4</label>
+      <label>PDF DPI <select id="dpi"><option>150</option><option selected>200</option><option>300</option></select></label>
+      <button class="primary" id="go" disabled>Run</button><span id="status" class="mute"></span>
+    </div>
+    <div class="bar"><div id="prog"></div></div>
+    <div class="legend" id="legend"></div>
+  </div>
+  <div id="review" class="card" style="margin-top:14px;display:none">
+    <h2>To be marked</h2>
+    <div class="row" style="margin-bottom:8px">
+      <span class="mute">Show:</span>
+      <label><input type="checkbox" class="show" value="1" checked> flow 1</label>
+      <label><input type="checkbox" class="show" value="2" checked> flow 2</label>
+      <label><input type="checkbox" class="show" value="3" checked> flow 3</label>
+      <label><input type="checkbox" class="show" value="4" checked> flow 4</label>
+    </div>
+    <div class="summary" id="summary"></div>
+    <p class="mute" style="margin:8px 0 0">Dashed = box given by the Chandra prompt (flows 1, 3). Solid = OpenCV or Chandra + Paddle (flows 2, 4). Faint = not ticked. Untick anything wrong; only ticked items go into the download.</p>
+  </div>
+  <div id="pages"></div>
+</section>
+
+<section id="prompts" style="display:none">
+  <div class="card">
+    <p class="mute" style="margin-top:0">Runs use what is in these boxes, saved or not. Save writes tg_prompts.yaml and keeps the previous version in tg_prompts_history/. Flow 2 (QR) uses OpenCV and has no prompt. Prompt 4 = Chandra's fixed layout instruction + (intro) + rules below.</p>
+    <h2>Intro (prompts 1, 3 and optionally 4)</h2><textarea id="p_base"></textarea>
+    <h2 style="margin-top:12px">Prompt 1 · Aadhaar / PAN / mobile</h2><textarea id="p_ids"></textarea>
+    <h2 style="margin-top:12px">Prompt 3 · SRO</h2><textarea id="p_sro"></textarea>
+    <h2 style="margin-top:12px">Prompt 4 · standard transcription rules</h2><textarea id="p_std"></textarea>
+    <div class="row" style="margin-top:10px"><button class="primary" id="save">Save</button><button id="reset">Reset to defaults</button><span id="pstat" class="mute"></span></div>
+  </div>
+</section>
+</main>
+<div class="foot" id="foot" style="display:none"><div class="row">
+  <button class="primary" id="dl">Download marked file</button><span id="dlinfo" class="mute"></span>
+</div></div>
+<script>
+const COLORS=__COLORS__, MAXMB=__MAXMB__, $=id=>document.getElementById(id), K=["base","ids","sro","std"];
+const FLOW={1:"1 IDs",2:"2 QR",3:"3 SRO",4:"4 Std"};
+let job=null, since=0, items={}, pages={}, timer=null;
+const col=l=>COLORS[l]||(l.startsWith("SRO_")?COLORS.SRO:"#8e4ec6");
+function el(t,txt,cls){const e=document.createElement(t);if(txt!==undefined&&txt!==null)e.textContent=txt;if(cls)e.className=cls;return e}
+const NS="http://www.w3.org/2000/svg";
+
+// tabs
+$("tRun").onclick=()=>{$("run").style.display="";$("prompts").style.display="none";$("tRun").className="on";$("tPr").className=""};
+$("tPr").onclick=()=>{$("run").style.display="none";$("prompts").style.display="";$("tPr").className="on";$("tRun").className=""};
+
+// legend
+[["AADHAAR","Aadhaar"],["PAN","PAN"],["PHONE","Phone"],["QR","QR"],["SRO","SRO sign / name / seal"],["SRO_MENTION","SRO mention in text (off by default)"]]
+ .forEach(([k,n])=>{const s=el("span",null,"sw"),i=el("i");i.style.borderColor=COLORS[k];s.append(i,n);$("legend").append(s)});
+
+// prompts
+function fillPrompts(p){K.forEach(k=>$("p_"+k).value=p[k]||"")}
+const curPrompts=()=>Object.fromEntries(K.map(k=>[k,$("p_"+k).value]));
+async function api(url,opt){const r=await fetch(url,opt);if(!r.ok){let m=await r.text();try{m=JSON.parse(m).detail||m}catch(e){}throw new Error(m)}return r}
+api("/api/prompts").then(r=>r.json()).then(fillPrompts).catch(e=>$("pstat").textContent="Error: "+e.message);
+$("save").onclick=async()=>{try{fillPrompts(await (await api("/api/prompts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(curPrompts())})).json());$("pstat").textContent="Saved "+new Date().toLocaleTimeString()}catch(e){$("pstat").textContent="Error: "+e.message}};
+$("reset").onclick=async()=>{if(!confirm("Replace all prompts with the defaults? The current version is kept in history."))return;
+  try{fillPrompts(await (await api("/api/prompts/reset",{method:"POST"})).json());$("pstat").textContent="Reset to defaults"}catch(e){$("pstat").textContent="Error: "+e.message}};
+
+// run
+$("file").onchange=()=>{const f=$("file").files[0];$("fname").textContent=f?`${f.name} (${(f.size/2**20).toFixed(1)} MB)`:"No file";$("go").disabled=!f};
+$("go").onclick=async()=>{
+  const f=$("file").files[0];if(!f)return;if(f.size>MAXMB*2**20){$("status").textContent=`File larger than ${MAXMB} MB`;return}
+  const fl=[...document.querySelectorAll(".fl:checked")].map(x=>x.value);if(!fl.length){$("status").textContent="Choose at least one flow";return}
+  clearInterval(timer);items={};pages={};since=0;$("pages").innerHTML="";$("summary").innerHTML="";$("review").style.display="none";$("foot").style.display="none";
+  const fd=new FormData();fd.append("file",f);fd.append("flows",fl.join(","));fd.append("prompts",JSON.stringify(curPrompts()));
+  fd.append("intro",$("intro").checked);fd.append("dpi",$("dpi").value);
+  $("go").disabled=true;$("status").textContent="Uploading…";$("prog").style.width="0";
+  try{job=await (await api("/api/jobs",{method:"POST",body:fd})).json();job.t0=Date.now();
+    for(let i=0;i<job.n;i++){const c=el("div",null,"card");c.id="pg"+i;c.style.marginTop="14px";c.append(el("h2",`Page ${i+1}`),el("div","waiting…","mute"));$("pages").append(c)}
+    $("review").style.display="";$("foot").style.display="";poll();timer=setInterval(poll,2000);
+  }catch(e){$("status").textContent="Error: "+e.message;$("go").disabled=false}
+};
+async function poll(){
+  try{const j=await (await api(`/api/jobs/${job.id}?since=${since}`)).json();
+    j.pages.forEach(p=>{since=Math.max(since,p.seq);renderPage(p)});
+    $("prog").style.width=(100*j.done/j.n)+"%";
+    const s=((Date.now()-job.t0)/1000).toFixed(0);
+    $("status").textContent=j.done<j.n?`Page ${j.done} of ${j.n} done · ${s} s`:`All ${j.n} pages done in ${s} s`;
+    if(j.done>=j.n){clearInterval(timer);$("go").disabled=!$("file").files[0]}
+    summarize();
+  }catch(e){clearInterval(timer);$("status").textContent="Error: "+e.message;$("go").disabled=false}
+}
+function shown(it){return document.querySelector(`.show[value="${it.flow}"]`).checked}
+document.querySelectorAll(".show").forEach(c=>c.onchange=()=>{Object.values(items).forEach(applyVis)});
+function applyVis(it){const v=shown(it);it.poly.forEach(p=>p.style.display=v?"":"none");if(it.tr)it.tr.style.display=v?"":"none"}
+function setOn(it,on){it.on=on;it.poly.forEach(p=>p.classList.toggle("off",!on));if(it.cb)it.cb.checked=on;summarize()}
+function hi(it,on){it.poly.forEach(p=>p.classList.toggle("hi",on));if(it.tr)it.tr.classList.toggle("hi",on)}
+
+function renderPage(p){
+  pages[p.index]=p;const c=$("pg"+p.index);c.innerHTML="";
+  c.append(el("h2",`Page ${p.index+1}`+(p.secs?` · ${p.secs} s`:"")));
+  Object.entries(p.errors||{}).forEach(([f,m])=>c.append(el("div",(f==="page"?"Page error: ":`Flow ${f}: `)+m,"err")));
+  if(!p.w)return;
+  const g=el("div",null,"page"),pg=el("div",null,"pg"),im=el("img");im.src=`/api/jobs/${job.id}/page/${p.index}.jpg`;im.alt=`Page ${p.index+1}`;
+  const svg=document.createElementNS(NS,"svg");svg.setAttribute("viewBox",`0 0 ${p.w} ${p.h}`);svg.setAttribute("preserveAspectRatio","none");
+  pg.append(im,svg);
+  const right=el("div"),tb=el("table"),hr=el("tr");["","Flow","Type","Text","Line","Box from","Check"].forEach(x=>hr.append(el("th",x)));tb.append(hr);
+  p.items.forEach(it=>{
+    items[it.id]=it;it.poly=[];
+    const polys=it.polys&&it.polys.length?it.polys:(it.box?[[[it.box[0],it.box[1]],[it.box[2],it.box[1]],[it.box[2],it.box[3]],[it.box[0],it.box[3]]]]:[]);
+    polys.forEach(q=>{const pl=document.createElementNS(NS,"polygon");pl.setAttribute("points",q.map(([x,y])=>`${x*p.w},${y*p.h}`).join(" "));
+      pl.style.stroke=it.color;if(it.flow===1||it.flow===3)pl.classList.add("model");const t=document.createElementNS(NS,"title");t.textContent=`${it.label}: ${it.text}`;pl.append(t);
+      pl.onmouseenter=()=>hi(it,true);pl.onmouseleave=()=>hi(it,false);pl.onclick=()=>it.tr&&it.tr.scrollIntoView({block:"center",behavior:"smooth"});
+      svg.append(pl);it.poly.push(pl)});
+    const tr=el("tr"),cb=el("input");cb.type="checkbox";cb.disabled=!it.box;cb.onchange=()=>setOn(it,cb.checked);
+    const td0=el("td");td0.append(cb);const lab=el("span",it.label,"lab");lab.style.borderColor=it.color;const tdl=el("td");tdl.append(lab);
+    const from=[it.source,it.how&&it.how!=="words"&&it.how!=="block"?`(${it.how})`:""].filter(Boolean).join(" ")+(it.box?"":" · no box");
+    const chk=[it.check,it.confidence!=null&&it.confidence!==""?`conf ${it.confidence}`:"",it.model_line!=null&&it.model_line!==""?`model line ${it.model_line}`:""].filter(Boolean).join(" · ");
+    tr.append(td0,el("td",FLOW[it.flow]),tdl,el("td",it.text,"t"),el("td",it.line??""),el("td",from),el("td",chk));
+    tr.onmouseenter=()=>hi(it,true);tr.onmouseleave=()=>hi(it,false);
+    it.tr=tr;it.cb=cb;tb.append(tr);setOn(it,it.on);applyVis(it)});
+  right.append(p.items.length?tb:el("div","Nothing found on this page.","mute"));
+  const raws={1:"Chandra output · prompt 1",3:"Chandra output · prompt 3",4:"Chandra output · prompt 4 (layout HTML)"};
+  if(p.text){const d=el("details");d.append(el("summary","Extracted text (flow 4)"),el("pre",p.text));right.append(d)}
+  Object.entries(p.raw||{}).forEach(([f,r])=>{const d=el("details");d.append(el("summary",raws[f]),el("pre",r));right.append(d)});
+  g.append(pg,right);c.append(g);
+}
+function summarize(){
+  const cnt={};let n=0;Object.values(items).forEach(it=>{const k=it.label;cnt[k]=cnt[k]||[0,0];cnt[k][1]++;if(it.on){cnt[k][0]++;n++}});
+  $("summary").innerHTML="";Object.entries(cnt).sort().forEach(([k,[a,b]])=>{const s=el("span",`${k}: ${a} of ${b} ticked`,"chip");s.style.borderLeft=`4px solid ${col(k)}`;$("summary").append(s)});
+  $("dlinfo").textContent=`${n} ticked item(s) will be outlined on the original file`;
+}
+$("dl").onclick=async()=>{
+  const ids=Object.values(items).filter(it=>it.on).map(it=>it.id);$("dl").disabled=true;$("dlinfo").textContent="Preparing…";
+  try{const r=await api(`/api/jobs/${job.id}/output`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids})});
+    const cd=r.headers.get("Content-Disposition")||"",name=(cd.match(/filename="([^"]+)"/)||[0,"marked"])[1];
+    const a=el("a");a.href=URL.createObjectURL(await r.blob());a.download=name;document.body.append(a);a.click();a.remove();summarize();
+  }catch(e){$("dlinfo").textContent="Error: "+e.message}finally{$("dl").disabled=false}
+};
+</script></body></html>

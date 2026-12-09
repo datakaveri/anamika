@@ -1,0 +1,12 @@
+# downloaded model weights (fetch with models/download_*.sh)
+models/hf/
+models/paddlex/
+models/chandra-hf/
+# local runtime
+venv/
+tmp/
+in/
+out/
+__pycache__/
+*.pyc
+app/tg_prompts_history/

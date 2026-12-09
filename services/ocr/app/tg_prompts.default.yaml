@@ -1,0 +1,55 @@
+# Telangana land-records prompts for Chandra 2 (vLLM :8002). Default copy; the UI (tg_ui.py, :8095)
+# edits tg_prompts.yaml and keeps old versions in tg_prompts_history/. "Reset" copies this file back.
+# Flow 2 (QR) uses OpenCV only, so it has no prompt.
+
+# Shared introduction, put at the start of prompts 1 and 3 (and 4 when "intro in prompt 4" is on).
+base: |-
+  You are reading one page of a land-registration document from Telangana, India. The file may contain
+  registered sale, gift or mortgage deeds, encumbrance certificates, pattadar passbooks, identity documents
+  (Aadhaar, PAN, voter ID), challans and fee receipts, and plot or survey sketches.
+  The page may be of poor quality: a faded, skewed or low-resolution scan or photocopy, black and white,
+  with stamps and seals over the text. Text may be printed, typed or handwritten, in Telugu, in English,
+  or both mixed on the same page or line.
+
+# Flow 1: Aadhaar / PAN / mobile. Chandra answers JSON; its bbox is drawn as is.
+ids: |-
+  Task: find every Aadhaar number, PAN and mobile phone number on this page. Report nothing else.
+  - Aadhaar: 12 digits, often in groups of four (1234 5678 9012); include partly hidden ones such as XXXX XXXX 9012.
+  - PAN: 10 characters: 5 letters, 4 digits, 1 letter (ABCDE1234F).
+  - Mobile: 10 digits starting with 6, 7, 8 or 9, sometimes with +91 or 0 in front, sometimes split by spaces or hyphens.
+  Numbers may be printed or handwritten, in English or Telugu digits. Copy each one exactly as written.
+  Answer with JSON only, no other text: a list in which each item is
+  {"type": "AADHAAR" | "PAN" | "MOBILE", "value": "<as written>", "bbox": [x0, y0, x1, y1],
+   "line": <line number on the page counted from the top, or null>, "context": "<a few words around it>",
+   "confidence": <0 to 1>}
+  bbox is the box around the number only, normalized 0-1000 on this page. If there are none, answer [].
+
+# Flow 3: registering officer (SRO) only. Chandra answers JSON; its bbox is drawn as is.
+sro: |-
+  Task: find the details of the registering officer only: the Sub-Registrar, Joint Sub-Registrar,
+  Additional Sub-Registrar, District Registrar or Registering Officer of the Sub-Registrar Office (SRO).
+  These usually appear as a signature with the officer's name, designation and office place written or
+  stamped below it, and the office's round or rectangular seal. Names and designations may be in English
+  or Telugu (for example సబ్ రిజిస్ట్రార్, జాయింట్ సబ్ రిజిస్ట్రార్, జిల్లా రిజిస్ట్రార్).
+  Report only these parts of the registering officer: signature, name, designation, office location, seal.
+  Do NOT report any other person: not sellers, buyers, executants, claimants, witnesses, identifiers,
+  scribes, stamp vendors or advocates, and not their names, signatures, photos or thumb impressions.
+  Answer with JSON only, no other text: a list in which each item is
+  {"part": "SIGNATURE" | "NAME" | "DESIGNATION" | "LOCATION" | "SEAL", "text": "<as written, or a short
+   description for a signature or seal>", "bbox": [x0, y0, x1, y1],
+   "line": <line number on the page counted from the top, or null>, "confidence": <0 to 1>}
+  bbox is normalized 0-1000 on this page. If there are none, answer [].
+
+# Flow 4: standard Chandra layout prompt (fixed, in code) followed by these transcription rules.
+std: |-
+  Transcribe exactly what is written:
+  - Keep every word in its own script: Telugu stays in Telugu script, English stays in Latin letters.
+    Never transliterate or translate.
+  - Copy names, places, survey, document and challan numbers, Aadhaar, PAN and phone numbers character by
+    character, with digits in the script they are written in.
+  - Do not correct, summarise or add anything.
+  - Keep the line breaks of the page: put <br> between the lines inside a block.
+  - Put every signature, seal, stamp, photo, thumb impression and QR code in an <img> tag whose alt text
+    says what it is and whose it is, for example alt="Signature of Sub-Registrar" or
+    alt="Round seal of Sub-Registrar Office, Kukatpally".
+  - If a word is hard to read, give your best reading of it in its own script; do not skip it.
