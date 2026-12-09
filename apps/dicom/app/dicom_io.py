@@ -7,6 +7,8 @@ import numpy as np
 
 from pydicom.uid import ExplicitVRLittleEndian
 
+from file_errors import FileError, UNSUPPORTED_TRANSFER_SYNTAX
+
 
 def decompress_pixels(ds):
     """Decode compressed Pixel Data in place, before any pixel is touched.
@@ -30,7 +32,8 @@ def decompress_pixels(ds):
         ds.decompress()
         arr = ds.pixel_array
     except Exception as e:
-        raise RuntimeError(
+        raise FileError(
+            UNSUPPORTED_TRANSFER_SYNTAX,
             f"cannot decode pixel data in transfer syntax {ts} ({ts.name}): {e}"
         ) from e
     # pydicom 2.x decompress() switches the transfer syntax but leaves the
@@ -50,10 +53,51 @@ def _set_pixel_data(ds, arr):
     elem.VR = "OB" if ds.BitsAllocated <= 8 else "OW"
 
 
+def _fits(arr, bits, signed):
+    if arr.size == 0:
+        return True
+    lo, hi = int(arr.min()), int(arr.max())
+    if signed:
+        return -(2 ** (bits - 1)) <= lo and hi < 2 ** (bits - 1)
+    return 0 <= lo and hi < 2**bits
+
+
+def render_for_display(arr, ds):
+    """8-bit rendering of a frame the way a viewer shows it: Modality LUT
+    (rescale), the file's first window (else the full value range), then
+    MONOCHROME1 inverted so bone is white."""
+    a = arr.astype(np.float64)
+    slope = float(ds.get("RescaleSlope", 1) or 1)
+    intercept = float(ds.get("RescaleIntercept", 0) or 0)
+    a = a * slope + intercept
+    center, width = ds.get("WindowCenter"), ds.get("WindowWidth")
+    if center is not None and width is not None:
+        center = float(
+            center[0]
+            if hasattr(center, "__len__") and not isinstance(center, str)
+            else center
+        )
+        width = float(
+            width[0]
+            if hasattr(width, "__len__") and not isinstance(width, str)
+            else width
+        )
+        lo, hi = center - width / 2, center + width / 2
+    else:
+        lo, hi = float(a.min()), float(a.max())
+    if hi <= lo:
+        hi = lo + 1
+    out = (np.clip((a - lo) / (hi - lo), 0, 1) * 255.0).astype(np.uint8)
+    if str(ds.get("PhotometricInterpretation", "")) == "MONOCHROME1":
+        out = 255 - out
+    return out
+
+
 def write_pixels_to_dicom(ds, cleaned_array):
     """
     Correctly writes the anonymized pixel array back into the DICOM dataset.
-    Updates ALL mandatory pixel descriptor tags to match the array's dtype/shape.
+    Sets the pixel descriptor tags from the array's dtype/shape, keeping the
+    original BitsStored/HighBit whenever the values still fit in them.
     """
     arr = cleaned_array
 
@@ -89,6 +133,21 @@ def write_pixels_to_dicom(ds, cleaned_array):
         high_bit = 15
         pix_rep = 0
 
+    # Keep the original BitsStored/HighBit when the redacted pixels still fit
+    # in them. Viewers take the value range from BitsStored (and invert a
+    # MONOCHROME1 image against it), so rewriting a 12-bit image as 16-bit
+    # changes how it displays even though no pixel value changed.
+    orig_stored = ds.get("BitsStored")
+    if (
+        orig_stored
+        and ds.get("BitsAllocated") == bits_alloc
+        and ds.get("PixelRepresentation", pix_rep) == pix_rep
+        and 0 < int(orig_stored) < bits_alloc
+        and _fits(arr, int(orig_stored), pix_rep)
+    ):
+        bits_stored = int(orig_stored)
+        high_bit = bits_stored - 1
+
     # Update all pixel descriptor tags
     ds.BitsAllocated = bits_alloc
     ds.BitsStored = bits_stored
@@ -100,3 +159,42 @@ def write_pixels_to_dicom(ds, cleaned_array):
     _set_pixel_data(ds, arr)
 
     return ds
+
+
+def strip_overlays(ds):
+    """Removes every overlay plane (repeating groups 6000-60FE, even) from `ds`
+    and from nested sequence items, in place.
+
+    Overlay planes can carry burned-in annotation (names, IDs) as bitmaps the
+    OCR never sees, so they go. The old code only looked at groups 6000-601E.
+
+    Returns {"planes": n, "embedded_bits": [...]}: the number of distinct
+    overlay groups removed, and the pixel bit positions of any plane stored in
+    the unused high bits of Pixel Data (Overlay Data absent, Overlay Bit
+    Position >= Bits Stored) -- deleting the tags would leave that bitmap in
+    the pixels, so the caller must mask those bits (mask_embedded_overlay_bits).
+    """
+    groups, embedded = set(), []
+
+    def walk(item, top):
+        for elem in list(item):
+            if elem.VR == "SQ":
+                for sub in elem.value:
+                    walk(sub, False)
+            g = elem.tag.group
+            if 0x6000 <= g <= 0x60FF and g % 2 == 0:
+                if top and elem.tag.element == 0x0102 and (g, 0x3000) not in item:
+                    embedded.append(int(elem.value))
+                groups.add((id(item), g))
+                del item[elem.tag]
+
+    walk(ds, True)
+    return {"planes": len(groups), "embedded_bits": embedded}
+
+
+def mask_embedded_overlay_bits(pixels, bits_stored):
+    """Zeroes the bits above Bits Stored in an unsigned pixel array, where an
+    embedded overlay plane lives. Returns the array (a masked copy)."""
+    if pixels.dtype.kind != "u" or bits_stored >= pixels.dtype.itemsize * 8:
+        return pixels
+    return pixels & pixels.dtype.type((1 << bits_stored) - 1)

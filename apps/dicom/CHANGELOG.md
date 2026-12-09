@@ -8,6 +8,20 @@ See [`docs/releasing.md`](docs/releasing.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- **12- and 14-bit images were rewritten as 16-bit.** Writing the redacted
+  pixels back set `BitsStored`/`HighBit` from the array type (16/15) instead
+  of keeping the original (for example 12/11). Pixel values were unchanged,
+  but viewers take the value range, and the MONOCHROME1 inversion, from
+  `BitsStored`, so contrast and brightness shifted. The original values are
+  now kept whenever the redacted pixels still fit. This affected 2,192 of
+  2,953 PACS chest X-rays in the 2026-11-18 batch.
+- **`after_preview.png` of MONOCHROME1 images was inverted**, and every
+  preview used its own percentile stretch. Previews are now rendered as a
+  viewer shows the file: rescale, the file's window, and MONOCHROME1
+  inversion.
+
 ### Changed
 
 - **Tag-first pixel classification.** Burned-in text that equals the value of
@@ -34,6 +48,16 @@ See [`docs/releasing.md`](docs/releasing.md).
 - `scripts/batch/inventory.py`: Excel inventory of every DICOM's tags and the
   chest selection. `scripts/vm/` contains VM setup, upload, batch runner and
   monitor scripts.
+- The shared Anamika NER engine (2026-11-23), reached through a Unix socket
+  the SPIDEr enclave mounts at `/run/anamika-ner/ner.sock`; the enclave sends
+  the text to an attested NER TEE. See `app/shared_ner.py`.
+  - `free_text_anonymization` tag action: the personal data inside a free-text
+    tag is replaced (`"XR CHEST PA - [PERSON]"`) and the rest kept. If the
+    engine cannot be asked, the tag is blanked, never written out unchecked.
+  - `dicom_deidentify.shared_ner` (optional): `pixel_text` adds the engine's
+    hits on burned-in text to what the classifier redacts (only ever more);
+    `minimum_confidence` (0.75) and `model_labels` (`["PERSON"]`) tune both.
+- Without the socket, or with neither setting used, a run is unchanged.
 
 ## [2.0.0] — 2026-11-17
 
