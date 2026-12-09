@@ -1,6 +1,6 @@
 [package]
 name = "skald_ola2"
-version = "4.1.0"
+version = "4.2.0"
 edition = "2024"
 rust-version = "1.92"
 description = "SKALD: chunk-wise k-anonymity (OLA) with l-diversity and column de-identification for tabular, nested-JSON and FHIR data"
@@ -36,8 +36,20 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 webpki-roots = "1"
 aes-siv = "0.8"
 fpe = "0.7"
-num-bigint = "0.5"
+num-bigint = "0.4"
 getrandom = "0.4"
+
+# ── Arrow (optional) ─────────────────────────────────────────────────────────
+# Only the `arrow` feature pulls these in, so the command line and its static
+# musl build are unchanged. The Python wheel in `python/` turns it on.
+arrow-array = { version = "60.2.0", optional = true }
+arrow-schema = { version = "60.2.0", optional = true }
+arrow-cast = { version = "60.2.0", optional = true }
+
+[features]
+default = []
+# Conversions between `batch::Table` and Arrow `RecordBatch`.
+arrow = ["dep:arrow-array", "dep:arrow-schema", "dep:arrow-cast"]
 
 [dev-dependencies]
 proptest = "1"
