@@ -1,0 +1,8 @@
+{
+  "_comment": "Fleet reference values (2026-11-23). pcr15 = code measurement of P3DX-SE-manager fleet/multi-tee b974095 (NER span service for DICOM; tools/expected_pcr15.py). Previous: 4150edf8... = 6d5da22. Warn mode: mismatches are logged, never refused, until mode is switched to enforce. Launch measurement and boot PCRs are not published: they change with Azure firmware and kernels.",
+  "pcr15": "07e484bf6cdb1b0c20c0cf0cb5c73f1eb6891de951150feb9ed4af6600147636",
+  "enforce": [
+    "pcr15"
+  ],
+  "mode": "warn"
+}

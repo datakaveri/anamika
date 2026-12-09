@@ -385,6 +385,134 @@ class TestDirectUploadAcceptsEveryFormat(SchedulerTestCase):
                         "and a 30MB CSV would be fine — the cap is per-format")
 
 
+class TestFolderUpload(SchedulerTestCase):
+    """A folder arrives as one `<folder>.tar` under the member `format`.
+
+    Only /upload/init and job creation know about it: the cap is per-format
+    folder cap instead of per-file cap, folder-ness is fixed at creation, and DP
+    may not take one. Chunks, complete and dispatch are unchanged.
+    """
+
+    n_tees = 1
+    MB = 1024 * 1024
+
+    def _create(self, application, fmt, filename=None):
+        body = {
+            "application": application,
+            "ingest_mode": model.INGEST_UPLOAD,
+            "format": fmt,
+            "config_ciphertext": "gAAAAA-fake",
+            "base_iv": base64.b64encode(b"\x00" * 12).decode(),
+            "output_base_iv": base64.b64encode(b"\x01" * 12).decode(),
+            "wrapped_key": base64.b64encode(b"\xab" * 256).decode(),
+            "output_wrapped_key": base64.b64encode(b"\xcd" * 256).decode(),
+        }
+        if filename is not None:
+            body["filename"] = filename
+        return self.client.post("/jobs", json=body, headers=auth_headers("user-a"))
+
+    def _init(self, job_id, total_bytes, filename):
+        chunk = 64 * self.MB
+        return self.client.post(
+            f"/jobs/{job_id}/upload/init",
+            json={"total_bytes": total_bytes, "chunk_size": chunk,
+                  "total_chunks": -(-total_bytes // chunk), "filename": filename},
+            headers=auth_headers("user-a"))
+
+    def _job(self, application, fmt, filename):
+        resp = self._create(application, fmt, filename)
+        self.assertEqual(resp.status_code, 201, resp.get_data(as_text=True))
+        return resp.get_json()["job_id"]
+
+    def test_folder_caps(self):
+        from routes.jobs import MAX_FOLDER_BYTES
+        self.assertEqual(MAX_FOLDER_BYTES["dicom"], 1024 * self.MB)
+        self.assertEqual(MAX_FOLDER_BYTES["image"], 1024 * self.MB)
+        for fmt in ("csv", "json", "excel"):
+            self.assertEqual(MAX_FOLDER_BYTES[fmt], 500 * self.MB, fmt)
+
+    def test_a_1gib_dicom_folder_fits_the_chunk_ceiling(self):
+        from routes.jobs import MAX_CHUNKS, MAX_CHUNK_BYTES, MAX_FOLDER_BYTES
+        self.assertLessEqual(MAX_FOLDER_BYTES["dicom"], MAX_CHUNKS * (MAX_CHUNK_BYTES - 64),
+                             "the folder cap must be reachable at the UI's 64 MiB chunks")
+
+    def test_an_image_folder_is_allowed_past_the_per_image_cap(self):
+        job_id = self._job("skald_image", "image", "xrays.tar")
+        self.assertEqual(self._init(job_id, 80 * self.MB, "xrays.tar").status_code, 200)
+
+    def test_the_same_size_as_one_image_is_still_refused(self):
+        job_id = self._job("skald_image", "image", "x.png")
+        self.assertEqual(self._init(job_id, 80 * self.MB, "x.png").status_code, 413)
+
+    def test_folder_caps_bind_at_their_edge(self):
+        for app, fmt, cap in (("skald_dicom", "dicom", 1024), ("skald_image", "image", 1024),
+                              ("skald", "csv", 500), ("skald", "json", 500),
+                              ("skald", "excel", 500)):
+            with self.subTest(fmt=fmt):
+                at = self._job(app, fmt, "f.tar")
+                self.assertEqual(self._init(at, cap * self.MB, "f.tar").status_code, 200)
+                over = self._job(app, fmt, "f.tar")
+                resp = self._init(over, cap * self.MB + 1, "f.tar")
+                self.assertEqual(resp.status_code, 413)
+                self.assertIn("folder", resp.get_json()["description"])
+
+    def test_init_cannot_turn_a_file_job_into_a_folder(self):
+        for created in ("x.png", None):
+            with self.subTest(created=created):
+                job_id = self._job("skald_image", "image", created)
+                self.assertEqual(self._init(job_id, 80 * self.MB, "x.tar").status_code, 400)
+
+    def test_init_cannot_turn_a_folder_job_into_a_file(self):
+        job_id = self._job("skald_dicom", "dicom", "scans.tar")
+        self.assertEqual(self._init(job_id, 10 * self.MB, "scans.dcm").status_code, 400)
+
+    def test_init_may_still_name_a_file_job(self):
+        # Older clients create without a filename and name the file at init.
+        job_id = self._job("skald", "csv", None)
+        self.assertEqual(self._init(job_id, 10 * self.MB, "data.csv").status_code, 200)
+
+    def test_folder_filename_is_case_insensitive(self):
+        job_id = self._job("skald_image", "image", "XRAYS.TAR")
+        self.assertEqual(self._init(job_id, 80 * self.MB, "XRAYS.TAR").status_code, 200)
+
+    def test_dp_may_not_take_a_folder(self):
+        resp = self._create("dp", "csv", "patients.tar")
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("differential privacy", resp.get_json()["description"])
+        self.assertEqual(self._create("dp", "csv", "patients.csv").status_code, 201)
+
+    def test_tar_is_not_a_format(self):
+        self.assertEqual(self._create("skald", "tar", "f.tar").status_code, 400)
+
+    def _create_blob(self, application, filename):
+        body = {
+            "application": application,
+            "ingest_mode": model.INGEST_BLOB,
+            "config_ciphertext": "gAAAAA-fake",
+            "urls_ciphertext": '{"blobUrl": "gAAAAA-fake"}',
+            "base_iv": base64.b64encode(b"\x00" * 12).decode(),
+            "output_base_iv": base64.b64encode(b"\x01" * 12).decode(),
+            "wrapped_key": base64.b64encode(b"\xab" * 256).decode(),
+            "output_wrapped_key": base64.b64encode(b"\xcd" * 256).decode(),
+            "filename": filename,
+        }
+        return self.client.post("/jobs", json=body, headers=auth_headers("user-a"))
+
+    def test_a_cloud_folder_job_is_created_for_every_anonymisation_app(self):
+        for app in ("skald", "skald_dicom", "skald_image"):
+            with self.subTest(app=app):
+                self.assertEqual(self._create_blob(app, "scans/").status_code, 201)
+
+    def test_dp_may_not_take_a_cloud_folder(self):
+        resp = self._create_blob("dp", "patients/")
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("differential privacy", resp.get_json()["description"])
+        self.assertEqual(self._create_blob("dp", "patients.csv").status_code, 201)
+
+    def test_an_upload_job_cannot_carry_a_cloud_folder_name(self):
+        self.assertEqual(self._create("skald_dicom", "dicom", "scans/").status_code, 400)
+
+
 class TestUploadPath(SchedulerTestCase):
     n_tees = 1
 

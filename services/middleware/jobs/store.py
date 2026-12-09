@@ -87,8 +87,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
     table-rebuild dance SQLite needs for a DROP COLUMN — and nothing reads them.
     """
     existing = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
+    # needs_ner (2026-11-22): the UI marks a job whose free text goes through
+    # NER, so the scheduler can boot the NER TEE alongside its k-anon TEE.
     for column, decl in (("wrapped_key", "BLOB"), ("output_wrapped_key", "BLOB"),
-                         ("result_json", "TEXT")):
+                         ("result_json", "TEXT"), ("needs_ner", "INTEGER DEFAULT 0")):
         if column not in existing:
             conn.execute(f"ALTER TABLE jobs ADD COLUMN {column} {decl}")
             logging.warning("migrated jobs table: added %s", column)
@@ -172,11 +174,85 @@ def get_job(job_id: str) -> dict[str, Any] | None:
 def list_jobs(owner_sub: str, limit: int = 50) -> list[dict[str, Any]]:
     rows = connect().execute(
         """SELECT job_id, application, ingest_mode, state, tee_id, output_url,
-                  error, created_at, finished_at
+                  error, created_at, finished_at, filename
            FROM jobs WHERE owner_sub = ? ORDER BY created_at DESC LIMIT ?""",
         (owner_sub, limit),
     ).fetchall()
     return [dict(r) for r in rows]
+
+
+# -- Feedback ------------------------------------------------------------------
+
+def add_feedback(
+    *,
+    reporter_sub: str,
+    subject: str,
+    category: str,
+    description: str,
+    report: str,
+    context_json: str | None,
+) -> int:
+    """Record an issue report. Returns its id.
+
+    Written before any delivery is attempted, so a report survives a mail
+    transport that is missing, misconfigured or down.
+    """
+    cur = connect().execute(
+        """INSERT INTO feedback (reporter_sub, created_at, subject, category,
+                                 description, report, context_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (reporter_sub, now(), subject, category, description, report, context_json),
+    )
+    return int(cur.lastrowid)
+
+
+def mark_feedback_delivered(feedback_id: int, how: str) -> None:
+    connect().execute(
+        "UPDATE feedback SET delivered = ? WHERE id = ?", (how, feedback_id)
+    )
+
+
+def list_feedback(limit: int = 50) -> list[dict[str, Any]]:
+    """Newest reports first. For operators reading the box, not a public route."""
+    rows = connect().execute(
+        """SELECT id, reporter_sub, created_at, subject, category, description,
+                  delivered
+           FROM feedback ORDER BY created_at DESC LIMIT ?""",
+        (limit,),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def delete_jobs_for_owner(owner_sub: str) -> int:
+    """Erase this owner's finished jobs. Returns how many were removed.
+
+    Only TERMINAL jobs go. A row the scheduler is still driving is live state,
+    not history: deleting it would strand the run with nowhere to report back
+    and no way for the owner to see what became of it.
+
+    job_chunks cascades via its foreign key. job_events does NOT have one, so it
+    is cleared explicitly -- otherwise every clear leaves orphaned event rows
+    behind that nothing can reach and nothing will ever clean up.
+
+    Scoped to owner_sub, so a caller can only ever erase their own history.
+    """
+    conn = connect()
+    terminal = tuple(model.TERMINAL)
+    marks_t = ",".join("?" * len(terminal))
+    rows = conn.execute(
+        f"SELECT job_id FROM jobs WHERE owner_sub = ? AND state IN ({marks_t})",
+        (owner_sub, *terminal),
+    ).fetchall()
+    job_ids = [r["job_id"] for r in rows]
+    if not job_ids:
+        return 0
+
+    marks = ",".join("?" * len(job_ids))
+    with conn:
+        conn.execute(f"DELETE FROM job_events WHERE job_id IN ({marks})", job_ids)
+        conn.execute(f"DELETE FROM jobs WHERE job_id IN ({marks})", job_ids)
+    logging.info("cleared %d job(s) of history", len(job_ids))
+    return len(job_ids)
 
 
 def set_state(job_id: str, to: str, *, detail: str | None = None, **fields: Any) -> None:
@@ -611,3 +687,15 @@ def startable_tees() -> list[dict[str, Any]]:
 def counts_by_state() -> dict[str, int]:
     rows = connect().execute("SELECT state, COUNT(*) AS n FROM jobs GROUP BY state").fetchall()
     return {r["state"]: r["n"] for r in rows}
+
+
+def count_active_needs_ner() -> int:
+    """Jobs that need the NER TEE and are not finished (2026-11-22). Any
+    non-terminal state counts, from CREATED on, so the NER TEE boots while the
+    dataset is still uploading."""
+    terminal = tuple(model.TERMINAL)
+    marks = ", ".join("?" for _ in terminal)
+    row = connect().execute(
+        f"SELECT COUNT(*) AS n FROM jobs WHERE needs_ner = 1 AND state NOT IN ({marks})", terminal
+    ).fetchone()
+    return int(row["n"] if row else 0)

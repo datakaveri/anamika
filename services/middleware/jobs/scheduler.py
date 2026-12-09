@@ -94,6 +94,8 @@ class Scheduler:
         #: the fleet reference values and point FLEET_REFERENCE_PATH at them to
         #: close it.
         self._reference = config.load_fleet_reference()
+        from jobs.ner_power import NerPower
+        self._ner_power = NerPower()
 
     # ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -134,6 +136,9 @@ class Scheduler:
         self._assign()
         self._dispatch_ready()
         self._manage_power()
+        # 2026-11-22. Separate from the k-anon fleet and guarded on its own:
+        # whatever happens here can't stop a tick from scheduling TEEs.
+        self._ner_power.tick()
 
     def _reclaim(self) -> None:
         """Free TEEs held by jobs that are genuinely dead — and only those."""

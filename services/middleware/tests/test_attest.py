@@ -43,8 +43,12 @@ LAUNCH = "b2b53ada66639958b707804dade56a9336a6bbd51e625ba93002ce8614482c198245c6
 PCR15 = "0x69F7366081C66CFFA9E1AD8F242EF7F22B2B4ED928D5EB6945FD12D31FFA61C4"
 BOOT_PCRS = {"pcr0": "Nyvz+Q0NFA5YioAl4S1BKSI79JqTS1VHRLjnTrH3iMts="}
 
+# Fully enforced, so the rejection tests below exercise every check. (Since
+# 2026-11-22 a reference states what it enforces; production enforces "pcr15"
+# only and starts in "warn" mode, see TestPolicy.)
 REFERENCE = attest.ReferenceValues(
-    launch_measurement=LAUNCH, pcrs=BOOT_PCRS, pcr15=PCR15
+    launch_measurement=LAUNCH, pcrs=BOOT_PCRS, pcr15=PCR15,
+    enforce=("pcr15", "launch_measurement", "pcrs"), mode="enforce",
 )
 
 
@@ -210,9 +214,40 @@ class TestCodeIdentity(AttestTestCase):
     def test_missing_tpm_values_is_rejected(self):
         self.assert_rejected(claims(drop_tpm_values=True), "tpm_values")
 
+    def test_pcr15_comparison_ignores_a_0x_prefix(self):
+        bare = PCR15[2:] if PCR15.lower().startswith("0x") else PCR15
+        ref = attest.ReferenceValues(pcr15=bare.lower(), mode="enforce")
+        attest.verify(self.token(claims(pcr15="0x" + bare.upper())), ref, nonce="nonce-abc")
+
     def test_pcr15_comparison_is_case_insensitive(self):
         body = claims(pcr15=PCR15.lower())
         attest.verify(self.token(body), REFERENCE, nonce="nonce-abc")
+
+
+class TestPolicy(AttestTestCase):
+    """2026-11-22: what a reference enforces, and warn mode."""
+
+    def test_warn_mode_logs_a_code_mismatch_and_still_verifies(self):
+        ref = attest.ReferenceValues(launch_measurement=LAUNCH, pcrs=BOOT_PCRS, pcr15=PCR15)  # defaults: warn
+        with self.assertLogs(level="WARNING") as logs:
+            attest.verify(self.token(claims(pcr15="0x" + "FF" * 32)), ref, nonce="nonce-abc")
+        self.assertTrue(any("pcr15 mismatch" in line for line in logs.output))
+
+    def test_enforce_mode_refuses_a_code_mismatch(self):
+        ref = attest.ReferenceValues(pcr15=PCR15, mode="enforce")
+        with self.assertRaises(attest.AttestationError):
+            attest.verify(self.token(claims(pcr15="0x" + "FF" * 32)), ref, nonce="nonce-abc")
+
+    def test_platform_values_are_only_logged_unless_named(self):
+        ref = attest.ReferenceValues(launch_measurement="00" * 48, pcrs={"pcr0": "AAAA"}, pcr15=PCR15, mode="enforce")
+        with self.assertLogs(level="WARNING") as logs:
+            attest.verify(self.token(claims()), ref, nonce="nonce-abc")
+        self.assertTrue(any("launch_measurement mismatch (logged only)" in line for line in logs.output))
+
+    def test_hardware_and_freshness_are_checked_in_every_mode(self):
+        ref = attest.ReferenceValues(pcr15=PCR15)  # warn
+        with self.assertRaises(attest.AttestationError):
+            attest.verify(self.token(claims()), ref, nonce="a-different-nonce")
 
 
 class TestFreshness(AttestTestCase):
@@ -254,9 +289,14 @@ class TestReferenceValues(unittest.TestCase):
         """An empty or partial policy must not load. The validator this replaces
         iterated over expected PCRs, so an empty map verified nothing while
         still reporting success."""
-        for blob in ({}, {"launch_measurement": LAUNCH}, {"pcr15": PCR15}):
+        # pcr15 (the code we control) is required; Azure's launch measurement
+        # is optional since 2026-11-22, because it is logged, not enforced.
+        for blob in ({}, {"launch_measurement": LAUNCH}, {"pcr15": PCR15, "mode": "loose"},
+                     {"pcr15": PCR15, "enforce": ["kernel"]}):
             with self.assertRaises(attest.AttestationError):
                 attest.ReferenceValues.from_json(blob)
+        ref = attest.ReferenceValues.from_json({"pcr15": PCR15})
+        self.assertEqual((ref.mode, ref.enforce), ("warn", ("pcr15",)))
 
     def test_a_complete_policy_loads(self):
         ref = attest.ReferenceValues.from_json(

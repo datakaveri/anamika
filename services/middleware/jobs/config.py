@@ -140,5 +140,13 @@ def load_fleet_reference():
         )
         return None
     import attest
-    with open(FLEET_REFERENCE_PATH) as fh:
-        return attest.ReferenceValues.from_json(fh.read())
+    try:
+        with open(FLEET_REFERENCE_PATH) as fh:
+            return attest.ReferenceValues.from_json(fh.read())
+    except Exception as e:
+        # 2026-11-22: an unreadable reference file used to raise here, inside
+        # the scheduler's constructor, and the middleware would not start.
+        # Fall back to hardware-only verification and say so loudly.
+        logging.error("fleet reference values at %s are unusable (%s); verifying hardware only",
+                      FLEET_REFERENCE_PATH, e)
+        return None

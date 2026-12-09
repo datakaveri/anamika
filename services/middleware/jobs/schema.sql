@@ -130,3 +130,27 @@ CREATE INDEX IF NOT EXISTS idx_jobs_owner   ON jobs(owner_sub, created_at DESC);
 -- Timeout sweeps.
 CREATE INDEX IF NOT EXISTS idx_jobs_updated ON jobs(state, updated_at);
 CREATE INDEX IF NOT EXISTS idx_events_job   ON job_events(job_id, ts);
+
+-- Issue reports from the UI's "Report an issue" dialog.
+--
+-- Stored rather than only mailed: mail delivery is best-effort and there is no
+-- SMTP transport configured on this host today, so a mail-only path would
+-- accept reports and lose them. `delivered` says which actually happened.
+--
+-- Holds no dataset content by design -- see the "Deliberately NOT collected"
+-- note in the UI's reportContext.ts. It does hold the reporter's identity, so
+-- it is not a table to copy anywhere with a wider audience.
+CREATE TABLE IF NOT EXISTS feedback (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    reporter_sub TEXT    NOT NULL,
+    created_at   INTEGER NOT NULL,
+    subject      TEXT,
+    category     TEXT,
+    description  TEXT,
+    report       TEXT,
+    context_json TEXT,
+    -- 'stored' until a transport confirms otherwise, then 'mail'.
+    delivered    TEXT    NOT NULL DEFAULT 'stored'
+);
+
+CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback(created_at DESC);

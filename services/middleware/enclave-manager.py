@@ -19,7 +19,10 @@ CORS(
         r"/*": {
             "origins": [
                 "http://localhost:5173",
-                "https://spider.p3dx.iudx.org.in"
+                "https://spider.p3dx.iudx.org.in",
+                "https://anamika.iudx.org.in",
+                # Staging UI for the Anamika compute flow (static site in RG Anonymisation).
+                "https://stanamikauidev.z29.web.core.windows.net"
             ],
             "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
             # X-Chunk-Plaintext-SHA256 is as required as X-Chunk-SHA256 — the
@@ -685,7 +688,9 @@ def build_hierarchy():
 
     primary  = _llm_url()
     fallback = _llm_url_fallback()
-    timeout  = _llm_timeout()
+    # (connect, read): see LLM_CONNECT_TIMEOUT in routes/privacy.py — a dead VM
+    # otherwise costs ~135 s per URL before the connect gives up.
+    timeout  = (float(os.getenv("LLM_CONNECT_TIMEOUT", "5")), _llm_timeout())
     try:
         resp = requests.post(f"{primary}/build-hierarchy", json={"columns": columns_payload}, timeout=timeout)
     except requests.exceptions.ConnectionError:
@@ -764,8 +769,10 @@ scheduler.start()
 # returns 503 in that state, and a browser that checks it will refuse to upload.
 
 from routes.attestation import register_attestation_routes   # noqa: E402
+from routes.feedback import register_feedback_routes   # noqa: E402
 
 register_attestation_routes(app)
+register_feedback_routes(app)
 
 if os.getenv("MIDDLEWARE_TEE", "1") == "1":
     try:

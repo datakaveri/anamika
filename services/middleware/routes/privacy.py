@@ -28,6 +28,27 @@ def _llm_timeout():
 def _chat_timeout():
     return int(os.getenv("LLM_CHAT_TIMEOUT", "180"))
 
+def _connect_timeout():
+    # Bounds the TCP connect separately from the read. A single int timeout
+    # bounds BOTH, so a deallocated LLM VM (SYNs silently dropped) cost ~135 s
+    # per URL, primary then fallback: every scan/chat took ~270 s to fail while
+    # the user watched a spinner (journal, 2026-11-02). A live VM accepts the
+    # connection in milliseconds, so 5 s only ever cuts off a dead one.
+    return float(os.getenv("LLM_CONNECT_TIMEOUT", "5"))
+
+def _with_connect_timeout(kwargs: dict) -> dict:
+    t = kwargs.get("timeout")
+    if isinstance(t, (int, float)):
+        kwargs["timeout"] = (_connect_timeout(), t)
+    return kwargs
+
+def _nested_timeout():
+    # The LLM service gives its model 280s (OLLAMA_NESTED_TIMEOUT) under a 300s
+    # gunicorn timeout. Waiting a little past both means its own error — written
+    # for the end user — arrives here, rather than this hop giving up first and
+    # replacing it with a generic one.
+    return int(os.getenv("LLM_NESTED_TIMEOUT", "310"))
+
 def _auth_url():
     return os.getenv("AUTH_VM_URL", "https://auth.p3dx.iudx.org.in").rstrip("/")
 
@@ -49,6 +70,32 @@ def _session_ttl_hours():
 MAX_FILE_SIZE    = int(os.getenv("PRIVACY_MAX_FILE_MB", "40")) * 1024 * 1024
 MAX_CHAT_HISTORY = 20                # turns stored in session
 CHAT_LLM_WINDOW  = 10               # turns sent to LLM
+
+#: How many nested-JSON suggestions may be in flight at once.
+#:
+#: One takes ~3 minutes on the LLM VM's CPU, and this process has 8 threads in
+#: total — the same 8 that serve chunk uploads and job polling. Without a cap,
+#: a handful of users waiting on suggestions would starve every upload. Extra
+#: callers get a 429 at once rather than queueing behind a model that runs one
+#: request at a time anyway.
+NESTED_MAX_CONCURRENT = int(os.getenv("NESTED_SUGGEST_MAX_CONCURRENT", "2"))
+_nested_slots = threading.BoundedSemaphore(NESTED_MAX_CONCURRENT)
+
+#: Form fields forwarded to /suggest-config/nested. Anything else is dropped, so
+#: a caller cannot reach a parameter the LLM service adds later without this
+#: route being changed to allow it.
+_NESTED_FORM_FIELDS = ("dataset_name", "input_path", "ner_scrubbed_paths", "inventory_only", "async")
+
+#: job_id -> owner_sub for nested suggestion jobs started through this route.
+#:
+#: A finished job's result carries example values from the user's records, so a
+#: job id must not work as a bearer token for anyone who sees it. One gunicorn
+#: worker serves this app, so a dict is shared by every request; a restart
+#: forgets it, and the poll then answers 404 — the LLM drops finished jobs
+#: within the hour anyway, so nothing durable is lost.
+_nested_jobs: dict = {}
+_nested_jobs_lock = threading.Lock()
+_NESTED_JOBS_MAX = 1000
 
 
 # ── Session store (in-memory, TTL-based) ──────────────────────────────────────
@@ -146,6 +193,7 @@ def _post_to_llm(path: str, **kwargs) -> requests.Response:
         headers.setdefault("X-Request-ID", rid)
         kwargs["headers"] = headers
 
+    _with_connect_timeout(kwargs)
     primary  = _llm_url()
     fallback = _llm_url_fallback()
     try:
@@ -153,6 +201,23 @@ def _post_to_llm(path: str, **kwargs) -> requests.Response:
     except requests.exceptions.ConnectionError:
         logging.warning("LLM primary %s unreachable, trying fallback %s", primary, fallback)
         return requests.post(f"{fallback}{path}", **kwargs)
+
+
+def _get_from_llm(path: str, **kwargs) -> requests.Response:
+    """GET counterpart of _post_to_llm, with the same fallback and request id."""
+    rid = request.headers.get("X-Request-ID")
+    if rid:
+        headers = dict(kwargs.pop("headers", None) or {})
+        headers.setdefault("X-Request-ID", rid)
+        kwargs["headers"] = headers
+    _with_connect_timeout(kwargs)
+    primary  = _llm_url()
+    fallback = _llm_url_fallback()
+    try:
+        return requests.get(f"{primary}{path}", **kwargs)
+    except requests.exceptions.ConnectionError:
+        logging.warning("LLM primary %s unreachable, trying fallback %s", primary, fallback)
+        return requests.get(f"{fallback}{path}", **kwargs)
 
 
 def _call_chat_llm(payload: dict):
@@ -238,6 +303,10 @@ _TECHNIQUE_TO_ACTION = {
     "masking (position-based)": "masking",
     "masking (pattern-based)":  "masking",
     "masking":               "masking",
+    # Whole-column label, no params: the engine redacts PII inside the prose and
+    # leaves the narrative. Absent here, _technique_to_action fell through to its
+    # "suppress" default and a grievance narrative was marked for deletion.
+    "free_text_anonymization": "free_text_anonymization",
 }
 
 _SOURCE_TO_CONFIDENCE = {
@@ -281,6 +350,9 @@ def _normalize_phase1(llm_result: dict) -> dict:
             "reason":     item.get("reason", ""),
             "confidence": _SOURCE_TO_CONFIDENCE.get(item.get("source", ""), "medium"),
             "category":   _reason_to_category(item.get("reason", "")),
+            # Passed through verbatim: the UI shows the service's own wording, and
+            # `action` above is a lossy one-of collapse of this list.
+            "suggested_techniques": techniques,
         })
 
     normalized_insights = []
@@ -422,7 +494,8 @@ def _build_dataset_profile(csv_bytes: bytes, filename: str) -> dict:
 
 
 def _find_original_action(phase2_result: dict, column: str) -> str:
-    for bucket in ("suppress", "hashing_with_salt", "charcloak", "sensitive"):
+    for bucket in ("suppress", "hashing_with_salt", "charcloak", "sensitive",
+                   "free_text_anonymization"):
         if column in phase2_result.get(bucket, []):
             return bucket
     for item in phase2_result.get("encrypt", []):
@@ -453,7 +526,8 @@ def _apply_overrides(phase2_result: dict, overrides: list) -> dict:
         new_action = override["new_action"]
 
         # Remove column from every bucket
-        for bucket in ("suppress", "hashing_with_salt", "charcloak", "sensitive"):
+        for bucket in ("suppress", "hashing_with_salt", "charcloak", "sensitive",
+                       "free_text_anonymization"):
             items = config.get(bucket, [])
             if column in items:
                 items.remove(column)
@@ -481,7 +555,8 @@ def _apply_overrides(phase2_result: dict, overrides: list) -> dict:
         ]
 
         # Place column in new bucket (simple string buckets only)
-        if new_action in ("suppress", "hashing_with_salt", "charcloak", "sensitive"):
+        if new_action in ("suppress", "hashing_with_salt", "charcloak", "sensitive",
+                          "free_text_anonymization"):
             config.setdefault(new_action, []).append(column)
 
     return config
@@ -627,6 +702,148 @@ def register_privacy_routes(app):
         return jsonify(out), 200
 
 
+    # ── POST /privacy/suggest-config/nested ──────────────────────────────────
+    @app.route("/privacy/suggest-config/nested", methods=["POST"])
+    def privacy_suggest_nested():
+        """Forward nested JSON to the LLM's /suggest-config/nested, unchanged.
+
+        Unlike /privacy/scan this keeps no session: the LLM returns a finished
+        SKALD nested_json config in one call, and there is no /suggest or /chat
+        step to come back for. Holding the dataset here would only be a copy of
+        someone's records with nothing to use it for.
+
+        Errors keep the LLM service's {title, description} shape, and its
+        description passes through as-is because it is written for the end user
+        ("412 leaf paths exceeds the limit of 40…"). Only failures of this hop
+        are worded here.
+        """
+        def fail(status: int, title: str, description: str):
+            return jsonify({"title": title, "description": description}), status
+
+        files = request.files.getlist("file")
+        if not files:
+            return fail(400, "Bad Request", "Attach one or more .json files as 'file'.")
+
+        parts, total = [], 0
+        for f in files:
+            name = f.filename or "dataset.json"
+            if not name.lower().endswith(".json"):
+                return fail(400, "Bad Request", f"Only .json files are supported (got '{name}').")
+            data = f.read(MAX_FILE_SIZE - total + 1)
+            total += len(data)
+            if total > MAX_FILE_SIZE:
+                return fail(413, "Too Large",
+                            f"The upload is over {MAX_FILE_SIZE // (1024 * 1024)}MB. "
+                            "Send a representative sample of the records.")
+            parts.append(("file", (name, data, "application/json")))
+
+        form = {k: request.form[k] for k in _NESTED_FORM_FIELDS if k in request.form}
+        inventory_only = form.get("inventory_only") in ("1", "true")
+        is_async = form.get("async") in ("1", "true")
+        # Both answer within seconds: the inventory never calls the model, and an
+        # async run is queued on the LLM side and polled. Only a synchronous run
+        # holds this thread for minutes, so only that needs a slot.
+        needs_slot = not (inventory_only or is_async)
+
+        # The inventory is sub-second, so it never needs a slot — and it is what
+        # the UI shows while the user decides whether to start the long run.
+        if needs_slot and not _nested_slots.acquire(blocking=False):
+            return fail(429, "Busy",
+                        "Other configuration suggestions are already running. "
+                        "Try again in a few minutes.")
+        try:
+            resp = _post_to_llm(
+                "/suggest-config/nested",
+                files=parts,
+                data=form,
+                # An LLM service that predates async ignores the flag and runs
+                # synchronously, so an async call still gets the long timeout.
+                timeout=_llm_timeout() if inventory_only else _nested_timeout(),
+            )
+        except requests.exceptions.ConnectionError as e:
+            # Before Timeout: ConnectTimeout is both, and a VM that is down must
+            # not be reported as "too many fields".
+            logging.error("LLM /suggest-config/nested unreachable: %s", e)
+            return fail(503, "Unavailable",
+                        "Privacy Assistant is not available currently. Please try again in a few minutes.")
+        except requests.exceptions.Timeout:
+            logging.error("LLM /suggest-config/nested timeout")
+            return fail(504, "Timed Out",
+                        "The suggestion took longer than the service allows. "
+                        "Try again with fewer fields or a smaller sample.")
+        except requests.exceptions.RequestException as e:
+            logging.error("LLM /suggest-config/nested error: %s", e)
+            return fail(503, "Unavailable", "Suggestions are unavailable right now.")
+        finally:
+            if needs_slot:
+                _nested_slots.release()
+
+        try:
+            body = resp.json()
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            # Flask's HTML 404 is what an LLM service without this endpoint
+            # answers — the route was deployed here before it was there once.
+            logging.error("LLM /suggest-config/nested non-JSON %s", resp.status_code)
+            if resp.status_code == 404:
+                return fail(503, "Unavailable",
+                            "Nested JSON suggestions are not enabled on the analysis service yet.")
+            return fail(502, "Error", "The analysis service returned an unreadable response.")
+
+        if resp.status_code != 200:
+            logging.error("LLM /suggest-config/nested non-200 %s: %s",
+                          resp.status_code, body.get("description", ""))
+        # Payload deliberately not logged: inventory example values are the
+        # user's own records.
+        if resp.status_code == 202 and isinstance(body.get("job_id"), str):
+            with _nested_jobs_lock:
+                if len(_nested_jobs) >= _NESTED_JOBS_MAX:
+                    _nested_jobs.pop(next(iter(_nested_jobs)))
+                _nested_jobs[body["job_id"]] = _extract_username_from_request()
+        return jsonify(body), resp.status_code
+
+
+    # ── GET /privacy/suggest-config/nested/jobs/<job_id> ─────────────────────
+    @app.route("/privacy/suggest-config/nested/jobs/<job_id>", methods=["GET"])
+    def privacy_suggest_nested_job(job_id):
+        """Poll an async nested suggestion, for the caller who started it only.
+
+        Unknown and someone-else's ids both answer 404, as sessions do: telling
+        them apart would confirm the id exists.
+        """
+        not_found = (jsonify({"title": "Not Found",
+                              "description": "That suggestion was not found. It may have expired; start it again."}),
+                     404)
+        with _nested_jobs_lock:
+            if job_id not in _nested_jobs:
+                return not_found
+            owner = _nested_jobs[job_id]
+        if owner != _extract_username_from_request():
+            return not_found
+
+        try:
+            resp = _get_from_llm(f"/suggest-config/nested/jobs/{job_id}", timeout=_llm_timeout())
+        except requests.exceptions.RequestException as e:
+            logging.error("LLM nested job poll error: %s", e)
+            return jsonify({"title": "Unavailable",
+                            "description": "Suggestions are unavailable right now."}), 503
+        try:
+            body = resp.json()
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            logging.error("LLM nested job poll non-JSON %s", resp.status_code)
+            return jsonify({"title": "Error",
+                            "description": "The analysis service returned an unreadable response."}), 502
+        if resp.status_code == 404:
+            # The LLM has expired it. Kept until then rather than dropped at the
+            # first terminal poll, so a response lost on the way can be re-fetched.
+            with _nested_jobs_lock:
+                _nested_jobs.pop(job_id, None)
+        return jsonify(body), resp.status_code
+
+
     # ── POST /privacy/suggest ─────────────────────────────────────────────────
     @app.route("/privacy/suggest", methods=["POST"])
     def privacy_suggest():
@@ -698,6 +915,8 @@ def register_privacy_routes(app):
             "masking_params":           masking_params,
             "tokenization":             llm_result.get("tokenization") or [],
             "charcloak":                llm_result.get("charcloak") or [],
+            "free_text_anonymization":  llm_result.get("free_text_anonymization") or [],
+            "key_identifier_techniques": llm_result.get("key_identifier_techniques") or {},
             "quasi_identifiers":        llm_result.get("quasi_identifiers") or {"categorical": [], "numerical": []},
             "categorical_hierarchies":  llm_result.get("categorical_hierarchies") or [],
             "sensitive":                llm_result.get("sensitive") or [],
@@ -720,6 +939,8 @@ def register_privacy_routes(app):
             _suggestions[col] = {"technique": "hashing_with_salt", "confidence": 0.90}
         for col in (llm_result.get("charcloak") or []):
             _suggestions[col] = {"technique": "charcloak", "confidence": 0.85}
+        for col in (llm_result.get("free_text_anonymization") or []):
+            _suggestions[col] = {"technique": "free_text_anonymization", "confidence": 0.85}
         for item in (llm_result.get("masking") or []):
             if isinstance(item, dict) and item.get("column"):
                 _suggestions[item["column"]] = {"technique": "masking", "confidence": 0.85}

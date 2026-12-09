@@ -71,25 +71,42 @@ class ReferenceValues:
     appear in `x-ms-azurevm-attested-pcr-values` to base64 digests. `pcr15` is
     the enclave-manager code hash, hex, read out of the TPM snapshot the enclave
     puts in its client payload.
+
+    Policy (2026-11-22). `enforce` names the values a mismatch on refuses the
+    enclave; every other published value is compared and a mismatch only
+    logged. Azure's launch measurement and boot PCRs change with Azure
+    firmware maintenance and with our kernel updates, so the default enforces
+    only "pcr15", the code we control. `mode` "warn" logs even an enforced
+    mismatch instead of refusing: that is how reference values are introduced
+    without risking the current flow. "enforce" is a later, separate switch.
     """
 
-    launch_measurement: str
+    launch_measurement: str = ""
     pcrs: dict[str, str] = field(default_factory=dict)
     pcr15: str = ""
+    enforce: tuple = ("pcr15",)
+    mode: str = "warn"
 
     @classmethod
     def from_json(cls, blob: str | dict) -> "ReferenceValues":
         data = json.loads(blob) if isinstance(blob, str) else blob
-        missing = [k for k in ("launch_measurement", "pcr15") if not data.get(k)]
-        if missing:
+        if not data.get("pcr15"):
             raise AttestationError(
-                f"reference values are missing {missing}; refusing to verify against "
-                "an incomplete policy"
+                "reference values carry no pcr15; refusing to verify against an empty policy"
             )
+        mode = str(data.get("mode") or "warn").lower()
+        if mode not in ("warn", "enforce"):
+            raise AttestationError(f"reference mode must be 'warn' or 'enforce', not {mode!r}")
+        enforce = tuple(data.get("enforce") or ("pcr15",))
+        unknown = set(enforce) - {"pcr15", "launch_measurement", "pcrs"}
+        if unknown:
+            raise AttestationError(f"unknown names in enforce: {sorted(unknown)}")
         return cls(
-            launch_measurement=data["launch_measurement"],
+            launch_measurement=data.get("launch_measurement") or "",
             pcrs=data.get("pcrs") or {},
             pcr15=data["pcr15"],
+            enforce=enforce,
+            mode=mode,
         )
 
 
@@ -163,8 +180,14 @@ def _b64d(value: str, what: str) -> bytes:
 
 def _same(a: str, b: str) -> bool:
     """Case-insensitive constant-time compare. Attestation values are public, so
-    timing is not really the threat — this is just the right default."""
-    return hmac.compare_digest(a.strip().lower(), b.strip().lower())
+    timing is not really the threat — this is just the right default.
+
+    A leading "0x" is ignored (2026-11-22): tokens carry PCRs as "0xABC…",
+    while tools/expected_pcr15.py and tpm2 reads give bare hex."""
+    def norm(v: str) -> str:
+        v = v.strip().lower()
+        return v[2:] if v.startswith("0x") else v
+    return hmac.compare_digest(norm(a), norm(b))
 
 
 # ── Individual checks ─────────────────────────────────────────────────────────
@@ -389,9 +412,23 @@ def verify(token: str, reference: ReferenceValues | None = None, *,
     # Identity — which enclave, running which code — needs a policy to compare
     # against. Without one these are reported, not verified.
     if reference is not None:
-        launch = _check_launch_measurement(tee, reference.launch_measurement)
-        _check_pcrs(claims, reference.pcrs)
-        pcr15 = _check_pcr15(payload, reference.pcr15)
+        launch = tee.get("x-ms-sevsnpvm-launchmeasurement", "")
+        pcr15 = ""
+        checks = [("pcr15", lambda: _check_pcr15(payload, reference.pcr15))]
+        if reference.launch_measurement:
+            checks.append(("launch_measurement", lambda: _check_launch_measurement(tee, reference.launch_measurement)))
+        if reference.pcrs:
+            checks.append(("pcrs", lambda: _check_pcrs(claims, reference.pcrs)))
+        for name, check in checks:
+            try:
+                result = check()
+                if name == "pcr15":
+                    pcr15 = result
+            except AttestationError as e:
+                if name in reference.enforce and reference.mode == "enforce":
+                    raise
+                level = "ENFORCED in warn mode" if name in reference.enforce else "logged only"
+                logging.warning("attest: %s mismatch (%s): %s", name, level, e)
     else:
         launch = tee.get("x-ms-sevsnpvm-launchmeasurement", "")
         pcr15 = ""

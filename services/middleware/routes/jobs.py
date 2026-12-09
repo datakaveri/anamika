@@ -67,6 +67,53 @@ MAX_TOTAL_BYTES  = {
     "dicom": int(os.getenv("UPLOAD_MAX_BYTES_DICOM", str(300 * _MB))),
     "image": int(os.getenv("UPLOAD_MAX_BYTES_IMAGE", str(25 * _MB))),
 }
+#: Caps for a FOLDER upload: many files of one `format`, sent as one
+#: uncompressed tar named `<folder>.tar` (the UI's docs/folder-upload.md).
+#:
+#: A separate table, not a "tar" key in MAX_TOTAL_BYTES — that dict is also the
+#: format allow-list, and `format` stays the member format, never "tar".
+#:
+#: The per-format caps above are per FILE. Excel and image are 25 MB because the
+#: browser renders one whole file to preview it; for a folder it previews only
+#: the sample, so that reason does not carry over. What binds here is enclave
+#: scratch (tmpfs, 2 GiB of RAM):
+#:
+#:   dicom/image run per file. 1 GiB relies on the enclave streaming its
+#:   output container instead of staging a copy, with scratch grown to ~3 GiB
+#:   (tar + one member in and out + headroom). It is also the transport
+#:   ceiling: 16 chunks x 64 MiB. Past it, MAX_CHUNKS too.
+#:
+#:   csv/json/excel are combined into ONE table and k-anonymised jointly;
+#:   pandas holds that at ~8-10x on-disk, so 500 MB is ~4-5 GB of an 8 GiB
+#:   enclave. More needs a bigger VM, not a bigger constant.
+#:
+#: The UI (direct_upload.maxFolderBytesByFormat) and the enclave carry the same
+#: numbers; raise all three together.
+MAX_FOLDER_BYTES = {
+    "csv":   int(os.getenv("UPLOAD_MAX_FOLDER_BYTES_CSV",   str(500 * _MB))),
+    "json":  int(os.getenv("UPLOAD_MAX_FOLDER_BYTES_JSON",  str(500 * _MB))),
+    "excel": int(os.getenv("UPLOAD_MAX_FOLDER_BYTES_EXCEL", str(500 * _MB))),
+    "dicom": int(os.getenv("UPLOAD_MAX_FOLDER_BYTES_DICOM", str(1024 * _MB))),
+    "image": int(os.getenv("UPLOAD_MAX_FOLDER_BYTES_IMAGE", str(1024 * _MB))),
+}
+
+
+def _is_folder(filename) -> bool:
+    """A folder bundle is named `<folder>.tar`; nothing else ends that way."""
+    return isinstance(filename, str) and filename.lower().endswith(".tar")
+
+
+def _is_blob_folder(filename) -> bool:
+    """A cloud (blob-mode) folder job is named `<folder>/`.
+
+    Its input URL is a blob prefix ending in "/", but that URL is encrypted and
+    we never see it; the browser repeats the signal in the filename so this
+    service can refuse what it must (DP) without reading the URL. The enclave
+    acts on the URL's own trailing slash, not on this.
+    """
+    return isinstance(filename, str) and filename.endswith("/")
+
+
 #: RSA-2048 OAEP output is exactly 256 bytes. Anything else is not a wrapped key
 #: for these enclaves, and rejecting it here beats a decrypt failure at dispatch.
 WRAPPED_KEY_BYTES = int(os.getenv("WRAPPED_KEY_BYTES", "256"))
@@ -242,6 +289,25 @@ def register_job_routes(app, scheduler):
             return _err("Invalid format",
                         f"format must be one of {sorted(MAX_TOTAL_BYTES)} for uploads.", 400)
 
+        # A DP query run once per file spends epsilon once per file, so over files
+        # that share individuals the release is n x epsilon. The UI does not offer
+        # folders in the DP flow and the enclave refuses them; this fails early.
+        filename = body.get("filename")
+        folder_job = (
+            (ingest_mode == model.INGEST_UPLOAD and _is_folder(filename))
+            or (ingest_mode == model.INGEST_BLOB and _is_blob_folder(filename))
+        )
+        if application == "dp" and folder_job:
+            return _err("Folder not supported",
+                        "Folder upload is not supported for differential privacy.", 400)
+        # An uploaded folder always arrives as one <folder>.tar. A "<name>/" here
+        # is a blob-mode name on an upload job: nothing would ever be sent that
+        # matches it, so say so now rather than at init.
+        if ingest_mode == model.INGEST_UPLOAD and _is_blob_folder(filename):
+            return _err("Invalid filename",
+                        "An uploaded folder is sent as <folder>.tar; a name ending in / "
+                        "is only for a cloud (blob) folder.", 400)
+
         job_id = store.create_job(owner_sub, application, ingest_mode, fmt=fmt)
         store.set_fields(
             job_id,
@@ -250,6 +316,8 @@ def register_job_routes(app, scheduler):
             base_iv=body.get("base_iv"),
             output_base_iv=body.get("output_base_iv"),
             filename=body.get("filename"),
+            # 2026-11-22: only a literal true; anything else leaves the job as before.
+            needs_ner=1 if body.get("needs_ner") is True else 0,
         )
         if body.get("wrapped_key"):
             key_error = _store_wrapped_key(job_id, body)
@@ -279,7 +347,17 @@ def register_job_routes(app, scheduler):
             return _err("Wrong state", f"Cannot upload to a job in state {job['state']}.", 409)
 
         body = request.get_json(silent=True) or {}
-        cap = MAX_TOTAL_BYTES.get(job["format"])
+        # Folder-ness is fixed by the filename given at job creation. init may
+        # still name the file (older clients create without one), but it may not
+        # turn a job into a folder or back: the folder cap is larger than the
+        # image/excel file caps, so a job created as x.png and initialised as
+        # x.tar would otherwise buy itself 20x the limit.
+        is_folder = _is_folder(job["filename"])
+        if body.get("filename") is not None and _is_folder(body.get("filename")) != is_folder:
+            return _err("Filename mismatch",
+                        "A folder upload must be declared as <folder>.tar when the job is "
+                        "created, and a file upload cannot become one at init.", 400)
+        cap = (MAX_FOLDER_BYTES if is_folder else MAX_TOTAL_BYTES).get(job["format"])
         total_bytes = body.get("total_bytes")
         chunk_size = body.get("chunk_size")
         total_chunks = body.get("total_chunks")
@@ -290,7 +368,8 @@ def register_job_routes(app, scheduler):
             return _err("Invalid body",
                         f"chunk_size must be between 1 and {MAX_CHUNK_BYTES}.", 400)
         if cap is not None and total_bytes > cap:
-            return _err("File too large", f"{job['format']} uploads are capped at {cap} bytes.", 413)
+            what = f"{job['format']} folder" if is_folder else job["format"]
+            return _err("File too large", f"{what} uploads are capped at {cap} bytes.", 413)
         if total_chunks != _ceil_div(total_bytes, chunk_size) or total_chunks > MAX_CHUNKS:
             return _err("Invalid chunking",
                         "total_chunks must equal ceil(total_bytes / chunk_size) "
@@ -477,6 +556,22 @@ def register_job_routes(app, scheduler):
             return unauthorized
         limit = min(int(request.args.get("limit", 50)), 200)
         return jsonify({"jobs": store.list_jobs(owner_sub, limit)}), 200
+
+    @app.route("/jobs", methods=["DELETE"])
+    def job_history_clear():
+        """Erase the caller's finished job history.
+
+        Owner-scoped in the store, so this can never reach another user's rows.
+        Jobs still in flight are deliberately kept -- the response reports both
+        counts so the UI can say what actually happened instead of silently
+        doing less than the user asked for.
+        """
+        owner_sub, unauthorized = _owner_or_401()
+        if unauthorized:
+            return unauthorized
+        deleted = store.delete_jobs_for_owner(owner_sub)
+        remaining = len(store.list_jobs(owner_sub, 200))
+        return jsonify({"deleted": deleted, "remaining": remaining}), 200
 
     @app.route("/jobs/<job_id>/events", methods=["GET"])
     def job_event_list(job_id):
