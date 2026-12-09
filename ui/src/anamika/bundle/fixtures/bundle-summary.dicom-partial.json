@@ -1,0 +1,7 @@
+{
+  "summary_version": 1, "job_id": "a3f9c2d17e04", "kind": "files", "part_count": 1,
+  "files": [
+    { "part": 0, "path": "ct/001.dcm", "media_type": "application/dicom", "bytes": 5120, "sha256": "b02a61d4951a1947ad590086c87c98930e282b0be5a1785d2ea5c4ebf79f0bc3", "ok": true },
+    { "path": "ct/002.dcm", "ok": false, "error_code": "INVALID_INPUT" }
+  ]
+}

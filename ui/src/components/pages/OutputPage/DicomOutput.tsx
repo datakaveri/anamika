@@ -18,6 +18,7 @@ import { readDicom } from "@/utils/dicom";
 import { isSelectableTag } from "@/types/dicomTypes";
 import type { DataSet as DicomDataSet } from "dicom-parser";
 import ImageCompare from "@/components/ReusableComponents/ImageCompare/ImageCompare";
+import { AO_OUTPUT_URL, useAoOutput } from "@/anamika/wizard/aoOutputContext";
 import { useDecryptedOutput } from "@/components/ReusableComponents/OutputDecrypt/useDecryptedOutput";
 
 // The TEE writes the de-identified DICOM back to blob storage, encrypted under a
@@ -64,7 +65,9 @@ const DicomOutput = () => {
 	const jobOutputUrl = useSelector((state: RootState) => state.jobs.outputUrl);
 
 	const payload = getDicomPayload(output);
-	const outputUrl = payload?.outputBlobUrl || getDirectOutputUrl(output) || jobOutputUrl || undefined;
+	// A confidential-compute run has no middleware output URL; its loader is in context.
+	const aoOutput = useAoOutput();
+	const outputUrl = aoOutput ? AO_OUTPUT_URL : payload?.outputBlobUrl || getDirectOutputUrl(output) || jobOutputUrl || undefined;
 	// Today's flow is always single-file; take the first entry if present.
 	const manifestFile = payload?.manifest?.files?.[0];
 

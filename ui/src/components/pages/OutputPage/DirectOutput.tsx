@@ -42,6 +42,7 @@ import { localFileRef } from "@/store/localDataset/localFileRef";
 import { getFormValues } from "@/store/pipeline/pipelineSlice";
 import { nestedSection } from "@/utils/nestedJson";
 import { previewCsvHead, previewJsonHead } from "@/utils/headPreview";
+import { AO_OUTPUT_URL, useAoOutput } from "@/anamika/wizard/aoOutputContext";
 import { DIRECT_RUN_ID_KEY } from "@/components/pages/LocalFileSelector/LocalFileSelector";
 
 /**
@@ -102,7 +103,10 @@ const DirectOutput = () => {
 	const accessToken = useSelector(selectAccessToken);
 	const directUpload = useSelector(getDirectUpload);
 
-	const payload = getDirectPayload(output);
+	// Inside a confidential-compute run the loader and the run's stats come from the
+	// AO job; every preview below is unchanged and reads the same decrypted Blob.
+	const aoOutput = useAoOutput();
+	const payload = aoOutput ? aoOutput.stats : getDirectPayload(output);
 	// The job's own output_url wins over the one in the global status blob.
 	//
 	// /enclave/status answers about whichever enclave the proxy happens to reach,
@@ -111,7 +115,7 @@ const DirectOutput = () => {
 	// GET /jobs/<id> returned for THIS job is the only trustworthy source.
 	// The status payload stays as a fallback for runs predating the job queue.
 	const jobOutputUrl = useSelector((state: RootState) => state.jobs.outputUrl);
-	const outputUrl = jobOutputUrl || payload?.outputBlobUrl;
+	const outputUrl = aoOutput ? AO_OUTPUT_URL : jobOutputUrl || (payload as DirectOutputPayload | undefined)?.outputBlobUrl;
 
 	const [downloading, setDownloading] = useState(false);
 	const [received, setReceived] = useState(0);
@@ -164,7 +168,8 @@ const DirectOutput = () => {
 		}
 	})();
 	const hasPreview = previewRows.length > 0 || fhirOutput !== null;
-	const [expiresIn, setExpiresIn] = useState<string | null>(formatExpiry(payload?.expires_at));
+	const expiresAt = (payload as DirectOutputPayload | undefined)?.expires_at;
+	const [expiresIn, setExpiresIn] = useState<string | null>(formatExpiry(expiresAt));
 
 	// The job id IS the run id: it is what the output container's AAD is bound to
 	// and what the output key is filed under. Redux state does not survive a
@@ -173,10 +178,10 @@ const DirectOutput = () => {
 		directUpload.jobId || sessionStorage.getItem(DIRECT_RUN_ID_KEY) || null;
 
 	useEffect(() => {
-		if (!payload?.expires_at) return;
-		const id = window.setInterval(() => setExpiresIn(formatExpiry(payload.expires_at)), 30_000);
+		if (!expiresAt) return;
+		const id = window.setInterval(() => setExpiresIn(formatExpiry(expiresAt)), 30_000);
 		return () => window.clearInterval(id);
-	}, [payload?.expires_at]);
+	}, [expiresAt]);
 
 	/**
 	 * Fetch + decrypt once, then reuse. Preview and Save both need the plaintext,
@@ -186,6 +191,15 @@ const DirectOutput = () => {
 	 */
 	const ensureDecrypted = async (): Promise<{ blob: Blob; name: string } | null> => {
 		if (decrypted) return decrypted;
+
+		if (aoOutput) {
+			setReceived(0);
+			setTotal(null);
+			const r = await aoOutput.load((done, parts) => { setReceived(done); setTotal(parts); });
+			const next = { blob: r.blob, name: r.filename };
+			setDecrypted(next);
+			return next;
+		}
 
 		if (!outputUrl) {
 			setError("The enclave did not report an output location.");
@@ -401,12 +415,20 @@ const DirectOutput = () => {
 				</Box>
 			</Box>
 
-			<Alert severity="warning" sx={{ mb: 2 }}>
-				<AlertTitle>Download before you close this tab</AlertTitle>
-				This result is not stored anywhere you can get back to. It is encrypted with a key held
-				only by this browser and is deleted from the secure environment when it expires — after that, the
-				run has to be repeated.
-			</Alert>
+			{aoOutput ? (
+				<Alert severity="info" sx={{ mb: 2 }}>
+					<AlertTitle>Keep this browser's data</AlertTitle>
+					The result is encrypted with keys that exist only in this browser. Clearing site data
+					makes it unreadable, so download it now.
+				</Alert>
+			) : (
+				<Alert severity="warning" sx={{ mb: 2 }}>
+					<AlertTitle>Download before you close this tab</AlertTitle>
+					This result is not stored anywhere you can get back to. It is encrypted with a key held
+					only by this browser and is deleted from the secure environment when it expires — after that, the
+					run has to be repeated.
+				</Alert>
+			)}
 
 			{downloading && (
 				<Box sx={{ mb: 2 }}>
@@ -416,8 +438,9 @@ const DirectOutput = () => {
 						sx={{ height: 8, borderRadius: 4 }}
 					/>
 					<Typography variant="caption" color="text.secondary">
-						Downloading and decrypting — {formatFileSize(received)}
-						{total ? ` of ${formatFileSize(total)}` : ""}
+						{aoOutput
+							? `Downloading and decrypting — part ${received}${total ? ` of ${total}` : ""}`
+							: `Downloading and decrypting — ${formatFileSize(received)}${total ? ` of ${formatFileSize(total)}` : ""}`}
 					</Typography>
 				</Box>
 			)}

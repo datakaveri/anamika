@@ -1,4 +1,4 @@
-import { useEffect, useContext, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useContext, useRef, useState } from "react";
 import { useTheme } from "@mui/material/styles";
 import { useDispatch, useSelector } from "react-redux";
 import { FormValuesContext } from "@/components/pages";
@@ -29,7 +29,10 @@ import { selectAccessToken } from "@/store/auth/authSlice";
 import { getInputBlobUrl, getInputIsFolder } from "@/store/blobUrls/blobUrlsSlice";
 import ParameterGrid from "@/components/pages/KAnonymization/SKALD/ParameterGrid";
 import { Pass1Response } from "@/types/skaldPassTypes";
+import { getActiveRun } from "@/anamika/wizard/activeRun";
 import "./outputPage.scss";
+
+const AnamikaOutput = lazy(() => import("@/anamika/wizard/AnamikaOutput"));
 
 const POLLING_INTERVAL = 3000; // 3 seconds
 // ~90s of grace for the enclave to encrypt and upload the output container.
@@ -55,7 +58,7 @@ const readLocalRunHistory = (): RunHistoryItem[] => {
 	}
 };
 
-const OutputPage = () => {
+const OutputPageStandard = () => {
 	const dispatch = useDispatch<AppDispatch>();
 	const theme = useTheme();
 	const isDark = theme.palette.mode === "dark";
@@ -662,6 +665,19 @@ const OutputPage = () => {
 			/>
 		</>
 	);
+};
+
+/**
+ * The Output step. A job started on the confidential-compute path (see
+ * src/anamika/wizard) is followed by its own page, which feeds the views below;
+ * everything else is the standard page, untouched. The marker only exists after
+ * an AO run was started from the wizard in this session, so with the AO path off
+ * this always renders OutputPageStandard.
+ */
+const OutputPage = () => {
+	const step = useSelector((state: RootState) => state.counter.value);
+	const run = step === 13 ? null : getActiveRun();
+	return run ? <Suspense fallback={null}><AnamikaOutput run={run} /></Suspense> : <OutputPageStandard />;
 };
 
 export default OutputPage;

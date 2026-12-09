@@ -113,7 +113,9 @@ export function buildSkaldImageConfig(
 		// misnomer at this layer: it keeps the whole block, not just the GPS tags.
 		// Narrowing it to geo alone needs a selective-retention field in the
 		// pipeline contract that does not exist yet.
-		exif_strip: state.metadata === "strip_all",
+		exif_strip: state.metadata !== "preserve_geo",
+		// keep_gps: everything but the position is removed, the position stays. Absent otherwise (default: strip).
+		...(state.metadata === "keep_gps" ? { strip_gps: false } : {}),
 		watermark_removal: selected.has("camera_watermark"),
 
 		human_mask: selected.has("person"),
@@ -159,7 +161,7 @@ export function readSkaldImageState(raw: unknown): SkaldImageFormState {
 		conf: DETECTION_THRESHOLDS.includes(value.conf as DetectionThreshold)
 			? (value.conf as DetectionThreshold)
 			: SKALD_IMAGE_DEFAULTS.conf,
-		metadata: value.metadata === "preserve_geo" ? "preserve_geo" : "strip_all",
+		metadata: value.metadata === "preserve_geo" || value.metadata === "keep_gps" ? value.metadata : "strip_all",
 		geometry: value.geometry === "normalise" ? "normalise" : "preserve",
 	};
 }

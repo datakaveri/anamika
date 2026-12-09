@@ -25,6 +25,7 @@ dist-ssr
 
 src/assets/PipelineOutput/
 src/environments/
+server/scripts/server_config.cfg
 
 userinput.py
 rules.mdc
@@ -39,10 +40,3 @@ __pycache__/
 # Local dev overrides (VITE_TEE_URL, VITE_DEV_ATTESTATION)
 .env.local
 .venv-mock/
-
-# Encrypted datasets (kept from master)
-*.csv.enc
-
-# Scratch output of tools/encrypt-sample.py. The encrypted-data container is
-# the authoritative copy; these are local by-products.
-encrypted-samples/

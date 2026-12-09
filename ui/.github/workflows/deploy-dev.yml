@@ -1,0 +1,140 @@
+name: Deploy dev site
+
+# Publishes this branch to the Anamika staging site. Live (master) is NOT
+# deployed by any workflow: that remains a manual, reviewed step.
+on:
+  push:
+    branches: [release/anamika-golive]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false   # never interrupt an upload mid-flight
+
+jobs:
+  deploy:
+    name: build and publish to stanamikauidev
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: dev
+    env:
+      AZURE_STORAGE_ACCOUNT: stanamikauidev
+      # Container-scoped SAS: $web only, no delete, and it expires.
+      AZURE_STORAGE_SAS: ${{ secrets.AZURE_STORAGE_SAS_DEV }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.15"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        env:
+          # Every VITE_* value is inlined at build time. Nothing here is secret
+          # from the browser's point of view - it all ships in the bundle.
+          VITE_TEE_URL: ${{ vars.VITE_TEE_URL }}
+          VITE_OCR_URL: ${{ vars.VITE_OCR_URL }}
+          VITE_PRIVACY_ASSISTANT_ENABLED: ${{ vars.VITE_PRIVACY_ASSISTANT_ENABLED }}
+          VITE_DICOM_SHARED_NER: ${{ vars.VITE_DICOM_SHARED_NER }}
+          VITE_AUTH_MOCK: "false"
+
+          # The UI does not send return_to, so a plain build sends logins back
+          # to the LIVE site. Setting the whole SSO URL here replaces the
+          # hand-patching of the built bundle that this used to require.
+          # Expected value:
+          #   https://auth.p3dx.iudx.org.in/p3dx/sso/login?return_to=https://stanamikauidev.z29.web.core.windows.net/
+          VITE_SSO_LOGIN_URL: ${{ vars.VITE_SSO_LOGIN_URL_DEV }}
+
+          # Anamika / AO path.
+          VITE_ANAMIKA_APPS: ${{ vars.VITE_ANAMIKA_APPS }}
+          VITE_ANAMIKA_AO_URL: ${{ vars.VITE_ANAMIKA_AO_URL }}
+          VITE_ANAMIKA_AO_MAA_ISSUER: ${{ vars.VITE_ANAMIKA_AO_MAA_ISSUER }}
+          VITE_ANAMIKA_AO_VM_ID: ${{ vars.VITE_ANAMIKA_AO_VM_ID }}
+          VITE_ANAMIKA_NER: ${{ vars.VITE_ANAMIKA_NER }}
+
+          # Empty silently disables /dev/ocr ("Not configured for this build").
+          VITE_DEV_MODE_PASSWORD_SHA256: ${{ secrets.VITE_DEV_MODE_PASSWORD_SHA256 }}
+        run: bun run build
+
+      - name: Fail if the build did not produce the SPA fallback
+        run: |
+          test -f dist/index.html || { echo "::error::dist/index.html missing"; exit 1; }
+          test -f dist/404.html   || { echo "::error::dist/404.html missing - the spaFallback404 plugin did not run"; exit 1; }
+
+      # Upload order matters. Hashed assets go up first so that the moment
+      # index.html changes, everything it references already exists. Uploading
+      # index.html first leaves a window where the site asks for assets that
+      # are not there yet.
+      - name: Upload assets (everything except the HTML entry points)
+        run: |
+          # upload-batch takes a single --exclude-pattern, and both HTML files
+          # need holding back, so stage a copy without them rather than
+          # uploading them here and correcting the content type afterwards.
+          staging=$(mktemp -d)
+          cp -r dist/. "$staging"/
+          rm -f "$staging/index.html" "$staging/404.html"
+          az storage blob upload-batch \
+            --account-name "$AZURE_STORAGE_ACCOUNT" --sas-token "$AZURE_STORAGE_SAS" \
+            --destination '$web' \
+            --source "$staging" \
+            --overwrite \
+            --only-show-errors
+
+      # .mjs is not recognised, so the pdf.js worker would be served as
+      # something the browser refuses to execute as a module. A module worker
+      # served with the wrong type simply does not run, and manual OCR
+      # redaction silently stops working.
+      - name: Re-upload .mjs workers as text/javascript
+        run: |
+          cd dist
+          found=0
+          while IFS= read -r f; do
+            found=1
+            echo "  fixing content-type: $f"
+            az storage blob upload \
+              --account-name "$AZURE_STORAGE_ACCOUNT" --sas-token "$AZURE_STORAGE_SAS" \
+              --container-name '$web' \
+              --name "$f" \
+              --file "$f" \
+              --content-type 'text/javascript' \
+              --overwrite \
+              --only-show-errors
+          done < <(find . -name '*.mjs' -type f -printf '%P\n')
+          [ "$found" = "1" ] || echo "::warning::no .mjs files found - check whether the pdf.js worker is still emitted"
+
+      # HTML entry points last, with an explicit type and no-cache. 404.html is
+      # the SPA fallback: Azure Static Websites serve it for any path that is
+      # not a real file, which is what makes deep links and refreshes work.
+      - name: Upload index.html and 404.html
+        run: |
+          for f in index.html 404.html; do
+            az storage blob upload \
+              --account-name "$AZURE_STORAGE_ACCOUNT" --sas-token "$AZURE_STORAGE_SAS" \
+              --container-name '$web' \
+              --name "$f" \
+              --file "dist/$f" \
+              --content-type 'text/html' \
+              --content-cache-control 'no-cache' \
+              --overwrite \
+              --only-show-errors
+          done
+
+      - name: Verify the site serves the new bundle
+        run: |
+          url=https://stanamikauidev.z29.web.core.windows.net/
+          built=$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist/index.html | head -1)
+          echo "built bundle: $built"
+          for i in 1 2 3 4 5; do
+            live=$(curl -fsS --max-time 20 "$url" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1 || true)
+            echo "attempt $i - live bundle: ${live:-<none>}"
+            [ "$live" = "$built" ] && { echo "deployed bundle is live"; exit 0; }
+            sleep 10
+          done
+          echo "::error::site is not serving $built after the upload"
+          exit 1

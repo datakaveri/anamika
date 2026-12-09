@@ -57,7 +57,7 @@ function isolationClaims(claims: any): any {
  * than compared to `false` directly. Treating the string "false" as truthy here
  * would invert the check and pass exactly the machines it exists to reject.
  */
-const verifyHardware = (claims: any): void => {
+export const verifyHardwareClaims = (claims: any): void => {
 	const iso = isolationClaims(claims);
 
 	const attestationType = String(iso["x-ms-attestation-type"] ?? "").toLowerCase();
@@ -135,7 +135,7 @@ const verifyPCR15 = (claims: any, expected: string): void => {
 export const validateAttestationPolicy = async (claims: any): Promise<PolicyResult> => {
 	// Always. No configuration, no environment flag, no way to switch this off:
 	// it is what makes the token mean anything.
-	verifyHardware(claims);
+	verifyHardwareClaims(claims);
 
 	// Tier 2 is best-effort ONLY because the expected values do not exist yet.
 	// The moment /enclave/referencevalues serves them, every check below starts

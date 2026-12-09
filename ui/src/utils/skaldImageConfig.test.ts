@@ -56,6 +56,15 @@ describe("buildSkaldImageConfig", () => {
 		});
 	});
 
+	it("keep_gps drops the EXIF block but asks to keep the position; the others send no strip_gps", () => {
+		const keep = buildSkaldImageConfig(state({ metadata: "keep_gps" }));
+		expect(keep.exif_strip).toBe(true);
+		expect(keep.strip_gps).toBe(false);
+		expect("strip_gps" in buildSkaldImageConfig(state())).toBe(false);
+		expect(buildSkaldImageConfig(state({ metadata: "preserve_geo" })).exif_strip).toBe(false);
+		expect(readSkaldImageState({ metadata: "keep_gps" }).metadata).toBe("keep_gps");
+	});
+
 	it("emits the keys in the reference order", () => {
 		// JSON.stringify follows insertion order, so this is what the enclave sees.
 		expect(Object.keys(buildSkaldImageConfig(state()))).toEqual([

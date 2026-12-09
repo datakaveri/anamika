@@ -2,7 +2,7 @@ import { jwtVerify, importJWK } from 'jose';
 import axios from 'axios';
 import { issuer } from '@/environments/environments';
 import { decodeBase64Url } from '@/utils/jwtUtils';
-import { validateAttestationPolicy } from './AttestationPolicyValidator';
+import { validateAttestationPolicy, type PolicyResult } from './AttestationPolicyValidator';
 
 export interface VerificationResult {
 	verified: boolean;
@@ -18,7 +18,17 @@ export interface VerificationResult {
 	codeIdentityVerified: boolean;
 }
 
-export const verifyJwtWithMAA = async (jwtToken: string): Promise<VerificationResult> => {
+/**
+ * `issuerUrl` is a pinned issuer chosen by the caller's build configuration, never read from the
+ * token. It defaults to the fleet's issuer; the AO path passes the issuer its own VM attests
+ * against (ANAMIKA_AO_MAA_ISSUER), because a shared MAA endpoint only signs for its own region.
+ */
+export const verifyJwtWithMAA = async (
+	jwtToken: string,
+	issuerUrl: string = issuer.url,
+	// The fleet's policy by default; the AO passes its own (src/anamika/ao/aoPolicy.ts).
+	policyCheck: (claims: any) => Promise<PolicyResult> | PolicyResult = validateAttestationPolicy,
+): Promise<VerificationResult> => {
 	const parts = jwtToken.split('.');
 	if (parts.length !== 3) {
 		throw new Error('Invalid JWT format');
@@ -49,7 +59,7 @@ export const verifyJwtWithMAA = async (jwtToken: string): Promise<VerificationRe
 	let jwks: any = null;
 
 	const jwksFromDiscovery = async (): Promise<any> => {
-		const discovery = await axios.get(`${issuer.url}/.well-known/openid-configuration`);
+		const discovery = await axios.get(`${issuerUrl}/.well-known/openid-configuration`);
 		const jwksUri: string | undefined = discovery.data?.jwks_uri;
 		if (!jwksUri) {
 			throw new Error('Discovery document has no jwks_uri');
@@ -57,7 +67,7 @@ export const verifyJwtWithMAA = async (jwtToken: string): Promise<VerificationRe
 		// The discovery document is served by the pinned issuer, but pin the key
 		// location too: a jwks_uri pointing somewhere else would reintroduce the
 		// exact indirection removing `jku` was meant to close.
-		if (new URL(jwksUri).origin !== new URL(issuer.url).origin) {
+		if (new URL(jwksUri).origin !== new URL(issuerUrl).origin) {
 			throw new Error(`Discovery document points jwks_uri off-issuer: ${jwksUri}`);
 		}
 		return (await axios.get(jwksUri)).data;
@@ -69,10 +79,10 @@ export const verifyJwtWithMAA = async (jwtToken: string): Promise<VerificationRe
 		// Azure Attestation serves its key set at /certs. Going straight there
 		// covers a discovery document that is unavailable or malformed.
 		try {
-			jwks = (await axios.get(`${issuer.url}/certs`)).data;
+			jwks = (await axios.get(`${issuerUrl}/certs`)).data;
 		} catch (certsError: any) {
 			throw new Error(
-				`Failed to fetch the attestation signing keys from ${issuer.url}. ` +
+				`Failed to fetch the attestation signing keys from ${issuerUrl}. ` +
 					`Discovery: ${discoveryError?.message || 'failed'}. ` +
 					`Direct /certs: ${certsError?.message || 'failed'}.`
 			);
@@ -97,7 +107,7 @@ export const verifyJwtWithMAA = async (jwtToken: string): Promise<VerificationRe
 	let payload: any;
 	try {
 		const verifyResult = await jwtVerify(jwtToken, publicKey, {
-			issuer: issuer.url,
+			issuer: issuerUrl,
 		});
 		payload = verifyResult.payload;
 	} catch (verifyError: any) {
@@ -115,7 +125,7 @@ export const verifyJwtWithMAA = async (jwtToken: string): Promise<VerificationRe
 	// mismatch as a signature problem. A policy failure means the signature was
 	// fine and the code running inside the enclave is not what we expect — the
 	// operator needs to see that distinction.
-	const policy = await validateAttestationPolicy(payload);
+	const policy = await policyCheck(payload);
 
 	const claims: Record<string, any> = {};
 	Object.keys(payload).forEach((key) => {

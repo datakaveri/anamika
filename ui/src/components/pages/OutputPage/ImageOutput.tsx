@@ -15,6 +15,7 @@ import type { RootState } from "@/store/store";
 import { formatFileSize } from "@/utils/fileUtils";
 import ImageCompare from "@/components/ReusableComponents/ImageCompare/ImageCompare";
 import { localFileRef } from "@/store/localDataset/localFileRef";
+import { AO_OUTPUT_URL, useAoOutput } from "@/anamika/wizard/aoOutputContext";
 import { useDecryptedOutput } from "@/components/ReusableComponents/OutputDecrypt/useDecryptedOutput";
 
 /**
@@ -56,7 +57,9 @@ const ImageOutput = () => {
 	const jobOutputUrl = useSelector((state: RootState) => state.jobs.outputUrl);
 
 	const payload = getImagePayload(output);
-	const outputUrl = payload?.outputBlobUrl || getDirectOutputUrl(output) || jobOutputUrl || undefined;
+	// A confidential-compute run has no middleware output URL; its loader is in context.
+	const aoOutput = useAoOutput();
+	const outputUrl = aoOutput ? AO_OUTPUT_URL : payload?.outputBlobUrl || getDirectOutputUrl(output) || jobOutputUrl || undefined;
 
 	// The enclave encrypts the redacted image to a key only this browser holds, so
 	// it can be shown here instead of handed over as an opaque .enc.

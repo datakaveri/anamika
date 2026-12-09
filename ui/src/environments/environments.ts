@@ -340,6 +340,14 @@ export const issuer = {
 }
 
 /**
+ * The MAA issuer the AO's own VM attests against. A shared MAA endpoint signs only for its own
+ * region, so an AO outside East US 2 needs its regional issuer (e.g. the Central India dev AO:
+ * https://sharedcin.cin.attest.azure.net). Pinned at build time (VITE_ANAMIKA_AO_MAA_ISSUER),
+ * never taken from the token. Defaults to the fleet issuer.
+ */
+export const ANAMIKA_AO_MAA_ISSUER: string = (import.meta.env.VITE_ANAMIKA_AO_MAA_ISSUER || issuer.url).replace(/\/+$/, "");
+
+/**
  * Where "Report an issue" sends.
  *
  * The middleware's feedback endpoint exists but has no mail transport yet, so a
@@ -416,3 +424,29 @@ export const fhir_free_text = {
 export const dicom_shared_ner = {
 	enabled: import.meta.env.VITE_DICOM_SHARED_NER === "true",
 };
+
+/**
+ * Anamika confidential-compute path (keys-only design), see src/anamika/.
+ *
+ * Both are unset in a normal build, which hides the new path entirely: no
+ * route, no menu entry, no toggle, and every application keeps using the
+ * middleware flow exactly as before.
+ *
+ *   VITE_ANAMIKA_AO_URL   base URL of the Orchestrator (AO). Unset = path off.
+ *   VITE_ANAMIKA_APPS     comma-separated applications that use the AO path
+ *                         (kanon,dp,skald_dicom,skald_image,fhir_bundle,
+ *                         nested_json,ocr). Unset/empty = none, so setting the
+ *                         URL alone changes nothing about the existing flow.
+ */
+export const ANAMIKA_AO_URL: string = (import.meta.env.VITE_ANAMIKA_AO_URL || "").replace(/\/+$/, "");
+/** The AO VM's Azure VM id (x-ms-azurevm-vmid). The browser accepts only that VM's attestation; see anamika/ao/aoPolicy.ts. */
+export const ANAMIKA_AO_VM_ID: string = import.meta.env.VITE_ANAMIKA_AO_VM_ID || "";
+/**
+ * Free-text NER on the AO path. Off by default: until it works there (2026-12), a wizard run whose config
+ * needs NER keeps today's middleware path, which runs it in the NER TEE. "true" sends it to the AO.
+ */
+export const ANAMIKA_NER: boolean = import.meta.env.VITE_ANAMIKA_NER === "true";
+export const ANAMIKA_APPS: string[] = (import.meta.env.VITE_ANAMIKA_APPS || "")
+	.split(",")
+	.map((s: string) => s.trim())
+	.filter(Boolean);
