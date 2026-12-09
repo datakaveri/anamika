@@ -1,0 +1,35 @@
+*.pyc
+*__pycache__/
+
+# Local config with real secrets — never commit. See DPconfig.example.json for the shape.
+DPconfig.json
+
+# Fleet topology: Azure resource IDs and internal addresses. See fleet.example.json.
+fleet.json
+
+# Local job store / spool when running outside the deployment paths.
+*.db
+*.db-wal
+*.db-shm
+var/
+
+# This middleware's TEE identity: the sealed KEK, the encrypted private key, the
+# PCR snapshot and the cached MAA token. Machine-specific by construction — the
+# sealed blobs only unseal on the vTPM that made them — and never portable.
+keys/
+
+# Attestation client build output. The sources are committed; the binary is not,
+# because it is per-machine and rebuilt by guest_attestation/setup.sh.
+guest_attestation/build/
+guest_attestation/AttestationClient
+
+# Local virtualenv.
+.venv/
+venv/
+
+# Local working docs / notes — kept out of the repo, still visible in the editor.
+Direct-upload.md
+backend-changes-direct-upload.md
+deploy_azure.md
+deploy_aws.md
+context

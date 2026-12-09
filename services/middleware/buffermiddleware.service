@@ -1,0 +1,64 @@
+[Unit]
+Description=p3dx buffer middleware (confidential VM: job scheduler + ciphertext buffer)
+After=network-online.target var-lib-p3dx-spool.mount
+Wants=network-online.target
+
+[Service]
+User=azureuser
+WorkingDirectory=/home/azureuser/p3dx-buffer-middleware
+
+Environment=JOB_DB_PATH=/var/lib/p3dx/spool/jobs.db
+Environment=JOB_SPOOL_ROOT=/var/lib/p3dx/spool/jobs
+# The shared secret authenticating POST /internal/jobs/<id>/callback, which
+# sets a job's output_url — so anyone holding it can complete an arbitrary job
+# with an address of their choosing. It lived inline here, in git, which made
+# repo read access sufficient to do that; it has since been rotated and the
+# committed value is dead.
+#
+# Now loaded from a root-owned 0600 file, the same way every enclave in the
+# fleet already loads it. Deliberately NOT prefixed with '-': if the file is
+# missing the service must refuse to start, because the alternative is a
+# middleware that runs happily and rejects every completion callback, and the
+# whole fleet's jobs hang until the stall timer reaps them one hour later.
+EnvironmentFile=/etc/p3dx/callback.conf
+
+# Signature verification is off until the Keycloak realm is identified. Until
+# then job ownership separates users but does not authenticate them.
+Environment=JWT_VERIFY=0
+
+Environment=AZURE_COMPUTE_DRY_RUN=0
+Environment=SCHED_IDLE_DEALLOCATE_SECONDS=300
+
+# The privacy/LLM service (AnonAgent). Its defaults in routes/privacy.py are a
+# docker-bridge address (172.19.0.6) that only resolved inside the network the
+# OLD middleware shared with it, plus a public fallback that no longer points at
+# the machine. Neither is reachable from this VM, so /privacy/scan failed here
+# from the day it was built.
+#
+# AnonAgent lives in japaneast on 172.16.0.4; this VM is in centralindia on
+# 10.30.0.0/16, and the two VNets are not peered — so the public address is the
+# only route today, and it is the primary rather than the fallback to avoid
+# paying a doomed connection attempt on every request. The private address is
+# kept as the fallback so peering the VNets later is a one-line swap.
+Environment=LLM_SERVICE_URL=http://20.222.17.238:5000
+Environment=LLM_SERVICE_URL_FALLBACK=http://172.16.0.4:5000
+
+# This host is a confidential VM, so the middleware measures its own code into
+# PCR15 and unseals its keypair at startup. Set to 0 only for a non-TEE
+# development host, where /attestation will then return 503 — which is correct,
+# because such a host genuinely cannot prove what it is.
+Environment=MIDDLEWARE_TEE=1
+Environment=KEY_SEALING=on
+
+# One worker: the scheduler thread must be a singleton or two of them race for
+# the same idle TEE. See jobs/scheduler.py. The attestation token cache is a
+# file precisely so this stays true if the count ever changes.
+ExecStart=/home/azureuser/p3dx-buffer-middleware/.venv/bin/gunicorn \
+    --workers 1 --threads 8 --timeout 300 \
+    --access-logfile - --error-logfile - \
+    -b 0.0.0.0:4000 enclave-manager:app
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

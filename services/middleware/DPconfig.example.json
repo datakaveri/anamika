@@ -1,0 +1,30 @@
+{
+  "apd_url": "https://authvertx.iudx.io/auth/v1/token",
+  "clientId": "<your-iudx-client-id>",
+  "clientSecret": "<your-iudx-client-secret>",
+  "Content-Type": "application/json",
+  "itemId": "<resource-item-id>",
+  "itemType": "resource",
+  "role": "consumer",
+  "enclaveManagerAddress": "http://0.0.0.0:5000",
+  "maa_url": "https://sharedeus2.eus2.attest.azure.net/attest/SgxEnclave",
+  "fake_maa_url": "https://10.255.255.254",
+  "remote_enclave_manager": {
+    "base_url": "https://core.tee.iudx.org.in"
+  },
+  "compose_urls": {
+    "dp": "https://raw.githubusercontent.com/datakaveri/Docker-Compose/main/differential-privacy/docker-compose.yml",
+    "skald": "https://raw.githubusercontent.com/datakaveri/Docker-Compose/main/skald/docker-compose.yml",
+    "skald_dicom": "https://raw.githubusercontent.com/datakaveri/Docker-Compose/main/skald-dicom/docker-compose.yml",
+    "skald_image": "https://raw.githubusercontent.com/datakaveri/Docker-Compose/main/skald-image/docker-compose.yml"
+  },
+  "azure_keyvault": {
+    "secret_url": "https://<vault-name>.vault.azure.net/secrets/<secret-name>/<version>",
+    "api_version": "7.0"
+  },
+  "azure_imds": {
+    "token_url": "http://169.254.169.254/metadata/identity/oauth2/token",
+    "api_version": "2018-02-01",
+    "resource": "https://vault.azure.net"
+  }
+}

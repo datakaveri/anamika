@@ -1,0 +1,20 @@
+# The upstream repo shipped no requirements file — dependencies lived only in
+# the venv on the deployment VM. Pinning them here so the fleet's middleware is
+# reproducible rather than archaeological.
+Flask>=3.0,<4.0
+Flask-Cors>=4.0
+requests>=2.31.0
+gunicorn>=22.0.0
+
+# Only imported when JWT_VERIFY=1. Installed unconditionally so turning
+# verification on is an env change and not also a deploy.
+PyJWT[crypto]>=2.8.0
+
+# Attestation verification: RSA signature checks against MAA's JWKS, and
+# parsing the SPKI the enclave publishes inside its token.
+cryptography>=42.0
+
+# RA-TLS channel binding. Python's stdlib ssl only exposes `tls-unique`, which
+# TLS 1.3 removed; the RFC 9266 `tls-exporter` binding needs OpenSSL's
+# export_keying_material, which pyOpenSSL surfaces and ssl does not.
+pyOpenSSL>=24.0
