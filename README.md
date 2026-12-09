@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/anamika-logo-dark.png">
+    <img src="docs/assets/anamika-logo.png" alt="Anamika" width="220">
+  </picture>
+</p>
+
 # Anamika
 
 Monorepo of the live anonymisation platform (anamika.iudx.org.in, spider.p3dx.iudx.org.in).
