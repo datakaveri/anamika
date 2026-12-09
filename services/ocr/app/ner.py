@@ -85,9 +85,8 @@ EXTRA_RULES = [
 # "पता" counts only with a colon or dash after it: alone it also means "know" ("पता चला" = came to know).
 # "निवासी हूँ" ("I am a resident [of the place named before]") ends the address: what follows is the next
 # sentence; the retest of 980_55 masked "हूँ और मेरे पति ... 08 December 2025" without this check.
-# The address starts on a non-space character, so backtracking over the spaces cannot skip that check.
 ADDRESS_RE = re.compile(r"(?:निवासी|पता(?=\s*[:\-–—])|\b(?:address|addr|r/o|resident\s+of|residing\s+at))\.?\s*[:\-–—]?\s*"
-                        r"(?!(?:हूँ|हूं|है|हैं|हो|थे|थी|था|हुँ)(?:\s|[,।]|$))(?P<v>\S[^\n।]{2,79})", re.I)
+                        r"(?!(?:हूँ|हूं|है|हैं|हो|थे|थी|था|हुँ)(?:\s|[,।]|$))(?P<v>\S[^\n।]{2,79})", re.I)  # starts on a non-space, so the check above cannot be skipped
 ADDRESS_WORD = re.compile(r"\d|मकान|गांव|गाँव|ग्राम|वार्ड|गली|सेक्टर|कॉलोनी|कालोनी|नगर|मोहल्ला|रोड|तहसील|जिला|"
                           r"\b(?:house|h\.?\s?no|village|vill|vpo|ward|gali|street|sector|colony|nagar|road|tehsil|distt?)\b", re.I)
 # 12 digits, unbroken or as 4-4-4 groups. Between groups: 1-3 spaces, no-break spaces or hyphens, in
