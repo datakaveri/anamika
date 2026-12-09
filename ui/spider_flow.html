@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>How SPIDEr Keeps Your Data Private</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+/* Layout: one readable column. Four steps down a connected rail; each step says who can read your data at that moment. */
+:root{
+  --bg:#f5f7f9; --surface:#ffffff; --ink:#17212c; --muted:#5b6877; --line:#dce2e9;
+  --locked:#2c55c9; --locked-soft:#e7edfb;   /* data is scrambled */
+  --open:#a85f00;   --open-soft:#fbf0e0;     /* data is readable */
+  --display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --body:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f141a; --surface:#161d25; --ink:#e5eaef; --muted:#97a4b2; --line:#26313d;
+    --locked:#86a6ff; --locked-soft:#1a2440; --open:#f0b04a; --open-soft:#33260f;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f141a; --surface:#161d25; --ink:#e5eaef; --muted:#97a4b2; --line:#26313d;
+  --locked:#86a6ff; --locked-soft:#1a2440; --open:#f0b04a; --open-soft:#33260f;
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box;}
+html{-webkit-text-size-adjust:100%;}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:1.0625rem;line-height:1.6;-webkit-font-smoothing:antialiased;}
+.wrap{max-width:46rem;margin:0 auto;padding-inline:1.25rem;padding-block:3.5rem 4rem;display:grid;gap:3.5rem;}
+h1,h2,h3{font-family:var(--display);line-height:1.15;text-wrap:balance;margin:0;}
+h1{font-size:clamp(2rem,6vw,2.9rem);letter-spacing:-.02em;}
+h2{font-size:1.5rem;letter-spacing:-.01em;}
+h3{font-size:1.2rem;}
+p{margin:0;}
+.muted{color:var(--muted);}
+
+/* Header */
+header{display:grid;gap:1rem;}
+.kicker{font-size:.8rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--locked);}
+.lede{font-size:1.2rem;max-width:38rem;}
+
+/* Legend */
+.legend{display:flex;flex-wrap:wrap;gap:.6rem 1.25rem;font-size:.95rem;color:var(--muted);}
+.legend span{display:inline-flex;align-items:center;gap:.45rem;}
+
+/* Readability chip */
+.chip{display:inline-flex;align-items:center;gap:.4rem;padding:.2rem .65rem;border-radius:999px;font-size:.88rem;font-weight:700;width:fit-content;}
+.chip svg{width:15px;height:15px;flex:none;}
+.chip.locked{background:var(--locked-soft);color:var(--locked);}
+.chip.open{background:var(--open-soft);color:var(--open);}
+
+/* Steps */
+.steps{list-style:none;margin:0;padding:0;display:grid;}
+.step{display:grid;grid-template-columns:3rem minmax(0,1fr);column-gap:1.1rem;}
+.rail{display:flex;flex-direction:column;align-items:center;}
+.node{width:3rem;height:3rem;border-radius:50%;display:grid;place-items:center;background:var(--surface);border:2px solid var(--line);color:var(--ink);flex:none;}
+.node svg{width:22px;height:22px;}
+.step:not(:last-child) .rail::after{content:"";flex:1;width:2px;background:var(--line);margin-block:.35rem;}
+.step-body{display:grid;gap:.5rem;padding-bottom:2.25rem;min-width:0;}
+.step:last-child .step-body{padding-bottom:0;}
+.step-num{font-size:.8rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);}
+.step h3{margin-top:-.15rem;}
+
+/* Who can see */
+.who{display:grid;gap:1rem;}
+.who table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;}
+.who td{padding:.8rem 1rem;border-top:1px solid var(--line);vertical-align:top;}
+.who tr:first-child td{border-top:none;}
+.who td:first-child{font-weight:700;width:45%;}
+.yes{color:var(--open);font-weight:700;}
+.no{color:var(--locked);font-weight:700;}
+
+/* Questions */
+.faq{display:grid;gap:.75rem;}
+.faq h2{margin-bottom:.25rem;}
+details{background:var(--surface);border:1px solid var(--line);border-radius:12px;}
+summary{cursor:pointer;padding:.9rem 1.1rem;font-weight:700;list-style:none;display:flex;justify-content:space-between;gap:1rem;}
+summary::-webkit-details-marker{display:none;}
+summary::after{content:"+";font-family:var(--display);font-size:1.3rem;line-height:1;color:var(--muted);}
+details[open] summary::after{content:"–";}
+summary:focus-visible{outline:2px solid var(--locked);outline-offset:2px;border-radius:12px;}
+.answer{padding:0 1.1rem 1.1rem;display:grid;gap:.75rem;}
+.answer ol{margin:0;padding-left:1.3rem;display:grid;gap:.6rem;}
+.answer code{font-size:.9em;}
+.tech{border-style:dashed;}
+
+footer{font-size:.9rem;color:var(--muted);border-top:1px solid var(--line);padding-top:1.25rem;}
+
+@media (max-width:480px){
+  .wrap{padding-block:2.25rem 3rem;gap:2.75rem;}
+  .step{grid-template-columns:2.5rem minmax(0,1fr);column-gap:.85rem;}
+  .node{width:2.5rem;height:2.5rem;}
+  .who td:first-child{width:auto;}
+}
+</style>
+</head>
+<body>
+<!-- Shared icons -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-unlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/><path d="M12 14v3"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M8 14h3M8 17h6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></symbol>
+</svg>
+
+<main class="wrap">
+  <header>
+    <div class="kicker">Confidential anonymisation</div>
+    <h1>How SPIDEr keeps your data private</h1>
+    <p class="lede">Your file is encrypted on your own computer, anonymised inside a sealed machine that nobody can look into, and comes back encrypted so that only you can open it.</p>
+    <div class="legend" aria-label="Key">
+      <span><span class="chip open"><svg aria-hidden="true"><use href="#i-unlock"/></svg>Readable</span> your data can be read here</span>
+      <span><span class="chip locked"><svg aria-hidden="true"><use href="#i-lock"/></svg>Encrypted</span> scrambled, useless to anyone without the key</span>
+    </div>
+  </header>
+
+  <section aria-labelledby="steps-h">
+    <h2 id="steps-h" class="muted" style="font-size:1rem;font-family:var(--body);margin-bottom:1.5rem;font-weight:700;">What happens to your file</h2>
+    <ol class="steps">
+      <li class="step">
+        <div class="rail"><div class="node"><svg aria-hidden="true"><use href="#i-check"/></svg></div></div>
+        <div class="step-body">
+          <div class="step-num">Step 1</div>
+          <h3>Your browser checks the secure environment</h3>
+          <p>A <strong>secure environment</strong> is a sealed computer that nobody can look into. Before sending anything, your browser asks it for proof that it is genuine and hasn't been tampered with. That proof is called an <strong>attestation report</strong> (see “What is an attestation report?” below). When it checks out, you'll see <em>“Secure environment verified”</em>.</p>
+          <span class="chip open"><svg aria-hidden="true"><use href="#i-unlock"/></svg>Readable by you only, on your computer</span>
+        </div>
+      </li>
+      <li class="step">
+        <div class="rail"><div class="node"><svg aria-hidden="true"><use href="#i-send"/></svg></div></div>
+        <div class="step-body">
+          <div class="step-num">Step 2</div>
+          <h3>Your file is encrypted, then sent</h3>
+          <p>Your browser encrypts the file before it leaves your computer, turning it into scrambled data. Only the secure environment you just checked has the key to decrypt it. While it travels and waits its turn, it is unreadable to everyone, including the people who run SPIDEr.</p>
+          <span class="chip locked"><svg aria-hidden="true"><use href="#i-lock"/></svg>Readable by no one</span>
+        </div>
+      </li>
+      <li class="step">
+        <div class="rail"><div class="node"><svg aria-hidden="true"><use href="#i-box"/></svg></div></div>
+        <div class="step-body">
+          <div class="step-num">Step 3</div>
+          <h3>It is anonymised inside the secure environment</h3>
+          <p>Your file is decrypted only inside the sealed machine. Personal details are removed or masked there. Our staff can't see in, and neither can the cloud company that owns the hardware. The readable original never leaves it.</p>
+          <span class="chip open"><svg aria-hidden="true"><use href="#i-unlock"/></svg>Readable only inside the sealed machine</span>
+        </div>
+      </li>
+      <li class="step">
+        <div class="rail"><div class="node"><svg aria-hidden="true"><use href="#i-down"/></svg></div></div>
+        <div class="step-body">
+          <div class="step-num">Step 4</div>
+          <h3>You download the result, and the machine is wiped</h3>
+          <p>The anonymised result is encrypted again so that only your browser can decrypt it. You download it and it opens on your computer. The secure environment is then shut down and wiped clean, along with the keys and your data.</p>
+          <span class="chip open"><svg aria-hidden="true"><use href="#i-unlock"/></svg>Readable by you only, on your computer</span>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <section class="who" aria-labelledby="who-h">
+    <h2 id="who-h">Who can see your original data?</h2>
+    <table>
+      <tbody>
+        <tr><td>You</td><td><span class="yes">Yes</span>, on your own computer</td></tr>
+        <tr><td>People who run SPIDEr</td><td><span class="no">No</span></td></tr>
+        <tr><td>The cloud provider hosting the machines</td><td><span class="no">No</span></td></tr>
+        <tr><td>Someone who intercepts the upload</td><td><span class="no">No</span>, they only get scrambled data</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="faq" aria-labelledby="faq-h">
+    <h2 id="faq-h">Common questions</h2>
+    <details>
+      <summary>Do I need to install anything or manage keys?</summary>
+      <div class="answer"><p>No. Your browser encrypts and decrypts your data for you. There are no passwords or key files to keep.</p></div>
+    </details>
+    <details>
+      <summary>What is an attestation report?</summary>
+      <div class="answer">
+        <p>It is a signed certificate that the secure environment shows your browser to prove what it is, a bit like an ID card that can't be forged. It states:</p>
+        <ol>
+          <li>which sealed hardware it is running on, and that its memory is encrypted, so the people running the hardware can't read it;</li>
+          <li>who signed the report: an independent checking service (Microsoft Azure Attestation), whose signature your browser can verify;</li>
+          <li>when it was made and when it expires. A fresh report is made each time, so an old one can't be copied and reused.</li>
+        </ol>
+        <p>Your browser checks all of this automatically. If anything doesn't match, nothing is sent. You don't need to read the report yourself, but SPIDEr shows it on the verification screen if you want to look.</p>
+      </div>
+    </details>
+    <details>
+      <summary>What if the check in step 1 fails?</summary>
+      <div class="answer"><p>Nothing is sent. SPIDEr will not let you upload until a secure environment passes the check.</p></div>
+    </details>
+    <details>
+      <summary>What does “anonymised” mean?</summary>
+      <div class="answer"><p>The data is changed so that the people in it can't be picked out. Depending on what you choose, SPIDEr groups similar records together, adds small, measured amounts of noise to statistics, or removes names and faces from records, images and scans.</p></div>
+    </details>
+    <details class="tech">
+      <summary>Technical details</summary>
+      <div class="answer">
+        <p class="muted">The full chain, for readers who want the specifics. “Secure environment” here means a hardware enclave running on a confidential VM.</p>
+        <ol>
+          <li><strong>Attestation.</strong> The middleware enclave sends a signed attestation report. The browser verifies it before any data moves.</li>
+          <li><strong>Client-side encryption.</strong> The browser encrypts the dataset and wraps the data key to the verified enclave's public key. The raw key never leaves the browser.</li>
+          <li><strong>Encrypted buffer.</strong> The middleware stores only ciphertext. It can unwrap the key only inside its own enclave memory.</li>
+          <li><strong>Scheduling.</strong> A scheduler assigns the job to a processing enclave from a fleet of confidential VMs, which are started when jobs are waiting.</li>
+          <li><strong>Enclave-to-enclave handoff.</strong> The middleware attests the processing enclave over a secure channel, then re-wraps the key to that enclave alone.</li>
+          <li><strong>Processing.</strong> Data is decrypted only in confidential memory and anonymised there: k-anonymity, differential privacy, or de-identification.</li>
+          <li><strong>Return.</strong> The output is encrypted to a key held only by the user's browser, then downloaded and decrypted locally.</li>
+          <li><strong>Teardown.</strong> The processing enclave is torn down. One-time keys, decrypted data and temporary buffers are erased.</li>
+        </ol>
+      </div>
+    </details>
+  </section>
+
+  <footer>SPIDEr · confidential anonymisation</footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,130 @@
+.file-selector {
+	&__container {
+		margin-bottom: 24px;
+	}
+
+	&__label {
+		margin-bottom: 8px;
+		font-weight: 500;
+	}
+
+	&__required-mark {
+		margin-left: 4px;
+	}
+
+	&__description {
+		margin-bottom: 16px;
+	}
+
+	&__drop-zone {
+		padding: 24px;
+		border: 2px dashed;
+		border-color: rgba(0, 0, 0, 0.23);
+		background-color: #fff;
+		text-align: center;
+		cursor: pointer;
+		transition: all 0.3s ease;
+
+		&--dragging {
+			border-color: #1976d2;
+			background-color: rgba(0, 0, 0, 0.04);
+		}
+
+		&--selected {
+			border-color: #2e7d32;
+			background-color: rgba(46, 125, 50, 0.08);
+		}
+
+		&:hover {
+			border-color: #1976d2;
+			background-color: rgba(0, 0, 0, 0.04);
+
+			&.file-selector__drop-zone--selected {
+				border-color: #2e7d32;
+				background-color: rgba(46, 125, 50, 0.08);
+			}
+		}
+	}
+
+	&__file-input {
+		display: none;
+	}
+
+	&__file-info {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 16px;
+	}
+
+	&__file-name {
+		font-weight: 500;
+	}
+
+	&__delete-button {
+		margin-left: 8px;
+	}
+
+	&__upload-area {
+		cursor: pointer;
+	}
+
+	&__upload-icon {
+		font-size: 48px;
+		color: rgba(0, 0, 0, 0.6);
+		margin-bottom: 8px;
+	}
+
+	&__upload-text {
+		margin-bottom: 8px;
+	}
+
+	&__error-alert {
+		margin-top: 16px;
+	}
+
+	&__select-button {
+		border-radius: 999px !important;
+		text-transform: none !important;
+		font-family: "Epilogue", "DM Sans", "Segoe UI", sans-serif !important;
+		font-weight: 600 !important;
+		padding: 0.62rem 1.4rem !important;
+	}
+}
+
+/* ── Dark theme ──────────────────────────────────────────────────────────────
+   A solid-white drop zone is the single brightest thing on the page in dark
+   mode, and its rgba(0,0,0,*) hover/dragging tints go the wrong way on it. */
+
+[data-theme="dark"] {
+	.file-selector {
+		&__drop-zone {
+			border-color: var(--fog);
+			background-color: rgba(255, 255, 255, 0.03);
+
+			&--dragging {
+				border-color: var(--teal);
+				background-color: rgba(45, 212, 167, 0.08);
+			}
+
+			&--selected {
+				border-color: var(--teal);
+				background-color: rgba(45, 212, 167, 0.1);
+			}
+
+			&:hover {
+				border-color: var(--teal);
+				background-color: rgba(255, 255, 255, 0.06);
+
+				&.file-selector__drop-zone--selected {
+					border-color: var(--teal);
+					background-color: rgba(45, 212, 167, 0.1);
+				}
+			}
+		}
+
+		&__upload-icon {
+			color: var(--mist);
+		}
+	}
+}

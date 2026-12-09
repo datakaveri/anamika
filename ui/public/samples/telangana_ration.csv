@@ -1,0 +1,101 @@
+fsc_no,member_id,member_name,gender,mobile,fsc_type,caste,dob,age,hof,member_type,uid,address,district,mandal,fsc_shop_no
+4575465404,10000001,Rajesh Reddy,Male,9181479857,AFSC,General,1999-12-07,26,Rajesh Reddy,HOF,363920973905,"H.No 3-11, Ramareddy Village, Ramareddy Mandal",Kamareddy,Ramareddy,14002
+4575465404,10000002,Radha Verma,Female,6043321819,AFSC,General,1997-05-02,28,Rajesh Reddy,Member,298930109333,"H.No 3-11, Ramareddy Village, Ramareddy Mandal",Kamareddy,Ramareddy,14002
+4575465404,10000003,Sujatha Singh,Female,9001338908,AFSC,General,2002-03-07,23,Rajesh Reddy,Member,707151774070,"H.No 3-11, Ramareddy Village, Ramareddy Mandal",Kamareddy,Ramareddy,14002
+5408045913,10000004,Krishna Tiwari,Male,9933365820,AFSC,General,1972-07-27,53,Krishna Tiwari,HOF,929835001692,"H.No 180-34, Armur Village, Armur Mandal",Nizamabad,Armur,6066
+5408045913,10000005,Radha Varma,Female,7863794026,AFSC,General,1971-01-05,54,Krishna Tiwari,Member,696918803631,"H.No 180-34, Armur Village, Armur Mandal",Nizamabad,Armur,6066
+5408045913,10000006,Savitha Gupta,Female,8423511615,AFSC,General,1979-07-18,46,Krishna Tiwari,Member,342226310522,"H.No 180-34, Armur Village, Armur Mandal",Nizamabad,Armur,6066
+8546674771,10000007,Venkat Reddy,Male,9656460609,AFSC,OBC,1961-03-17,64,Venkat Reddy,HOF,237844273220,"H.No 173-15, Ramagundam Village, Ramagundam Mandal",Peddapalli,Ramagundam,16225
+8546674771,10000008,Savitha Yadav,Female,8940781618,AFSC,OBC,2015-11-11,10,Venkat Reddy,Member,360803526357,"H.No 173-15, Ramagundam Village, Ramagundam Mandal",Peddapalli,Ramagundam,16225
+8546674771,10000009,Chandra Prasad,Male,8959310341,AFSC,OBC,2002-10-07,23,Venkat Reddy,Member,546050576055,"H.No 173-15, Ramagundam Village, Ramagundam Mandal",Peddapalli,Ramagundam,16225
+8546674771,10000010,Suresh Varma,Male,7164752553,AFSC,OBC,2015-08-01,10,Venkat Reddy,Member,826267847300,"H.No 173-15, Ramagundam Village, Ramagundam Mandal",Peddapalli,Ramagundam,16225
+8546674771,10000011,Rani Patel,Female,8192832764,AFSC,OBC,2010-11-12,15,Venkat Reddy,Member,973932188322,"H.No 173-15, Ramagundam Village, Ramagundam Mandal",Peddapalli,Ramagundam,16225
+8546674771,10000012,Lalitha Patel,Female,7503056413,AFSC,OBC,1964-06-13,61,Venkat Reddy,Member,483410047550,"H.No 173-15, Ramagundam Village, Ramagundam Mandal",Peddapalli,Ramagundam,16225
+4474453555,10000013,Arjun Singh,Male,9582803124,AFSC,General,1961-07-03,64,Arjun Singh,HOF,601301108156,"H.No 195-44, Ramayampet Village, Ramayampet Mandal",Medak,Ramayampet,12137
+4474453555,10000014,Sarita Gupta,Female,8376724238,AFSC,General,1961-01-23,64,Arjun Singh,Member,538332002796,"H.No 195-44, Ramayampet Village, Ramayampet Mandal",Medak,Ramayampet,12137
+4474453555,10000015,Anitha Venkataramaiah,Female,8969653287,AFSC,General,2021-08-09,4,Arjun Singh,Member,931076480564,"H.No 195-44, Ramayampet Village, Ramayampet Mandal",Medak,Ramayampet,12137
+4474453555,10000016,Ravi Krishnamurthy,Male,6012269166,AFSC,General,2004-05-03,21,Arjun Singh,Member,346265988433,"H.No 195-44, Ramayampet Village, Ramayampet Mandal",Medak,Ramayampet,12137
+4474453555,10000017,Vijay Patel,Male,9848018451,AFSC,General,2014-09-12,11,Arjun Singh,Member,361636242321,"H.No 195-44, Ramayampet Village, Ramayampet Mandal",Medak,Ramayampet,12137
+4474453555,10000018,Jyothi Chary,Female,8627048281,AFSC,General,1971-05-04,54,Arjun Singh,Member,553589436606,"H.No 195-44, Ramayampet Village, Ramayampet Mandal",Medak,Ramayampet,12137
+6021853471,10000019,Mahesh Yadav,Male,9500717814,FSC,OBC,1982-01-11,43,Mahesh Yadav,HOF,293389976611,"H.No 109-49, Golconda Village, Golconda Mandal",Hyderabad,Golconda,1071
+6021853471,10000020,Hari Kumar,Male,8893252880,FSC,OBC,2010-01-11,15,Mahesh Yadav,Member,743700215847,"H.No 109-49, Golconda Village, Golconda Mandal",Hyderabad,Golconda,1071
+6021853471,10000021,Savitha Raju,Female,8701543039,FSC,OBC,2014-03-20,11,Mahesh Yadav,Member,344684402920,"H.No 109-49, Golconda Village, Golconda Mandal",Hyderabad,Golconda,1071
+4140673399,10000022,Rekha Murthy,Female,9115638320,FSC,SC,1958-10-24,67,Rekha Murthy,HOF,585367267056,"H.No 180-2, Nagarkurnool Village, Nagarkurnool Mandal",Nagarkurnool,Nagarkurnool,19054
+4140673399,10000023,Vasantha Verma,Female,6171822782,FSC,SC,2013-03-16,12,Rekha Murthy,Member,970557420641,"H.No 180-2, Nagarkurnool Village, Nagarkurnool Mandal",Nagarkurnool,Nagarkurnool,19054
+4140673399,10000024,Venkat Padmaja,Male,8896383465,FSC,SC,1993-06-03,32,Rekha Murthy,Member,890201386204,"H.No 180-2, Nagarkurnool Village, Nagarkurnool Mandal",Nagarkurnool,Nagarkurnool,19054
+2711280930,10000025,Shankar Kumar,Male,9496712296,AFSC,OBC,1967-07-06,58,Shankar Kumar,HOF,242072869103,"H.No 7-38, Mellachervu Village, Mellachervu Mandal",Nalgonda-East,Mellachervu,13116
+2711280930,10000026,Usha Rao,Female,9871331509,AFSC,OBC,2024-08-23,1,Shankar Kumar,Member,740517396657,"H.No 7-38, Mellachervu Village, Mellachervu Mandal",Nalgonda-East,Mellachervu,13116
+2711280930,10000027,Saroja Nayak,Female,7930103105,AFSC,OBC,1991-05-14,34,Shankar Kumar,Member,232107693278,"H.No 7-38, Mellachervu Village, Mellachervu Mandal",Nalgonda-East,Mellachervu,13116
+2711280930,10000028,Aruna Shastri,Female,6834738299,AFSC,OBC,1999-04-13,26,Shankar Kumar,Member,519025922171,"H.No 7-38, Mellachervu Village, Mellachervu Mandal",Nalgonda-East,Mellachervu,13116
+2711280930,10000029,Ashok Gupta,Male,9376311656,AFSC,OBC,2019-05-11,6,Shankar Kumar,Member,944383721356,"H.No 7-38, Mellachervu Village, Mellachervu Mandal",Nalgonda-East,Mellachervu,13116
+2711280930,10000030,Santosh Patel,Male,9701065133,AFSC,OBC,2012-08-01,13,Shankar Kumar,Member,968062531779,"H.No 7-38, Mellachervu Village, Mellachervu Mandal",Nalgonda-East,Mellachervu,13116
+2711280930,10000031,Savitha Sharma,Female,7872624731,AFSC,OBC,1990-02-07,35,Shankar Kumar,Member,537203212160,"H.No 7-38, Mellachervu Village, Mellachervu Mandal",Nalgonda-East,Mellachervu,13116
+4620747488,10000032,Chandra Krishnamurthy,Male,9537817739,FSC,General,1987-09-09,38,Chandra Krishnamurthy,HOF,437667077398,"H.No 59-31, Ramareddy Village, Ramareddy Mandal",Kamareddy,Ramareddy,14262
+4620747488,10000033,Praveen Rao,Male,9810801326,FSC,General,2006-03-08,19,Chandra Krishnamurthy,Member,421776292268,"H.No 59-31, Ramareddy Village, Ramareddy Mandal",Kamareddy,Ramareddy,14262
+4620747488,10000034,Divya Singh,Female,9736026064,FSC,General,2007-04-26,18,Chandra Krishnamurthy,Member,937033795196,"H.No 59-31, Ramareddy Village, Ramareddy Mandal",Kamareddy,Ramareddy,14262
+4620747488,10000035,Krishna Raju,Male,9468723430,FSC,General,2005-12-15,20,Chandra Krishnamurthy,Member,557009942428,"H.No 59-31, Ramareddy Village, Ramareddy Mandal",Kamareddy,Ramareddy,14262
+7737215719,10000036,Balu Shastri,Male,9728809778,FSC,General,1969-09-17,56,Balu Shastri,HOF,731478869963,"H.No 96-21, Shamshabad Village, Shamshabad Mandal",Ranga Reddy,Shamshabad,2183
+7737215719,10000037,Ashok Goud,Male,6500978820,FSC,General,1938-09-04,87,Balu Shastri,Member,534445868958,"H.No 96-21, Shamshabad Village, Shamshabad Mandal",Ranga Reddy,Shamshabad,2183
+7737215719,10000038,Ashok Murthy,Male,6219136193,FSC,General,1938-11-26,87,Balu Shastri,Member,674861481925,"H.No 96-21, Shamshabad Village, Shamshabad Mandal",Ranga Reddy,Shamshabad,2183
+7737215719,10000039,Rani Tiwari,Female,6916998543,FSC,General,2002-10-15,23,Balu Shastri,Member,269014467659,"H.No 96-21, Shamshabad Village, Shamshabad Mandal",Ranga Reddy,Shamshabad,2183
+7737215719,10000040,Srikanth Patel,Male,8346247510,FSC,General,2014-04-04,11,Balu Shastri,Member,803988896290,"H.No 96-21, Shamshabad Village, Shamshabad Mandal",Ranga Reddy,Shamshabad,2183
+4708102559,10000041,Naresh Pillai,Male,9418350187,FSC,OBC,1988-05-05,37,Naresh Pillai,HOF,950746595057,"H.No 123-21, Banswada Village, Banswada Mandal",Nizamabad,Banswada,6092
+6112627529,10000042,Vijay Varma,Male,9357099766,AAY,General,1988-12-02,37,Vijay Varma,HOF,485840209582,"H.No 127-46, Yellandu Village, Yellandu Mandal",Khammam,Yellandu,5108
+6112627529,10000043,Mohan Goud,Male,9991183842,AAY,General,2011-07-15,14,Vijay Varma,Member,332908893835,"H.No 127-46, Yellandu Village, Yellandu Mandal",Khammam,Yellandu,5108
+6112627529,10000044,Sarita Raju,Female,8135427849,AAY,General,1966-10-26,59,Vijay Varma,Member,711019227799,"H.No 127-46, Yellandu Village, Yellandu Mandal",Khammam,Yellandu,5108
+6112627529,10000045,Anitha Shastri,Female,6841241182,AAY,General,1987-02-23,38,Vijay Varma,Member,333823938423,"H.No 127-46, Yellandu Village, Yellandu Mandal",Khammam,Yellandu,5108
+7050686137,10000046,Saroja Singh,Female,9302162030,AFSC,OBC,1960-12-25,65,Saroja Singh,HOF,719412773607,"H.No 192-12, Gudur Village, Gudur Mandal",Mahabubabad,Gudur,18133
+7050686137,10000047,Raju Srinivasan,Male,8493534874,AFSC,OBC,1964-08-12,61,Saroja Singh,Member,276706552586,"H.No 192-12, Gudur Village, Gudur Mandal",Mahabubabad,Gudur,18133
+7050686137,10000048,Srinivas Singh,Male,6164005242,AFSC,OBC,1994-01-10,31,Saroja Singh,Member,859567417535,"H.No 192-12, Gudur Village, Gudur Mandal",Mahabubabad,Gudur,18133
+7050686137,10000049,Venkat Venkataramaiah,Male,9868011280,AFSC,OBC,1994-11-24,31,Saroja Singh,Member,398671778522,"H.No 192-12, Gudur Village, Gudur Mandal",Mahabubabad,Gudur,18133
+5695739870,10000050,Deepak Verma,Male,9800528786,FSC,OBC,1970-12-24,55,Deepak Verma,HOF,326259475365,"H.No 184-7, Wanaparthy Village, Wanaparthy Mandal",Mahabubnagar,Wanaparthy,10015
+5695739870,10000051,Savitha Yadav,Female,8982620450,FSC,OBC,2003-03-19,22,Deepak Verma,Member,994021120983,"H.No 184-7, Wanaparthy Village, Wanaparthy Mandal",Mahabubnagar,Wanaparthy,10015
+5695739870,10000052,Kiran Patel,Male,8331586923,FSC,OBC,1975-12-23,50,Deepak Verma,Member,323113425666,"H.No 184-7, Wanaparthy Village, Wanaparthy Mandal",Mahabubnagar,Wanaparthy,10015
+4072640757,10000053,Kishore Shastri,Male,9454534568,AFSC,OBC,1987-07-26,38,Kishore Shastri,HOF,555039318795,"H.No 83-37, Metpally Village, Metpally Mandal",Jagitial,Metpally,15233
+4072640757,10000054,Ratna Raju,Female,7260256342,AFSC,OBC,2003-05-12,22,Kishore Shastri,Member,441771630140,"H.No 83-37, Metpally Village, Metpally Mandal",Jagitial,Metpally,15233
+4072640757,10000055,Hema Shastri,Female,6607337543,AFSC,OBC,2020-10-26,5,Kishore Shastri,Member,631896041595,"H.No 83-37, Metpally Village, Metpally Mandal",Jagitial,Metpally,15233
+8935379706,10000056,Mahesh Verma,Male,9747908914,FSC,ST,1976-08-15,49,Mahesh Verma,HOF,292216943959,"H.No 54-16, Bheemgal Village, Bheemgal Mandal",Nizamabad,Bheemgal,6278
+8935379706,10000057,Prasad Singh,Male,7036541458,FSC,ST,2024-07-16,1,Mahesh Verma,Member,444911373254,"H.No 54-16, Bheemgal Village, Bheemgal Mandal",Nizamabad,Bheemgal,6278
+8935379706,10000058,Radha Varma,Female,9850142940,FSC,ST,2022-05-23,3,Mahesh Verma,Member,323305271044,"H.No 54-16, Bheemgal Village, Bheemgal Mandal",Nizamabad,Bheemgal,6278
+8935379706,10000059,Saroja Verma,Female,6965569816,FSC,ST,2001-05-22,24,Mahesh Verma,Member,866985884222,"H.No 54-16, Bheemgal Village, Bheemgal Mandal",Nizamabad,Bheemgal,6278
+8935379706,10000060,Radha Gupta,Female,7406088356,FSC,ST,1994-03-14,31,Mahesh Verma,Member,441515817479,"H.No 54-16, Bheemgal Village, Bheemgal Mandal",Nizamabad,Bheemgal,6278
+8935379706,10000061,Jyothi Gupta,Female,6595148465,FSC,ST,1983-02-06,42,Mahesh Verma,Member,803930195152,"H.No 54-16, Bheemgal Village, Bheemgal Mandal",Nizamabad,Bheemgal,6278
+3873952655,10000062,Ashok Singh,Male,9746522833,FSC,OBC,1998-09-01,27,Ashok Singh,HOF,442511414291,"H.No 22-34, Ghatkesar Village, Ghatkesar Mandal",Medchal,Ghatkesar,3145
+3217860070,10000063,Nirmala Babu,Female,9119913797,FSC,General,1978-05-07,47,Nirmala Babu,HOF,881201050659,"H.No 16-43, Zaheerabad Village, Zaheerabad Mandal",Sangareddy,Zaheerabad,8138
+3217860070,10000064,Ramesh Krishnamurthy,Male,9482366299,FSC,General,1989-11-19,36,Nirmala Babu,Member,795856263929,"H.No 16-43, Zaheerabad Village, Zaheerabad Mandal",Sangareddy,Zaheerabad,8138
+3217860070,10000065,Srinivas Kumar,Male,8680443699,FSC,General,1993-04-20,32,Nirmala Babu,Member,955219177340,"H.No 16-43, Zaheerabad Village, Zaheerabad Mandal",Sangareddy,Zaheerabad,8138
+3217860070,10000066,Mahesh Shastri,Male,8777387214,FSC,General,2004-01-07,21,Nirmala Babu,Member,636407744021,"H.No 16-43, Zaheerabad Village, Zaheerabad Mandal",Sangareddy,Zaheerabad,8138
+3217860070,10000067,Vijay Venkataramaiah,Male,8134332003,FSC,General,1984-09-07,41,Nirmala Babu,Member,966934177567,"H.No 16-43, Zaheerabad Village, Zaheerabad Mandal",Sangareddy,Zaheerabad,8138
+7433118237,10000068,Rakesh Pillai,Male,9920244978,FSC,General,1971-10-13,54,Rakesh Pillai,HOF,581281237868,"H.No 132-33, Nampally Village, Nampally Mandal",Hyderabad,Nampally,1121
+7433118237,10000069,Savitha Raju,Female,9917693676,FSC,General,2008-06-08,17,Rakesh Pillai,Member,934633622846,"H.No 132-33, Nampally Village, Nampally Mandal",Hyderabad,Nampally,1121
+7433118237,10000070,Usha Pillai,Female,7201632870,FSC,General,1971-07-27,54,Rakesh Pillai,Member,831860590728,"H.No 132-33, Nampally Village, Nampally Mandal",Hyderabad,Nampally,1121
+7433118237,10000071,Sarita Prasad,Female,7172788957,FSC,General,1997-07-20,28,Rakesh Pillai,Member,619263526260,"H.No 132-33, Nampally Village, Nampally Mandal",Hyderabad,Nampally,1121
+2014574953,10000072,Pavan Reddy,Male,9197819766,AAY,OBC,1968-03-17,57,Pavan Reddy,HOF,251154265827,"H.No 84-15, Metpally Village, Metpally Mandal",Jagitial,Metpally,15154
+2014574953,10000073,Vijaya Padmaja,Female,9872774348,AAY,OBC,1986-07-03,39,Pavan Reddy,Member,684003784499,"H.No 84-15, Metpally Village, Metpally Mandal",Jagitial,Metpally,15154
+2014574953,10000074,Sunitha Tiwari,Female,9347143455,AAY,OBC,2001-09-25,24,Pavan Reddy,Member,983494220628,"H.No 84-15, Metpally Village, Metpally Mandal",Jagitial,Metpally,15154
+2014574953,10000075,Hema Varma,Female,6223623166,AAY,OBC,1994-07-09,31,Pavan Reddy,Member,532732848348,"H.No 84-15, Metpally Village, Metpally Mandal",Jagitial,Metpally,15154
+5356640208,10000076,Srikanth Krishnamurthy,Male,9628035711,FSC,ST,1964-09-04,61,Srikanth Krishnamurthy,HOF,947477927814,"H.No 72-36, Achampet Village, Achampet Mandal",Mahabubnagar,Achampet,10208
+5356640208,10000077,Lalitha Chary,Female,8876036690,FSC,ST,2016-10-07,9,Srikanth Krishnamurthy,Member,532507029541,"H.No 72-36, Achampet Village, Achampet Mandal",Mahabubnagar,Achampet,10208
+5356640208,10000078,Rajesh Nayak,Male,9705466889,FSC,ST,2015-07-06,10,Srikanth Krishnamurthy,Member,887836781101,"H.No 72-36, Achampet Village, Achampet Mandal",Mahabubnagar,Achampet,10208
+5356640208,10000079,Jyothi Goud,Female,7734670656,FSC,ST,1963-02-23,62,Srikanth Krishnamurthy,Member,935349831349,"H.No 72-36, Achampet Village, Achampet Mandal",Mahabubnagar,Achampet,10208
+5356640208,10000080,Balu Reddy,Male,7729806990,FSC,ST,1937-08-14,88,Srikanth Krishnamurthy,Member,447232530862,"H.No 72-36, Achampet Village, Achampet Mandal",Mahabubnagar,Achampet,10208
+5356640208,10000081,Radha Padmaja,Female,6627204653,FSC,ST,2013-02-24,12,Srikanth Krishnamurthy,Member,751405415421,"H.No 72-36, Achampet Village, Achampet Mandal",Mahabubnagar,Achampet,10208
+4596869242,10000082,Madhu Krishnamurthy,Male,9506425478,FSC,SC,1991-09-15,34,Madhu Krishnamurthy,HOF,595874207945,"H.No 103-13, Mothkur Village, Mothkur Mandal",Nalgonda-East,Mothkur,13274
+4596869242,10000083,Priya Prasad,Female,9556464170,FSC,SC,1959-03-16,66,Madhu Krishnamurthy,Member,836919142960,"H.No 103-13, Mothkur Village, Mothkur Mandal",Nalgonda-East,Mothkur,13274
+4596869242,10000084,Krishna Shastri,Male,6531003309,FSC,SC,2020-08-07,5,Madhu Krishnamurthy,Member,748215460713,"H.No 103-13, Mothkur Village, Mothkur Mandal",Nalgonda-East,Mothkur,13274
+4596869242,10000085,Swathi Srinivasan,Female,7327193745,FSC,SC,1992-09-25,33,Madhu Krishnamurthy,Member,293557081574,"H.No 103-13, Mothkur Village, Mothkur Mandal",Nalgonda-East,Mothkur,13274
+4596869242,10000086,Madhu Pillai,Male,7991241904,FSC,SC,1958-01-20,67,Madhu Krishnamurthy,Member,331865857089,"H.No 103-13, Mothkur Village, Mothkur Mandal",Nalgonda-East,Mothkur,13274
+3811850807,10000087,Mahesh Murthy,Male,9305073892,AAY,General,1974-05-15,51,Mahesh Murthy,HOF,495563718819,"H.No 28-25, Wyra Village, Wyra Mandal",Khammam,Wyra,5054
+3811850807,10000088,Vijay Varma,Male,9631931491,AAY,General,1987-04-16,38,Mahesh Murthy,Member,936702192106,"H.No 28-25, Wyra Village, Wyra Mandal",Khammam,Wyra,5054
+3811850807,10000089,Laxman Reddy,Male,6586518506,AAY,General,1951-01-13,74,Mahesh Murthy,Member,576158944078,"H.No 28-25, Wyra Village, Wyra Mandal",Khammam,Wyra,5054
+3811850807,10000090,Raju Babu,Male,9165726284,AAY,General,2010-07-24,15,Mahesh Murthy,Member,721174466032,"H.No 28-25, Wyra Village, Wyra Mandal",Khammam,Wyra,5054
+5183724848,10000091,Rajesh Murthy,Male,9686334651,FSC,OBC,1995-06-22,30,Rajesh Murthy,HOF,801589905320,"H.No 178-3, Nagarkurnool Village, Nagarkurnool Mandal",Nagarkurnool,Nagarkurnool,19153
+5183724848,10000092,Satish Singh,Male,9769453147,FSC,OBC,2024-10-10,1,Rajesh Murthy,Member,982575229198,"H.No 178-3, Nagarkurnool Village, Nagarkurnool Mandal",Nagarkurnool,Nagarkurnool,19153
+5183724848,10000093,Padma Singh,Female,7799650752,FSC,OBC,2019-01-15,6,Rajesh Murthy,Member,714425011468,"H.No 178-3, Nagarkurnool Village, Nagarkurnool Mandal",Nagarkurnool,Nagarkurnool,19153
+5183724848,10000094,Hema Gupta,Female,9354549480,FSC,OBC,1998-08-02,27,Rajesh Murthy,Member,600831971485,"H.No 178-3, Nagarkurnool Village, Nagarkurnool Mandal",Nagarkurnool,Nagarkurnool,19153
+5547809761,10000095,Ramesh Padmaja,Male,9591790861,AFSC,OBC,1983-11-08,42,Ramesh Padmaja,HOF,937930606296,"H.No 185-21, Kothagudem Village, Kothagudem Mandal",Bhadradri Kothagudem,Kothagudem,17252
+5547809761,10000096,Ratna Srinivasan,Female,7136783777,AFSC,OBC,2002-12-17,23,Ramesh Padmaja,Member,588633101357,"H.No 185-21, Kothagudem Village, Kothagudem Mandal",Bhadradri Kothagudem,Kothagudem,17252
+5547809761,10000097,Naresh Krishnamurthy,Male,6143634957,AFSC,OBC,2021-04-26,4,Ramesh Padmaja,Member,293657751043,"H.No 185-21, Kothagudem Village, Kothagudem Mandal",Bhadradri Kothagudem,Kothagudem,17252
+5547809761,10000098,Saroja Krishnamurthy,Female,8685574443,AFSC,OBC,2008-08-01,17,Ramesh Padmaja,Member,329482359999,"H.No 185-21, Kothagudem Village, Kothagudem Mandal",Bhadradri Kothagudem,Kothagudem,17252
+5547809761,10000099,Prasad Naidu,Male,6351823374,AFSC,OBC,2003-11-09,22,Ramesh Padmaja,Member,552110595245,"H.No 185-21, Kothagudem Village, Kothagudem Mandal",Bhadradri Kothagudem,Kothagudem,17252
+5547809761,10000100,Vijaya Babu,Female,8134352408,AFSC,OBC,1981-12-05,44,Ramesh Padmaja,Member,782244739265,"H.No 185-21, Kothagudem Village, Kothagudem Mandal",Bhadradri Kothagudem,Kothagudem,17252

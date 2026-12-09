@@ -1,0 +1,306 @@
+/* ──────────────────────────────────────────────────────────────────────────
+ * Mobile adaptation layer.
+ *
+ * DESKTOP SAFETY CONTRACT — read before editing.
+ *
+ * Every rule in this file MUST live inside `@media (max-width: 899px)`.
+ * Nothing here may alter rendering at 900px and above. 899px is one pixel
+ * below MUI's `md` breakpoint (900px), so these rules switch on at exactly
+ * the width where the components' own `{ xs: ..., md: ... }` sx props switch
+ * over — the CSS and the component logic agree on where "mobile" begins.
+ *
+ * This file is loaded last (after App.scss and dark-theme.scss) so it wins
+ * ties against the stylesheets it adjusts without needing !important, except
+ * where it has to beat an existing !important declaration.
+ * ────────────────────────────────────────────────────────────────────────── */
+
+@media (max-width: 899px) {
+	/* ── Shell ─────────────────────────────────────────────────────────────
+	 * The desktop shell reserves 112px of top padding for the tall navbar.
+	 * The mobile navbar is shorter (see the .navbar-toolbar block below), so
+	 * the reserved strip comes down to match or the first field sits in a
+	 * band of dead space that costs a third of a phone screen.
+	 *
+	 * 100dvh rather than 100vh: on mobile browsers 100vh is the viewport with
+	 * the address bar *collapsed*, so a 100vh shell is taller than what is
+	 * actually visible and the page always has a phantom scroll. dvh tracks
+	 * the live viewport. */
+	.app-shell {
+		padding: 84px 0 32px;
+		min-height: calc(100dvh - 64px);
+	}
+
+	.app-shell > form {
+		width: 92%;
+	}
+
+	/* The desktop rail caps form content at 860px and centres it. On a phone
+	 * that cap is far wider than the viewport, so it does nothing but the
+	 * auto margins still apply — release the cap so fields use the full
+	 * column. */
+	.app-shell--forms .formComponent,
+	.app-shell--forms .chosen-option-container,
+	.app-shell--forms .formComponent .MuiFormControl-root,
+	.app-shell--forms .kMuiInputContainer {
+		max-width: 100%;
+	}
+
+	.app-shell--landing {
+		min-height: calc(100dvh - 64px);
+	}
+
+	/* ── Wizard footer ─────────────────────────────────────────────────────
+	 * Stays a sticky row, but the two actions share the width evenly instead
+	 * of sitting at opposite edges — at phone width `space-between` pushes
+	 * Back and Next into opposite corners with a dead gap between them, and
+	 * the thumb has to travel the full width to reach either. */
+	.buttons {
+		gap: 12px;
+		margin-top: 24px;
+		padding: 14px 0 4px;
+	}
+
+	.buttons > * {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+
+	.wizard-cta-btn {
+		max-width: 100%;
+		height: 48px;
+		font-size: 15px;
+	}
+
+	/* ── Navbar ────────────────────────────────────────────────────────────
+	 * The desktop bar is 60px of logo plus 2rem of vertical padding. That is
+	 * most of a phone's visible height before any content, so the lockup and
+	 * the padding both come down. The !important flags mirror the ones in
+	 * Navbar.scss — they are required to win, not decorative. */
+	.navbar-toolbar {
+		padding-left: 14px !important;
+		padding-right: 6px !important;
+		padding-top: 0.5rem;
+		padding-bottom: 0.5rem;
+	}
+
+	.navbar-container {
+		padding-left: 0.25rem;
+		padding-right: 0.25rem;
+	}
+
+	.navbarLogo {
+		height: 40px;
+		padding-right: 6px;
+	}
+
+	.navbar-actions {
+		gap: 4px;
+		margin-left: 4px;
+	}
+
+	/* Dense icon padding — three 10px-padded buttons plus a Login button
+	 * overflow a 360px bar. */
+	.navbar-icon-button {
+		padding: 7px !important;
+	}
+
+	/* The auth buttons carry their label plus a start icon; on the narrowest
+	 * phones the label is what pushes the bar over. Tighten the box, keep
+	 * the label. */
+	.navbar-login-button,
+	.navbar-logout-button,
+	.navbar-reset-button {
+		padding: 0.3rem 0.55rem !important;
+		font-size: 0.8125rem !important;
+		white-space: nowrap;
+		min-width: auto !important;
+	}
+
+	/* Items inside the mobile nav drawer. */
+	.navbar-drawer-item {
+		min-height: 48px;
+	}
+
+	/* ── Tables ────────────────────────────────────────────────────────────
+	 * Eight of the ten table-rendering files mount a bare <Table> with no
+	 * <TableContainer>, so nothing between the table and the page provides a
+	 * scroll port and a wide table simply pushes the document sideways.
+	 *
+	 * `:has()` puts the scroll port on whatever element actually wraps the
+	 * table, without needing a DOM change in each file — which keeps the
+	 * desktop tree byte-identical. Table `minWidth` sx props are deliberately
+	 * left alone: a data table should scroll horizontally, not crush its
+	 * columns to unreadable widths. */
+	.MuiTableContainer-root,
+	*:has(> .MuiTable-root) {
+		max-width: 100%;
+		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+	}
+
+	/* The DataGrid manages its own internal scrolling; it just needs to stop
+	 * asserting a width wider than the screen. */
+	.MuiDataGrid-root {
+		max-width: 100%;
+	}
+
+	/* ── Dialogs ───────────────────────────────────────────────────────────
+	 * MUI's default dialog margin is 32px a side plus a 600px-ish max-width,
+	 * which on a phone leaves a cramped column inside a mostly-empty scrim.
+	 * Near-fullscreen instead. */
+	.MuiDialog-paper {
+		margin: 12px;
+		width: calc(100% - 24px);
+		max-width: calc(100% - 24px);
+		max-height: calc(100% - 24px);
+	}
+
+	.MuiDialogContent-root {
+		padding-left: 16px;
+		padding-right: 16px;
+	}
+
+	/* Menus anchored to a right-edge icon can render wider than the screen. */
+	.MuiMenu-paper,
+	.MuiPopover-paper {
+		max-width: calc(100vw - 24px);
+	}
+
+	/* ── Overflow guards ───────────────────────────────────────────────────
+	 * Anything that can assert an intrinsic width wider than the viewport.
+	 * Scoped away from the navbar lockups, which are deliberately sized. */
+	.app-shell img,
+	.app-shell video {
+		max-width: 100%;
+		height: auto;
+	}
+
+	pre {
+		overflow-x: auto;
+		font-size: 13px;
+		padding: 12px;
+		margin: 8px 0;
+	}
+
+	/* ── Touch targets ─────────────────────────────────────────────────────
+	 * Applied to the chrome only. Dense in-table icon buttons are left as
+	 * they are — inflating those would break table row rhythm. */
+	.navbar-actions .MuiIconButton-root {
+		min-width: 40px;
+		min-height: 40px;
+	}
+}
+
+@media (max-width: 899px) {
+	/* ── Charts, maps and grids ────────────────────────────────────────────
+	 * These all size themselves with inline `style` props (70vh for charts
+	 * and maps, 80vh for the data grid), which a stylesheet can only reach
+	 * with !important. That is what the flags here are for — they are beating
+	 * an inline style, not another rule.
+	 *
+	 * The viewport units are the reason they need adjusting at all: 70vh of a
+	 * 1080px desktop is a 756px canvas with the page's own content still
+	 * visible around it, but 70vh of a phone is nearly the whole screen, so
+	 * the chart arrives with no heading, no legend and no context above or
+	 * below it. Shorter proportions restore that framing, and the min-height
+	 * floors stop a landscape phone from collapsing them to a sliver.
+	 *
+	 * dvh rather than vh so the sizes track the live viewport as the mobile
+	 * address bar shows and hides. */
+
+	/* ECharts stamps `_echarts_instance_` on whatever container it mounts
+	 * into, so this reaches all eleven chart components without any of them
+	 * needing a class added. */
+	div[_echarts_instance_],
+	.echart {
+		height: 46dvh !important;
+		min-height: 300px !important;
+		padding: 8px !important;
+	}
+
+	/* Maps stay taller than charts — a map is panned and zoomed, so usable
+	 * height matters more than the surrounding context. */
+	.mapboxgl-map {
+		height: 58dvh !important;
+		min-height: 340px !important;
+		margin: 0 !important;
+	}
+
+	/* Mapbox's own controls are sized for a mouse; the popups default to a
+	 * width that overhangs a phone screen. */
+	.mapboxgl-popup-content {
+		max-width: 78vw;
+		font-size: 13px;
+	}
+
+	.mapboxgl-ctrl-bottom-left,
+	.mapboxgl-ctrl-bottom-right {
+		font-size: 10px;
+	}
+
+	/* The DataGrid wrapper is a bare div with an inline 80vh; `:has()` reaches
+	 * it without touching DataTable.tsx. */
+	div:has(> .MuiDataGrid-root) {
+		height: 68dvh !important;
+	}
+
+	/* The grid's toolbar buttons wrap rather than overflow on a narrow grid. */
+	.MuiDataGrid-toolbarContainer {
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
+	/* ── Tabs ──────────────────────────────────────────────────────────────
+	 * Output screens use tab strips that exceed the width of a phone. Without
+	 * scroll buttons they clip silently. */
+	.MuiTabs-flexContainer {
+		overflow-x: auto;
+	}
+
+	.MuiTab-root {
+		min-width: auto;
+		padding-left: 12px;
+		padding-right: 12px;
+		font-size: 0.8125rem;
+	}
+}
+
+@media (max-width: 899px) {
+	/* ── Landing hero ──────────────────────────────────────────────────────
+	 * `.hero-header` is `margin-left: 140px` plus `width: 100%`, which is
+	 * 140px wider than its container at every width. On desktop the overflow
+	 * is absorbed by `overflow: hidden` on .homepage-container and never
+	 * shows. On a phone the same 140px is more than a third of the screen, so
+	 * the wordmark, the badges and the opening paragraph are all shunted
+	 * right and clipped at the edge.
+	 *
+	 * HomePage/styles.scss has its own `max-width: 700px` block that switches
+	 * the hero to column-reverse, but it never clears this margin — and it
+	 * leaves 700-899px (tablets, landscape phones) unhandled either way. The
+	 * reset lives here so it covers that band too. */
+	.hero-header {
+		margin-left: 0;
+		width: 100%;
+	}
+
+	/* 150px of top padding is sized for the tall desktop navbar; the mobile
+	 * bar is ~56px. dvh for the same live-viewport reason as the shell. */
+	.homepage-container {
+		padding-top: 88px;
+		min-height: 100dvh;
+	}
+
+	/* The hero reserves a full viewport of height before the first section.
+	 * On a phone that guarantees a screen of near-empty gradient above the
+	 * fold — the content is shorter than the reservation. */
+	.landing-hero {
+		min-height: auto;
+		margin-bottom: var(--spacing-xl);
+		padding-top: 0;
+	}
+
+	.landing-shell {
+		padding-top: var(--spacing-xl);
+		padding-bottom: var(--spacing-xl);
+	}
+}

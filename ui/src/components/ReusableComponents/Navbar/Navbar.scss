@@ -1,0 +1,225 @@
+.navLink {
+	text-decoration: none;
+	color: #0f172a;
+}
+
+.navLink:visited {
+	color: #0f172a;
+}
+
+.navbarLogo {
+	height: 60px;
+	padding-left: 0;
+	padding-right: 12px;
+	padding-top: 2px;
+	padding-bottom: 2px;
+	filter: drop-shadow(0 2px 8px rgba(15, 23, 42, 0.25));
+	transition: filter 0.2s ease;
+}
+
+/* The IISc seal and the MeitY lockup sit beside the CDPG mark. Shorter than
+ * it, so the wordmark stays the primary identity rather than competing with
+ * two others; the MeitY lockup is much wider than it is tall, so it gets a
+ * little more height to read at the same optical weight. */
+/* The IISc seal is nearly square, so at a shared height it reads far smaller
+ * than the two wordmarks beside it — it gets the most height of the three. */
+.navbarPartnerLogo {
+	height: 58px;
+	width: auto;
+	display: block;
+	opacity: 0.95;
+}
+
+.navbarPartnerLogo--wide {
+	height: 50px;
+}
+
+[data-theme="dark"] .navbarPartnerLogo {
+	/* Both marks are dark ink on transparent, which vanishes on the dark
+	   chrome — invert to keep them legible. */
+	filter: invert(1) brightness(1.6);
+	opacity: 0.85;
+}
+
+.dropDownLink {
+	color: black;
+}
+
+.navbar-root {
+	--spacing-sm: 0.5rem;
+	--spacing-md: 1rem;
+	--spacing-lg: 1.5rem;
+	--border-color: rgba(148, 163, 184, 0.45);
+	--scrolled-border-color: rgba(148, 163, 184, 0.28);
+	--hover-bg: rgba(255, 255, 255, 0.18);
+	background: transparent !important;
+	border-bottom: none;
+	box-shadow: none;
+	backdrop-filter: none;
+	transition:
+		background-color 0.2s ease,
+		backdrop-filter 0.2s ease,
+		border-bottom-color 0.2s ease,
+		box-shadow 0.2s ease;
+	width: 100%;
+	top: 0;
+	left: 0;
+	right: 0;
+}
+
+.navbar-root--scrolled {
+	background: rgba(255, 255, 255, 0.95) !important;
+	backdrop-filter: blur(12px);
+	border-bottom: 1px solid var(--scrolled-border-color);
+	box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+}
+
+.navbar-root--scrolled .navbarLogo {
+	filter: drop-shadow(0 1px 5px rgba(15, 23, 42, 0.15));
+}
+
+.navbar-toolbar {
+	min-height: auto !important;
+	padding-left: 30px !important;
+	padding-right: var(--spacing-sm);
+	padding-top: 1rem;
+	padding-bottom: 1rem;
+}
+
+.navbar-container {
+	padding-left: 0.9rem;
+	padding-right: 0.9rem;
+}
+
+.navbar-actions {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	margin-left: var(--spacing-md);
+}
+
+.navbar-icon-button {
+	color: #0f172a !important;
+	background-color: rgba(255, 255, 255, 0.45) !important;
+	border: 1px solid rgba(148, 163, 184, 0.45) !important;
+	border-radius: 10px !important;
+	padding: var(--spacing-sm) !important;
+}
+
+.navbar-icon-button:hover {
+	background-color: var(--hover-bg) !important;
+}
+
+.navbar-root--scrolled .navbar-icon-button {
+	color: #1e1b4b !important;
+	background-color: rgba(79, 70, 229, 0.08) !important;
+	border: 1px solid rgba(99, 102, 241, 0.35) !important;
+}
+
+.navbar-root--scrolled .navbar-icon-button:hover {
+	background-color: rgba(79, 70, 229, 0.14) !important;
+}
+
+.navbar-logout-button {
+	color: #0f172a !important;
+	border: 1px solid rgba(148, 163, 184, 0.65) !important;
+	border-radius: 10px !important;
+	padding: 0.4rem 0.9rem !important;
+	text-transform: none !important;
+}
+
+.navbar-logout-button:hover {
+	border-color: rgba(71, 85, 105, 0.72) !important;
+	background-color: rgba(255, 255, 255, 0.3) !important;
+}
+
+.navbar-reset-button {
+	color: #0f172a !important;
+	border: 1px solid rgba(148, 163, 184, 0.65) !important;
+	border-radius: 10px !important;
+	padding: 0.4rem 0.9rem !important;
+	text-transform: none !important;
+}
+
+.navbar-reset-button:hover {
+	border-color: rgba(71, 85, 105, 0.72) !important;
+	background-color: rgba(255, 255, 255, 0.3) !important;
+}
+
+.navbar-login-button {
+	color: #0f172a !important;
+	border: 1px solid rgba(148, 163, 184, 0.65) !important;
+	border-radius: 10px !important;
+	padding: 0.4rem 0.9rem !important;
+	text-transform: none !important;
+}
+
+.navbar-login-button:hover {
+	border-color: rgba(71, 85, 105, 0.72) !important;
+	background-color: rgba(255, 255, 255, 0.3) !important;
+}
+
+.navbar-root--scrolled .navbar-logout-button {
+	color: #1e1b4b !important;
+	border: 1px solid rgba(99, 102, 241, 0.45) !important;
+}
+
+.navbar-root--scrolled .navbar-logout-button:hover {
+	border-color: rgba(99, 102, 241, 0.75) !important;
+	background-color: rgba(79, 70, 229, 0.1) !important;
+}
+
+.navbar-root--scrolled .navbar-reset-button {
+	color: #1e1b4b !important;
+	border: 1px solid rgba(99, 102, 241, 0.45) !important;
+}
+
+.navbar-root--scrolled .navbar-reset-button:hover {
+	border-color: rgba(99, 102, 241, 0.75) !important;
+	background-color: rgba(79, 70, 229, 0.1) !important;
+}
+
+.navbar-root--scrolled .navbar-login-button {
+	color: #1e1b4b !important;
+	border: 1px solid rgba(99, 102, 241, 0.45) !important;
+}
+
+.navbar-root--scrolled .navbar-login-button:hover {
+	border-color: rgba(99, 102, 241, 0.75) !important;
+	background-color: rgba(79, 70, 229, 0.1) !important;
+}
+
+.navbar-center-nav {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
+.navbar-nav-button {
+	color: #0f172a !important;
+	text-transform: none !important;
+	font-weight: 500 !important;
+	padding: 0.4rem 0.75rem !important;
+	border-radius: 8px !important;
+	min-width: auto !important;
+}
+
+.navbar-nav-button:hover {
+	background-color: rgba(255, 255, 255, 0.25) !important;
+}
+
+.navbar-root--scrolled .navbar-nav-button {
+	color: #1e1b4b !important;
+}
+
+.navbar-root--scrolled .navbar-nav-button:hover {
+	background-color: rgba(79, 70, 229, 0.1) !important;
+}
+
+.navbar-nav-button.Mui-disabled {
+	color: rgba(15, 23, 42, 0.45) !important;
+}
+
+.navbar-root--scrolled .navbar-nav-button.Mui-disabled {
+	color: rgba(30, 27, 75, 0.45) !important;
+}

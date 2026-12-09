@@ -1,0 +1,116 @@
+import {
+	Box,
+	Chip,
+	FormControlLabel,
+	MenuItem,
+	Switch,
+	Typography,
+} from "@mui/material";
+import { CheckboxData, Select } from "mui-rff";
+import { useContext } from "react";
+import { FormValuesContext, FormControlContext } from "@/components/pages/index";
+import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
+import { TECHNIQUE_INFO } from "@/components/pages/KAnonymization/techniqueInfo";
+import { useConfigColumns } from "@/components/pages/KAnonymization/configColumns";
+import { fieldKey } from "@/utils/fieldKey";
+import { getAvailableColumnsForEncryption } from "@/utils/getAvailableColumns";
+
+export const Encryption = () => {
+	const values = useContext(FormValuesContext);
+	const form = useContext(FormControlContext);
+	const datasetColumns = useConfigColumns();
+	const checkboxData: CheckboxData[] = [];
+
+	// Get available columns (excluding suppressed and pseudonymized)
+	const availableColumns = getAvailableColumnsForEncryption(
+		datasetColumns,
+		values,
+		values.data_type
+	);
+
+	availableColumns.forEach((col) => {
+		checkboxData.push({
+			label: col,
+			value: col,
+		});
+	});
+
+	const selectedEncryptColumns = values[values.data_type]?.encrypt || [];
+	const encryptParams = values[values.data_type]?.encrypt_params || {};
+	const base = `${values.data_type}.encrypt_params`;
+
+	const handleFormatPreservingChange = (column: string, checked: boolean) => {
+		form.change(`${base}.${fieldKey(column)}.format_preserving`, checked);
+	};
+
+	return (
+		<div className="formComponent">
+			<Typography variant="h5">Encryption</Typography>
+			<InfoIconContainer
+				label="Encryption attributes"
+				tooltipText={TECHNIQUE_INFO.encrypt}
+			>
+				<Select
+					multiple
+					name={`${values.data_type}.encrypt`}
+					margin="dense"
+					renderValue={(selected: string[]) => (
+						<Box
+							sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}
+						>
+							{selected.map((value) => (
+								<Chip key={value} label={value} />
+							))}
+						</Box>
+					)}
+				>
+					{checkboxData.map((el: CheckboxData, index) => (
+						<MenuItem value={el.value as string} key={index}>
+							{el.label}
+						</MenuItem>
+					))}
+				</Select>
+			</InfoIconContainer>
+
+			{selectedEncryptColumns.length > 0 && (
+				<Box sx={{ mt: 3 }}>
+					<Typography variant="subtitle2" sx={{ mb: 2 }}>
+						Per-column options
+					</Typography>
+					{selectedEncryptColumns.map((column: string) => (
+						<Box
+							key={column}
+							sx={{
+								display: "flex",
+								alignItems: "center",
+								mb: 1,
+								p: 1.5,
+								border: "1px solid",
+								borderColor: "divider",
+								borderRadius: 1,
+							}}
+						>
+							<Typography variant="body2" sx={{ minWidth: 120 }}>
+								{column}
+							</Typography>
+							<FormControlLabel
+								control={
+									<Switch
+										checked={encryptParams[fieldKey(column)]?.format_preserving ?? false}
+										onChange={(e) =>
+											handleFormatPreservingChange(column, e.target.checked)
+										}
+										color="primary"
+									/>
+								}
+								label="Format preserving"
+							/>
+						</Box>
+					))}
+				</Box>
+			)}
+		</div>
+	);
+};
+
+export default Encryption;

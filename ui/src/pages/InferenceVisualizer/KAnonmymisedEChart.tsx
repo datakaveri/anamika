@@ -1,0 +1,144 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+//
+
+import ReactEcharts from "echarts-for-react";
+import { useSelector } from "react-redux";
+import {
+	getRunInference,
+	getRunInferenceStatus,
+} from "@/store/getInference/getInferenceSlice";
+import { EChartsOption, graphic } from "echarts";
+import { useContext } from "react";
+import { FormValuesContext } from ".";
+
+const KAnonmymisedEChart = () => {
+	const keys = [];
+	const values = [];
+
+	const formValues = useContext(FormValuesContext);
+
+	for (let i = 0; i < formValues.medical.k_anonymize.k; i++) {
+		keys.push(i);
+		values.push(0);
+	}
+
+	const getInferenceStatus = useSelector(getRunInferenceStatus);
+	const getInferenceResponse = useSelector(getRunInference);
+
+	if (getInferenceStatus === "succeeded") {
+		const response = getInferenceResponse.message[0].size_distribution;
+		Object.keys(response).map((key) => {
+			keys.push(key);
+			values.push(response[key]);
+		});
+	}
+
+	const option: EChartsOption =
+		getInferenceStatus === "succeeded"
+			? {
+					toolbox: {
+						left: "78%",
+						feature: {
+							dataView: { show: true, readOnly: false },
+							restore: { show: true },
+							saveAsImage: { show: true },
+						},
+					},
+					xAxis: {
+						name: "Size of Equivalence Class",
+						nameLocation: "middle",
+						nameTextStyle: {
+							padding: 10,
+							fontSize: 15,
+						},
+						type: "category",
+						data: keys,
+					},
+					yAxis: {
+						nameTextStyle: {
+							padding: 10,
+							fontSize: 15,
+						},
+						name: "Number of Equivalence Classes",
+						nameLocation: "middle",
+						type: "value",
+					},
+					dataZoom: [
+						{
+							type: "inside",
+						},
+					],
+
+					tooltip: {},
+					title: {
+						text: "Equivalence Class Size Distribution",
+						left: "center",
+					},
+					series: [
+						{
+							name: "Size Distribution",
+							data: values,
+							type: "bar",
+							animationDelay: function (idx) {
+								return idx * 10;
+							},
+							itemStyle: {
+								color: new graphic.LinearGradient(0, 0, 0, 1, [
+									{ offset: 0, color: "#83bff6" },
+									{ offset: 0.5, color: "#188df0" },
+									{ offset: 1, color: "#188df0" },
+								]),
+							},
+							emphasis: {
+								itemStyle: {
+									color: new graphic.LinearGradient(
+										0,
+										0,
+										0,
+										1,
+										[
+											{ offset: 0, color: "#2378f7" },
+											{ offset: 0.7, color: "#2378f7" },
+											{ offset: 1, color: "#83bff6" },
+										],
+									),
+								},
+							},
+							markLine: {
+								data: [
+									{
+										name: "k",
+										xAxis: formValues.medical.k_anonymize.k,
+										lineStyle: {
+											color: "red",
+										},
+										symbol: "none",
+									},
+								],
+							},
+						},
+					],
+					animationEasing: "elasticOut",
+					animationDelayUpdate: function (idx) {
+						return idx * 5;
+					},
+			  }
+			: {};
+
+	return getInferenceStatus == "succeeded" ? (
+		<>
+			<ReactEcharts
+				option={option}
+				style={{
+					width: "100%",
+					height: "70vh",
+					padding: "20px",
+				}}
+				className="echart"
+			/>
+		</>
+	) : null;
+};
+
+export default KAnonmymisedEChart;

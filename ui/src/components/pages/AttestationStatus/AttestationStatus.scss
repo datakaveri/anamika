@@ -1,0 +1,258 @@
+.attestation-status__container {
+	width: 100%;
+	max-width: 800px;
+	margin: 0 auto;
+	padding: 24px;
+}
+
+.attestation-status__paper {
+	padding: 32px;
+	border-radius: 12px;
+}
+
+.attestation-status__header {
+	margin-bottom: 16px;
+	text-align: center;
+}
+
+.attestation-status__lede {
+	text-align: center;
+	color: #475569;
+	max-width: 640px;
+	margin: 0 auto;
+}
+
+[data-theme="dark"] .attestation-status__lede {
+	color: #94a3b8;
+}
+
+
+/* Matches every other page heading — see the MuiCardHeader override in
+ * app/MaterialTheme.tsx. This page writes its heading as plain Typography
+ * rather than a CardHeader, so it has to opt in by hand. */
+.attestation-status__title {
+	color: #1e3a8a;
+}
+
+[data-theme="dark"] .attestation-status__title {
+	color: #dde6f0;
+}
+
+.attestation-status__divider {
+	margin-bottom: 32px;
+}
+
+.attestation-status__status-section {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 16px;
+	margin-bottom: 32px;
+	padding: 24px;
+	background-color: rgba(0, 0, 0, 0.02);
+	border-radius: 8px;
+}
+
+.attestation-status__icon-container {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.attestation-status__status-text {
+	font-weight: 600;
+	text-align: center;
+}
+
+.attestation-status__status-chip {
+	font-weight: 600;
+	font-size: 0.875rem;
+}
+
+.attestation-status__error-alert {
+	margin-bottom: 24px;
+}
+
+.attestation-status__info-alert {
+	margin-top: 24px;
+}
+
+.attestation-status__details-card {
+	margin-top: 24px;
+}
+
+.attestation-status__details-grid {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	margin-bottom: 16px;
+}
+
+.attestation-status__detail-item {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.attestation-status__claims-section {
+	margin-top: 16px;
+	padding-top: 16px;
+	border-top: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.attestation-status__claims-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.attestation-status__claim-item {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px;
+	background-color: rgba(0, 0, 0, 0.02);
+	border-radius: 4px;
+}
+
+
+/* ── Evidence panel ─────────────────────────────────────────────────────────
+   A verification screen is read, not skimmed: the point is that someone can
+   check a fingerprint against another source. So values are given room, long
+   hex is monospaced so digits line up, and the label column is fixed so the
+   eye can run down it. */
+
+.attestation-evidence {
+	margin-top: 8px;
+}
+
+.attestation-evidence__title-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin-bottom: 16px;
+}
+
+.attestation-evidence__badges {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.attestation-evidence__caveat {
+	margin-bottom: 20px;
+}
+
+.attestation-evidence__grid {
+	border: 1px solid rgba(0, 0, 0, 0.12);
+	border-radius: 8px;
+	overflow: hidden;
+}
+
+.attestation-evidence__row {
+	display: grid;
+	grid-template-columns: 220px 1fr 32px;
+	gap: 16px;
+	align-items: baseline;
+	padding: 12px 16px;
+
+	&:nth-of-type(odd) {
+		background-color: rgba(0, 0, 0, 0.02);
+	}
+
+	/* Stack on narrow screens rather than crushing a 96-character hex value
+	   into a column a few characters wide. */
+	@media (max-width: 600px) {
+		grid-template-columns: 1fr;
+		gap: 4px;
+	}
+}
+
+.attestation-evidence__info {
+	justify-self: end;
+	align-self: baseline;
+
+	@media (max-width: 600px) {
+		justify-self: start;
+	}
+}
+
+.attestation-evidence__label {
+	color: rgba(0, 0, 0, 0.6);
+	align-self: baseline;
+	width: fit-content;
+}
+
+.attestation-evidence__value-wrap {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+
+.attestation-evidence__value {
+	word-break: break-word;
+}
+
+.attestation-evidence__value--mono {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 0.8125rem;
+	word-break: break-all;
+}
+
+.attestation-evidence__raw-toggle {
+	margin-top: 16px;
+	display: flex;
+	justify-content: center;
+}
+
+.attestation-evidence__raw {
+	margin-top: 12px;
+	padding: 16px;
+	background-color: rgba(0, 0, 0, 0.04);
+	border-radius: 8px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 0.75rem;
+	line-height: 1.5;
+	max-height: 320px;
+	overflow: auto;
+	white-space: pre-wrap;
+	word-break: break-all;
+}
+
+/* ── Dark theme ──────────────────────────────────────────────────────────────
+   The light rules above lean on translucent black — rgba(0,0,0,0.02) to lift a
+   panel off the page, rgba(0,0,0,0.12) for a divider, rgba(0,0,0,0.6) for a
+   label. Every one of those inverts on a dark ground: the panels sink instead
+   of lifting, the dividers disappear, and the label column drops to 1.13:1
+   against the card. Translucent white does the same job the right way round.
+
+   This is a verification screen, so the label column matters more here than it
+   would elsewhere — it is the half of each row that says which fingerprint you
+   are looking at. */
+
+[data-theme="dark"] {
+	.attestation-status__status-section,
+	.attestation-status__claim-item,
+	.attestation-evidence__row:nth-of-type(odd) {
+		background-color: rgba(255, 255, 255, 0.03);
+	}
+
+	.attestation-status__claims-section {
+		border-top-color: var(--line);
+	}
+
+	.attestation-evidence__grid {
+		border-color: var(--line);
+	}
+
+	.attestation-evidence__label {
+		color: var(--mist);
+	}
+
+	.attestation-evidence__raw {
+		background-color: rgba(255, 255, 255, 0.04);
+	}
+}

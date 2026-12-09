@@ -1,0 +1,206 @@
+/* ── CSS palette tokens (always available, used by dark-theme.scss & SpiderOverview.scss) ── */
+:root {
+  --ink:    #090d16;
+  --ink2:   #0e1420;
+  --panel:  #121926;
+  --line:   #1c2a3e;
+  --fog:    #4a5e72;
+  --mist:   #8090a8;
+  --paper:  #dde6f0;
+  --teal:   #2dd4a7;
+  --coral:  #ff7a59;
+  --violet: #9d8cff;
+  --amber:  #f2a93b;
+
+  /* Brand accent, taken from the Anamika logo artwork — ORANGE in
+   * tools/build-anamika-logo.py, the same hue the wordmark's counters are drawn
+   * in. `-ink` is the same hue darkened to 4.56:1 on the light chrome, because
+   * the accent is mostly small text and #ed8328 only reaches 2.48:1 there. Use
+   * --brand-orange for graphics and dark-theme text, --brand-orange-ink for
+   * text on a light ground. */
+  --brand-orange: #ed8328;
+  --brand-orange-ink: #b0590f;
+  --rose:   #f472b6;
+  --sky:    #38bdf8;
+}
+
+* {
+	margin: 0;
+	padding: 0;
+	box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+	min-height: 100%;
+	background: #fafbfc;
+	font-family: "Epilogue", "DM Sans", "Segoe UI", sans-serif;
+}
+
+@keyframes page-slide-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.app-shell {
+	width: 100%;
+	min-height: calc(100vh - 88px);
+	/* Deliberately a clean, near-white surface rather than a page-wide tint —
+	 * a page this long (some steps run to several screens of form fields)
+	 * can't carry a gradient without it either washing out or distorting
+	 * over the extra height. Color lives in the cards and accents instead
+	 * (see optionPage.styles.ts choiceBoxSx, WizardStepper), the way it does
+	 * on the homepage hero and the overview page. */
+	background: #fafbfc;
+	padding: 112px 0 48px;
+	position: relative;
+}
+
+.app-shell > form {
+	width: min(1360px, 94%);
+	margin: 0 auto;
+	position: relative;
+	z-index: 1;
+	animation: page-slide-up 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.app-shell--forms .formComponent,
+.app-shell--forms .chosen-option-container {
+	max-width: 860px;
+	margin-left: auto;
+	margin-right: auto;
+}
+
+.app-shell--forms .formComponent .MuiFormControl-root,
+.app-shell--forms .kMuiInputContainer {
+	max-width: 860px;
+	margin-left: auto;
+	margin-right: auto;
+}
+
+.app-shell--forms .MuiInputBase-root,
+.app-shell--forms .MuiSelect-select {
+	background: #ffffff;
+}
+
+.app-shell--landing {
+	min-height: calc(100vh - 88px);
+	padding: 0;
+	background: transparent;
+}
+
+.app-shell--landing > form {
+	width: 100%;
+	margin: 0;
+	animation: none;
+}
+
+.formComponent {
+	margin: 12px 0;
+	padding: 0;
+	animation: page-slide-up 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.buttons {
+	position: sticky;
+	bottom: 0;
+	z-index: 5;
+	margin: 32px 0 0;
+	padding: 20px 0 4px;
+	display: flex;
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	background: rgba(247, 249, 252, 0.85);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+	border-top: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+pre {
+	border: 1px solid #ccc;
+	background: rgba(0, 0, 0, 0.1);
+	box-shadow: inset 1px 1px 3px rgba(0, 0, 0, 0.2);
+	padding: 20px;
+	margin: 10px;
+	font-size: 15px;
+}
+
+/* The fill already goes the right way on a dark ground — it is translucent
+   black, so it stays a recess. Only the light-grey rule around it needs to
+   come down. */
+[data-theme="dark"] pre {
+	border-color: var(--line);
+}
+
+.chosen-option-container {
+	margin-top: 20px;
+	margin-bottom: 20px;
+	padding: 0;
+}
+
+.chosen-option-title {
+	font-size: 18px;
+	font-weight: 500;
+	color: #333;
+}
+
+.chosen-option-value {
+	font-size: 18px;
+	font-weight: 500;
+	color: #333;
+	padding: 10px;
+	border: 1px solid #ddd;
+	border-radius: 5px;
+	background-color: #fff;
+}
+
+.kMuiInputContainer {
+	padding-top: 10px;
+	padding-bottom: 10px;
+}
+
+.customNumberInput {
+	width: 100%;
+}
+
+.wizard-cta-btn {
+	width: 100% !important;
+	max-width: 380px;
+	height: 56px;
+	font-size: 16px;
+	font-weight: 700;
+	border-radius: 14px;
+}
+
+@keyframes pulse {
+	0% {
+		stroke-opacity: 0.4;
+	}
+	50% {
+		stroke-opacity: 1;
+	}
+	100% {
+		stroke-opacity: 0.4;
+	}
+}
+
+.pulse-arrow {
+	animation: pulse 2s infinite;
+}
+
+@keyframes teeScan {
+	0% {
+		transform: translateX(-120%);
+	}
+	100% {
+		transform: translateX(120%);
+	}
+}
+
+.tee-scan {
+	animation: teeScan 3.2s linear infinite;
+}

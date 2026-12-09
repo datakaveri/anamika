@@ -1,0 +1,187 @@
+import { createSlice, PayloadAction } from "@reduxjs/toolkit";
+import type { RootState } from "../store";
+import type { DirectUploadStatus } from "@/types/directUploadTypes";
+
+/**
+ * State for the "upload full dataset to the enclave" data source.
+ *
+ * The CryptoKeys themselves deliberately do NOT live here — Redux state should
+ * stay serialisable, and the keys belong in IndexedDB where they survive a
+ * reload and can be stored non-extractable. This slice only tracks progress and
+ * the identifiers the rest of the flow needs.
+ */
+export interface DirectUploadState {
+	/** True when the user chose "upload full dataset", regardless of progress. */
+	enabled: boolean;
+	status: DirectUploadStatus;
+	/**
+	 * Server-issued job id. It is also the AAD session id and the run id under
+	 * which the output key is filed — the new flow has exactly one identifier,
+	 * issued by POST /jobs before any encryption happens.
+	 */
+	jobId: string | null;
+	sentBytes: number;
+	totalBytes: number;
+	chunkIndex: number;
+	totalChunks: number;
+	error: string | null;
+	/** An interrupted upload found in IndexedDB and offered for resume. */
+	resumableJobId: string | null;
+}
+
+const blankState: DirectUploadState = {
+	enabled: false,
+	status: "idle",
+	jobId: null,
+	sentBytes: 0,
+	totalBytes: 0,
+	chunkIndex: 0,
+	totalChunks: 0,
+	error: null,
+	resumableJobId: null,
+};
+
+/**
+ * Survive a reload.
+ *
+ * Without this, `enabled` is lost on any refresh and the bundle silently falls
+ * back to the blobUrls defaults — which are a real Azure blob
+ * (synthetic_profiles.csv.enc) and a real output container. Both are valid URLs,
+ * so nothing complains: the run succeeds, but against the WRONG DATASET and via
+ * the normal output path, with no `enclave://download` to trigger direct mode.
+ *
+ * That failure is invisible at every step, which is exactly why it needs to be
+ * impossible rather than merely unlikely.
+ */
+const PERSIST_KEY = "spider.directUploadState";
+
+function loadPersisted(): DirectUploadState {
+	try {
+		const raw = sessionStorage.getItem(PERSIST_KEY);
+		if (!raw) return { ...blankState };
+		const saved = JSON.parse(raw) as Partial<DirectUploadState>;
+		if (!saved || typeof saved !== "object" || !saved.enabled) return { ...blankState };
+		return {
+			...blankState,
+			enabled: true,
+			status: saved.status ?? "idle",
+			jobId: saved.jobId ?? null,
+			totalBytes: saved.totalBytes ?? 0,
+			totalChunks: saved.totalChunks ?? 0,
+			sentBytes: saved.status === "succeeded" ? saved.totalBytes ?? 0 : 0,
+		};
+	} catch {
+		return { ...blankState };
+	}
+}
+
+function persist(state: DirectUploadState): void {
+	try {
+		if (!state.enabled) {
+			sessionStorage.removeItem(PERSIST_KEY);
+			return;
+		}
+		sessionStorage.setItem(
+			PERSIST_KEY,
+			JSON.stringify({
+				enabled: state.enabled,
+				status: state.status,
+				jobId: state.jobId,
+				totalBytes: state.totalBytes,
+				totalChunks: state.totalChunks,
+			})
+		);
+	} catch {
+		/* private mode / storage full — persistence is best-effort */
+	}
+}
+
+const initialState: DirectUploadState = loadPersisted();
+
+export const directUploadSlice = createSlice({
+	name: "directUpload",
+	initialState,
+	reducers: {
+		setDirectUploadEnabled(state, action: PayloadAction<boolean>) {
+			state.enabled = action.payload;
+			if (!action.payload) {
+				sessionStorage.removeItem(PERSIST_KEY);
+				return { ...blankState };
+			}
+			persist(state);
+		},
+		setDirectUploadStatus(state, action: PayloadAction<DirectUploadStatus>) {
+			state.status = action.payload;
+			if (action.payload === "preparing" || action.payload === "uploading") {
+				state.error = null;
+			}
+		},
+		setDirectUploadSession(
+			state,
+			action: PayloadAction<{ jobId: string; totalChunks: number; totalBytes: number }>
+		) {
+			state.jobId = action.payload.jobId;
+			state.totalChunks = action.payload.totalChunks;
+			state.totalBytes = action.payload.totalBytes;
+			persist(state);
+		},
+		setDirectUploadProgress(
+			state,
+			action: PayloadAction<{ sentBytes: number; chunkIndex: number }>
+		) {
+			state.sentBytes = action.payload.sentBytes;
+			state.chunkIndex = action.payload.chunkIndex;
+		},
+		setDirectUploadSucceeded(state) {
+			// "Succeeded" here means the bytes are in the middleware's spool and the
+			// job is queued — NOT that the pipeline has run. The job's own state
+			// takes over from this point, and the user may close the tab.
+			state.status = "succeeded";
+			state.sentBytes = state.totalBytes;
+			state.error = null;
+			state.resumableJobId = null;
+			persist(state);
+		},
+		setDirectUploadError(state, action: PayloadAction<string>) {
+			state.status = "failed";
+			state.error = action.payload;
+		},
+		setDirectUploadCancelled(state) {
+			state.status = "cancelled";
+			state.error = null;
+		},
+		setResumableJobId(state, action: PayloadAction<string | null>) {
+			state.resumableJobId = action.payload;
+		},
+		/** Clear progress for a fresh attempt, but stay in direct-upload mode. */
+		restartDirectUpload() {
+			const next = { ...blankState, enabled: true };
+			persist(next);
+			return next;
+		},
+		resetDirectUpload() {
+			sessionStorage.removeItem(PERSIST_KEY);
+			return { ...blankState };
+		},
+	},
+});
+
+export const {
+	setDirectUploadEnabled,
+	setDirectUploadStatus,
+	setDirectUploadSession,
+	setDirectUploadProgress,
+	setDirectUploadSucceeded,
+	setDirectUploadError,
+	setDirectUploadCancelled,
+	setResumableJobId,
+	restartDirectUpload,
+	resetDirectUpload,
+} = directUploadSlice.actions;
+
+export const getDirectUpload = (state: RootState) => state.directUpload;
+export const getIsDirectUpload = (state: RootState) => state.directUpload.enabled;
+export const getDirectUploadStatus = (state: RootState) => state.directUpload.status;
+export const getDirectJobId = (state: RootState) => state.directUpload.jobId;
+
+export default directUploadSlice.reducer;

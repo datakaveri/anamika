@@ -1,0 +1,48 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+src/assets/PipelineOutput/
+src/environments/
+
+userinput.py
+rules.mdc
+
+data/
+dist-url-only/
+.claude/
+# Python bytecode from docs/reference and tools
+__pycache__/
+*.pyc
+
+# Local dev overrides (VITE_TEE_URL, VITE_DEV_ATTESTATION)
+.env.local
+.venv-mock/
+
+# Encrypted datasets (kept from master)
+*.csv.enc
+
+# Scratch output of tools/encrypt-sample.py. The encrypted-data container is
+# the authoritative copy; these are local by-products.
+encrypted-samples/

@@ -1,0 +1,11 @@
+assessment_id,owner_name,aadhaar_number,phone_number,property_address,ward_no,zone,property_category,building_type,construction_year,plot_area_sqft,built_up_area_sqft,annual_rental_value_inr,property_tax_inr,assessment_date
+PA0000001,Ramesh Desai,722091253006,8108749249,215 Station Road,92,North,Residential,Independent House,1985,943,499,31507,425,2025-07-22
+PA0000002,Shalini Pillai,895765321432,9946870558,37 Nehru Nagar,82,Central,Residential,Independent House,1973,1183,537,51142,690,2025-01-07
+PA0000003,Bhavana Sastry,544461355742,8825529805,52 Temple Street,133,North,Residential,Independent House,2021,793,387,20091,271,2025-05-28
+PA0000004,Mahesh Sharma,814884996829,8826872636,69 Gandhi Street,33,South,Residential,Independent House,1977,603,461,23993,323,2025-10-04
+PA0000005,Ramesh Menon,912999680807,9305297659,78 Industrial Estate Road,142,North,Commercial,Shop / Office,1986,8340,4124,1489401,20106,2025-08-26
+PA0000006,Meena Sharma,592041781490,7628676981,141 Industrial Estate Road,45,South,Residential,Apartment,2023,3727,1723,224710,3033,2025-06-11
+PA0000007,Geetha Shetty,959369904384,8917656242,72 Market Street,109,North,Residential,Apartment,1998,2728,1441,157267,2123,2025-04-25
+PA0000008,Suresh Desai,527067347672,7563909833,92 MG Road,118,North,Commercial,Shop / Office,1993,10113,4607,2169943,29294,2025-11-13
+PA0000009,Padma Prasad,498755086313,8812126900,142 Lake View Road,29,West,Residential,Apartment,1990,2500,1712,223705,3020,2025-10-21
+PA0000010,Mahesh Mehta,953114893235,8292023802,208 Tank Bund Road,31,East,Residential,Apartment,1996,1799,1550,191214,2581,2025-12-08

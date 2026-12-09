@@ -1,0 +1,59 @@
+import { Box, Chip, MenuItem, Typography } from "@mui/material";
+import { CheckboxData, Select } from "mui-rff";
+import { useContext } from "react";
+import { FormValuesContext } from "@/components/pages/index";
+import InfoIconContainer from "@/components/ReusableComponents/InfoIcon/InfoIconContainer";
+import { TECHNIQUE_INFO } from "@/components/pages/KAnonymization/techniqueInfo";
+import { useSelector } from "react-redux";
+import { getDatasetColumns } from "@/store/datasetColumns/datasetColumnsSlice";
+import { getAvailableColumnsForFreeTextAnonymization } from "@/utils/getAvailableColumns";
+
+export const FreeTextAnonymization = () => {
+	const values = useContext(FormValuesContext);
+	const datasetColumns = useSelector(getDatasetColumns);
+	const checkboxData: CheckboxData[] = [];
+
+	const availableColumns = getAvailableColumnsForFreeTextAnonymization(
+		datasetColumns,
+		values,
+		values.data_type
+	);
+
+	availableColumns.forEach((col) => {
+		checkboxData.push({
+			label: col,
+			value: col,
+		});
+	});
+
+	return (
+		<div className="formComponent">
+			<Typography variant="h5">Free Text Anonymization</Typography>
+			<InfoIconContainer
+				label="Free text attributes"
+				tooltipText={TECHNIQUE_INFO.free_text_anonymization}
+			>
+				<Select
+					multiple
+					name={`${values.data_type}.free_text_anonymization`}
+					margin="dense"
+					renderValue={(selected: any) => (
+						<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+							{selected.map((value) => (
+								<Chip key={value} label={value} />
+							))}
+						</Box>
+					)}
+				>
+					{checkboxData.map((el: any, index) => (
+						<MenuItem value={el.value} key={index}>
+							{el.label}
+						</MenuItem>
+					))}
+				</Select>
+			</InfoIconContainer>
+		</div>
+	);
+};
+
+export default FreeTextAnonymization;

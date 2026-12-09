@@ -1,0 +1,138 @@
+.skald-container {
+	width: 100%;
+}
+
+.skald-numerical-row {
+	margin-top: 1.5rem;
+	display: flex;
+	flex-direction: column;
+	width: 90%;
+	gap: 1rem;
+	padding: 1rem;
+	border-radius: 8px;
+	background-color: rgba(0, 0, 0, 0.02);
+	border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.skald-column-header {
+	font-size: 1.25rem;
+	font-weight: 600;
+	margin-bottom: 0.5rem;
+	color: rgba(0, 0, 0, 0.87);
+}
+
+.skald-checkboxes-row {
+	display: flex;
+	align-items: center;
+	gap: 2rem;
+	padding: 0.5rem 0;
+}
+
+.skald-checkbox-label {
+	margin-left: 0.5rem;
+}
+
+.skald-inputs-row {
+	display: flex;
+	align-items: center;
+	gap: 2rem;
+	padding: 0.5rem 0;
+	flex-wrap: wrap;
+}
+
+.skald-input-group {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	flex: 1;
+	min-width: 200px;
+}
+
+.skald-input-label {
+	font-size: 0.875rem;
+	font-weight: 500;
+	color: rgba(0, 0, 0, 0.6);
+	min-width: 120px;
+	text-align: left;
+}
+
+.skald-size-input {
+	flex: 1;
+	max-width: 150px;
+}
+
+// ChunkingParameters styles
+.skald-chunking-row {
+	margin-top: 1rem;
+	display: flex;
+	align-items: center;
+	width: 90%;
+	gap: 1rem;
+}
+
+.skald-chunking-column-name {
+	flex: 0.5;
+}
+
+.skald-chunking-size-group {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin-left: 3rem;
+}
+
+.skald-chunking-size-label {
+	min-width: 50px;
+}
+
+.skald-chunking-size-input-wrapper {
+	width: 150px;
+}
+
+// Responsive adjustments
+@media (max-width: 768px) {
+	.skald-numerical-row {
+		width: 100%;
+	}
+
+	.skald-inputs-row {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+
+	.skald-input-group {
+		width: 100%;
+		min-width: unset;
+	}
+
+	.skald-chunking-row {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 1rem;
+	}
+
+	.skald-chunking-size-group {
+		margin-left: 0;
+	}
+}
+
+
+/* ── Dark theme ──────────────────────────────────────────────────────────────
+   Same translucent-black problem as the rest of the wizard: the numerical row's
+   panel fill and border sink into the page instead of lifting off it, and both
+   text colours land near 1.1:1. */
+
+[data-theme="dark"] {
+	.skald-numerical-row {
+		background-color: rgba(255, 255, 255, 0.03);
+		border-color: var(--line);
+	}
+
+	.skald-column-header {
+		color: var(--paper);
+	}
+
+	.skald-input-label {
+		color: var(--mist);
+	}
+}

@@ -1,0 +1,85 @@
+// KAnonOption Component Styles
+
+.kanon-option-container {
+	margin-bottom: 24px;
+}
+
+.kanon-header {
+	margin-bottom: 12px;
+	color: black;
+	font-weight: 600;
+	text-align: center;
+}
+
+.kanon-section-card {
+	margin-bottom: 12px;
+	border: 1px solid rgba(0, 0, 0, 0.12);
+	border-radius: 8px;
+	box-shadow: 0px 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.kanon-section-header {
+	display: flex;
+	align-items: center;
+	margin-bottom: 8px;
+}
+
+.kanon-section-title {
+	font-weight: 600;
+	font-size: 1.1rem;
+}
+
+.kanon-divider {
+	margin-bottom: 8px;
+}
+
+.kanon-option-paper {
+	padding: 12px;
+	margin-bottom: 12px;
+	border: 1px solid rgba(0, 0, 0, 0.12);
+	border-radius: 4px;
+	transition: all 0.2s ease-in-out;
+	background-color: transparent;
+
+	&:last-child {
+		margin-bottom: 0;
+	}
+
+	&.selected {
+		background-color: rgba(25, 118, 210, 0.08);
+		border-color: var(--mui-palette-primary-main);
+	}
+
+	&:hover {
+		box-shadow: 0px 2px 4px rgba(0, 0, 0, 0.15);
+	}
+}
+
+.kanon-option-label {
+	width: 100%;
+
+	.option-title {
+		font-weight: 500;
+		margin-bottom: 2px;
+	}
+
+	.option-description {
+		color: rgba(0, 0, 0, 0.6);
+		font-size: 0.75rem;
+	}
+}
+
+.kanon-error-paper {
+	padding: 16px;
+	margin-bottom: 24px;
+	background-color: rgba(211, 47, 47, 0.1);
+	border: 1px solid rgba(211, 47, 47, 0.5);
+	border-radius: 4px;
+}
+
+.kanon-error-text {
+	font-weight: 500;
+	text-align: center;
+	color: rgba(211, 47, 47, 0.9);
+}
+
