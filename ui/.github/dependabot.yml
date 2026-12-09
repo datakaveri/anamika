@@ -1,8 +1,11 @@
 version: 2
 updates:
-  # Frontend dependencies. Until this file existed only /server was covered,
-  # so npm packages never got update pull requests.
-  - package-ecosystem: npm
+  # Frontend dependencies. This project installs with Bun, and Bun is its own
+  # ecosystem - NOT npm. Declaring npm here made Dependabot target the stale
+  # package-lock.json (removed in this commit) and leave bun.lock untouched, so
+  # every pull request that changed package.json broke CI at
+  # `bun install --frozen-lockfile`.
+  - package-ecosystem: bun
     directory: "/"
     schedule:
       interval: weekly
