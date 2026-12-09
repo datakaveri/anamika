@@ -1,0 +1,36 @@
+# OS/editor
+.DS_Store
+.vscode/
+.idea/
+
+# Python cache/build
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.coverage
+
+# Local environments
+.venv/
+venv/
+env/
+
+# Runtime artifacts
+output/
+
+# Optional local-only data dumps
+datas/
+
+# Local configs (keep schema/examples in README instead)
+config/*.json
+all_config/*.json
+
+# Local datasets
+data/*
+!data/.gitignore
+
+# Logs
+*.log
+
