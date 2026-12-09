@@ -38,9 +38,3 @@ Points worth extra scrutiny in review:
 - Anything that weakens the attestation checks performed before keys are
   released on the Anamika path.
 - Dependencies pulled into the browser bundle.
-
-## Known accepted risks
-
-The `/server` directory holds a legacy Flask helper service. It is still in the
-repository and still reports dependency alerts. Treat it as unmaintained and do
-not add to it.

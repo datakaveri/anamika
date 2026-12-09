@@ -153,7 +153,6 @@ src/components/   reusable components and pages
 src/pages/        route-level pages, including DevOcr
 src/utils/        parsing, redaction and config helpers
 src/store/        Redux slices and thunks
-server/           legacy Flask helper service (still present, still scanned)
 ```
 
 Tests live next to what they cover as `*.test.ts(x)` and run under `bun test`.

@@ -25,7 +25,6 @@ dist-ssr
 
 src/assets/PipelineOutput/
 src/environments/
-server/scripts/server_config.cfg
 
 userinput.py
 rules.mdc
