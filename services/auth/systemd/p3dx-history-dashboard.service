@@ -1,0 +1,17 @@
+[Unit]
+Description=P3DX history dashboard (localhost:8090)
+After=network.target immudb-container.service
+
+[Service]
+Type=simple
+User=azureuser
+Group=azureuser
+WorkingDirectory=/home/azureuser/p3dx-aaa-local
+ExecStart=/usr/bin/node history-dashboard.mjs
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

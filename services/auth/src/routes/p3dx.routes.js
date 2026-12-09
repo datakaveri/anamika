@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import crypto from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +12,9 @@ import {
   getUserId,
   assignUserRole,
   loginUser,
+  buildAuthorizeUrl,
+  exchangeCodeForTokens,
+  refreshTokens,
 } from '../services/keycloak.service.js';
 import { getWorkloadContractById, logAuditEvent, storeMaaTokens, storeWorkloadContract, storeRunHistory, storeAgentHistory, storeChatHistory } from '../services/immudb.service.js';
 import {
@@ -39,6 +43,21 @@ function requireTopApiKey(req, res, next) {
   const expected = typeof expectedRaw === 'string' ? expectedRaw.trim() : '';
   if (!expected) {
     return res.status(503).json({ status: 'FAILED', error: 'TOP_BACKEND_API_KEY_NOT_CONFIGURED' });
+  }
+
+  const provided = String(req.get('x-api-key') || '').trim();
+  if (!provided || provided !== expected) {
+    return res.status(403).json({ status: 'FAILED', error: 'FORBIDDEN' });
+  }
+
+  next();
+}
+
+function requireHistoryApiKey(req, res, next) {
+  const expectedRaw = process.env.HISTORY_API_KEY;
+  const expected = typeof expectedRaw === 'string' ? expectedRaw.trim() : '';
+  if (!expected) {
+    return res.status(503).json({ status: 'FAILED', error: 'HISTORY_API_KEY_NOT_CONFIGURED' });
   }
 
   const provided = String(req.get('x-api-key') || '').trim();
@@ -146,7 +165,7 @@ router.post('/register', async (req, res, next) => {
 router.get(
   '/workloads/contracts/:contractId/result',
   verifyJWT,
-  requireRole('user'),
+  requireRole('consumer'),
   async (req, res, next) => {
     try {
       const { contractId } = req.params;
@@ -241,7 +260,188 @@ router.post('/login', async (req, res, next) => {
   }
 });
 
-router.get('/me', verifyJWT, requireAnyRole(['user', 'admin']), async (req, res) => {
+// ── Browser SSO (OIDC Authorization Code + PKCE) ──────────────────────────────
+// Turns an existing IUDX Keycloak session into a Spider login with no password
+// prompt. Flow: IUDX "Anonymisation" link → Spider → GET /sso/login (302 to
+// Keycloak) → Keycloak 302 back to GET /sso/callback → token handed to Spider
+// in the URL fragment. Single-instance in-memory state store is adequate here.
+
+const SSO_REDIRECT_URI =
+  process.env.SSO_REDIRECT_URI || 'https://auth.p3dx.iudx.org.in/p3dx/sso/callback';
+const SSO_RETURN_URL =
+  process.env.SSO_RETURN_URL || 'https://spider.p3dx.iudx.org.in/';
+// Additional origins permitted as SSO return targets (e.g. a developer's local
+// Spider dev server). Comma-separated, same shape as CORS_ORIGINS. Set this ONLY
+// in dev/staging deployments so production has no localhost target at all.
+const SSO_RETURN_ALLOWED_ORIGINS = String(process.env.SSO_RETURN_ALLOWED_ORIGINS || '')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean);
+const SSO_STATE_TTL_MS = 10 * 60 * 1000;
+
+/** Origins accepted by safeReturnTo: the default return target plus configured extras. */
+const SSO_RETURN_ORIGINS = (() => {
+  const origins = new Set();
+  for (const entry of [SSO_RETURN_URL, ...SSO_RETURN_ALLOWED_ORIGINS]) {
+    let origin;
+    try {
+      origin = new URL(entry).origin;
+    } catch {
+      continue; // Malformed entry: skip rather than failing startup.
+    }
+    // Opaque origins (data:, javascript:, unknown schemes) serialise to "null".
+    // Admitting one would make every other opaque-origin URL a valid target.
+    if (origin && origin !== 'null') origins.add(origin);
+  }
+  return origins;
+})();
+
+/** state -> { codeVerifier, returnTo, createdAt } */
+const ssoPendingStates = new Map();
+
+function pruneSsoStates() {
+  const now = Date.now();
+  for (const [key, value] of ssoPendingStates) {
+    if (now - value.createdAt > SSO_STATE_TTL_MS) ssoPendingStates.delete(key);
+  }
+}
+
+function base64url(buf) {
+  return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/**
+ * Only allow returnTo values whose origin is explicitly allowlisted. The target
+ * receives a live access token in the URL fragment, so this compares the full
+ * origin exactly — never a prefix, which would admit
+ * https://spider.p3dx.iudx.org.in.attacker.com. Anything else falls back to the
+ * configured default rather than erroring.
+ */
+export function safeReturnTo(requested) {
+  if (!requested) return SSO_RETURN_URL;
+  try {
+    const candidate = new URL(requested);
+    return SSO_RETURN_ORIGINS.has(candidate.origin) ? candidate.href : SSO_RETURN_URL;
+  } catch {
+    return SSO_RETURN_URL;
+  }
+}
+
+router.get('/sso/login', (req, res, next) => {
+  try {
+    pruneSsoStates();
+
+    const state = base64url(crypto.randomBytes(24));
+    const codeVerifier = base64url(crypto.randomBytes(32));
+    const codeChallenge = base64url(
+      crypto.createHash('sha256').update(codeVerifier).digest()
+    );
+
+    ssoPendingStates.set(state, {
+      codeVerifier,
+      returnTo: safeReturnTo(req.query.return_to),
+      createdAt: Date.now(),
+    });
+
+    const authorizeUrl = buildAuthorizeUrl({
+      redirectUri: SSO_REDIRECT_URI,
+      state,
+      codeChallenge,
+    });
+
+    return res.redirect(302, authorizeUrl);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/sso/callback', async (req, res, next) => {
+  const { code, state, error, error_description: errorDescription } = req.query;
+
+  if (error) {
+    await logAuditEvent('USER_LOGIN_FAILED', 'unknown', {
+      reason: 'SSO_KEYCLOAK_ERROR',
+      error: `${error}: ${errorDescription || ''}`,
+      ip: req.ip,
+      timestamp: new Date().toISOString(),
+    });
+    return res.status(400).json({ status: 'FAILED', error: 'SSO_KEYCLOAK_ERROR' });
+  }
+
+  if (!code || !state || !ssoPendingStates.has(state)) {
+    return res.status(400).json({ status: 'FAILED', error: 'SSO_INVALID_STATE' });
+  }
+
+  const { codeVerifier, returnTo } = ssoPendingStates.get(state);
+  ssoPendingStates.delete(state); // single-use
+
+  try {
+    const tokenResponse = await exchangeCodeForTokens({
+      code,
+      redirectUri: SSO_REDIRECT_URI,
+      codeVerifier,
+    });
+
+    await logAuditEvent('USER_LOGIN_SUCCESS', 'sso', {
+      ip: req.ip,
+      userAgent: req.get('user-agent'),
+      timestamp: new Date().toISOString(),
+      via: 'SSO',
+      tokenExpiresIn: tokenResponse.expires_in,
+    });
+
+    // Hand the token to Spider in the URL fragment (never sent to servers/logs).
+    // refresh_token lets Spider renew silently via POST /sso/refresh (no navigation).
+    const fragment = new URLSearchParams({
+      auth_access_token: tokenResponse.access_token,
+      refresh_token: tokenResponse.refresh_token ?? '',
+      expires_in: String(tokenResponse.expires_in ?? ''),
+      token_type: 'Bearer',
+    }).toString();
+
+    return res.redirect(302, `${returnTo}#${fragment}`);
+  } catch (err) {
+    await logAuditEvent('USER_LOGIN_FAILED', 'sso', {
+      reason: 'SSO_CODE_EXCHANGE_FAILED',
+      error: err.message,
+      ip: req.ip,
+      timestamp: new Date().toISOString(),
+    });
+    next(err);
+  }
+});
+
+// Silent token renewal: Spider calls this (background fetch, no navigation) when
+// its access token nears expiry. The refresh_token itself is the credential, so
+// no bearer auth is required; it succeeds only while the IUDX session is alive.
+router.post('/sso/refresh', async (req, res, next) => {
+  const refreshToken = req.body?.refresh_token;
+
+  if (!refreshToken) {
+    return res.status(400).json({ status: 'FAILED', error: 'MISSING_REFRESH_TOKEN' });
+  }
+
+  try {
+    const tokenResponse = await refreshTokens(refreshToken);
+
+    return res.json({
+      status: 'SUCCESS',
+      access_token: tokenResponse.access_token,
+      refresh_token: tokenResponse.refresh_token, // Keycloak rotates it
+      expires_in: tokenResponse.expires_in,
+      token_type: 'Bearer',
+    });
+  } catch (err) {
+    // Refresh token expired/invalid (e.g. IUDX session ended) → Spider should
+    // fall back to a full /sso/login redirect.
+    if (err.response?.status === 400 || err.response?.status === 401) {
+      return res.status(401).json({ status: 'FAILED', error: 'REFRESH_FAILED' });
+    }
+    next(err);
+  }
+});
+
+router.get('/me', verifyJWT, requireAnyRole(['consumer', 'cos_admin']), async (req, res) => {
   await logAuditEvent('USER_PROFILE_ACCESS', req.user.preferred_username, {
     ip: req.ip,
     userAgent: req.get('user-agent'),
@@ -259,7 +459,7 @@ router.get('/me', verifyJWT, requireAnyRole(['user', 'admin']), async (req, res)
   });
 });
 
-router.post('/workloads/run', verifyJWT, requireRole('user'), async (req, res, next) => {
+router.post('/workloads/run', verifyJWT, requireRole('consumer'), async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
     const keycloakToken = authHeader?.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
@@ -403,7 +603,7 @@ router.get('/apps/:appId/compose-url', requireTopApiKey, async (req, res, next) 
   }
 });
 
-router.get('/workloads/contracts/:contractId', verifyJWT, requireRole('user'), async (req, res, next) => {
+router.get('/workloads/contracts/:contractId', verifyJWT, requireRole('consumer'), async (req, res, next) => {
   try {
     const { contractId } = req.params;
     const record = await getWorkloadContractById(contractId);
@@ -418,7 +618,7 @@ router.get('/workloads/contracts/:contractId', verifyJWT, requireRole('user'), a
   }
 });
 
-router.post('/maa-tokens', verifyJWT, requireRole('user'), async (req, res, next) => {
+router.post('/maa-tokens', verifyJWT, requireRole('consumer'), async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
     const keycloakToken = authHeader?.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
@@ -532,10 +732,10 @@ router.post('/maa-tokens', verifyJWT, requireRole('user'), async (req, res, next
   }
 });
 
-router.post('/policy', verifyJWT, requireRole('user'), async (req, res, next) => {
+router.post('/policy', verifyJWT, requireRole('consumer'), async (req, res, next) => {
   try {
     const roles = req.user?.realm_access?.roles || [];
-    if (!roles.includes('data-provider')) {
+    if (!roles.includes('provider')) {
       return res.status(403).json({ status: 'FAILED', error: 'INSUFFICIENT_ROLE' });
     }
 
@@ -584,7 +784,7 @@ router.post('/policy', verifyJWT, requireRole('user'), async (req, res, next) =>
   }
 });
 
-router.post('/role-requests', verifyJWT, requireRole('user'), async (req, res, next) => {
+router.post('/role-requests', verifyJWT, requireRole('consumer'), async (req, res, next) => {
   try {
     const roleName = req.body?.role || req.body?.role_name;
     if (!roleName || typeof roleName !== 'string') {
@@ -612,7 +812,7 @@ router.post('/role-requests', verifyJWT, requireRole('user'), async (req, res, n
   }
 });
 
-router.get('/role-requests/my', verifyJWT, requireAnyRole(['user', 'admin']), async (req, res, next) => {
+router.get('/role-requests/my', verifyJWT, requireAnyRole(['consumer', 'cos_admin']), async (req, res, next) => {
   try {
     const requests = await listRoleRequestsForUser({ userId: req.user.sub });
     return res.json({ status: 'SUCCESS', requests });
@@ -625,7 +825,7 @@ router.get('/role-requests/my', verifyJWT, requireAnyRole(['user', 'admin']), as
   }
 });
 
-router.get('/admin/role-requests', verifyJWT, requireRole('admin'), async (req, res, next) => {
+router.get('/admin/role-requests', verifyJWT, requireRole('cos_admin'), async (req, res, next) => {
   try {
     const status = req.query?.status;
     const requests = await listRoleRequests({ status });
@@ -642,7 +842,7 @@ router.get('/admin/role-requests', verifyJWT, requireRole('admin'), async (req, 
 router.post(
   '/admin/role-requests/:id/decision',
   verifyJWT,
-  requireRole('admin'),
+  requireRole('cos_admin'),
   async (req, res, next) => {
     try {
       const requestId = req.params.id;
@@ -680,7 +880,7 @@ router.post(
 );
 
 // Spider → backend: store anonymisation run history
-router.post('/run-history', async (req, res, next) => {
+router.post('/run-history', requireHistoryApiKey, async (req, res, next) => {
   try {
     const body = req.body;
     if (!body || typeof body !== 'object') {
@@ -695,7 +895,7 @@ router.post('/run-history', async (req, res, next) => {
 });
 
 // Spider → backend: store agent analysis history
-router.post('/agent-history', async (req, res, next) => {
+router.post('/agent-history', requireHistoryApiKey, async (req, res, next) => {
   try {
     const body = req.body;
     if (!body || typeof body !== 'object') {
@@ -710,7 +910,7 @@ router.post('/agent-history', async (req, res, next) => {
 });
 
 // Spider → backend: store chat history
-router.post('/chat-history', async (req, res, next) => {
+router.post('/chat-history', requireHistoryApiKey, async (req, res, next) => {
   try {
     const body = req.body;
     if (!body || typeof body !== 'object') {

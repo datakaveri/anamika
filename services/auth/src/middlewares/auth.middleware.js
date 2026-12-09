@@ -27,7 +27,10 @@ function getJWKS() {
     ? baseUrl
     : `http://${baseUrl}`;
 
-  const jwksUrl = new URL(`/realms/${realm}/protocol/openid-connect/certs`, normalizedBaseUrl);
+  // Build by concatenation (not `new URL(path, base)`) so a context path like
+  // `/auth` on the base URL is preserved — an absolute path arg would drop it.
+  const trimmedBaseUrl = normalizedBaseUrl.replace(/\/+$/, '');
+  const jwksUrl = new URL(`${trimmedBaseUrl}/realms/${realm}/protocol/openid-connect/certs`);
   jwks = createRemoteJWKSet(jwksUrl);
   return jwks;
 }

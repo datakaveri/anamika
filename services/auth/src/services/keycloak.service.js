@@ -179,3 +179,67 @@ export async function loginUser(username, password) {
 
   return response.data;
 }
+
+/**
+ * Build the Keycloak Authorization Code URL for the browser SSO redirect.
+ * The user's existing IUDX Keycloak session makes this prompt-less (true SSO).
+ */
+export function buildAuthorizeUrl({ redirectUri, state, codeChallenge }) {
+  const { baseUrl, realm, clientId } = getKeycloakConfig();
+  const url = new URL(`${baseUrl}/realms/${realm}/protocol/openid-connect/auth`);
+  url.searchParams.set('client_id', clientId);
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('redirect_uri', redirectUri);
+  url.searchParams.set('scope', 'openid');
+  url.searchParams.set('state', state);
+  if (codeChallenge) {
+    url.searchParams.set('code_challenge', codeChallenge);
+    url.searchParams.set('code_challenge_method', 'S256');
+  }
+  return url.href;
+}
+
+/**
+ * Refresh tokens using a refresh_token (confidential client).
+ * Works silently as long as the underlying Keycloak SSO session is alive.
+ */
+export async function refreshTokens(refreshToken) {
+  const { baseUrl, realm, clientId, clientSecret } = getKeycloakConfig();
+  const url = `${baseUrl}/realms/${realm}/protocol/openid-connect/token`;
+
+  const params = new URLSearchParams();
+  params.append('grant_type', 'refresh_token');
+  params.append('client_id', clientId);
+  params.append('client_secret', clientSecret);
+  params.append('refresh_token', refreshToken);
+
+  const response = await axios.post(url, params, {
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  });
+
+  return response.data;
+}
+
+/**
+ * Exchange an authorization code for tokens (confidential client + PKCE).
+ */
+export async function exchangeCodeForTokens({ code, redirectUri, codeVerifier }) {
+  const { baseUrl, realm, clientId, clientSecret } = getKeycloakConfig();
+  const url = `${baseUrl}/realms/${realm}/protocol/openid-connect/token`;
+
+  const params = new URLSearchParams();
+  params.append('grant_type', 'authorization_code');
+  params.append('client_id', clientId);
+  params.append('client_secret', clientSecret);
+  params.append('code', code);
+  params.append('redirect_uri', redirectUri);
+  if (codeVerifier) {
+    params.append('code_verifier', codeVerifier);
+  }
+
+  const response = await axios.post(url, params, {
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  });
+
+  return response.data;
+}
