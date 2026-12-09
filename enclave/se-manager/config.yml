@@ -1,0 +1,219 @@
+# Paths and directories
+paths:
+  # Base directory
+  base_dir: ${BASE_DIR}
+  
+  # Key management
+  keys_dir: ${BASE_DIR}/keys
+  
+  # Bundle directory
+  bundle_dir: ${BASE_DIR}/Bundle
+  
+  # TEE (Trusted Execution Environment) directories
+  tee_input_data: /tmp/tee_input/data
+  tee_input_config: /tmp/tee_input/config
+  tee_output: /tmp/tee_output
+  tee_urls: /tmp/urls
+  # skald-fta opens /app/config/config.json by exact name, while the bundle
+  # lands the config under whatever metadata.fileNames.config said (default
+  # generated-config.json). This staging dir holds a byte-identical copy under
+  # the name skald-fta needs, so the config mount SKALD sees stays untouched.
+  tee_fta_config: /tmp/tee_input/fta_config
+  
+  # Guest attestation directory
+  guest_attestation: ${BASE_DIR}/guest_attestation/cvm-attestation-sample-app
+
+# File names
+files:
+  # Docker and configuration
+  docker_compose: docker-compose.yml
+  config_file: DPconfig.json
+  
+  # Cryptographic materials
+  public_key: public_key.pem
+  # Written only when KEY_SEALING=off (development). In normal operation the
+  # private key exists on disk solely as private_key_enc, encrypted under a
+  # vTPM-sealed KEK. See lib/sealed_key.py.
+  private_key: private_key.pem
+  private_key_enc: private_key.enc
+  kek_pub: kek.pub
+  kek_priv: kek.priv
+  key_generation: key_generation.json
+  
+  # Attestation and measurement
+  jwt_response: jwt-response.txt
+  deployment_nonce: deployment_nonce.txt
+  pcr_values: pcr_values.json
+  code_hash: code_hash.txt
+  image_hash: image_hash.txt
+  fta_image_hash: fta_image_hash.txt
+  fta_artifacts: fta_artifacts.json
+  
+  # Bundle and URLs
+  encrypted_bundle: encrypted.json
+  decrypted_urls: decrypted_urls.json
+  
+  # Application output
+  status: status.json
+
+# Commands and executables
+commands:
+  python: python3
+  docker_compose: docker-compose
+  use_sudo: true  # Whether to prefix commands with sudo
+
+# Service configuration
+service:
+  name: enclavemanager.service
+  port: 4000
+  host: 0.0.0.0
+
+# Azure endpoints (standard Azure URLs)
+azure:
+  # Azure Instance Metadata Service
+  imds_url: http://169.254.169.254/metadata/identity/oauth2/token
+  
+  # Azure resource endpoints for Managed Identity
+  storage_resource: https://storage.azure.com/
+  vault_resource: https://vault.azure.net
+
+# DICOM de-identification (SKALD-DICOM application)
+dicom:
+  # The de-identified .dcm output is Fernet-encrypted (same shared Key Vault
+  # key as the input) before it is stored back to the output container. Set to
+  # false only if the policy allows plaintext output.
+  encrypt_output: true
+
+# Free-text anonymisation (skald-fta) — the pipeline stage that runs BEFORE
+# SKALD when the client's app config sets
+# <data_type>.free_text_anonymization.enabled = true. It masks PII/NER hits
+# inside the configured free-text columns and writes a sanitised CSV that SKALD
+# then consumes instead of the raw file in data/ (SKALD's own config parser
+# picks up staged_input_path from that same block — the enclave never rewrites
+# the config to arrange this, it only shares the output/ mount).
+free_text_anonymization:
+  # Pinned image ref. Prefer an immutable digest for TEE reproducibility, e.g.
+  #   image: ghcr.io/datakaveri/skald-fta@sha256:<digest>
+  # A mutable tag can be repushed and breaks the trust model, exactly as noted
+  # for the SKALD image in docker-compose.yml.
+  # v1.3 (2026-11-22): FHIR mode, built on python:3.10-slim-bookworm with the NER
+  # stack pinned (transformers 5.17.0); IndicNER and XLM-RoBERTa cached in the image.
+  image: ghcr.io/datakaveri/skald-fta@sha256:e0844308e62350d86b12e9a926088bb1f37642e2dab1f6ccbc1ceb1dede20c78
+  # If the client-supplied docker-compose.yml declares a service with this
+  # name, its `image:` wins over the pin above — that is how the forthcoming
+  # skald-fta compose entry gets honoured without a code change.
+  compose_service: skald-fta
+  # Hard wall-clock cap on the container. A hung NER model would otherwise
+  # block the run forever, since the enclave waits on this stage.
+  timeout_seconds: 3600
+  # skald-fta's FHIR mode (fhir_bundle in the app config) declares its cleaned
+  # bundles in this manifest in output/; each replaces its data/ bundle in place.
+  default_manifest_name: free_text_artifacts.json
+  # Default staged/audit filenames, used only to seed the upload exclusion set
+  # when the config omits the corresponding field. The authoritative exclusion
+  # list is the set of files skald-fta actually created (see
+  # P3DX_SDK._record_free_text_artifacts).
+  default_staged_name: sanitized_input.csv
+  default_audit_name: free_text_audit.json
+
+# Direct dataset upload (chunked, browser-encrypted, no Azure Blob for input).
+# Limits are pinned to backend-changes-direct-upload.md §2.7 and MUST stay in
+# lockstep with the frontend's `direct_upload` block in
+# src/environments/environments.ts — a mismatch surfaces as a confusing 413
+# after the user has already picked a file, so flag any change on both sides.
+direct_upload:
+  chunk_size: 67108864                # 64 MiB
+  max_chunks: 16
+  max_chunk_bytes: 67108928           # chunk_size + 64
+  max_concurrent_sessions_per_user: 1
+  max_total_bytes:
+    csv: 104857600                    # 100 MB
+    json: 104857600
+    excel: 26214400                   #  25 MB
+    dicom: 104857600
+  session_ttl_seconds: 1800           # 30 min idle
+  output_ttl_seconds: 7200            #  2 hours
+  # Reuses the same account/container + Managed Identity as the DICOM/tabular
+  # output path (access already proven there).
+  output_container: anondata2/output-data
+  # Must be a tmpfs mount, NOT host disk. This process is host gunicorn (not
+  # containerized) on this CVM — see the note where this key is consumed.
+  scratch_dir: /enclave/scratch
+
+# ImmuDB (run_history audit log)
+immudb:
+  host: ${IMMUDB_HOST}
+  port: ${IMMUDB_PORT}
+  user: ${IMMUDB_USER}
+  database: ${IMMUDB_DATABASE}
+  # IMMUDB_PASSWORD is read from env only — not stored here
+
+# CORS (Cross-Origin Resource Sharing) configuration
+cors:
+  origins:
+    - http://localhost:5173
+    - http://localhost:3000
+    # anamika.iudx.org.in is the new UI domain; spider.p3dx is the one it
+    # replaces and stays listed until that host is retired, so the two can be
+    # served in parallel during the cutover.
+    - https://anamika.iudx.org.in
+    - https://spider.p3dx.iudx.org.in
+  methods:
+    - GET
+    - POST
+    - PUT
+    - DELETE
+    - OPTIONS
+    - PATCH
+  allow_headers:
+    - Content-Type
+    - Authorization
+    - X-Requested-With
+  expose_headers:
+    - Content-Type
+    - Authorization
+  supports_credentials: true
+  max_age: 3600
+
+# NER TEE (2026-11-22). A separate confidential VM that runs the skald-fta
+# (NER) stage for k-anon TEEs. Booted by the middleware only for jobs that need
+# NER, at a fixed private IP. Before sending anything, the k-anon TEE attests
+# it (genuine non-debuggable SEV-SNP, our code) and pins its TLS key to the
+# attested key (lib/ner_client.py). On any failure the stage runs locally in
+# the k-anon TEE exactly as before, so enabling this can never break a run.
+ner_tee:
+  enabled: true
+  host: 10.30.1.20
+  port: 4443
+  # How long to wait for a NER TEE that is still booting before running locally.
+  wait_seconds: 180
+  # "warn" logs a code-measurement mismatch; "enforce" refuses the NER TEE
+  # (and the stage then runs locally). Platform values are only ever logged.
+  attestation_mode: warn
+  # "self": the NER TEE must report the same PCR15 (code measurement) as this
+  # enclave, i.e. run the same commit. A hex value pins a specific one.
+  reference:
+    pcr15: self
+  # 2026-11-23: Unix socket through which the skald-dicom container reaches the
+  # NER TEE (lib/ner_local_socket.py). Its compose file mounts this directory
+  # at /run/anamika-ner. k-anon nodes only; absent = DICOM without shared NER.
+  dicom_socket: /tmp/tee_ner/ner.sock
+
+# Image policy (2026-11-22). Approved digest per application image. config.yml
+# is part of the measured code (PCR15), so attesting the code also attests this
+# list. "warn" logs an image whose digest is not listed; "enforce" refuses to run
+# it. Update this list whenever an image is deliberately republished.
+image_policy:
+  mode: warn
+  allowed:
+    ghcr.io/datakaveri/skald:
+      - 1af1853d66482b8ffac7ff62d78389b08264f56a3c2673097e5687eb15f48eb4  # v4.1.0
+    ghcr.io/datakaveri/skald-dicom:
+      - e1e70788dfd0037e796a8e7120756a757994f155a467e5d98a42aa203a459c6a  # v2.0.0
+      - 91249ecc778676dade5b58587a8c832b97ab8852215074257a621d1630987f24  # 2.0.0-ner.1 (v2.0.0 + shared NER, 2026-11-23)
+    ghcr.io/datakaveri/skald-image:
+      - 9570cfb69d87a1ddbd0b1c825db4b0abd3e2d0ba33fbd175c60639b6a2160a52
+    ghcr.io/datakaveri/skald-fta:
+      - e0844308e62350d86b12e9a926088bb1f37642e2dab1f6ccbc1ceb1dede20c78  # v1.3
+    ghcr.io/kailash-reddy/differential-privacy:
+      - fbdb13cc8ba63652c08fd9423f24aa73a769ae8a90c0925779d646b4aca6bf8a

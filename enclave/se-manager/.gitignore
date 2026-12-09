@@ -1,0 +1,44 @@
+#Byte-compiled / optimized / DLL files
+__pycache__
+*.pyc
+*.pyo
+*.pkl
+
+#Keys and config files
+/keys/
+DPconfig.json
+docker-compose.yml
+.env
+
+#Directories
+/tee/            # symlinks to the /tmp TEE mounts (plaintext data - never commit)
+/token_verification/
+/vm_pcr_verification/
+/attestation-and-verification.py/
+/test-function.py/
+/guest_attestation/
+
+#Build artifacts and binaries
+*.deb
+*.o
+*.bin
+*.swp
+*.swo
+CMakeCache.txt
+CMakeFiles/
+Makefile
+cmake_install.cmake
+AttestationClient
+# Local virtualenv for running the test tools.
+.venv/
+.venv-test/
+
+#Credentials and local configs (never commit: tokens and IUDX client secrets)
+/azure_token_response.json
+/config.json
+/config_file_*.json
+
+#Editor / IDE / test caches
+.mono/
+.vscode/
+.pytest_cache/
