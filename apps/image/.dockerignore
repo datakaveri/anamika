@@ -1,0 +1,49 @@
+# NOTE: Docker matches these with Go filepath.Match — `*` does NOT cross `/`.
+# A bare `*.jpg` only excludes files at the build-context ROOT, so nested paths
+# need an explicit `**/` prefix.
+
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+.venv/
+venv/
+.git/
+.gitignore
+
+# Runtime output — never ship into the image
+outputs/
+app/output/
+test_outputs/
+**/*.csv
+
+# Datasets and sample imagery must not be baked into the image
+train/
+samples/
+**/*.jpg
+**/*.jpeg
+**/*.png
+**/*.bmp
+**/*.tif
+**/*.tiff
+**/*.webp
+
+# Model weights are verified and downloaded at build time via scripts/download_models.py
+models/
+*.pt
+**/*.pt
+**/*.pth
+**/*.onnx
+
+# Not needed to build or run the image
+tests/
+.github/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+.env
+.env.*
+!.env.example

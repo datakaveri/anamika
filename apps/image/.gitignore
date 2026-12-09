@@ -1,0 +1,46 @@
+# Python virtual environment directories
+venv/
+.venv/
+
+# Ignore generated outputs and local runtime files
+outputs/
+app/output/
+results.csv
+test_outputs/
+
+# Ignore local data/images
+train/images/
+train/**/*.jpg
+train/**/*.png
+train/**/*.jpeg
+*.jpg
+*.jpeg
+*.png
+
+# Ignore model weights and large binaries (downloaded via scripts/download_models.py)
+*.pth
+*.onnx
+*.pt
+models/
+
+# Ignore editor and system files
+__pycache__/
+*.py[cod]
+.DS_Store
+*.swp
+
+# Tool caches, coverage and build output
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+*.egg-info/
+build/
+dist/
+
+# Local environment (see .env.example)
+.env
+
+# Editor settings
+.vscode/
+.idea/
