@@ -1,0 +1,20 @@
+{
+  "operations": ["dp"],
+  "data_type": "property_assessments",
+  "property_assessments": {
+    "level": "item",
+    "query": "kmeans",
+    "epsilon": 1.0,
+    "attributes": ["built_up_area_sqft", "annual_rental_value_inr"],
+    "bounds": {
+      "built_up_area_sqft":       { "min": 0,      "max": 8000 },
+      "annual_rental_value_inr":  { "min": 0,      "max": 4000000 }
+    },
+    "K": 4,
+    "grid_method": "rugnik",
+    "n_public": 50000,
+    "n_init": 10,
+    "max_iter": 30,
+    "seed": 42
+  }
+}

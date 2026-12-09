@@ -1,0 +1,17 @@
+{
+  "operations": [
+    "dp"
+  ],
+  "data_type": "kmeans_age_pincode",
+  "kmeans_age_pincode": {
+    "level": "item",
+    "query": "histogram",
+    "attribute": "Age",
+    "epsilon": 1.0,
+    "U": 0,
+    "V": 100,
+    "bins": 10,
+    "min_value": 0,
+    "max_value": 100
+  }
+}

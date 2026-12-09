@@ -7,14 +7,19 @@ from iudx_dp_main import main_process
 def main() -> None:
     config_dir = Path("all_config")
     output_dir = Path("output/results")
-    # Active configs for now: only mean + histogram (item/user).
+    # Active configs: mean + histogram + count + kmeans (item/user).
     config_files = [
         config_dir / "item_level_mean.json",
         config_dir / "item_level_histogram.json",
+        config_dir / "item_level_count.json",
+        config_dir / "item_level_kmeans.json",
         config_dir / "user_level_mean.json",
         config_dir / "user_level_histogram.json",
+        config_dir / "user_level_count.json",
+        config_dir / "user_level_kmeans.json",
+        # Multi-query configs live in config/ (see README) because their result is a
+        # query_results envelope rather than the single-query shape this matrix asserts.
         # Temporarily disabled:
-        # config_dir / "user_level_count.json",
         # config_dir / "user_level_count_distinct_users.json",
         # config_dir / "spatio_temporal_mean.json",
     ]

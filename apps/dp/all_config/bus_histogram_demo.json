@@ -1,0 +1,15 @@
+{
+  "operations": ["dp"],
+  "data_type": "bus_trips",
+  "bus_trips": {
+    "level": "item",
+    "query": "histogram",
+    "attribute": "trip_duration_min",
+    "epsilon": 1.0,
+    "U": 0,
+    "V": 180,
+    "bins": 9,
+    "min_value": 0,
+    "max_value": 180
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "operations": [
+    "dp"
+  ],
+  "data_type": "kmeans_age_pincode",
+  "kmeans_age_pincode": {
+    "level": "item",
+    "query": "kmeans",
+    "epsilon": 0.5,
+    "attributes": [
+      "Age",
+      "PIN Code"
+    ],
+    "bounds": {
+      "Age": {
+        "min": 0,
+        "max": 100
+      },
+      "PIN Code": {
+        "min": 100000,
+        "max": 700000
+      }
+    },
+    "K": 4,
+    "grid_method": "rugnik",
+    "n_public": 100000,
+    "n_init": 10,
+    "max_iter": 30,
+    "seed": 42,
+    "include_diagnostics": false,
+    "debug_plot_raw_points": true
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "operations": [
+    "dp"
+  ],
+  "data_type": "kmeans_age_pincode",
+  "kmeans_age_pincode": {
+    "level": "user",
+    "query": "count",
+    "epsilon": 1.0,
+    "user_column": "ID",
+    "count_attribute": "GENDER",
+    "count_operator": "==",
+    "count_value": "Female"
+  }
+}

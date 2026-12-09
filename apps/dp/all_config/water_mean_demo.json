@@ -1,0 +1,12 @@
+{
+  "operations": ["dp"],
+  "data_type": "water_connections",
+  "water_connections": {
+    "level": "item",
+    "query": "mean",
+    "attribute": "monthly_consumption_kl",
+    "epsilon": 1.0,
+    "min_value": 0,
+    "max_value": 300
+  }
+}

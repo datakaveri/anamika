@@ -2,6 +2,7 @@ import pandas as pd
 from DP.queries.mean import user_level_mean
 from DP.queries.histogram import user_level_histogram
 from DP.queries.count import user_level_count
+from DP.queries.kmeans import user_level_kmeans
 from DP.DPError import DPError
 from DP.utils.plotting import plot_user_level_histogram
 
@@ -47,6 +48,17 @@ def run_user_level_dp(config: dict, query: str) -> dict:
         return result
     elif query == "count":
         return user_level_count(df, dp_cfg, user_col)
+
+    # -------------------------------
+    # K-means
+    # -------------------------------
+    elif query == "kmeans":
+        result = user_level_kmeans(df, dp_cfg, user_col)
+        # Plots are intentionally not generated at user level for now. The plotting
+        # helpers in DP/utils/plotting.py still accept a user-level result, so
+        # re-enabling is a matter of calling them here.
+        result.pop("_plot_data", None)  # plot-only; keep it out of the payload
+        return result
 
     else:
         raise DPError(

@@ -1,0 +1,32 @@
+{
+  "operations": [
+    "dp"
+  ],
+  "data_type": "kmeans_age_pincode",
+  "kmeans_age_pincode": {
+    "level": "user",
+    "query": "kmeans",
+    "epsilon": 1.0,
+    "user_column": "ID",
+    "attributes": [
+      "Age",
+      "PIN Code"
+    ],
+    "bounds": {
+      "Age": {
+        "min": 0,
+        "max": 100
+      },
+      "PIN Code": {
+        "min": 100000,
+        "max": 700000
+      }
+    },
+    "K": 4,
+    "m": 8,
+    "n_init": 10,
+    "max_iter": 30,
+    "seed": 42,
+    "include_diagnostics": false
+  }
+}
