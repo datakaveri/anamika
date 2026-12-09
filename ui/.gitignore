@@ -42,3 +42,7 @@ __pycache__/
 
 # Encrypted datasets (kept from master)
 *.csv.enc
+
+# Scratch output of tools/encrypt-sample.py. The encrypted-data container is
+# the authoritative copy; these are local by-products.
+encrypted-samples/

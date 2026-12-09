@@ -27,6 +27,10 @@ Then encrypt:
 Upload the result to the `encrypted-data` container under the SAME filename the
 sample's `inputBlobUrl` already points at, so no UI change is needed.
 
+`encrypted-samples/` is scratch space and is gitignored. The container is the
+authoritative copy: the UI fetches every sample from `encrypted-data/`, never
+from this repository. Anything left in that directory is a local by-product.
+
 Fernet holds the whole plaintext and its ciphertext in memory at once, so peak
 is roughly 3x the file size. Fine for a 13 MB sample; do not point this at a
 300 MB dataset.
@@ -43,7 +47,9 @@ except ImportError:
 
 KEY_ENV = "SPIDER_SAMPLE_KEY"
 
-# A pair we already hold both halves of, used to prove the key is the right one.
+# A pair we hold both halves of, used to prove the key is the right one. The
+# ciphertext is NOT committed - encrypted-samples/ is scratch space. verify()
+# prints the command to fetch it from the container if it is absent.
 VERIFY_PLAINTEXT = "public/samples/chest_xray_burned_in_sample_1_2b67506e-7168-4.dcm"
 VERIFY_CIPHERTEXT = "encrypted-samples/chest_xray_burned_in_sample_1_2b67506e-7168-4.dcm.enc"
 
@@ -65,9 +71,20 @@ def load_key() -> Fernet:
 
 def verify(fernet: Fernet) -> None:
     """Decrypt a known sample and compare, so a wrong key fails here and not in the enclave."""
-    for path in (VERIFY_PLAINTEXT, VERIFY_CIPHERTEXT):
-        if not os.path.exists(path):
-            sys.exit(f"Cannot verify: {path} is missing.")
+    if not os.path.exists(VERIFY_PLAINTEXT):
+        sys.exit(f"Cannot verify: {VERIFY_PLAINTEXT} is missing.")
+    if not os.path.exists(VERIFY_CIPHERTEXT):
+        sys.exit(
+            f"Cannot verify: {VERIFY_CIPHERTEXT} is missing.\n"
+            "encrypted-samples/ is scratch space and is no longer committed - the\n"
+            "authoritative copies live in the encrypted-data container. Fetch the\n"
+            "reference ciphertext, then re-run:\n"
+            "  mkdir -p encrypted-samples && az storage blob download \\\n"
+            "    --account-name anondata2 --auth-mode login \\\n"
+            "    --container-name encrypted-data \\\n"
+            f"    --name {os.path.basename(VERIFY_CIPHERTEXT)} \\\n"
+            f"    --file {VERIFY_CIPHERTEXT}"
+        )
 
     token = open(VERIFY_CIPHERTEXT, "rb").read()
     expected = open(VERIFY_PLAINTEXT, "rb").read()
