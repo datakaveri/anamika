@@ -1,0 +1,54 @@
+# Anamika on one server. Settings are in .env (copy .env.example).
+name: anamika
+services:
+  ui:
+    image: anamika-ui:${VERSION:-nha}
+    restart: unless-stopped
+    ports: ["${HTTPS_PORT:-443}:443"]
+    environment:
+      SITE_NAME: ${SITE_NAME:?set SITE_NAME in .env}
+    volumes: ["./certs:/certs:ro"]
+    networks: [front, back]
+    depends_on: [server]
+    logging: &logs { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+
+  server:
+    image: anamika-server:${VERSION:-nha}
+    restart: unless-stopped
+    environment:
+      LLM_SERVICE_URL: http://assistant:5000
+      OUTPUT_TTL_HOURS: ${OUTPUT_TTL_HOURS:-72}
+      SESSION_HOURS: ${SESSION_HOURS:-10}
+    volumes: ["data:/var/lib/anamika"]
+    networks: [back]                 # no way out: only the ui and the assistant can be reached
+    mem_limit: ${SERVER_MEMORY:-16g}
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=512m"]
+    logging: *logs
+
+  assistant:
+    image: anamika-assistant:${VERSION:-nha}
+    restart: unless-stopped
+    environment:
+      LLM_API: ${LLM_API:-openai}
+      LLM_BASE_URL: ${LLM_BASE_URL:?set LLM_BASE_URL in .env}
+      LLM_MODEL: ${LLM_MODEL:?set LLM_MODEL in .env}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_CA_BUNDLE: ${LLM_CA_BUNDLE:-}
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-180}
+    volumes: ["./certs:/certs:ro"]
+    networks: [back, model]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    logging: *logs
+
+networks:
+  front: {}
+  model: {}
+  back: { internal: true }
+volumes:
+  data: {}
