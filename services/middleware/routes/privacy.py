@@ -68,6 +68,12 @@ def _session_ttl_hours():
 #: service, so this bounds request memory on an 8-thread worker as well as
 #: upload size — eight concurrent scans at the maximum is eight times this.
 MAX_FILE_SIZE    = int(os.getenv("PRIVACY_MAX_FILE_MB", "40")) * 1024 * 1024
+# The assistant reads a sample, never the dataset: the header plus this many rows,
+# from at most SAMPLE_BYTES of the file. The browser already sends 10 rows; a cloud
+# file is read only this far, so its size no longer matters (it used to be fetched
+# whole and refused over PRIVACY_MAX_FILE_MB).
+SAMPLE_ROWS      = int(os.getenv("PRIVACY_SAMPLE_ROWS", "10"))
+SAMPLE_BYTES     = int(os.getenv("PRIVACY_SAMPLE_KB", "2048")) * 1024
 MAX_CHAT_HISTORY = 20                # turns stored in session
 CHAT_LLM_WINDOW  = 10               # turns sent to LLM
 
@@ -427,6 +433,38 @@ def _to_fraction(value) -> float | None:
         return None
 
 
+def _sample_csv(raw: bytes, truncated: bool) -> bytes:
+    """Header plus the first SAMPLE_ROWS records of a CSV, re-written as UTF-8.
+
+    Parsed with the csv module, so a quoted cell holding newlines is one record, not
+    several. If `raw` was cut short and the parse reached its end, the last record may
+    be half a row, so it is dropped. Works for any row count, header-only included.
+    """
+    text = raw.decode("utf-8-sig", errors="replace")
+    if truncated and "\ufffd" in text[-4:]:
+        text = text.rstrip("\ufffd")  # a multi-byte character split by the cut
+    reader = csv.reader(io.StringIO(text, newline=""))
+    records: list = []
+    reached_end = True
+    try:
+        for record in reader:
+            records.append(record)
+            # Header + SAMPLE_ROWS rows, plus one more: seeing a record start after
+            # the last one we keep proves that one was complete.
+            if len(records) > SAMPLE_ROWS + 1:
+                reached_end = False
+                break
+    except csv.Error:
+        pass  # an unterminated quote at the cut: keep what parsed cleanly
+    if not reached_end:
+        records = records[: SAMPLE_ROWS + 1]
+    elif truncated and len(records) > 1:
+        records = records[:-1]
+    out = io.StringIO()
+    csv.writer(out, lineterminator="\n").writerows(records)
+    return out.getvalue().encode("utf-8")
+
+
 def _csv_counts(csv_bytes: bytes) -> tuple[int, int]:
     try:
         text = csv_bytes.decode("utf-8", errors="replace")
@@ -584,7 +622,8 @@ def register_privacy_routes(app):
             filename = f.filename or "dataset.csv"
             if not filename.lower().endswith(".csv"):
                 return jsonify({"error": "INVALID_FILE", "message": "Only CSV files are supported."}), 400
-            csv_bytes = f.read()
+            head = f.read(SAMPLE_BYTES + 1)
+            csv_bytes = _sample_csv(head[:SAMPLE_BYTES], truncated=len(head) > SAMPLE_BYTES)
 
         elif request.is_json and request.get_json(silent=True, force=True).get("dataset_url"):
             dataset_url = request.get_json(force=True)["dataset_url"].strip()
@@ -597,7 +636,9 @@ def register_privacy_routes(app):
             # managed-identity token — and this host's identity can power fleet
             # VMs — as well as the enclaves themselves on the private network.
             try:
-                csv_bytes = net_guard.fetch(dataset_url, timeout=30, max_bytes=MAX_FILE_SIZE)
+                head = net_guard.fetch(dataset_url, timeout=30, max_bytes=SAMPLE_BYTES + 1,
+                                       truncate=True)
+                csv_bytes = _sample_csv(head[:SAMPLE_BYTES], truncated=len(head) > SAMPLE_BYTES)
             except net_guard.BlockedURL as e:
                 logging.warning("dataset_url rejected: %s", e)
                 return jsonify({"error": "INVALID_FILE",
@@ -611,19 +652,8 @@ def register_privacy_routes(app):
         else:
             return jsonify({"error": "INVALID_FILE", "message": "Provide a CSV file or a dataset_url."}), 400
 
-        if len(csv_bytes) > MAX_FILE_SIZE:
-            # Both numbers come from the same place the check does. The message
-            # used to say "10MB" as a literal, which is one edit away from
-            # telling the user a limit that is not the one being enforced, and
-            # it never said how big their file actually was — leaving them to
-            # guess by how much they had overshot.
-            limit_mb = MAX_FILE_SIZE // (1024 * 1024)
-            actual_mb = len(csv_bytes) / (1024 * 1024)
-            return jsonify({
-                "error": "FILE_TOO_LARGE",
-                "message": (f"That file is {actual_mb:.1f}MB. "
-                            f"The maximum is {limit_mb}MB."),
-            }), 413
+        if not csv_bytes.strip():
+            return jsonify({"error": "INVALID_FILE", "message": "The file is empty."}), 400
 
         try:
             resp = _post_to_llm(
@@ -675,6 +705,7 @@ def register_privacy_routes(app):
             "masking_params":        llm_result.get("masking_params") or {},
             "k":                     llm_result.get("k"),
             "suppression_limit":     _to_fraction(llm_result.get("suppression_limit")),
+            "column_warnings":       llm_result.get("column_warnings") or [],
         }
         if "dataset_context" in llm_result:
             out["dataset_context"] = llm_result["dataset_context"]
@@ -924,6 +955,7 @@ def register_privacy_routes(app):
             "derivative_columns":       llm_result.get("derivative_columns") or {},
             "review_needed":            llm_result.get("review_needed") or [],
             "notes":                    llm_result.get("notes") or [],
+            "column_warnings":          llm_result.get("column_warnings") or [],
             "k":                        llm_result.get("k"),
             "suppression_limit":        _to_fraction(llm_result.get("suppression_limit")),
         }

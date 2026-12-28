@@ -91,7 +91,7 @@ def resolve_public(url: str) -> tuple[str, str]:
     return sorted(addresses)[0], parsed.hostname
 
 
-def _read_capped(resp, max_bytes: int | None) -> bytes:
+def _read_capped(resp, max_bytes: int | None, truncate: bool = False) -> bytes:
     if max_bytes is None:
         return resp.read()
 
@@ -101,12 +101,18 @@ def _read_capped(resp, max_bytes: int | None) -> bytes:
     for chunk in resp.stream(64 * 1024):
         total += len(chunk)
         if total > max_bytes:
+            if truncate:
+                # The caller wants the head of the file, not all of it: stop reading
+                # here and drop the connection rather than download the rest.
+                chunks.append(chunk[: len(chunk) - (total - max_bytes)])
+                break
             raise BlockedURL(f"response exceeds {max_bytes} bytes")
         chunks.append(chunk)
     return b"".join(chunks)
 
 
-def fetch(url: str, *, timeout: int = 30, max_bytes: int | None = None) -> bytes:
+def fetch(url: str, *, timeout: int = 30, max_bytes: int | None = None,
+          truncate: bool = False) -> bytes:
     """Fetch a caller-supplied URL, or raise BlockedURL.
 
     The connection is pinned to the address `resolve_public` validated. This is
@@ -125,6 +131,9 @@ def fetch(url: str, *, timeout: int = 30, max_bytes: int | None = None) -> bytes
 
     Redirects are disabled: following one would re-enter the network with a
     location we never validated, which hands the whole check back to the caller.
+
+    With truncate=True a response over max_bytes is cut at max_bytes instead of
+    refused: for callers that only need the start of a file.
     """
     ip, host = resolve_public(url)
     parsed = urlparse(url)
@@ -161,8 +170,10 @@ def fetch(url: str, *, timeout: int = 30, max_bytes: int | None = None) -> bytes
             if resp.status >= 400:
                 raise requests.exceptions.HTTPError(
                     f"{resp.status} fetching dataset from {host}")
-            return _read_capped(resp, max_bytes)
+            return _read_capped(resp, max_bytes, truncate)
         finally:
+            # Not drained: after a truncated read the rest of the body is never
+            # downloaded; pool.close() below drops the connection.
             resp.release_conn()
     finally:
         pool.close()
