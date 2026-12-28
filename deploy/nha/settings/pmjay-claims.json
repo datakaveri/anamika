@@ -1,0 +1,282 @@
+{
+ "operations": [
+  "suppress",
+  "hashing_with_salt",
+  "masking",
+  "SKALD"
+ ],
+ "data_type": "tabular",
+ "hierarchy_rules": {
+  "parents": {
+   "District": "State"
+  },
+  "prefixes": {
+   "date of claim": [
+    4
+   ]
+  }
+ },
+ "tabular": {
+  "suppress": [
+   "S NO"
+  ],
+  "hashing_with_salt": [
+   "PMJAY ID",
+   "Household ID"
+  ],
+  "masking": [
+   {
+    "column": "date of claim",
+    "masking_char": "*",
+    "characters_to_mask": [
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26
+    ]
+   }
+  ],
+  "quasi_identifiers": {
+   "numerical": [
+    {
+     "column": "age",
+     "type": "int"
+    }
+   ],
+   "categorical": [
+    {
+     "column": "State"
+    },
+    {
+     "column": "District"
+    },
+    {
+     "column": "gender"
+    },
+    {
+     "column": "date of claim"
+    }
+   ]
+  },
+  "categorical_hierarchies": {
+   "state": {
+    "CHANDIGARH": [
+     "NORTH",
+     "*"
+    ],
+    "DELHI": [
+     "NORTH",
+     "*"
+    ],
+    "NCT OF DELHI": [
+     "NORTH",
+     "*"
+    ],
+    "HARYANA": [
+     "NORTH",
+     "*"
+    ],
+    "HIMACHAL PRADESH": [
+     "NORTH",
+     "*"
+    ],
+    "JAMMU AND KASHMIR": [
+     "NORTH",
+     "*"
+    ],
+    "JAMMU & KASHMIR": [
+     "NORTH",
+     "*"
+    ],
+    "LADAKH": [
+     "NORTH",
+     "*"
+    ],
+    "PUNJAB": [
+     "NORTH",
+     "*"
+    ],
+    "RAJASTHAN": [
+     "NORTH",
+     "*"
+    ],
+    "UTTARAKHAND": [
+     "NORTH",
+     "*"
+    ],
+    "UTTAR PRADESH": [
+     "NORTH",
+     "*"
+    ],
+    "CHHATTISGARH": [
+     "CENTRAL",
+     "*"
+    ],
+    "MADHYA PRADESH": [
+     "CENTRAL",
+     "*"
+    ],
+    "BIHAR": [
+     "EAST",
+     "*"
+    ],
+    "JHARKHAND": [
+     "EAST",
+     "*"
+    ],
+    "ODISHA": [
+     "EAST",
+     "*"
+    ],
+    "ORISSA": [
+     "EAST",
+     "*"
+    ],
+    "WEST BENGAL": [
+     "EAST",
+     "*"
+    ],
+    "ANDAMAN AND NICOBAR ISLANDS": [
+     "EAST",
+     "*"
+    ],
+    "ANDAMAN & NICOBAR ISLANDS": [
+     "EAST",
+     "*"
+    ],
+    "ARUNACHAL PRADESH": [
+     "NORTH EAST",
+     "*"
+    ],
+    "ASSAM": [
+     "NORTH EAST",
+     "*"
+    ],
+    "MANIPUR": [
+     "NORTH EAST",
+     "*"
+    ],
+    "MEGHALAYA": [
+     "NORTH EAST",
+     "*"
+    ],
+    "MIZORAM": [
+     "NORTH EAST",
+     "*"
+    ],
+    "NAGALAND": [
+     "NORTH EAST",
+     "*"
+    ],
+    "SIKKIM": [
+     "NORTH EAST",
+     "*"
+    ],
+    "TRIPURA": [
+     "NORTH EAST",
+     "*"
+    ],
+    "GOA": [
+     "WEST",
+     "*"
+    ],
+    "GUJARAT": [
+     "WEST",
+     "*"
+    ],
+    "MAHARASHTRA": [
+     "WEST",
+     "*"
+    ],
+    "DADRA AND NAGAR HAVELI AND DAMAN AND DIU": [
+     "WEST",
+     "*"
+    ],
+    "DADRA & NAGAR HAVELI AND DAMAN & DIU": [
+     "WEST",
+     "*"
+    ],
+    "DADRA AND NAGAR HAVELI": [
+     "WEST",
+     "*"
+    ],
+    "DAMAN AND DIU": [
+     "WEST",
+     "*"
+    ],
+    "ANDHRA PRADESH": [
+     "SOUTH",
+     "*"
+    ],
+    "KARNATAKA": [
+     "SOUTH",
+     "*"
+    ],
+    "KERALA": [
+     "SOUTH",
+     "*"
+    ],
+    "LAKSHADWEEP": [
+     "SOUTH",
+     "*"
+    ],
+    "PUDUCHERRY": [
+     "SOUTH",
+     "*"
+    ],
+    "PONDICHERRY": [
+     "SOUTH",
+     "*"
+    ],
+    "TAMIL NADU": [
+     "SOUTH",
+     "*"
+    ],
+    "TELANGANA": [
+     "SOUTH",
+     "*"
+    ],
+    "*": [
+     "*",
+     "*"
+    ]
+   },
+   "gender": {
+    "M": [
+     "*"
+    ],
+    "F": [
+     "*"
+    ],
+    "O": [
+     "*"
+    ],
+    "*": [
+     "*"
+    ]
+   }
+  },
+  "size": {
+   "age": 2
+  },
+  "k_anonymize": {
+   "k": 10
+  },
+  "suppression_limit": 0.05,
+  "pass": "no_bounds"
+ }
+}

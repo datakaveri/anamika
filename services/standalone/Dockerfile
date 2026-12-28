@@ -14,7 +14,7 @@ COPY services/middleware/jobs jobs
 COPY services/middleware/routes/__init__.py services/middleware/routes/jobs.py services/middleware/routes/privacy.py routes/
 COPY services/middleware/net_guard.py .
 COPY enclave/se-manager/enclave/enclave_direct_upload.py enclave/se-manager/lib/output_renames.py ./
-COPY services/standalone/auth.py services/standalone/runner.py services/standalone/server.py services/standalone/manage.py services/standalone/wsgi.py ./
+COPY services/standalone/auth.py services/standalone/runner.py services/standalone/hierarchies.py services/standalone/server.py services/standalone/manage.py services/standalone/wsgi.py ./
 RUN useradd --uid 10001 --no-create-home anamika && install -d -m 0700 -o anamika -g anamika /var/lib/anamika
 USER anamika
 ENV DATA_ROOT=/var/lib/anamika PYTHONUNBUFFERED=1

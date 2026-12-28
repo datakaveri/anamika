@@ -51,7 +51,7 @@ Three containers run:
    docker compose exec server python -c "import urllib.request as u; print(u.urlopen('http://assistant:5000/suggest-config/health').read().decode())"
    ```
 
-7. Open `https://<SITE_NAME>/`, sign in, and run a small made-up table before any real one.
+7. Open `https://<SITE_NAME>/`, sign in, and run a small made-up table before any real one. For the claims table, use the settings file described below.
 
 ## Daily use
 
@@ -64,6 +64,23 @@ Three containers run:
 | Renew the certificate | Replace the two files in `certs/`, then `docker compose restart ui` |
 
 To update, load the new images and run `docker compose up -d`. A run in progress at that moment fails and has to be started again.
+
+## Settings file for the claims table
+
+`settings/pmjay-claims.json` holds tested settings for the PMJAY claims table. On the Configure step, choose **Use a settings file** and pick it. Give a copy to each person who runs this table.
+
+| Column | What happens |
+|---|---|
+| S NO | Removed |
+| PMJAY ID, Household ID | Replaced with codes. The same ID gets the same code within one run, and a different one in the next run |
+| date of claim | Shortened to the month, then grouped |
+| age, State, District, gender, date of claim | Generalised until every combination is shared by at least 10 records |
+| claim verification status, procedure package code, clinical specialty, claim amount paid | Released unchanged. The site asks you to confirm this |
+
+- Up to 5% of records may have the grouped columns blanked to reach groups of 10.
+- The server reads the district names from the table, so new districts need no change to the file.
+- The column names must match exactly. The site refuses the file if they do not.
+- Released columns can still say something about a person in rare cases, for example an unusual procedure with an exact amount. Decide whether to keep them before sharing the result.
 
 ## What happens to the data
 
@@ -79,7 +96,7 @@ The `anamika_data` volume holds the accounts, the job list, the server's key and
 - One run at a time. Others wait in a queue.
 - CSV up to 2.5 GB, JSON up to 1 GB, Excel up to 25 MB. An Excel sheet holds at most 1,048,576 rows, so use CSV for larger tables.
 - Free-text columns (remarks, notes) cannot be searched for names in this setup. Suppress those columns.
-- The assistant's suggestion is a starting point. **Check every column before running**, above all the ones it lists as released unchanged: it does not yet propose generalising State, District or gender, or shortening dates.
+- The assistant's suggestion is a starting point. **Check every column before running**, above all the ones it lists as released unchanged: it does not propose generalising State, District or gender. Columns it could not classify have to be given a technique or ticked before the run can start.
 
 ## When something goes wrong
 

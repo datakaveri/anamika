@@ -9,8 +9,8 @@ docker build -t anamika-assistant:nha "$llm" &
 docker build -f "$ui/Dockerfile.standalone" -t anamika-ui:nha "$ui" &
 for _ in 1 2 3; do wait -n; done
 d=$(mktemp -d); b=$d/anamika-nha; mkdir -p "$b/certs"
-cp "$here/docker-compose.yml" "$here/.env.example" "$here/README.md" "$b/"
+cp "$here/docker-compose.yml" "$here/.env.example" "$here/README.md" "$b/"; cp -r "$here/settings" "$b/"
 docker save anamika-server:nha anamika-assistant:nha anamika-ui:nha | gzip > "$b/images.tar.gz"
-(cd "$b" && sha256sum images.tar.gz docker-compose.yml .env.example README.md > SHA256SUMS)
+(cd "$b" && sha256sum images.tar.gz docker-compose.yml .env.example README.md settings/* > SHA256SUMS)
 tar czf "$out/anamika-nha.tar.gz" -C "$d" anamika-nha; rm -rf "$d"
 ls -lh "$out/anamika-nha.tar.gz"

@@ -23,6 +23,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
+import hierarchies
 import output_renames
 from enclave_direct_upload import decrypt_chunk, write_output_container
 from jobs import model, spool, store
@@ -200,10 +201,22 @@ class Runner:
 
         for d in ("config", "data", "output", "keys", "chunks"):
             os.makedirs(os.path.join(work, d), mode=0o700)
+        data_path = os.path.join(work, "data", "data" + EXTENSION[job["format"]])
+        self._decrypt_upload(job, data_key, data_path)
+        spool.destroy(job_id)
+        if job["format"] == "csv":
+            try:
+                added = hierarchies.complete(config, data_path)
+            except KeyError as e:
+                raise JobError(f"The settings name columns this table does not have: {e.args[0]}.") from e
+            except ValueError as e:
+                raise JobError(str(e)) from e
+            if added:
+                log.info("job %s: added steps for %s", job_id, added)      # counts only, never values
+        elif config.pop("hierarchy_rules", None):
+            raise JobError("These settings work with CSV files only. Save the table as CSV and run again.")
         with open(os.path.join(work, "config", "config.json"), "w", encoding="utf-8") as f:
             json.dump(config, f)
-        self._decrypt_upload(job, data_key, os.path.join(work, "data", "data" + EXTENSION[job["format"]]))
-        spool.destroy(job_id)
 
         store.set_state(job_id, model.RUNNING, detail="anonymising", started_at=store.now())
         self._run_skald(job_id, work)
