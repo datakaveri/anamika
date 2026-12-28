@@ -38,6 +38,9 @@ UPLOAD_TTL_S = int(os.getenv("UPLOAD_TTL_SECONDS", "3600"))
 EXTENSION = {"csv": ".csv", "json": ".json", "excel": ".xlsx"}
 CONTENT_TYPE = {".csv": "text/csv", ".json": "application/json",
                 ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+# Nested JSON and FHIR runs: SKALD writes one document per input file into a subfolder
+# and names no result file (the fleet's P3DX_SDK.nested_json_outputs reads the same modes).
+DOCUMENT_MODES = {"nested_json_deidentification", "fhir_bundle_deidentification"}
 log = logging.getLogger("runner")
 
 
@@ -160,8 +163,9 @@ class Runner:
             store.set_state(job_id, model.KEYED, detail="starting")
             store.set_state(job_id, model.DISPATCHING, detail="decrypting the upload")
             result = self._process(job_id, work)
-            self._finish(job_id, model.COMPLETED, output_url=result.pop("_url"))
-            store.put_result(job_id, result)
+            url = result.pop("_url")
+            store.put_result(job_id, result)     # first: whoever sees COMPLETED must find the result
+            self._finish(job_id, model.COMPLETED, output_url=url)
             log.info("job %s completed in %.0f s", job_id, time.time() - started)
         except (Cancelled, model.IllegalTransition):
             log.info("job %s cancelled", job_id)
@@ -268,6 +272,17 @@ class Runner:
         parts = [str(err.get(k)) for k in ("message", "details", "suggested_fix") if err.get(k)]
         return " ".join(parts)[:900] or None
 
+    @staticmethod
+    def _document(out_dir: str, reported: str) -> str | None:
+        """The one JSON document of a nested or FHIR run. Never the top of the output
+        folder: a run's key material can be there."""
+        folder = os.path.join(out_dir, os.path.basename(os.path.normpath(reported)))
+        if not os.path.isdir(folder) or os.path.islink(folder) or os.path.realpath(folder) == os.path.realpath(out_dir):
+            return None
+        found = [p for n in os.listdir(folder) if n.lower().endswith(".json")
+                 and os.path.isfile(p := os.path.join(folder, n)) and not os.path.islink(p)]
+        return found[0] if len(found) == 1 else None
+
     def _collect(self, job: dict, work: str, output_key: bytes) -> dict:
         out_dir = os.path.join(work, "output")
         status_path = os.path.join(out_dir, "status.json")
@@ -277,7 +292,8 @@ class Runner:
         result = {"status": "success", "application": "direct-upload", "phase": status.get("phase"),
                   # Statistics only: no sample rows and no paths of this machine.
                   "outputs": {k: v for k, v in outputs.items()
-                              if k != "sample_generalized_rows" and not k.endswith("_path") and k != "source_config"},
+                              if k not in ("sample_generalized_rows", "source_config", "output_directory", "key_census")
+                              and not k.endswith("_path")},
                   "_url": None}
         renamed = output_renames.apply_output_renames(out_dir, os.path.join(work, "config"), status_path)
         if renamed:
@@ -285,6 +301,8 @@ class Runner:
 
         path = next((p for k in ("restored_workbook_path", "format_matched_output_path", "final_output_path")
                      if outputs.get(k) and os.path.isfile(p := os.path.join(out_dir, os.path.basename(outputs[k])))), None)
+        if outputs.get("mode") in DOCUMENT_MODES:
+            path = self._document(out_dir, str(outputs.get("output_directory") or ""))
         if path is None:
             if status.get("phase") == "awaiting_pass2":     # pass 1 answers with a parameter grid, not a file
                 return result

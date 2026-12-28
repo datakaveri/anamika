@@ -12,7 +12,7 @@ Three containers run:
 
 ## What you need
 
-- Linux on x86_64 with Docker 24 or later and the Compose plugin
+- Linux on x86_64 with Docker 24 or later and the Compose plugin, from Docker's own packages or the Linux distribution's. The snap version does not work: it refuses a security setting these containers use, and they keep restarting with "operation not permitted".
 - 8 CPU cores, 32 GB memory, 200 GB free disk. No GPU.
 - A host name for the site and an https certificate for it. Browsers only allow the in-browser encryption on https pages.
 - The address, model name and, if used, API key of your Qwen server

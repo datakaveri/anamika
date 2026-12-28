@@ -127,6 +127,7 @@ def test_full_run(env):
     done = wait(c, h, job)
     assert done["state"] == "COMPLETED", done
     direct = done["result"]["outputs"]["direct"]
+    assert done["output_url"] == direct["outputBlobUrl"]
     assert "sample_generalized_rows" not in json.dumps(done) and str(root) not in json.dumps(done)
     got = c.get("/enclave/output/download", headers=h, query_string={"url": direct["outputBlobUrl"]})
     header, body = read_output_container(io.BytesIO(got.data), out_key)
@@ -139,6 +140,62 @@ def test_full_run(env):
     h2 = login(c, "ravi")[1]
     assert c.get(f"/jobs/{job}", headers=h2).status_code == 404
     assert c.get("/enclave/output/download", headers=h2, query_string={"url": direct["outputBlobUrl"]}).status_code == 404
+
+
+def document_config(mode, **section):
+    return {"data_type": "docs", "docs": {mode: True, "dry_run": False, "input_path": "data", "output_path": "docs",
+                                          "output_directory": "output", "default_action": "suppress", **section}}
+
+
+@needs_skald
+@pytest.mark.parametrize("data,config,kept,gone", [
+    ([{"person": {"id": "P-0001", "name": "Madeup Person"}, "visit": {"ward": "Blue"}}],
+     document_config("nested_json", keep=["[].visit.ward"], hashing_with_salt=["[].person.id"]), "Blue", ("P-0001", "Madeup")),
+    ({"resourceType": "Bundle", "type": "collection", "entry": [{"resource": {
+        "resourceType": "Patient", "id": "p1", "gender": "female", "name": [{"text": "Madeup Person"}]}}]},
+     document_config("fhir_bundle", keep=["Patient.gender"]), "female", ("Madeup",))])
+def test_nested_json_and_fhir_return_their_document(env, data, config, kept, gone):
+    from enclave_direct_upload import read_output_container
+    app, root = env
+    c = app.test_client(); h = login(c)[1]
+    r, job, out_key = submit(c, h, csv=json.dumps(data), config=config, format="json", filename="records.json")
+    assert r.status_code == 200, r.json
+    done = wait(c, h, job)
+    assert done["state"] == "COMPLETED", done
+    outputs = done["result"]["outputs"]
+    assert not {"output_directory", "key_census"} & outputs.keys()
+    got = c.get("/enclave/output/download", headers=h, query_string={"url": outputs["direct"]["outputBlobUrl"]})
+    header, body = read_output_container(io.BytesIO(got.data), out_key)
+    text = body.decode()
+    assert header["filename"] == "records_anonymised.json" and json.loads(text)
+    assert kept in text and not any(v in text for v in gone) and "hash_salt" not in text
+    assert not os.listdir(root / "work")
+
+
+def test_result_is_saved_before_the_run_counts_as_finished(monkeypatch):
+    import runner
+    calls = []
+    monkeypatch.setattr(runner.store, "put_result", lambda *_: calls.append("result"))
+    monkeypatch.setattr(runner.store, "set_state", lambda _id, state, **_: calls.append(state))
+    monkeypatch.setattr(runner.store, "drop_wrapped_keys", lambda *_: None)
+    monkeypatch.setattr(runner.spool, "destroy", lambda *_: None)
+    r = runner.Runner.__new__(runner.Runner)
+    r._process = lambda *_: {"_url": "local://x"}
+    r.run_job("0" * 8)
+    assert calls[-2:] == ["result", "COMPLETED"]
+
+
+def test_document_is_never_taken_from_beside_the_keys(tmp_path):
+    from runner import Runner
+    (tmp_path / "salts.json").write_text("{}")
+    for reported in ("", ".", "./output/..", "missing"):
+        assert Runner._document(str(tmp_path), reported) is None
+    (tmp_path / "docs").mkdir()
+    assert Runner._document(str(tmp_path), "./output/docs") is None
+    (tmp_path / "docs" / "a.json").write_text("{}")
+    assert Runner._document(str(tmp_path), "./output/docs") == str(tmp_path / "docs" / "a.json")
+    (tmp_path / "docs" / "b.json").write_text("{}")
+    assert Runner._document(str(tmp_path), "./output/docs") is None
 
 
 @needs_skald
