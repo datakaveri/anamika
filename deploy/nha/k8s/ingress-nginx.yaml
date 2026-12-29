@@ -1,0 +1,27 @@
+# Only for clusters where users come in through ingress-nginx.
+# Set the three host names below to SITE_NAME, and the ui Service in ui.yaml to ClusterIP. The connection to the ui pod is https as well.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ui
+  annotations:
+    nginx.ingress.kubernetes.io/backend-protocol: HTTPS
+    nginx.ingress.kubernetes.io/proxy-ssl-secret: anamika/anamika-tls    # without it nginx ignores the next two lines (502)
+    nginx.ingress.kubernetes.io/proxy-ssl-server-name: "on"
+    nginx.ingress.kubernetes.io/proxy-ssl-name: anamika.example.nha.gov.in
+    nginx.ingress.kubernetes.io/proxy-body-size: 100m          # files arrive in 64 MB parts
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "900"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "900"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [anamika.example.nha.gov.in]
+      secretName: anamika-tls
+  rules:
+    - host: anamika.example.nha.gov.in
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: ui, port: { number: 443 } } }

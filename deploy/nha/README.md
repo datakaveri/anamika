@@ -1,5 +1,7 @@
 # Installing Anamika on one server
 
+This guide is for Docker Compose. For Kubernetes, see [k8s/README.md](k8s/README.md).
+
 Anamika anonymises tables (CSV, Excel, JSON). People use it in the browser. Everything runs on this one server, and nothing needs the internet once it is installed.
 
 Three containers run:

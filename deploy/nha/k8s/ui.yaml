@@ -1,0 +1,56 @@
+# The website and https. Passes /api/ to the server.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ui
+  labels: { app: anamika, part: ui }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: anamika, part: ui }
+  template:
+    metadata:
+      labels: { app: anamika, part: ui }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001                 # so that it can read the certificate
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: ui
+          image: anamika-ui
+          ports: [{ containerPort: 8443 }]
+          env:
+            - { name: HOST_NAME, valueFrom: { configMapKeyRef: { name: anamika-settings, key: SITE_NAME } } }
+            - { name: SITE_NAME, value: "$(HOST_NAME):8443" }     # a port that needs no root
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL], add: [NET_BIND_SERVICE] }   # the web server's program file will not start without it
+          readinessProbe: { tcpSocket: { port: 8443 }, periodSeconds: 10 }
+          livenessProbe: { tcpSocket: { port: 8443 }, initialDelaySeconds: 30, periodSeconds: 30 }
+          volumeMounts:
+            - { name: certs, mountPath: /certs, readOnly: true }
+            - { name: scratch, mountPath: /data, subPath: data }
+            - { name: scratch, mountPath: /config, subPath: config }
+      volumes:
+        - name: certs
+          secret: { secretName: anamika-tls, defaultMode: 0440 }
+        - name: scratch
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ui
+spec:
+  type: LoadBalancer                   # ClusterIP if you use an ingress
+  selector: { app: anamika, part: ui }
+  ports: [{ name: https, port: 443, targetPort: 8443 }]

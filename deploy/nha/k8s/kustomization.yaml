@@ -1,0 +1,21 @@
+# Anamika on Kubernetes. Edit this file and settings.env, then: kubectl apply -k .
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: anamika
+resources:
+  - namespace.yaml
+  - server.yaml
+  - assistant.yaml
+  - ui.yaml
+  - network-policy.yaml
+  # - ingress-nginx.yaml        # only if users come in through ingress-nginx; see README.md
+
+# Your internal registry, and the tag you pushed.
+images:
+  - { name: anamika-ui, newName: registry.example/anamika-ui, newTag: nha }
+  - { name: anamika-server, newName: registry.example/anamika-server, newTag: nha }
+  - { name: anamika-assistant, newName: registry.example/anamika-assistant, newTag: nha }
+
+configMapGenerator:
+  - name: anamika-settings
+    envs: [settings.env]

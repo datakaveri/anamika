@@ -1,0 +1,58 @@
+# users -> ui -> server -> assistant -> Qwen, and nothing else.
+# Only works if the cluster's network plugin enforces NetworkPolicy (Calico and Cilium do; plain Flannel does not).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: dns }
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: ui }
+spec:
+  podSelector: { matchLabels: { app: anamika, part: ui } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ port: 8443, protocol: TCP }]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app: anamika, part: server } } }]
+      ports: [{ port: 8000, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: server }
+spec:
+  podSelector: { matchLabels: { app: anamika, part: server } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app: anamika, part: ui } } }]
+      ports: [{ port: 8000, protocol: TCP }]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app: anamika, part: assistant } } }]
+      ports: [{ port: 5000, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: assistant }
+spec:
+  podSelector: { matchLabels: { app: anamika, part: assistant } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app: anamika, part: server } } }]
+      ports: [{ port: 5000, protocol: TCP }]
+  egress:
+    # Any address, because Qwen's is not known here. Narrow it to the Qwen server, for example:
+    # - to: [{ ipBlock: { cidr: 10.0.0.12/32 } }]
+    #   ports: [{ port: 8000, protocol: TCP }]
+    - ports: [{ port: 1, endPort: 65535, protocol: TCP }]
