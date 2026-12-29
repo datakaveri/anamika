@@ -118,7 +118,7 @@ Then follow option A or option B, and continue with [After installing](#after-in
 
    - **LoadBalancer (as delivered):** the `ui` Service gets its own address. Point the host name at it.
    - **ingress-nginx:** in `ui.yaml` change the Service type to `ClusterIP`, uncomment `ingress-nginx.yaml` in `kustomization.yaml`, and set the three host names in that file.
-   - **Another ingress:** it must connect to the `ui` Service with https and send the host name (SNI), accept request bodies of 100 MB, and wait 15 minutes for an answer.
+   - **Another ingress or gateway:** the site needs its own host name. It does not work under a path of another site. The ingress must connect to the `ui` Service with https and send the host name (SNI), accept request bodies of 100 MB, and wait 15 minutes for an answer.
 
 5. Start it:
 
@@ -126,6 +126,12 @@ Then follow option A or option B, and continue with [After installing](#after-in
    kubectl apply -k k8s
    kubectl -n anamika get pods        # all three become Ready, usually within a minute
    ```
+
+Before you start it on a shared cluster, check these three things:
+
+- **Backups:** a cluster-wide backup tool such as Velero copies the volume, and with it patient rows and results that should have been deleted. Exclude it. For Velero, put the label `velero.io/exclude-from-backup=true` on the volume claim **and** on the volume it creates.
+- **Tracing add-ons:** some, such as CloudWatch Application Signals, put their own program into every new pod. The namespace's security level blocks that, and no pod starts ("violates PodSecurity"). Turn it off for these Deployments, for example with the pod annotations `instrumentation.opentelemetry.io/inject-python: "false"`, and the same for `java`, `nodejs` and `dotnet`.
+- **Memory:** set the `server` pod's memory request equal to its limit, so that it cannot take memory from other apps. 8 GB is enough for 5 million rows.
 
 **Keep `server` at one replica**, and do not add an autoscaler. Two pods could start the same job twice.
 
