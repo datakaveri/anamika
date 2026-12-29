@@ -8,7 +8,7 @@ resources:
   - assistant.yaml
   - ui.yaml
   - network-policy.yaml
-  # - ingress-nginx.yaml        # only if users come in through ingress-nginx; see README.md
+  # - ingress-nginx.yaml        # only if users come in through ingress-nginx; see ../README.md
 
 # Your internal registry, and the tag you pushed.
 images:

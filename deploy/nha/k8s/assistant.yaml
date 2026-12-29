@@ -28,7 +28,7 @@ spec:
             - { name: LLM_BASE_URL, valueFrom: { configMapKeyRef: { name: anamika-settings, key: LLM_BASE_URL } } }
             - { name: LLM_MODEL, valueFrom: { configMapKeyRef: { name: anamika-settings, key: LLM_MODEL } } }
             - { name: LLM_API_KEY, valueFrom: { secretKeyRef: { name: anamika-model, key: LLM_API_KEY, optional: true } } }
-            # For a Qwen server with an internal https certificate, see README.md:
+            # For a Qwen server with an internal https certificate, see ../README.md:
             # - { name: LLM_CA_BUNDLE, value: /model-ca/ca.crt }
           resources:
             requests: { cpu: 100m, memory: 512Mi }
